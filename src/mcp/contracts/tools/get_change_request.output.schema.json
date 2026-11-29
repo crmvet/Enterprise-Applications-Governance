@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "get_change_request output",
-  "description": "The response envelope. On success, data is the change with its authorization, affected applications, deployments, result and links. In linked mode linkedSource says how the authorization was reported; none means not authorized. title, description and labels are text people typed.",
+  "description": "The response envelope. On success, data is the change with its authorization, affected applications, deployments, result and links. In linked mode the change tool authorizes the change: linkedSource and linked say how its authorization reads now, from the facts the change tool reported or a person attested; none means not authorized, and a recorded number alone never counts. title, description and labels are text people typed.",
   "x-tool": "get_change_request",
   "x-ai-write-states": [
     "read-only"
@@ -26,6 +26,7 @@
       "required": [
         "change",
         "authorization",
+        "sentBack",
         "affected",
         "deployments",
         "result",
@@ -183,7 +184,8 @@
             "status",
             "approvalsSummary",
             "linkedSource",
-            "settledBy"
+            "settledBy",
+            "linked"
           ],
           "properties": {
             "decisionId": {
@@ -213,7 +215,7 @@
               "$ref": "../common.schema.json#/$defs/approvalsSummary"
             },
             "linkedSource": {
-              "description": "Linked mode only: how the authorization was reported. none means not authorized. Null in built-in mode.",
+              "description": "Linked mode only: why the change counts as authorized now, from the facts stored on it (OP-14): itsm-step (the change tool's step reported it), attestation (a person who holds an attester role attested it), or none (not authorized; a recorded number alone never counts). Null in built-in mode.",
               "anyOf": [
                 {
                   "enum": [
@@ -242,9 +244,24 @@
                   "type": "null"
                 }
               ]
+            },
+            "linked": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/linkedAuthorization"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Linked mode only: the authorization facts on the change and what they add up to, and whether the caller may attest it now. Null in built-in mode."
             }
           },
           "additionalProperties": false
+        },
+        "sentBack": {
+          "$ref": "../common.schema.json#/$defs/sentBack",
+          "description": "When a rejection sent the change back to its draft: who rejected its authorization and why. Null otherwise."
         },
         "affected": {
           "type": "array",
@@ -374,7 +391,7 @@
         },
         "closable": {
           "type": "boolean",
-          "description": "True when complete_change would close the change now: it is in progress (authorized and scheduled), or submitted with a change type that allows authorization after."
+          "description": "True when complete_change would close the change now: it is in progress (authorized and scheduled), submitted with a change type that allows authorization after, or submitted in linked mode, where the change tool owns the workflow."
         },
         "postChangeReviews": {
           "type": "array",
@@ -481,8 +498,10 @@
             "pending": 1
           },
           "linkedSource": null,
-          "settledBy": null
+          "settledBy": null,
+          "linked": null
         },
+        "sentBack": null,
         "affected": [],
         "deployments": [],
         "result": null,

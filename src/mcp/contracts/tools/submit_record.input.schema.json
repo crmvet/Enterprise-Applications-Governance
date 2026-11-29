@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "submit_record input",
-  "description": "Sends a draft or proposed record on: an intake request to triage, a change request to authorization, a decision to acceptance, a configuration draft to acceptance. It opens the approval requests the rules require, which people answer on the decision page. It never approves. For a configuration draft the engine freezes the draft and records a Proposed configuration change decision (or a gate policy change decision).",
+  "description": "Sends a draft or proposed record on: an intake request to triage, a change request to authorization, a decision to acceptance, a configuration draft to acceptance. It opens the approval requests the rules require, which people answer on the decision page. It never approves. For a configuration draft the engine freezes the draft and records a Proposed configuration change decision (or a gate policy change decision). A request a rejection sent back to its draft is submitted again by its requester or creator: the submit opens a new decision with new requests, and warns submit.unchanged-since-rejection when nobody changed it since the return. A change request in linked mode asks nobody: the change tool authorizes it, and its step or a person who holds an attester role reports that as a fact.",
   "$comment": "WORKING DEFAULT (open design question 9). An AI client may submit only where the Tool Policy row says AI May Submit = yes for the subject kind. Shipped yes for intake requests, change requests, decisions and configuration drafts. WORKING DEFAULT (open design question 8). The engine accepts without an approval request only for a locked list: lowest-tier intake and standard changes whose model a person approved once.",
   "x-tool": "submit_record",
   "type": "object",
@@ -29,7 +29,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 1000,
-      "description": "A note for the approvers."
+      "description": "A note for the approvers. For an intake or change request, it becomes the Reason of the decision the submit opens, shown with the request on the decision page."
     },
     "clientRequestId": {
       "$ref": "../common.schema.json#/$defs/clientRequestId"

@@ -46,6 +46,7 @@
             "portfolio",
             "status",
             "trigger",
+            "openedBy",
             "dueOn",
             "doneOn",
             "nextDueOn",
@@ -143,6 +144,17 @@
                   "type": "null"
                 }
               ]
+            },
+            "openedBy": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/reviewOpenedBy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a review the configured trigger opened (Trigger tier answer trigger): the decision and the tier answers that opened it, in words. Null for any other review."
             },
             "dueOn": {
               "anyOf": [
@@ -575,6 +587,13 @@
             "meaning": "due"
           },
           "trigger": "tier-answer-trigger",
+          "openedBy": {
+            "words": "Opened by the rules: a tier answer named this review.",
+            "decisionId": null,
+            "recordNumber": null,
+            "answers": [],
+            "recordUrl": null
+          },
           "dueOn": "2026-11-15",
           "doneOn": null,
           "nextDueOn": null,

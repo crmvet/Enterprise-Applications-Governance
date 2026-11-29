@@ -41,7 +41,7 @@
         },
         "renewed": {
           "type": "boolean",
-          "description": "False when the request was asked again already (by a person or by the daily refresh): nothing changed."
+          "description": "True: the request is asked again (on a dry run, would be). A request that was asked again already, by a person or by the daily refresh, is refused with approval.already-renewed, and the refusal names the newer request."
         },
         "previousOutcome": {
           "anyOf": [

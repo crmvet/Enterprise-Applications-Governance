@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "g16-admin-edits-upgrade-draft-refused",
+  "description": "A configuration admin's draft operation rewrites the change of the upgrade draft the engine proposed for a product release. The upgrade draft keeps the engine's plan, so nobody puts their own rows into a draft no person instructed and then accepts it alone (security review of wave 5). Another change is a new draft.",
+  "ruleIds": [
+    "G-16"
+  ],
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "configuration-admin"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "configuration-draft",
+    "operation": "update",
+    "rowId": "fixture-draft-9",
+    "after": {
+      "changeJson": {
+        "schemaVersion": "1.0",
+        "manifest": {
+          "kind": "patch",
+          "baseVersionNumber": 4,
+          "summary": "Add my own row."
+        },
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/my-tool",
+            "values": {
+              "label": "My tool"
+            }
+          }
+        ]
+      },
+      "proposalRationale": "My own change."
+    }
+  },
+  "facts": {
+    "before": {
+      "draftStatus": "draft",
+      "instructedBy": "00000000-0000-0000-0000-00000000e000",
+      "createdByPrincipal": "00000000-0000-0000-0000-00000000e000",
+      "configurationSet": "working-set",
+      "baseVersionNumber": 4
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "config.upgrade-engine-only",
+        "severity": "error",
+        "ref": "fixture-draft-9"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

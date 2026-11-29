@@ -1,7 +1,9 @@
 // S-10 Configuration admins: change the rules safely (src/docs/demo/scenarios/S-10-configuration.md). S-10.6 is the
-// optional Claude Code step: the configuration admin's draft, checked and not stored (validateOnly).
-import { apiCall, mcpCall } from '../lib/api';
+// optional Claude Code step: the configuration admin's draft, checked and not stored (validateOnly). S-10.7 checks a
+// fourth tier in the draft builder and saves nothing (wave 5: tiers are configuration rows).
+import { apiCall, apiData, mcpCall } from '../lib/api';
 import { scenario } from '../lib/demo';
+import { installOwn } from '../lib/install-own';
 import { STATEMENT, waitingFor } from '../lib/story';
 
 async function versionInForce(): Promise<number> {
@@ -17,7 +19,9 @@ scenario('S-10', 'Configuration admins: change the rules safely', step => {
     await demo.count('Version in force', version);
     if (version === 1) {
       await demo.count('Open drafts', 1);
-      await demo.count('Rules in force', 693);
+      // The install's own bindings (E2E_EXTRA_BINDING) are rules in force too.
+      if (installOwn.rows) demo.note(`The install's own bindings add ${installOwn.rows} rules in force.`);
+      await demo.count('Rules in force', 700 + installOwn.rows);
       await demo.see('Configuration rows of 43 kinds');
     }
     await demo.count('Health findings', 0);
@@ -58,7 +62,7 @@ scenario('S-10', 'Configuration admins: change the rules safely', step => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
     await demo.as('jonah');
     if (!(await waitingFor('jonah')).includes(STATEMENT.configChange)) {
-      if (!demo.readOnly) throw new Error('no configuration card waits for Jonah: is version 2 in force already?');
+      demo.missing('no configuration card waits for Jonah on this store: is version 2 in force already? (S-10.2)');
       await demo.open('approvals?view=mine');
       return;
     }
@@ -121,5 +125,35 @@ scenario('S-10', 'Configuration admins: change the rules safely', step => {
       demo.check(JSON.stringify(r.data ?? {}).includes('Submit the draft. A person accepts the decision on its decision page. Nothing changes until then.'), 'the activation says a person accepts it on its decision page', JSON.stringify(r.data?.activation ?? null));
     });
     await demo.open('configuration?view=drafts', 'yusuf');
+  });
+
+  step('S-10.7 Tiers are rows: check a fourth tier', async ({ demo }) => {
+    // A check, never a save: the builder's own "Check the change" runs every rule with validateOnly, and Cancel closes
+    // the sheet, so it plays on read-only runs too (wave 5).
+    const openDrafts = async () => (await apiData<any>('yusuf', 'list_configuration_changes', { view: 'drafts', top: 50 })).drafts?.length ?? 0;
+    const before = await openDrafts();
+    await demo.open('configuration?entity=tier', 'yusuf');
+    await demo.see(/Tier 3/, { scope: 'main', what: 'the Tier rows in force' });
+    await demo.click({ text: 'Add a row', scope: 'main' });
+    await demo.waitSheet();
+    await demo.fill('Why the change is wanted', 'A fourth tier for the systems the whole group depends on.', 'dialog');
+    await demo.fill('Label', 'Tier 4', 'dialog');
+    await demo.fill('Rank', '4', 'dialog');
+    await demo.click({ text: 'Add to the draft', scope: 'dialog' });
+    await demo.click({ text: 'Check the change', scope: 'dialog' });
+    // The section heading is written in capitals ("WHAT TIER 4 STILL NEEDS").
+    await demo.see(/What Tier 4 still needs/i, { scope: 'dialog', timeout: 20000, what: 'the check says what Tier 4 still needs' });
+    await demo.see('Gate policies: 9 combinations of change type and target stage have none. The draft cannot be accepted until each one is covered.', { scope: 'dialog' });
+    await demo.see(/Review cadences: Access check, Benefit review, Owner check, Tier check\./, { scope: 'dialog', what: 'the review cadences a fourth tier lacks' });
+    await demo.see('Approval rules: Tier 3 has 8.', { scope: 'dialog' });
+    await demo.see('Tiers are rows with a rank, so the number of tiers is configuration.', { scope: 'dialog' });
+    await demo.see("The engine's check. Nothing was saved yet.", { scope: 'dialog' });
+    await demo.click({ text: 'Cancel', scope: 'dialog' });
+    await demo.closeSheet();
+    // Cancel saved nothing: no new draft, and the rules in force still hold three tiers.
+    await demo.notSee('Tier 4', { scope: 'main', what: 'the Tier rows in force have no Tier 4' });
+    const tiers = (await apiData<any>('yusuf', 'get_configuration', { entity: 'tier' })).rows ?? [];
+    demo.check(tiers.length === 3, 'the rules in force still hold 3 tiers', JSON.stringify(tiers.map((t: any) => t.key)));
+    demo.check((await openDrafts()) === before, 'Cancel saved nothing: no new configuration draft', `before ${before}, after ${await openDrafts()}`);
   });
 });

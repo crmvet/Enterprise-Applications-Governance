@@ -137,7 +137,7 @@ internal static partial class ToolHandlers
             ("auditEntryId", JsonTreeNode.FromString(entry.Id)),
             ("occurredOn", ToolScope.MomentOrNull(entry.Text("occurredOn"))),
             ("operation", JsonTreeNode.FromString(operation)),
-            ("what", JsonTreeNode.FromString(AuditWhat(operation, tool))),
+            ("what", JsonTreeNode.FromString(AuditWhat(operation, tool, entity))),
             ("tool", Js.Str(tool)),
             ("record", rowId == null ? JsonTreeNode.Null : Js.Obj(
                 ("entity", Js.Str(entity)),
@@ -154,16 +154,26 @@ internal static partial class ToolHandlers
             ("hasRequestKey", JsonTreeNode.FromBoolean(entry.Text("requestKey") != null)));
     }
 
-    // Plain words for an audit operation.
-    private static string AuditWhat(string operation, string? tool)
+    // Plain words for an audit operation. A rejection discards a configuration draft and sends any other request back to
+    // its draft (QA of wave 5), so the words follow the record's entity.
+    private static string AuditWhat(string operation, string? tool, string? entity = null)
     {
         return operation switch
         {
+            "subject-returned" when entity == "configuration-draft" => "Discarded by a rejection",
             "composed-call" => "Called " + (tool ?? "a tool"),
             "call-refused" => "Refused " + (tool ?? "a call"),
             "decision-accepted" => "Decision accepted",
             "approval-outcome-written" => "Approval request answered",
             "subject-updated" => "Accepted decision applied to its subject",
+            // A rejection that sent the request or draft back to whoever submitted it (document 25, B25-26), never shown
+            // as an applied decision; and an open approval asked again of someone who can answer it (P08).
+            "subject-returned" => "Sent back to its draft",
+            "approval-moved" => "Approval moved",
+            // A review the configured trigger opened, or found open, when a tier decision was accepted (document 23, P04
+            // step 1); and a linked change's authorization fact, as the change tool reported it or a person attested it.
+            "review-triggered" => "Review opened by the rules",
+            "change-authorization-recorded" => "Change authorization recorded",
             "request-recorded" => "Request recorded",
             "configuration-activated" => "Configuration version activated",
             "configuration-activation-refused" => "Configuration activation refused",
@@ -244,8 +254,9 @@ internal static partial class ToolHandlers
 
     private static string RefusalWords(string code, bool knownTool)
     {
-        return !knownTool ? "No tool has this name: the product serves no tool that approves, accepts or activates."
-            : code == McpErrorCodes.AiCannotDoThis ? "AI never approves: only a person, or the approval runner for a person, sets this state."
+        // D-38: a person answers an approval on the decision page, so the rule names that page and no other path.
+        return !knownTool ? "No tool has this name. No tool an AI client is served can approve."
+            : code == McpErrorCodes.AiCannotDoThis ? "AI never approves: only a person sets this state, on the decision page."
             : code == McpErrorCodes.NotAuthorized ? "The caller holds no role, owner role or row access that this call needs."
             : code == McpErrorCodes.Locked ? "The call touches a locked setting or an engine contract value."
             : "A configuration rule refused the call.";
@@ -290,8 +301,15 @@ internal static partial class ToolHandlers
             case "dependency":
                 return s.Label("dependency-type", row.Text("dependencyType"));
             case "portfolio":
-            case "configuration-draft":
                 return row.Text("name") ?? row.Id;
+            case "configuration-draft":
+            {
+                // Its record number and its change in plain words, never the row ID (QA of wave 5):
+                // "CFG-0002: Add the data domain Desk bookings".
+                string? draftChange = ConfigurationDraftLabel(s, row);
+                string? draftNumber = row.Text("recordNumber");
+                return draftNumber != null && draftChange != null ? draftNumber + ": " + draftChange : draftNumber ?? draftChange ?? "Configuration draft";
+            }
             default:
                 return row.Text("labelAsSeen") ?? row.Text("label") ?? row.Text("name") ?? row.Text("title") ?? ToolScope.EntityName(row.Entity);
         }

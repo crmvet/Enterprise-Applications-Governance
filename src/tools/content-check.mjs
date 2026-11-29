@@ -16,10 +16,11 @@
 //   - an image has no alt text or is not a local image file, an image file is shown by no page, or a binary file
 //     is neither an image (png, jpg, gif, webp) nor a Visio diagram source (vsdx, vssx);
 //   - a file holds a non-ASCII character, an internal marker, a data-store claim or a present-tense product claim
-//     (SOURCES.md holds the source pointers and is not published, so only its working default table is checked).
+//     (the source pointers file, the one file whose first line is POINTER_MARK, holds the source pointers, so only
+//     its working default table is checked).
 //
 // Usage: node tools/content-check.mjs [--root <content dir>] [--seed <guideline.json>] [--chapters <count>] [--no-sources]
-//   --no-sources   for a copy of src/ without content/SOURCES.md (it is not published): skip the working default anchors
+//   --no-sources   for a copy of src/ that has no source pointers file: skip the working default anchors
 // Exit code: 0 clean, 1 findings, 2 usage error.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -59,7 +60,12 @@ for (const { full, rel } of walk(ROOT)) {
   }
   files.set(rel, buf.toString('utf8'));
 }
-const PRIVATE = 'SOURCES.md';
+// The source pointers file is found by its first line, not by its name. It holds the source pointers and the working
+// default anchors, so the hygiene checks after the non-ASCII check skip it, and only its working default table is checked.
+const POINTER_MARK = '<!-- content-check: source pointers -->';
+const pointerFiles = [...files].filter(([, text]) => text.split(/\r?\n/, 1)[0].trim() === POINTER_MARK).map(([rel]) => rel);
+if (pointerFiles.length > 1) fail(pointerFiles.join(', '), `more than one file starts with "${POINTER_MARK}"`);
+const POINTERS = pointerFiles.length > 0 ? pointerFiles[0] : null;
 
 // ---- helpers ----
 const G_RE = /\bG(\d{1,3})\b/g;
@@ -354,10 +360,10 @@ for (const [rel, text] of files) {
 for (const rel of assets) if (IMAGE_EXT.test(rel) && !shown.has(rel)) fail(rel, 'image shown by no page');
 
 // ---- hygiene ----
-// The content files carry no internal markers. SOURCES.md, which is not published, is the one place for them.
+// The content files carry no internal markers. The source pointers file is the one place for them.
 const INTERNAL = [
   [/\bD-\d{2}\b/, 'a decision number'],
-  [/WORKING DEFAULT/, 'a working default marker (keep it in SOURCES.md)'],
+  [/WORKING DEFAULT/, 'a working default marker (keep it in the source pointers file)'],
   [/\bdocs\/(design|plan|product|research|handover)\b/, 'a workspace path'],
   [/\bCC-\d{2}\b/, 'a work item ID'],
   [/\b[COL]\d{2}\b/, 'an entity ID'],
@@ -377,22 +383,22 @@ for (const [rel, text] of files) {
   lines.forEach((line, i) => {
     if (/[^\x00-\x7f]/.test(line)) fail(`${rel}:${i + 1}`, 'non-ASCII character');
   });
-  if (rel === PRIVATE) continue;
+  if (rel === POINTERS) continue;
   lines.forEach((line, i) => {
     for (const [re, what] of [...INTERNAL, ...STORE_CLAIMS]) if (re.test(line)) fail(`${rel}:${i + 1}`, `${what}: "${line.match(re)[0]}"`);
     if (PRESENT_CLAIM.test(line)) fail(`${rel}:${i + 1}`, `a present-tense product claim ("${line.match(PRESENT_CLAIM)[0]}"); say "is designed to"`);
   });
 }
 
-// ---- working default anchors in SOURCES.md ----
+// ---- working default anchors in the source pointers file ----
 let anchorCount = 0;
-if (!files.has(PRIVATE)) {
-  if (!NO_SOURCES) fail(PRIVATE, 'missing (it holds the source pointers and the working default anchors); use --no-sources for a copy without it');
+if (POINTERS === null) {
+  if (!NO_SOURCES) fail('.', `no file starts with "${POINTER_MARK}" (the source pointers file holds the working default anchors); use --no-sources for a copy without it`);
 } else {
-  files.get(PRIVATE).split(/\r?\n/).forEach((line, i) => {
+  files.get(POINTERS).split(/\r?\n/).forEach((line, i) => {
     if (!line.includes('WORKING DEFAULT')) return;
     if (!line.startsWith('|')) return; // prose that names the marker
-    const where = `${PRIVATE}:${i + 1}`;
+    const where = `${POINTERS}:${i + 1}`;
     const marker = line.match(/WORKING DEFAULT \(open design question (\d+)\)/);
     if (!marker) { fail(where, 'malformed marker; use "WORKING DEFAULT (open design question N)"'); return; }
     if (!OPEN_QUESTIONS.has(Number(marker[1]))) fail(where, `question ${marker[1]} is not one of the open questions (${[...OPEN_QUESTIONS].join(', ')})`);
@@ -408,7 +414,7 @@ if (!files.has(PRIVATE)) {
 
 // ---- result ----
 const retired = guidelines.size - activeG.size;
-const anchorNote = files.has(PRIVATE) ? `${anchorCount} working default anchors` : 'no SOURCES.md, anchors not checked';
+const anchorNote = POINTERS !== null ? `${anchorCount} working default anchors` : 'no source pointers file, anchors not checked';
 const summary = `${chapters.size} chapters, ${processes.size} processes, ${guidelines.size} guideline numbers (${activeG.size} active, ${retired} retired), ${linkCount} relative links, ${imageCount} images, ${anchorNote}, root ${ROOT}`;
 if (!findings.length) {
   console.log(`Content check: clean. ${summary}.`);

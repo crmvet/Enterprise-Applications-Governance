@@ -712,9 +712,9 @@ The Document Owner on each O19 row is a person; by default the technical owner.
 
 ### P08 Owner leaves
 
-**Purpose.** Make sure no application is left without an answerable owner: a deputy acts at once, a successor is named before access goes, open approvals move, and agents flagged by Microsoft get a business decision.
+**Purpose.** Make sure no application is left without an answerable owner: a deputy acts at once, a successor is named before access goes, open approvals that wait only on the person move (never a consent or a product role request), and agents flagged by Microsoft get a business decision.
 
-> **As built.** The deputy holds the owner role and may answer that role's requests, and reminders escalate to the deputy. The deputy acting for the leaver and open approvals moving are designed, not built; see [p08-owner-leaves.md](../../architecture/processes/p08-owner-leaves.md).
+> **As built.** The deputy holds the owner role and may answer that role's requests, and reminders escalate to the deputy. From a confirmed leave date, or once the account is disabled or deleted, the person can no longer act: their answer to a request asked of them by name or through an owner role is refused, and each open request that asks only people who can no longer act moves (step 3, B23-15), never a consent or a product role request. The approval runner's flows have not been imported anywhere (a stand-in plays them in the tests), and no reader of Microsoft's agent registry is built; see [p08-owner-leaves.md](../../architecture/processes/p08-owner-leaves.md).
 
 **Decisions it follows.** D-01, D-11, D-15, D-17, D-20.
 
@@ -743,13 +743,13 @@ When the business owner is the one leaving, the default decision right passes th
 
 1. **Detect.** The leave arrives by one of the triggers. An announced leave is recorded with `record_owner_leave`. The engine records it on O05 Principal Reference (columns Directory State and Leaves On, section 5; 28, issue 15) and opens O21 Review rows of type owner check, due now, for every application where that principal holds an owner role.
 2. **Deputy acts.** Until a successor is accepted, reminders, cards and escalations for that owner role go to the deputy (O06 Is Deputy). Each owner role with Requires Deputy needs one (glossary "Deputy").
-3. **Move open approvals.** The engine finds the leaver's pending O10 rows (I-230). It cancels each Power Automate approval and sends a new card to the deputy or another holder of the required role. The cancelled record stays, outcome cancelled.
+3. **Move open approvals.** The engine finds each pending O10 row of a proposed decision that asks only people who can no longer act (I-230). It sets the row's outcome to canceled (the row stays) and opens a new pending row for the same requirement, resolved as a first request is: asked of the person the rule names now (such as the deputy data owner, by name), or of the role's holders who can act, else its deputies who can act, naming the old row as Moved From, with one O24 Audit Entry (approval-moved) per move. The approval runner sends the new row's card. A card already sent cannot be withdrawn, since the Approvals connector has no cancel, and an answer to it is refused with a conflict that names the new row. Never moved: a consent (a proposed owner's, or an intake's named business owner's), a product role request (the members of its Entra groups answer it), and a row also asked of someone who can still act. A row nobody else can answer stays open, and the decision page asks for a successor. The move runs when a confirmed leave is recorded for today or earlier, in the owner check, in the daily due-state refresh and before the runner claims a card. A move approves nothing.
 4. **Name a successor.** The engine proposes an ownership decision: the deputy becomes the holder, or a named successor does. The successor must accept on a card. A new deputy is then required.
 5. **End the old assignment.** On acceptance O06 End On is set on the leaver's rows and new rows start. The leaver's name stays on past decisions, held only as an ID plus a display label (O05; [S21]).
 6. **Access is Entra's job.** Removing the leaver's access happens in Entra and the deployment tools, not in the product (D-11, D-17). An urgent revoke disables the user, not only the group membership, because group team memberships are cached for up to 8 hours [S7].
 7. **Agents.** For an agent owned by the leaver, or flagged as ownerless by Microsoft, the AI lead records keep, reassign, consolidate or retire, with the reason and a link to Microsoft's evidence (sweep proposal wording of D-20). Reassigning the owner in Agent 365 or the sponsor in Entra happens there. Rule-based reassignment needs Agent 365 licenses; manual reassignment does not.
 
-**Records created or changed.** O05 Principal Reference (Directory State, Leaves On, Display Label cleared on erasure); O06 Owner Assignment (End On, new rows); O09 Decision (ownership; agent decisions); O10 Approval Record (cancelled and new); O21 Review (owner check).
+**Records created or changed.** O05 Principal Reference (Directory State, Leaves On, Display Label cleared on erasure); O06 Owner Assignment (End On, new rows); O09 Decision (ownership; agent decisions); O10 Approval Record (canceled and new); O21 Review (owner check).
 
 **Approvals.** Ownership decisions: the successor accepts, the accountable (business owner, or sponsor) approves. Both through S1.
 
@@ -765,7 +765,7 @@ When the business owner is the one leaving, the default decision right passes th
 |---|---|---|
 | Owner check | In the MCP server, delegated, like the gap check | The same |
 | Leaver workflow sample | Logic App calls the custom API `RecordOwnerLeave` as a workload identity with a Workload Grant (C42) | Logic App calls the API endpoint with the same name |
-| Moving approvals | Plug-in marks records; the runner flow cancels and resends | API marks records; the runner flow cancels and resends |
+| Moving approvals | Designed: the plug-in runs the engine's move; the runner flow sends the new card | The API runs the engine's move in one commit; the outbox settles the old request's row as canceled, and the runner sends the new card |
 
 ---
 
@@ -1257,7 +1257,7 @@ S1; the steps above still describe the card path, so this note records what is b
 The update-subject effect (document 25, B25-8) is built, so the steps that say "on acceptance the engine writes" now
 happen, in the same transaction as the acceptance, on every path: the approval runner's answer, a person's answer on
 the decision page (B23-7), and the engine's acceptance for the locked list. A rejected decision changes nothing but
-itself.
+itself. (Amended by B23-15, 2026-11-27: the rejection of the decision a submit opened sends the work back to its draft.)
 
 - **P01 step 7.** Accept registers the application the request names, or creates it, registered, from the request; it
   moves past the Accept gate (Balanced: to prioritize and fund) and the request is completed. Redirect completes the
@@ -1354,3 +1354,230 @@ take the role (document 25, B25-18). The Accept gate counts them, and the accept
 consented. A lowest-tier request the engine accepts with no card waits for the consent too, and a refused consent
 rejects the intake decision. The demo story's order changes accordingly: the named owner accepts the role before the
 application is registered, not after.
+
+### B23-15 P01, P03, P04, P08 and P11: the work goes back, approvals move, linked mode and the configured trigger (built 2026-11-27, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-26, and the tools'
+side document 24, B24-26. This note amends B23-8 where it says that a rejected decision changes nothing but itself.
+
+**P01 step 7, P03 and P11: a rejection sends the work back.**
+
+- **The rejection of the decision a submit opened sends the work back to whoever submitted it,** in the transaction of
+  the answer, on every path: a person's answer on the decision page, the approval runner's outcome route, and a named
+  business owner's refused consent. An intake request goes back to its requester's draft and keeps its named business
+  owner and tier assessment; a change request goes back to its creator's draft; a submitted configuration draft is
+  discarded, and the person revises it as a new draft built from its operations. The decline outcomes stay final: an
+  intake accepted as decline, a change authorization accepted as reject. Reason: the governed AI build loop says
+  "rejected: revise the draft", and P01 step 7 keeps decline as the final no.
+- **A change deployed before its authorization stays submitted** when its authorization is rejected, and P05's
+  missing-approval flag shows it. Reason: deployed work cannot be redrafted.
+- **Who revises.** The requester of an intake and the creator of a change, or their AI client where the Tool Policy lets
+  an AI client submit that kind of record. The approver who rejected cannot resubmit or withdraw the requester's draft.
+  The resubmit opens a new decision with new requests; nothing carries over from the rejected one, and an unchanged
+  resubmit is warned and still goes. Reason: approvers decide on what they see.
+- **Data uses, copy mappings and application drafts** stay where they are, and their pages say who rejected them and
+  why. Every other decision is final when rejected: the decision page tells the proposer that nothing else changed.
+- **Who is told.** The Audit Entry names who the work goes back to, and that person's My work lists the draft first
+  with the words "Sent back". A Teams or Outlook notice is designed only: it needs the notification flow.
+- **Demo steps:** S-20.6 and S-20.7 (an intake sent back and submitted again), S-23.32 and S-23.33 (a change sent back
+  to Priya Castell and submitted again), S-23.34 and S-23.35 (a configuration change discarded and revised as a new
+  draft).
+
+**P08 steps 2 and 3: when an owner can no longer act.**
+
+- **Steps 2 and 3 as built.** A person can no longer act from their confirmed leave date, or once their account is
+  disabled or deleted. Their answer to a by-name or owner role request is refused. Each open request that asks only
+  people who cannot act is canceled and asked again of the deputy or another holder who can act, with a new request
+  that names the canceled one as Moved From; the canceled record stays. A consent, a product role request and a request
+  nobody else can answer are never moved. The move runs when a leave is recorded or confirmed, in the owner check, in
+  the daily refresh and in the approval runner's claim. Nothing is approved by a move: the deputy still decides.
+- **The RACI row "Move open approvals and reviews"** is the engine's work now, not the platform admin's. The platform
+  admin's part is to record or confirm the leave: a leave that a co-owner, the data governance lead or an AI client
+  records is "reported, not confirmed" and moves nothing until the leaving person or a platform admin confirms it.
+  Reason: a co-owner must not be able to move a fellow owner's approvals by naming a date.
+- **The leave date stays private** (B24-14). The decision page, cards, My work and the audit entry say "can no longer
+  answer", never the date or the cause. Only the leaver reads that a leave or account change is on record for them.
+- **The bindings row "Moving approvals"** is built as a pull (B23-6), with no new route. The approval runner's claim has
+  the engine move a request nobody it asked can answer before it leases anything, and counts the moves as
+  `refresh.movedRecords` (they are also counted as canceled and opened). The host's details, each with its reason:
+  1. **An owner role card asks the stored asked set,** less anyone who can no longer act and anyone whose answer already
+     counts. It falls back to the live holders who can act, else the deputies who can act, when no set is stored or
+     everyone who can act already counts. Reason: it keeps the two-answer behavior and never asks a person who cannot
+     act.
+  2. **The outcome route judges "cannot act" on the respondedOn day,** for owner role and by-name requests only, never
+     for a product role. An answer relayed from such a person is recorded as from someone who does not hold the role,
+     so it never counts. Reason: an answer given before the leave date was given while the person could act, and it
+     matches the engine's answer step 4a.
+  3. **A late answer to a moved request is still the engine's 409** (`approval.outcome-final`); the host only names the
+     newest request through the Moved From chain, and the child flow does not give the request back for a 409. Reason:
+     the engine stays the only judge.
+  4. **The outbox keeps no "moved" state or count;** a moved request's row reads `cancelled`. Reason: no migration, and the
+     decision page shows the move.
+  5. **The claim's refresh summary gains `movedRecords`.** Reason: the runner sees moves without a new route.
+  6. **The card's fixed words:** "This request is asked again, because the person first asked can no longer answer it."
+     A card already sent cannot be withdrawn, because the Approvals connector has no cancel.
+- **Demo steps:** S-23.37, the last step of the suite, because the person who leaves, Hugo Brandvold, answers in earlier
+  S-23 steps. S-22.4's answer names when the approvals that ask the leaver move.
+- **Designed only:** the Entra ID Governance leaver workflow sample, a live Entra read in the owner check, and the
+  deputy's Teams or Outlook notice.
+
+**P03 linked mode, steps 1 to 3.**
+
+- **Step 1.** The mode is the most specific setting row on the portfolio path of the change's application, copied onto
+  the change when it is created and never changed. In linked mode the change takes the change tool's number and link,
+  and its submit asks nobody: "Submitted. Nobody is asked here: the change tool authorizes this change."
+- **Step 2.** The change tool's step reports the authorization through the record endpoint
+  (`POST /api/change-authorizations`, app role `ChangeAuthorization.Record`, and a Workload Grant for
+  `authorization-reporter`), or a person who holds an attester role attests it on the change page, with the change
+  tool's link. The confirmation request of the design becomes that attestation on the page, as D-38 made the decision
+  page the place an approval is answered. In Balanced the attesters are the business owner (the accountable letter for
+  change authorization) and the change manager. AI never attests: the attestation is served only to a person in the web
+  app. A recorded number alone never counts.
+- **Step 3.** The missing-approval flag of a deployment record that arrives later reads the facts. A record already
+  written keeps its flag, and a person may propose an exception for it as before.
+- **Samples.** `src/samples/itsm-steps/` holds a bash and a PowerShell step that call the route, fail soft, retry with
+  the same key and send no stored secret, tested against the local stand-in. A vendor's own outbound step, such as a
+  ServiceNow business rule, is designed only.
+- **Demo steps:** S-05.7 (a change in the linked portfolio, Customer services in the demo binding), S-05.8 (the change
+  tool reports, on a local run only, through `demo local itsm-report`) and S-05.9 (the change manager attests).
+
+**P04 step 1: a configured trigger opens the review.**
+
+- **When an acceptance fixes an application's tier answers,** the engine opens the reviews those answers name (C10
+  Triggers Json), in the same transaction: a tier decision about a registered application, and an accepted intake that
+  registers one. The review's Trigger is "tier answer trigger", it falls due after `review-request-due-days` from the
+  person's day, and it is routed as a requested review of its type is. A review of the type that is still due is
+  reused. Answers alone open nothing. Reason: draft answers change, and an AI client must not be able to open reviews
+  by answering.
+- **The pages say why it exists:** "Opened by the rules: <question>: <answer>", on the Reviews list, the review page and
+  the architect's My work.
+- **Designed only:** the other P04 triggers (a change to a shared component with dependants, an exception) and the
+  architect's Teams or Outlook notice.
+- **Demo step:** S-06.7, which reads only.
+
+**Fix round 1 of wave 5** (2026-11-28, D-41). P03 linked mode: a change keeps the mode of its application's
+portfolio and never moves to an application of the other mode; an attestation is judged by the separation rules in
+force for change authorization, so the creator of a tier 3 change does not attest it in Balanced; once the change
+tool's step has reported, its report decides, and an attestation can still remove the authorization, never grant it;
+the change tool's report names the change's own number; an owner who can no longer act does not attest. P08: a
+confirmed leave stays as it is until a platform admin changes it (the leaving person may only bring it earlier), and
+the successor answers a request that stayed once their ownership decision is accepted. The reasons are in document 25,
+B25-26.
+
+**Fix round 3 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason.
+
+- **P08 step 2, the Confirm the leave sheet** keeps the variant it opened as, so the answer stays under "Confirm the
+  leave" after the page reads the now-confirmed leave again. Reason: the sheet's title changed to "Record a leave" under
+  the answer.
+- **P08 step 3 has one wording** for a leave still ahead, in the check and in the answer, on MCP and in the web app:
+  "Open approvals that wait only on <person> move on <day>, through the daily check.", and "would move" in a check.
+  Reason: the check and the answer said the same fact two ways (`OwnerLeaveToolTests` pins both; e2e step S-22.4).
+- **P01 step 7 and P03, the words after a rejection.** After a write, the answer says once whether it counts: the
+  engine's summary says it, so "Your answer counts toward the approval." is left out. The decision page says where the
+  work went once, in the alert at the top. My work's sent-back line names the rejection's day ("... rejected DEC-0204
+  on 28 Nov 2026 ..."), as the Intake list does. Reason: the page said the same thing two and three times, and My work
+  had no date.
+- **P03 linked mode, step 2.** The change page offers "Attest the authorization" only to a person the engine would let
+  attest: the same can-act and separation rules as the write, so the creator of a tier 3 linked change in Balanced is
+  not offered it. Reason: the page offered it, and the engine then refused it with `change.attester-separation`
+  (document 25, B25-26). "Can still act" applies to an owner role only: a change manager through a group whose
+  confirmed leave has begun is still offered it and the write takes it
+  (`LinkedChangeTests.AProductRoleAttesterPastALeaveDateStillAttests`).
+- **P08: the processes overview, the P08 introduction and the build log** (settle round) say what moves when an owner can no longer act as P08 step 3 does:
+  each open request that asks only them by name or through an owner role is asked again, a consent and a product role
+  request never move, and only their answer by name or through an owner role is refused. Reason: the line said all
+  their open requests move and their answer is refused, which a consent, a product role request and a product role
+  holder's answer contradict (`OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove`; fixture
+  `approval-answer/product-role-holder-who-cannot-act-allowed`).
+- **P08 in the urgent revoke procedure** (third settle round). Step 4 of "How fast a change takes effect" on the sign-in
+  and security page says the same: the engine moves each open request that asks only that person, by name or through
+  an owner role, and a consent and a product role request never move. Reason: wave 5 rewrote that line with the same
+  unscoped "moves the person's open approval requests" the settle round had fixed elsewhere.
+- **P08 step 3, the move's own key** (third settle round). A caller can no longer send the key the engine gives a
+  move, `approval-moved|` and the request's ID, so a leave that moves a request is never stopped by a key someone took
+  first (document 25, B25-26, "The engine's own keys are reserved too";
+  `OwnerLeaveApprovalTests.AKeyInTheMovesOwnFormIsRefusedAndTheLeaveStillMoves`).
+
+**Fix round 4 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason.
+
+- **P08 step 3, said the same way everywhere.** The application owner and platform admin guides, the concepts page,
+  the MCP tools page, the Azure adapter's README, two engine comments and the `record_owner_leave` and
+  `run_owner_check` contract texts now say what P08 step 3 says: a request moves only when it asks only people who
+  can no longer act, a request also asked of someone who can still act stays where it is, and a consent and a product
+  role request never move. Reason: those lines still said that every open request of the person moves
+  (`MoveUnanswerableRequests` moves a request only when nobody it asked can act, and skips a consent and a request
+  through a product role; `OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove`,
+  `OwnerLeaveApprovalTests.WhileOneAskedPersonCanActNothingMoves`).
+- **The data owner's move, as tested.** The data owner guide said that a data request is only designed to move and
+  that no test checks it. `OwnerLeaveApprovalTests.ADataOwnerRequestNamedToALeaverIsAskedAgainOfTheDeputyByName`
+  checks it: the request asked by name of a data owner whose confirmed leave has begun is canceled, the new request
+  names it as Moved From and asks the deputy data owner by name, and the decision stays proposed. The guide and the
+  data taxonomy page now say so, and say that the request moves only when it asks only that person.
+
+**Fix round 4 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason.
+
+- **What never moves is said where a leave moves nothing yet** (P08 step 3). `record_owner_leave`'s answer for a leave
+  still ahead adds "A consent and a product role request never move, and a request nobody else can answer stays open."
+  after the day the open approvals move. For a leave whose day has come with nothing to move it says "No open approval
+  moves. A consent and a product role request never move, and no other open approval waits only on <person>." instead of
+  "No open approval waits only on <person>." The web app's leave words say the same sentence (`NEVER_MOVES` in
+  `data/meanings.ts`): the Owners page's leavers note and each holder's line, the person page's note, the Record a leave
+  and Confirm the leave sheets, and the leave check. The `record_owner_leave` output contract (`approvalsMoveOn`,
+  `movedApprovals`), the P08 tools table, the platform admin guide, the S-22.4 and S-23.37 Say lines and the code
+  comments that said "their open approvals move" are scoped the same way. Reason: a consent asked by name of the person
+  never moves (`MoveUnanswerableRequests` skips it, so it is in no move list) and the person's own answer to it is
+  refused, so it stays open; the words said that nothing waited on the person, and that every open approval of theirs
+  moves. Tests: `OwnerLeaveToolTests.AFutureLeaveSaysWhenTheApprovalsMoveAndTheRefreshMovesThemOnItsDay` and
+  `OwnerLeaveToolTests.ALeaveTodayWithNothingToMoveSaysWhatNeverMoves`, and the web app's `owners-reviews/wave5.test.ts`
+  and `data/writes.wave5.test.ts`.
+- **The refusal says what happens to the request.** A person who can no longer act reads, on a consent, "A consent is
+  never asked of anyone else, so it stays open.", and on any other request "When nobody else it asked can answer it,
+  the engine asks someone who can, if there is someone." Both still start "You can no longer answer this request".
+  Reason: the refusal said "The engine asks someone who can answer it.", which is false for a consent and for a request
+  nobody else can answer (document 25, B25-26).
+
+**Fix round 5 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason.
+
+- **P08 says what is built** (P08's As-built note, step 3 and its bindings row). The note says that a person who can
+  no longer act is refused on a request asked of them by name or through an owner role, and that each open request
+  that asks only people who can no longer act moves, never a consent or a product role request; what is not done is
+  importing the approval runner's flows (they exist as a template, played by a stand-in in the tests) and a reader of
+  Microsoft's agent registry. Step 3 says what
+  `MoveUnanswerableRequests` does: a pending row of a proposed decision that asks only people who can no longer act is
+  canceled and asked again of the role's holders who can act, else its deputies who can act, and the new row names it
+  as Moved From, with one approval-moved Audit Entry per move. A card already sent stays, and an answer to it is a
+  conflict that names the new row. A consent, a product role request and a row also asked of someone who can still act
+  never move, and a row nobody else can answer stays open. The Azure binding row says the API runs the move in one
+  commit. Reason: the note said the move is designed, not built, and step 3 said every pending row of the leaver is
+  canceled and sent again as a card, against this note's own parts and the P08 process page.
+- **The playbook and guide A2 scope the move the same way.** In the playbook, P08's purpose and step 3, chapter 2's P08
+  line and chapter 12's decision rights table say that only the open approvals that wait only on people who can no
+  longer act move, never a consent or a product role request, and step 3 that a request also asked of someone who can
+  still act stays. Guide A2, step 4, says that once the leave for today counts, or the owner check finds the account
+  disabled, an owner role request that asks only that person moves; that a product role request and a consent never
+  move; and that a request nobody else can answer stays. Reason: the playbook gave no scope, and A2 said such a request
+  waits until it expires, as before wave 5
+  (`OwnerLeaveToolTests.RecordOwnerLeaveTodayMovesTheOpenApprovalsAndSaysWhere`,
+  `OwnerLeaveToolTests.RunOwnerCheckThatFindsADisabledOwnerMovesTheirApprovals`,
+  `OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove` and
+  `OwnerLeaveApprovalTests.WhileOneAskedPersonCanActNothingMoves`).
+- **The second pass's first part is scoped.** It now reads "What never moves is said where a leave moves nothing
+  yet": the sentence is in `record_owner_leave`'s answers for a leave still ahead and for a leave with nothing to move,
+  and on the web app's leave lines. A leave today that moves requests and `run_owner_check` say how many moved and how
+  many stay, and `run_due_state_refresh` says only how many moved, all without it. Reason: the heading said the words
+  come with every move.
+
+**Fix round 5 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason.
+
+- **What never moves, in the last lines that left it out.** The Azure binding's status page (its summary, the wave 5
+  heading and the claim's refresh) and the daily refresh step of the processes README now say that a consent and a
+  product role request never move. Reason: they said a request moves whenever the person asked can no longer act, and
+  that the claim's refresh and the daily refresh move any request nobody it asked can answer, while
+  `MoveUnanswerableRequests` skips a consent and a product role request.
+- **When a request nobody else can answer moves** (the playbook's P08 step 3). It stays open; once the successor's
+  ownership decision is accepted, the next move asks the successor, unless the request has expired first. Reason: the
+  step said it stays open until a successor is named, but the successor must accept first (P08 step 4).
+- **This note's third part of fix round 5 is corrected.** `run_due_state_refresh` says only how many moved;
+  `record_owner_leave` for a leave today and `run_owner_check` also say how many stay.

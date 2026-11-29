@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-change-deployed-stays-submitted-skipped",
+  "description": "A deployment record already names the change when its authorization is rejected: deployed work cannot be redrafted, so the change stays submitted, its authorization reads rejected, and the engine warns. The rejection is still written.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-34",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "change-authorization",
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-5",
+      "outcome": "authorize"
+    },
+    "subject": {
+      "changeRequest": {
+        "id": "fixture-change-5",
+        "statusMeaning": "submitted",
+        "authorizationDecision": "fixture-decision-34",
+        "createdByPrincipal": "fixture-person-1"
+      },
+      "changeDeployed": true
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": []
+    },
+    "reasons": [
+      {
+        "code": "subject.change-skipped",
+        "severity": "warning",
+        "ref": "fixture-change-5"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "product-mcp-clients",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The second MCP client check: the official MCP TypeScript SDK client against a local product server, over Streamable HTTP. Exact pinned versions only.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test check.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1"
+  }
+}

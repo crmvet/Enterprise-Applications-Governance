@@ -95,9 +95,11 @@ public static class ApprovalRunnerEndpoints
             linkOnly);
 
         // First the engine brings the due approvals up to date, as the approval runner: it expires what passed its
-        // Expires On, cancels what a settled decision still holds open, and opens the restarts. Its own commits settle
-        // and add the outbox rows, so the claim below sees the result.
-        var refresh = new ApprovalRefresh(runtime, call.Identity, call.Logger);
+        // Expires On, cancels what a settled decision still holds open, opens the restarts, and moves a request nobody it
+        // asked can answer any more to someone who can (document 23, P08 step 3; document 25, B25-26), so no card goes
+        // to a person who can no longer act. Its own commits settle and add the outbox rows (a move settles the old row
+        // as canceled and opens the new one in the same commit), so the claim below sees the result.
+        var refresh = new ApprovalRefresh(runtime, call.Identity, call.Logger, records);
         refresh.Due(call.Options.MaxRefresh);
 
         var items = new List<JsonTreeNode>();
@@ -135,14 +137,15 @@ public static class ApprovalRunnerEndpoints
         }
 
         call.Logger.LogInformation(
-            "Approval runner claimed {Claimed} item(s) for {LeaseSeconds} seconds; {Settled} item(s) needed no card. The refresh brought {Decisions} decision(s) up to date: {Expired} record(s) expired, {Cancelled} canceled, {Opened} opened.",
+            "Approval runner claimed {Claimed} item(s) for {LeaseSeconds} seconds; {Settled} item(s) needed no card. The refresh brought {Decisions} decision(s) up to date: {Expired} record(s) expired, {Cancelled} canceled, {Opened} opened, {Moved} of them asked again because nobody first asked can answer any more.",
             items.Count,
             lease,
             settled,
             refresh.Decisions,
             refresh.Expired,
             refresh.Cancelled,
-            refresh.Opened);
+            refresh.Opened,
+            refresh.Moved);
         JsonTreeNode data = Js.Obj(
             ("items", Js.Arr(items)),
             ("leaseSeconds", JsonTreeNode.FromInt64(lease)),
@@ -376,21 +379,25 @@ public static class ApprovalRunnerEndpoints
     }
 
     // The engine's approval refresh, run as the approval runner (the caller of the claim): the engine finds the decisions
-    // with approval work due and, decision by decision, writes expired or cancelled and opens the restarts (document 23,
-    // S1 step 9 and S2 step 1). Every write is the engine's own; the host only asks and counts. A refused or failed
-    // refresh is logged with its reason code and left for the next claim: it never stops the claim.
+    // with approval work due and, decision by decision, writes expired or cancelled, opens the restarts, and moves the
+    // requests nobody they asked can answer any more (document 23, S1 step 9, S2 step 1 and P08 step 3). Every write is
+    // the engine's own; the host only asks and counts. A move is counted as one canceled and one opened record, and as
+    // moved: an opened record that names a Moved From. A refused or failed refresh is logged with its reason code and
+    // left for the next claim: it never stops the claim.
     private sealed class ApprovalRefresh
     {
         private readonly EngineRuntime _runtime;
         private readonly CallerIdentity _runner;
         private readonly ILogger _logger;
+        private readonly IRecordReader _records;
         private readonly HashSet<string> _done = new(StringComparer.Ordinal);
 
-        public ApprovalRefresh(EngineRuntime runtime, CallerIdentity runner, ILogger logger)
+        public ApprovalRefresh(EngineRuntime runtime, CallerIdentity runner, ILogger logger, IRecordReader records)
         {
             _runtime = runtime;
             _runner = runner;
             _logger = logger;
+            _records = records;
         }
 
         public int Decisions { get; private set; }
@@ -400,6 +407,9 @@ public static class ApprovalRunnerEndpoints
         public int Cancelled { get; private set; }
 
         public int Opened { get; private set; }
+
+        // The opened records that ask again a request nobody it asked can answer any more (O10 Moved From).
+        public int Moved { get; private set; }
 
         // Refreshes up to max decisions the engine lists as due, in its order.
         public void Due(int max)
@@ -440,7 +450,9 @@ public static class ApprovalRunnerEndpoints
             Decisions++;
             Expired += Strings(outcome.Payload, "expiredRecordIds").Count;
             Cancelled += Strings(outcome.Payload, "cancelledRecordIds").Count;
-            Opened += Strings(outcome.Payload, "openedRecordIds").Count;
+            IReadOnlyList<string> opened = Strings(outcome.Payload, "openedRecordIds");
+            Opened += opened.Count;
+            Moved += opened.Count(o => _records.Get("approval-record", o)?.Text("movedFrom") != null);
         }
 
         public JsonTreeNode Summary()
@@ -449,7 +461,8 @@ public static class ApprovalRunnerEndpoints
                 ("decisions", JsonTreeNode.FromInt64(Decisions)),
                 ("expiredRecords", JsonTreeNode.FromInt64(Expired)),
                 ("cancelledRecords", JsonTreeNode.FromInt64(Cancelled)),
-                ("openedRecords", JsonTreeNode.FromInt64(Opened)));
+                ("openedRecords", JsonTreeNode.FromInt64(Opened)),
+                ("movedRecords", JsonTreeNode.FromInt64(Moved)));
         }
 
         private static IReadOnlyList<string> Strings(JsonTreeNode? payload, string name)

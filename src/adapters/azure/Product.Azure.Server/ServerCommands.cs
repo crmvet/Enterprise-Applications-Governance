@@ -18,8 +18,11 @@ namespace Product.Azure.Server;
 
 /// <summary>
 /// The local server's commands besides running: <c>seed</c> (a fictional demo into an empty store), <c>migrate</c> (the
-/// Azure SQL scripts, as a deployment identity) and <c>schema-script</c> (the generated table script). Each reads the same
-/// configuration as the server (appsettings, environment variables, the remaining command line arguments).
+/// Azure SQL scripts, as a deployment identity), <c>bootstrap</c> (version 1 of an install, accepted by the person named),
+/// <c>upgrade-configuration</c> (the upgrade draft to the presets this build ships), <c>schema-script</c> (the generated
+/// table script) and <c>refresh-due-states</c>. Each reads the same configuration as the server (appsettings, environment
+/// variables, the remaining command line arguments). The install commands have no HTTP route: before version 1 no role
+/// is bound, so the person who can run migrate against the database holds the install right.
 /// </summary>
 public static class ServerCommands
 {
@@ -37,6 +40,14 @@ Commands:
   migrate         Apply the Azure SQL scripts as the signed-in deployment identity:
                     --connection <name>  connection string name, default Product
                     --app-identity <n>   database user name of the app's managed identity
+  bootstrap       Install version 1 of the configuration on an empty store, accepted by the person named:
+                    --preset <key>       shipped full preset (required)
+                    --overlay <key>      overlay preset, repeatable
+                    --binding <file>     client binding patch: the product roles bound to the Entra groups (required)
+                    --decider <id>       Entra object ID of the person who accepts version 1 (required)
+  upgrade-configuration
+                  Propose the upgrade to the presets this build ships as one upgrade draft (document 21, section 4.9):
+                    --dry-run            plan and validate the upgrade and write nothing
   schema-script   Write the table script generated from the logical model:
                     --out <file>         output file, default standard output
   refresh-due-states
@@ -83,6 +94,81 @@ Commands:
         SeedResult result = ProductSeeding.SeedDemo(store, catalog, preset, overlays, binding, rows, validatedOn, DateTime.UtcNow);
         output.WriteLine("Seeded " + ((Product.Engine.Runtime.Ports.IRecordStore)store).StoreId + ": " + result.ConfigurationSetKey + " version " + result.VersionNumber + " (" + result.ContentHash + "), " + result.RowsSeeded + " rows.");
         return 0;
+    }
+
+    /// <summary>
+    /// Bootstraps version 1 of an install on an empty store, as the person named by <c>--decider</c>, with this command
+    /// as performer (document 21, section 4.8). Runs in any environment: it is the install path, not a demo. Refuses a
+    /// store that already has a version. Returns the process exit code.
+    /// </summary>
+    public static int Bootstrap(string[] args, TextWriter output)
+    {
+        (Dictionary<string, List<string>> options, string[] configurationArgs) = Parse(args, "--preset", "--overlay", "--binding", "--decider");
+        string? preset = One(options, "--preset");
+        string? bindingFile = One(options, "--binding");
+        string? decider = One(options, "--decider");
+        if (preset == null || bindingFile == null || decider == null)
+        {
+            output.WriteLine("bootstrap needs --preset, --binding and --decider: version 1 is the presets the installer chose, the product roles bound to the groups, and the person who accepts it.");
+            return 1;
+        }
+
+        List<string> overlays = options.TryGetValue("--overlay", out List<string>? list) ? list : new List<string>();
+        (IConfiguration configuration, IHostEnvironment environment) = Configuration(configurationArgs);
+        string bindingPath = Path.GetFullPath(bindingFile);
+        if (!File.Exists(bindingPath))
+        {
+            output.WriteLine("The client binding patch " + bindingPath + " does not exist.");
+            return 1;
+        }
+
+        JsonTreeNode binding;
+        try
+        {
+            binding = ProductSeeding.ReadJson(bindingPath);
+        }
+        catch (FormatException e)
+        {
+            output.WriteLine("The client binding patch " + bindingPath + " is not JSON: " + e.Message);
+            return 1;
+        }
+
+        PresetCatalog catalog = PresetCatalog.Load(new[] { FromBase(configuration["Product:PresetsPath"] ?? "presets") });
+        using IProductStore store = ServerStore.Create(configuration, environment);
+        InstallOutcome outcome = ProductInstall.Bootstrap(store, catalog, preset, overlays, binding, decider);
+        foreach (string line in outcome.Lines)
+        {
+            output.WriteLine(line);
+        }
+
+        return outcome.Succeeded ? 0 : 1;
+    }
+
+    /// <summary>
+    /// Compares the configuration in force with the presets this build ships (document 21, section 4.9) and, when the
+    /// seeds differ, has the engine propose the upgrade as one upgrade draft it creates itself; configuration admins then
+    /// submit and accept it like any change. With <c>--dry-run</c> it plans, validates and writes nothing. While an
+    /// upgrade draft is open, it returns that draft. Returns the process exit code: 0 when it proposed or planned an
+    /// upgrade, found nothing to upgrade or found a draft open, 1 otherwise.
+    /// </summary>
+    public static int UpgradeConfiguration(string[] args, TextWriter output)
+    {
+        bool dryRun = args.Any(a => string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase));
+        (IConfiguration configuration, IHostEnvironment environment) = Configuration(args.Where(a => !string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase)).ToArray());
+        PresetCatalog catalog = PresetCatalog.Load(new[] { FromBase(configuration["Product:PresetsPath"] ?? "presets") });
+        using IProductStore store = ServerStore.Create(configuration, environment);
+        InstallOutcome outcome = ProductInstall.CompareForUpgrade(store, catalog, dryRun);
+        if (dryRun)
+        {
+            output.WriteLine("Dry run of the configuration upgrade, nothing written:");
+        }
+
+        foreach (string line in outcome.Lines)
+        {
+            output.WriteLine(line);
+        }
+
+        return outcome.Succeeded ? 0 : 1;
     }
 
     /// <summary>Applies the Azure SQL migrations. Returns the process exit code.</summary>

@@ -1,0 +1,159 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-tier-restricted-answer-opens-architecture-review-allowed",
+  "description": "A tier decision about a registered application is accepted, and its tier assessment answers Sensitive data: Restricted, which names the architecture review (C10 Triggers Json). The engine opens the review in the same transaction: Trigger tier answer trigger, due the person's day plus review-request-due-days (14 in Balanced), with the question and answer in its Description, and one review-triggered Audit Entry.",
+  "tags": [
+    "update-subject",
+    "review-trigger"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "after": {
+      "status": "decision-accepted"
+    },
+    "nestedEffect": "accept-decision",
+    "rowId": "fixture-decision-61"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "tier",
+      "subjectKind": "business-application",
+      "subjectApplication": "fixture-app-1",
+      "outcome": "raise",
+      "proposedChangesJson": {
+        "tierKey": "tier-3"
+      }
+    },
+    "acceptance": {
+      "basis": "approvals-satisfied",
+      "approvalStatusOutcome": "satisfied"
+    },
+    "subject": {
+      "application": {
+        "id": "fixture-app-1",
+        "statusMeaning": "registered",
+        "tier": "tier-2",
+        "applicationKind": "power-platform-app"
+      },
+      "tierAssessment": {
+        "id": "fixture-assessment-1",
+        "computedTier": "tier-3",
+        "answersJson": [
+          {
+            "questionKey": "data-change",
+            "answerKey": "reads-only"
+          },
+          {
+            "questionKey": "failure-impact",
+            "answerKey": "little"
+          },
+          {
+            "questionKey": "reach",
+            "answerKey": "small-team"
+          },
+          {
+            "questionKey": "sensitivity",
+            "answerKey": "restricted"
+          }
+        ]
+      },
+      "newRowIds": [
+        "fixture-review-1"
+      ],
+      "personDay": "2026-11-27"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "decision-accepted"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Business Application",
+          "operation": "update",
+          "rowId": "fixture-app-1",
+          "columns": {
+            "tier": "tier-3",
+            "tierDecision": "fixture-decision-61"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Tier Assessment",
+          "operation": "update",
+          "rowId": "fixture-assessment-1",
+          "columns": {
+            "tierDecision": "fixture-decision-61"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-updated"
+          }
+        },
+        {
+          "kind": "open-review",
+          "entity": "Review",
+          "operation": "create",
+          "rowId": "fixture-review-1",
+          "columns": {
+            "businessApplication": "fixture-app-1",
+            "description": "Opened by the rules: Sensitive data: Restricted.",
+            "dueOn": "2026-12-11",
+            "reviewType": "architecture",
+            "status": "review-due",
+            "trigger": "tier-answer-trigger"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "review-triggered",
+            "rowId": "fixture-review-1",
+            "entityName": "Review",
+            "changedValuesJson": {
+              "answers": [
+                "sensitivity/restricted"
+              ],
+              "basisDecision": "fixture-decision-61",
+              "foundOpen": false,
+              "reviewType": "architecture"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

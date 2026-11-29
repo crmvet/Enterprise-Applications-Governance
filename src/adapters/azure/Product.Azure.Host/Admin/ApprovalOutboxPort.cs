@@ -9,6 +9,13 @@ namespace Product.Azure.Host;
 /// B24-22): one row by its Approval Record, a retry of a failed or long-sent row, and the close of a row whose request is
 /// settled. The outbox is a host table the engine knows nothing of, so the host gives this port to the backend. Every change
 /// is the outbox's own compare and set, so a retry never races the approval runner.
+/// <para>
+/// A request the engine moved, because nobody it asked can answer it any more (document 23, P08 step 3), reads canceled
+/// here: the engine canceled it and opened a new request in its place in the same commit, which also settled this row and
+/// opened the new request's row. Canceled is a closed state, so a retry of a moved request's card is refused, and the new
+/// request's own row is the one the runner sends. The outbox keeps no "moved" state of its own; the decision page shows
+/// the move from the Approval Records (Moved From).
+/// </para>
 /// </summary>
 public sealed class ApprovalOutboxPort : IApprovalOutboxPort
 {

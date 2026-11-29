@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-intake-returns-to-draft-allowed",
+  "description": "The engine rejects the intake decision the request's submit opened (its Triage Decision). The intake request goes back to the requester's draft. Only the status changes: Triage Decision keeps naming the rejected decision, and the named business owner stays.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-40",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "intake",
+      "subjectKind": "intake-request",
+      "subjectIntakeRequest": "fixture-intake-5",
+      "outcome": "accept"
+    },
+    "subject": {
+      "intake": {
+        "id": "fixture-intake-5",
+        "statusMeaning": "submitted",
+        "triageDecision": "fixture-decision-40",
+        "requester": "fixture-person-1",
+        "businessOwner": "fixture-person-3",
+        "title": "Spare parts returns"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "update-subject",
+          "entity": "Intake Request",
+          "operation": "update",
+          "rowId": "fixture-intake-5",
+          "columns": {
+            "status": "intake-draft"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-returned",
+            "entityName": "Intake Request",
+            "rowId": "fixture-intake-5",
+            "changedValuesJson": {
+              "basisDecision": "fixture-decision-40",
+              "changes": [
+                {
+                  "entity": "Intake Request",
+                  "operation": "update",
+                  "rowId": "fixture-intake-5",
+                  "columns": {
+                    "status": "intake-draft"
+                  }
+                }
+              ],
+              "returnedTo": "fixture-person-1"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

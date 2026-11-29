@@ -53,9 +53,10 @@ before; the script names what to look for.
 - **Page and clicks:** More, Work, Documents (`/app/documents`), then the Stale view.
 - **Say:** "Which required documents are missing, stale or waiting to be confirmed, and which gate needs each.
   Missing is worked out from the rules, never stored."
-- **Proof on screen:** on a fresh store the figures Missing 2, Stale 3, Drafts to confirm 3 and Current 56. After the
-  15-minute run, Stale is 2 (S-04.9 confirmed the runbook) and Missing 3 (S-06.4 met the Design gate of Claims Triage
-  Agent, so it reached the build stage, where its wiki page is required). "Stale documents" lists the Wiki pages of
+- **Proof on screen:** on a fresh store the figures Missing 3, Stale 3, Drafts to confirm 3 and Current 56 (the
+  missing ones include the architecture decision record of Contract Clause Finder, which tier 3 asks for since the
+  demo director raised its tier). After the 15-minute run, Stale is 2 (S-04.9 confirmed the runbook) and Missing 4
+  (S-06.4 met the Design gate of Claims Triage Agent, so it reached the build stage, where its wiki page is required). "Stale documents" lists the Wiki pages of
   Legacy Timesheet App and Safety Findings Tracker. "Which gate needs each": "Runbook. Needed current for the Go-live
   gate, at Tier 2 and Tier 3."
 - **Reset:** nothing.

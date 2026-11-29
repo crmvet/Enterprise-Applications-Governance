@@ -31,6 +31,7 @@
         "documentsStale",
         "approvals",
         "notices",
+        "subjectsReturned",
         "failed",
         "more"
       ],
@@ -267,7 +268,8 @@
             "decisions",
             "expiredRecordIds",
             "cancelledRecordIds",
-            "openedRecordIds"
+            "openedRecordIds",
+            "moved"
           ],
           "properties": {
             "decisions": {
@@ -296,6 +298,37 @@
                 "x-entity": "O10 Approval Record"
               },
               "description": "The restarts. Empty on a dry run."
+            },
+            "moved": {
+              "type": "array",
+              "description": "The requests this run opened in place of open requests nobody they asked could answer any more (P08). Empty on a dry run.",
+              "items": {
+                "type": "object",
+                "required": [
+                  "approvalRecordId",
+                  "movedFrom",
+                  "decisionId",
+                  "recordUrl"
+                ],
+                "properties": {
+                  "approvalRecordId": {
+                    "$ref": "../common.schema.json#/$defs/id",
+                    "x-entity": "O10 Approval Record"
+                  },
+                  "movedFrom": {
+                    "$ref": "../common.schema.json#/$defs/id",
+                    "x-entity": "O10 Approval Record"
+                  },
+                  "decisionId": {
+                    "$ref": "../common.schema.json#/$defs/id",
+                    "x-entity": "O09 Decision"
+                  },
+                  "recordUrl": {
+                    "$ref": "../common.schema.json#/$defs/recordUrl"
+                  }
+                },
+                "additionalProperties": false
+              }
             }
           },
           "additionalProperties": false
@@ -464,6 +497,41 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "recordUrl": {
+                "$ref": "../common.schema.json#/$defs/recordUrl"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "subjectsReturned": {
+          "type": "array",
+          "description": "Requests and configuration drafts an earlier build left submitted under their rejected submit decision, sent back by this run as a rejection now does (document 25, B25-26). A rerun sends back nothing twice.",
+          "items": {
+            "type": "object",
+            "required": [
+              "decisionId",
+              "entity",
+              "rowId",
+              "label",
+              "recordUrl"
+            ],
+            "properties": {
+              "decisionId": {
+                "$ref": "../common.schema.json#/$defs/id",
+                "x-entity": "O09 Decision"
+              },
+              "entity": {
+                "$ref": "../common.schema.json#/$defs/key",
+                "description": "The entity key: intake-request, change-request or configuration-draft."
+              },
+              "rowId": {
+                "$ref": "../common.schema.json#/$defs/id"
+              },
+              "label": {
+                "type": "string",
+                "x-untrusted": true
               },
               "recordUrl": {
                 "$ref": "../common.schema.json#/$defs/recordUrl"

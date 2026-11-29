@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "approval-answer",
+  "case": "deputy-answers-while-the-holder-can-act-allowed",
+  "description": "The deputy business owner answers an owner role request while the holder can still act: a deputy may answer an owner role request (P08 step 2), and the move of open approvals changes nothing for a person who can act.",
+  "tags": [
+    "owner-leave"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-23T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "approvalRecordId": "fixture-approval-1",
+    "answer": "approve",
+    "hasReason": false
+  },
+  "facts": {
+    "record": {
+      "outcome": "pending",
+      "approvalRuleKey": "go-live-tier-3-owner",
+      "requiredOwnerRoleKey": "business-owner"
+    },
+    "decisionStatus": "proposed",
+    "scope": {
+      "decisionTypeKey": "go-live",
+      "tierKey": "tier-3"
+    },
+    "parties": {
+      "proposerPrincipalId": "fixture-person-9"
+    },
+    "ownerRoleKeys": [
+      "business-owner"
+    ],
+    "responderCannotAct": false
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "heldOwnerRoleKey": "business-owner"
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

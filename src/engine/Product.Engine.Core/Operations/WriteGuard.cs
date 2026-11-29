@@ -226,7 +226,11 @@ public sealed class WriteRequest
         ApprovalAnswerBasis? approvalAnswer = null,
         SubjectFacts? subject = null,
         ReviewOutcomeFact? reviewOutcome = null,
-        DataWriteFacts? data = null)
+        DataWriteFacts? data = null,
+        JsonTreeNode? parent = null,
+        ChangeAuthorizationFact? changeAuthorization = null,
+        string? draftReason = null,
+        ChangeManagementMode? applicationChangeMode = null)
     {
         if (string.IsNullOrEmpty(entity))
         {
@@ -241,6 +245,11 @@ public sealed class WriteRequest
         if (before != null && before.Kind != JsonTreeKind.Object)
         {
             throw new ArgumentException("Before is a JSON object of columns.", nameof(before));
+        }
+
+        if (parent != null && parent.Kind != JsonTreeKind.Object)
+        {
+            throw new ArgumentException("Parent is a JSON object of columns with its id.", nameof(parent));
         }
 
         Entity = entity;
@@ -260,6 +269,10 @@ public sealed class WriteRequest
         Subject = subject;
         ReviewOutcome = reviewOutcome;
         Data = data;
+        Parent = parent;
+        ChangeAuthorization = changeAuthorization;
+        DraftReason = string.IsNullOrEmpty(draftReason) ? null : draftReason;
+        ApplicationChangeMode = applicationChangeMode;
     }
 
     // ---- What the caller sends ----
@@ -322,6 +335,29 @@ public sealed class WriteRequest
     // (docs/architecture/data-taxonomy.md, Guard rules). Null for every other write. A proposal of this build.
     public DataWriteFacts? Data { get; }
 
+    // For a delete of an Affected Application (O12): its change request as the store holds it, a JSON object of its
+    // columns with its "id". An affected application is removed only while its change is a draft, by the change's
+    // creator (document 25, B25-26). Null for every other write. A proposal of this build.
+    public JsonTreeNode? Parent { get; }
+
+    // For the write of a linked change's authorization fact (an Evidence Link with link kind itsm-authorization): what the
+    // change authorization step read about the change and the caller (document 25, OP-14 and B25-26). Null for every other
+    // write, and a write of the authorization columns without it is refused. A proposal of this build.
+    public ChangeAuthorizationFact? ChangeAuthorization { get; }
+
+    // For the engine's own create of a Configuration Draft: why the engine writes it. Only "upgrade"
+    // (EngineKeys.UpgradeDraftReason): the one upgrade draft of the upgrade-configuration command (document 21, section 4.9;
+    // document 26, B26-23). The adapter sets it next to the engine-nested marker; null for every other write. A proposal of
+    // this build.
+    public string? DraftReason { get; }
+
+    // For a create of a Change Request, or an update that names its Business Application: the change management mode the
+    // application's portfolio path gives now, the most specific change-management-mode row (28 Q2). The engine sets a
+    // change's Mode from it and refuses a mode that differs, so neither a caller nor a move to another application chooses
+    // the mode (document 25, B25-26). Null when the application is not known; the guard then reads built-in. A proposal of
+    // this build.
+    public ChangeManagementMode? ApplicationChangeMode { get; }
+
     // The Request Hash of this request: SHA-256 over the canonical form of what the caller sends.
     public string RequestHash()
     {
@@ -369,7 +405,11 @@ public sealed class WriteRequest
             "approvalAnswer",
             "subject",
             "reviewOutcome",
-            "dataFacts");
+            "dataFacts",
+            "parent",
+            "changeAuthorization",
+            "draftReason",
+            "applicationChangeMode");
 
         EffectKind? nested = wire.Has("nestedEffect") ? wire.Contract("nestedEffect", EngineContract.EffectKinds) : null;
         ConfigurationSetKind? setKind = wire.Has("configurationSetKind") ? wire.Contract("configurationSetKind", EngineContract.ConfigurationSetKinds) : null;
@@ -378,6 +418,7 @@ public sealed class WriteRequest
         PrincipalReferenceFact? approverReference = PrincipalReferenceFact.FromJson(wire.OptionalObject("approverPrincipalReference", "principalKind", "isErased"));
         ApprovalAnswerBasis? approvalAnswer = ApprovalAnswerBasis.FromJson(wire.OptionalObject("approvalAnswer", "checkOutcome", "responderPrincipalId", "approvalRecordId", "answer"));
         SubjectFacts? subject = SubjectFacts.FromJson(wire.OptionalObject("subject", SubjectFacts.WireMembers));
+        ChangeManagementMode? applicationMode = wire.Has("applicationChangeMode") ? wire.Contract("applicationChangeMode", EngineContract.ChangeManagementModes) : null;
         ReviewOutcomeFact? reviewOutcome = ReviewOutcomeFact.FromJson(wire.OptionalObject("reviewOutcome", "decisionId", "statusMeaning", "decisionTypeKey", "subjectApplicationId", "usedByReviewId", "decidedOn", "cycleStartedOn"));
 
         return new WriteRequest(
@@ -397,7 +438,11 @@ public sealed class WriteRequest
             approvalAnswer,
             subject,
             reviewOutcome,
-            DataWriteFacts.FromJson(wire.OptionalObject("dataFacts", DataWriteFacts.Members)));
+            DataWriteFacts.FromJson(wire.OptionalObject("dataFacts", DataWriteFacts.Members)),
+            wire.OptionalRawObject("parent"),
+            ChangeAuthorizationFact.FromJson(wire.OptionalObject("changeAuthorization", ChangeAuthorizationFact.WireMembers)),
+            wire.OptionalString("draftReason"),
+            applicationMode);
     }
 }
 
@@ -555,6 +600,32 @@ public static partial class WriteGuardOperation
         return OperationShell.Run(context, snapshot, needsSnapshot: true, () => new GuardRun(snapshot, context, WriteRequest.FromJson(input)).Run());
     }
 
+    // The return to the draft for a decision a store already holds as rejected (document 25, B25-26): a store an earlier
+    // build left, where the rejection sent nothing back. The due-state refresh, running as the engine, asks the same
+    // planner the rejection write uses. The decision is final (G-05) and is not written again: the plan holds only the
+    // subject's update-subject writes and their Audit Entry, which the runtime applies as engine-nested writes, each again
+    // through OP-08. A decision that is not rejected plans nothing. decision is the stored row's columns.
+    public static EvaluationResult<WritePlan?> PlanSubjectReturn(ConfigurationSnapshot snapshot, EvaluationContext context, string decisionId, JsonTreeNode decision, SubjectFacts subject)
+    {
+        if (string.IsNullOrEmpty(decisionId))
+        {
+            throw new ArgumentException("The return names its decision.", nameof(decisionId));
+        }
+
+        if (decision == null || decision.Kind != JsonTreeKind.Object)
+        {
+            throw new ArgumentException("The decision is a JSON object of its columns.", nameof(decision));
+        }
+
+        if (subject == null)
+        {
+            throw new ArgumentNullException(nameof(subject));
+        }
+
+        var request = new WriteRequest("decision", WriteOperation.Update, decisionId, GuardJson.Empty, decision, subject: subject);
+        return OperationShell.Run(context, snapshot, needsSnapshot: true, () => new GuardRun(snapshot, context, request).RunReturn());
+    }
+
     private sealed partial class GuardRun
     {
         // G-08 as this build widens it (document 25, B25-12): done, a review's positive end, joins the list, so an AI actor
@@ -663,6 +734,23 @@ public static partial class WriteGuardOperation
             }
 
             return Answer(hash, isReplay: false);
+        }
+
+        // PlanSubjectReturn: only the return planner, for a decision already rejected. Only the engine plans it.
+        public OperationAnswer<WritePlan> RunReturn()
+        {
+            WriteGuardEntities.TryGet("decision", out GuardEntity? entity);
+            _entity = entity!;
+            if (!Nested)
+            {
+                Refuse(ReasonCodes.EngineEffectOnly, "Only the engine sends a subject back after its decision is rejected.", _request.RowId);
+            }
+            else if (string.Equals(Text(_before, "statusMeaning"), "rejected", StringComparison.Ordinal))
+            {
+                ReturnSubject();
+            }
+
+            return Answer(_request.RequestHash(), isReplay: false);
         }
 
         private bool HasRefusal => _reasons.Any(r => r.Severity == ReasonSeverity.Error);
@@ -992,7 +1080,27 @@ public static partial class WriteGuardOperation
                     Refuse(ReasonCodes.ConfigDraftFrozen, "The Configuration Draft is submitted and frozen. Withdraw it and start a new draft to change it.", _request.RowId);
                 }
 
+                UpgradeDraftKept();
+                DraftInstructorOnly();
                 RequireConfigurationAdmin();
+                return;
+            }
+
+            if (Effect == null && _request.DraftReason != null)
+            {
+                // The upgrade draft (document 21, section 4.9; document 26, B26-23): the engine itself creates one draft, and
+                // only from the upgrade-configuration command, which sets this reason. Configuration admins then submit,
+                // accept or withdraw it like any draft, through the rule below.
+                bool upgrade = string.Equals(_request.DraftReason, EngineKeys.UpgradeDraftReason, StringComparison.Ordinal);
+                if (!upgrade || _actor.ActorKind != ActorKindMeaning.Engine || Op != WriteOperation.Create || (afterStatus != null && afterStatus != draft))
+                {
+                    Refuse(
+                        ReasonCodes.ConfigUpgradeEngineOnly,
+                        "Only the engine creates an upgrade draft, as a new draft, from the upgrade-configuration command. The caller is " + EngineContract.ActorKindMeanings.ToWire(_actor.ActorKind)
+                            + (upgrade ? string.Empty : ", and the draft reason " + _request.DraftReason + " is not upgrade") + ".",
+                        _request.RowId);
+                }
+
                 return;
             }
 
@@ -1008,6 +1116,8 @@ public static partial class WriteGuardOperation
                     Refuse(ReasonCodes.ConfigDraftFrozen, "A Configuration Draft moves from " + (beforeStatus ?? "new") + " to " + (afterStatus ?? beforeStatus ?? draft) + " only as an engine effect, or not at all.", _request.RowId);
                 }
 
+                UpgradeDraftKept();
+                DraftInstructorOnly();
                 RequireConfigurationAdmin();
                 return;
             }
@@ -1021,6 +1131,66 @@ public static partial class WriteGuardOperation
             {
                 Refuse(ReasonCodes.ConfigDraftFrozen, "An engine effect writes only the outcome columns of a submitted Configuration Draft: activated by activation, or discarded.", _request.RowId);
             }
+        }
+
+        // G-16, the upgrade draft (security review of wave 5; document 26, B26-23): the draft the engine created for a
+        // product release (Instructed By is the engine's own identity) keeps the engine's plan. A configuration admin submits,
+        // accepts or withdraws it, and never edits its change or its rationale, so nobody can put their own rows into a
+        // draft that no person instructed and then accept it alone. Another change is a new draft.
+        private void UpgradeDraftKept()
+        {
+            if (Op != WriteOperation.Update || !string.Equals(Text(_before, "instructedBy"), EngineKeys.EnginePrincipalId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string? edited = new[] { "changeJson", "proposalRationale" }.FirstOrDefault(c => _after.TryGetMember(c, out _));
+            if (edited != null)
+            {
+                Refuse(
+                    ReasonCodes.ConfigUpgradeEngineOnly,
+                    "This is the upgrade draft the engine proposed for a product release: submit, accept or withdraw it as it is, and propose any other change as a new draft.",
+                    _request.RowId);
+            }
+        }
+
+        // G-16, the draft's own admin (security review of wave 5; document 26, B26-23): only the admin a draft names as
+        // Instructed By revises its change or its rationale, directly or through their own AI client. Another
+        // configuration admin starts a new draft. Otherwise one admin could put their own rows into another admin's draft,
+        // which that admin then submits, and the accepter rule (config-accepter-differs) compares the accepter with the
+        // instructing admin only, so the admin who wrote the rows could accept them. Submitting and withdrawing are not
+        // revisions. The upgrade draft (Instructed By is the engine) is kept by UpgradeDraftKept. A draft that names nobody
+        // as Instructed By is revised by nobody.
+        private void DraftInstructorOnly()
+        {
+            // A submitted draft is frozen for everyone (config.draft-frozen), so the rule judges an open draft only.
+            if (Op != WriteOperation.Update || !string.Equals(Text(_before, "draftStatus"), EngineContract.DraftStatusMeanings.ToWire(DraftStatusMeaning.Draft), StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            string? edited = new[] { "changeJson", "proposalRationale" }.FirstOrDefault(c => _after.TryGetMember(c, out _));
+            string? instructed = Text(_before, "instructedBy");
+            if (edited == null || string.Equals(instructed, EngineKeys.EnginePrincipalId, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            string? person = _actor.ActorKind == ActorKindMeaning.Person ? _actor.PrincipalId
+                : _actor.ActorKind == ActorKindMeaning.AiClientForPerson ? _actor.OnBehalfOfPrincipalId
+                : null;
+            if (instructed != null && person != null && string.Equals(person, instructed, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            Refuse(
+                ReasonCodes.ConfigDraftInstructorOnly,
+                (instructed == null
+                    ? "This Configuration Draft names no admin as Instructed By, so nobody revises it."
+                    : "Another configuration admin instructed this Configuration Draft, so only they revise it, directly or through their own AI client.")
+                    + " Start a new draft for your change.",
+                _request.RowId);
         }
 
         // G-16: the person behind the call holds an active role with Can Change Configuration.
@@ -1122,6 +1292,16 @@ public static partial class WriteGuardOperation
                     break;
                 case "dependency":
                     Dependency();
+                    break;
+                case "intake-request":
+                    RequestStatusMove(newMeaning);
+                    break;
+                case "change-request":
+                    RequestStatusMove(newMeaning);
+                    ChangeModeFixed();
+                    break;
+                case "evidence-link":
+                    AuthorizationFact();
                     break;
             }
 
@@ -1292,6 +1472,20 @@ public static partial class WriteGuardOperation
 
         private void Review(string? newMeaning)
         {
+            // The configured review trigger (document 25, B25-26): Trigger tier answer trigger is the engine's own word for
+            // a review it opened from a counted tier answer, so only its open-review effect writes it, on the review it
+            // creates. A caller's review says request, cadence or owner check, so no list or page reads "Opened by the
+            // rules" for a review a person or an AI client opened.
+            bool ruleTrigger = string.Equals(Text(_after, "trigger"), EngineKeys.TierAnswerTrigger, StringComparison.Ordinal);
+            if (ruleTrigger && !(Nested && Effect == EffectKind.OpenReview && Op == WriteOperation.Create))
+            {
+                Refuse(
+                    ReasonCodes.EngineEffectOnly,
+                    "Only the engine opens a review with the trigger " + Quote(EngineKeys.TierAnswerTrigger) + ", when the decision that fixes the tier answers is accepted.",
+                    "trigger");
+                return;
+            }
+
             string? oldMeaning = Text(_before, "statusMeaning");
             if (Op == WriteOperation.Update && (oldMeaning == "done" || oldMeaning == "cancelled"))
             {
@@ -1448,6 +1642,96 @@ public static partial class WriteGuardOperation
             }
         }
 
+        // ---- O07 Intake Request and O11 Change Request: the status moves (document 25, B25-26) ----
+
+        // One transition table for both requests, for every writer. Rejected, completed, withdrawn and cancelled are final:
+        // nothing moves a request out of them (record.final). The moves the build writes, each kept by name:
+        // - a caller (a person, or an AI client for them): draft to submitted (submit_record); draft, submitted or in
+        //   progress to withdrawn (withdraw_record); and for a change, in progress to completed (complete_change), or
+        //   submitted to completed when its change type Allows Authorization After (an emergency closed before its
+        //   authorization) or when the change is in linked mode, whose change tool authorizes it and which never moves to
+        //   in progress in the product (complete_change; document 25, B25-26);
+        // - the engine's update-subject effect of an accepted decision: an open request (draft, submitted or in progress)
+        //   to in progress (a change authorized), completed (an intake accepted or redirected) or rejected (an intake
+        //   declined, a change rejected);
+        // - the engine's update-subject effect of a rejection: submitted or in progress back to draft. Only the planner of
+        //   that effect writes it, after it found the request's own submit decision rejected (under recompute-approvals, or
+        //   under the due-state refresh for a store an earlier build left).
+        // Any other move is refused (engine.effect-only), so a direct write, such as through a binding's table access,
+        // never takes a request back from its approvers. A write that keeps the meaning is not a move. A create is judged
+        // by G-08 alone.
+        private void RequestStatusMove(string? newMeaning)
+        {
+            if (Op != WriteOperation.Update || newMeaning == null)
+            {
+                return;
+            }
+
+            string from = Text(_before, "statusMeaning")
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.before.statusMeaning is required to change the status of " + EntityName + ".");
+            if (!EngineContract.RecordStatusMeanings.TryParse(from, out RecordStatusMeaning _))
+            {
+                throw OperationStop.Input(ReasonCodes.InputContractValueUnknown, "facts.before.statusMeaning is \"" + from + "\", which is not one of " + string.Join(", ", EngineContract.RecordStatusMeanings.WireValues) + ".");
+            }
+
+            if (string.Equals(from, newMeaning, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (Array.IndexOf(FinalRequestMeanings, from) >= 0)
+            {
+                Refuse(ReasonCodes.RecordFinal, "This " + EntityName + " is " + from + ", so its status never changes again. File a new request instead.", _request.RowId);
+                return;
+            }
+
+            bool open = Array.IndexOf(OpenRequestMeanings, from) >= 0;
+            bool change = string.Equals(_entity.Key, "change-request", StringComparison.Ordinal);
+            bool allowed;
+            if (Nested)
+            {
+                allowed = Effect == EffectKind.UpdateSubject
+                    && ((open && (newMeaning == "in-progress" || newMeaning == "completed" || newMeaning == "rejected"))
+                        || (newMeaning == "draft" && (from == "submitted" || from == "in-progress")));
+            }
+            else
+            {
+                allowed = (from == "draft" && newMeaning == "submitted")
+                    || (open && newMeaning == "withdrawn")
+                    || (change && newMeaning == "completed" && (from == "in-progress" || (from == "submitted" && (LinkedChange() || AllowsAuthorizationAfter()))));
+            }
+
+            if (allowed)
+            {
+                return;
+            }
+
+            string to = newMeaning.Replace('-', ' ');
+            string was = from.Replace('-', ' ');
+            string why = newMeaning == "draft"
+                ? "A " + was + " " + EntityName + " goes back to its draft only when the engine sends it back, after the decision its submit opened is rejected. Withdraw it instead."
+                : "This " + EntityName + " moves from " + was + " to " + to + " only as the engine's effect of a decision, or not at all.";
+            Refuse(ReasonCodes.EngineEffectOnly, why, _request.RowId);
+        }
+
+        private static readonly string[] OpenRequestMeanings = { "draft", "submitted", "in-progress" };
+
+        private static readonly string[] FinalRequestMeanings = { "completed", "rejected", "withdrawn", "cancelled" };
+
+        // C20 Allows Authorization After of the change's type, as the configuration in force holds it.
+        private bool AllowsAuthorizationAfter()
+        {
+            string? type = Text(_before, "changeType");
+            SnapshotRow? row = type == null ? null : SnapshotRead.FindActive(_snapshot, "change-type", type);
+            if (row == null || !SnapshotRead.Flag(row, "allowsAuthorizationAfter"))
+            {
+                return false;
+            }
+
+            _trace.Add(new RuleTrace("Change Type", row.KeyPath, RuleTraceRole.Matched));
+            return true;
+        }
+
         // ---- O09 Decision (G-05, G-14, G-17) ----
 
         private void Decision(string? newMeaning)
@@ -1493,8 +1777,12 @@ public static partial class WriteGuardOperation
                     if (!(Nested && Effect == EffectKind.RecomputeApprovals))
                     {
                         Refuse(ReasonCodes.EngineEffectOnly, "A Decision becomes rejected only when the engine finds its approvals rejected.", _request.RowId);
+                        break;
                     }
 
+                    // The rejection of the decision a request's submit opened sends the request back, in the same
+                    // transaction (document 25, B25-26).
+                    ReturnSubject();
                     break;
                 case "superseded":
                     Refuse(ReasonCodes.EngineEffectOnly, "Superseded is derived from the later decision and never written as a status.", _request.RowId);
@@ -1926,6 +2214,20 @@ public static partial class WriteGuardOperation
                 return;
             }
 
+            // Who the engine asked, and the request it asked again from, are written once at create (G-06; document 25,
+            // B25-26): a move opens a new request, never rewrites the old one.
+            string[] atCreate = new[] { "askedPrincipalsJson", "movedFrom" }.Where(c => _after.TryGetMember(c, out _)).ToArray();
+            if (Op == WriteOperation.Update && atCreate.Length > 0)
+            {
+                foreach (string column in atCreate)
+                {
+                    _handled.Add(column);
+                }
+
+                Refuse(ReasonCodes.EngineEffectOnly, "The engine writes " + string.Join(" and ", atCreate) + " once, when it creates the Approval Record, and never changes them. A request asked again is a new record.", _request.RowId);
+                return;
+            }
+
             if (Op == WriteOperation.Create)
             {
                 if (newMeaning != null && !string.Equals(newMeaning, "pending", StringComparison.Ordinal))
@@ -2338,9 +2640,22 @@ public static partial class WriteGuardOperation
                             return;
                         }
 
+                        // A request a decision names is never deleted, not even as a draft sent back (document 25, B25-26):
+                        // its decision would point at nothing.
+                        string? named = DecisionNamingColumn();
+                        if (named != null && HasValue(_before, named))
+                        {
+                            Refuse(ReasonCodes.RecordDeleteNotAllowed, "A decision names this " + EntityName + "; withdraw it instead.", _request.RowId);
+                            return;
+                        }
+
                         RequireCreator();
                         return;
                     }
+
+                case GuardDeletePolicy.ParentDraftOnly:
+                    ParentDraftDelete();
+                    return;
 
                 case GuardDeletePolicy.CreatorUndo:
                     {
@@ -2371,6 +2686,55 @@ public static partial class WriteGuardOperation
                 default:
                     Refuse(ReasonCodes.RecordDeleteNotAllowed, EntityName + " rows are never deleted. Withdraw, cancel, archive or end the row with a date instead.", _request.RowId);
                     return;
+            }
+        }
+
+        // The column that names the decision a request's submit opened: Triage Decision on O07, Authorization Decision on
+        // O11. Null for every other entity.
+        private string? DecisionNamingColumn()
+        {
+            return _entity.Key switch
+            {
+                "intake-request" => "triageDecision",
+                "change-request" => "authorizationDecision",
+                _ => null,
+            };
+        }
+
+        // O12 Affected Application (document 22, O12 delete note; document 25, B25-26): removed only while its change
+        // request is a draft, by the change's creator (the person who created it, or the person an AI client drafted it
+        // for), directly or through an AI client acting for them. A change rejected for being too broad is narrowed this way.
+        private void ParentDraftDelete()
+        {
+            string changeId = Text(_before, "changeRequest")
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.before.changeRequest is required to delete " + EntityName + ".");
+            JsonTreeNode parent = _request.Parent
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.parent (the change request the " + EntityName + " names) is required to delete it.");
+            string? parentId = Text(parent, "id");
+            if (parentId == null || !string.Equals(parentId, changeId, StringComparison.OrdinalIgnoreCase))
+            {
+                throw OperationStop.Input(ReasonCodes.InputMalformed, "facts.parent is " + (parentId ?? "a row without an id") + ", which is not the change request " + changeId + " that the " + EntityName + " names.", parentId);
+            }
+
+            string meaning = Text(parent, "statusMeaning")
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.parent.statusMeaning is required to delete " + EntityName + ".");
+            if (meaning != "draft")
+            {
+                Refuse(ReasonCodes.RecordDeleteNotAllowed, "An " + EntityName + " is removed only while its change request is a draft; this change is " + meaning.Replace('-', ' ') + ".", _request.RowId);
+                return;
+            }
+
+            string? person = _actor.ActorKind == ActorKindMeaning.Person ? _actor.PrincipalId
+                : _actor.ActorKind == ActorKindMeaning.AiClientForPerson ? _actor.OnBehalfOfPrincipalId
+                : null;
+            string creator = Text(parent, "createdByPrincipal")
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.parent.createdByPrincipal is required to delete " + EntityName + ".");
+            string? draftedFor = Text(parent, "draftedForPrincipal");
+            bool isCreator = person != null
+                && (string.Equals(person, creator, StringComparison.OrdinalIgnoreCase) || (draftedFor != null && string.Equals(person, draftedFor, StringComparison.OrdinalIgnoreCase)));
+            if (!isCreator)
+            {
+                Refuse(ReasonCodes.RecordDeleteNotAllowed, "Only the person who created the change request can remove an application it affects.", _request.RowId);
             }
         }
 

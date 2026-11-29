@@ -152,11 +152,61 @@ public static class SnapshotDiff
                 continue;
             }
 
-            if (a == null || b == null || !a.Equals(b))
+            if (!SameValue(a, b))
             {
                 yield return name;
             }
         }
+    }
+
+    // True when an upsert's values would leave a row as it is (document 24, B24-26: a binding proposed unchanged is no
+    // change): every value equals the row's column, an absent column the same as null, origin ignored, and isActive by
+    // its meaning. A page's diff of a draft's operations (the MCP draft impact) uses it to leave such a row out, as the
+    // engine's own diff does.
+    public static bool UpsertChangesNothing(JsonTreeNode currentColumns, bool currentIsActive, JsonTreeNode? values)
+    {
+        if (currentColumns == null)
+        {
+            throw new ArgumentNullException(nameof(currentColumns));
+        }
+
+        if (values == null || values.Kind != JsonTreeKind.Object)
+        {
+            return true;
+        }
+
+        foreach (KeyValuePair<string, JsonTreeNode> member in values.Members)
+        {
+            if (member.Key == "key" || IgnoredFields.Contains(member.Key))
+            {
+                continue;
+            }
+
+            if (member.Key == "isActive")
+            {
+                if ((member.Value.Kind != JsonTreeKind.False) != currentIsActive)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            if (!SameValue(JsonNodes.Get(currentColumns, member.Key), member.Value))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Two field values are the same content: both unset (absent or null), or equal.
+    private static bool SameValue(JsonTreeNode? a, JsonTreeNode? b)
+    {
+        bool aSet = a != null && a.Kind != JsonTreeKind.Null;
+        bool bSet = b != null && b.Kind != JsonTreeKind.Null;
+        return aSet == bSet && (!aSet || a!.Equals(b));
     }
 
     private static Dictionary<string, ContentRow> Index(ConfigurationContent content)

@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-09",
+  "case": "v23-tier-added-alone",
+  "description": "A draft adds Tier 4 to Balanced and nothing else. The version in force holds its gate policies expanded, so the new tier has none: V23 refuses the nine combinations it lacks, V29 warns about the four review types without a tier 4 cadence, and the engine check tier.rows-missing names the rest a lower tier has (approval rules, decision rights, documentation and gate requirements, the separation rule and an answer that implies it).",
+  "tags": [
+    "tiers",
+    "engine-check"
+  ],
+  "ruleIds": [
+    "V23"
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "operations": [
+      {
+        "op": "upsert",
+        "entity": "tier",
+        "key": "tier-4",
+        "values": {
+          "label": "Tier 4",
+          "rank": 4
+        }
+      }
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "mode": "draft",
+    "baseVersionNumber": 1
+  },
+  "expected": {
+    "outcome": "invalid",
+    "payload": {
+      "isValid": false,
+      "changeSummary": [
+        "Added Tier `tier-4`."
+      ]
+    },
+    "reasons": [
+      {
+        "code": "tier.rows-missing",
+        "severity": "warning",
+        "entity": "Tier",
+        "ref": "tier-4",
+        "messageContains": "approval rules (tier `tier-3` has 8)"
+      },
+      {
+        "code": "cadence.coverage",
+        "severity": "warning",
+        "ruleId": "V29",
+        "ref": "owner-check"
+      },
+      {
+        "code": "gate-policy.coverage",
+        "severity": "error",
+        "ruleId": "V23"
+      }
+    ],
+    "reasonsMatch": "includes"
+  }
+}

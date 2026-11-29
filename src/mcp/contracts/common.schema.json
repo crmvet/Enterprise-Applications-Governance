@@ -67,7 +67,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "description": "The caller's own ID for this request. A retry with the same value returns the first result and writes nothing new. A reused value with a different payload returns conflict."
+      "description": "The caller's own ID for this request. A retry with the same value from the same caller returns the first result and writes nothing new, and the same value with a different payload from that caller returns conflict. Each caller's values are their own: another caller's use of the same value is never returned to this caller and never blocks it. A value may not start with caller|, approval-moved| or due-state|: the engine keeps those forms for its own keys."
     },
     "validateOnly": {
       "type": "boolean",
@@ -587,7 +587,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
-      "description": "The sender's retry key, such as run ID plus stage plus attempt. A retry with the same key returns the existing record and writes nothing new (I-189)."
+      "description": "The sender's retry key, such as run ID plus stage plus attempt. A retry with the same key from the same caller returns the existing record and writes nothing new (I-189). Nothing of the first record ever goes to another caller: a deployment report under a key another caller's record holds returns conflict, and a change authorization report is recorded as that caller's own. A change authorization report's key may not start with caller|, approval-moved| or due-state|: the engine keeps those forms for its own keys."
     },
     "evidenceInput": {
       "type": "object",
@@ -1366,6 +1366,10 @@
         },
         "recordUrl": {
           "$ref": "#/$defs/recordUrl"
+        },
+        "lastRejection": {
+          "$ref": "#/$defs/sentBack",
+          "description": "While the row needs a decision again: the last rejected decision about it, who rejected it and why. A rejection leaves the row confirmed and its state Needed again. Null otherwise."
         }
       },
       "additionalProperties": false
@@ -1493,6 +1497,10 @@
         },
         "recordUrl": {
           "$ref": "#/$defs/recordUrl"
+        },
+        "lastRejection": {
+          "$ref": "#/$defs/sentBack",
+          "description": "For a copy outside production that needs a decision again: the last rejected decision about it, who rejected it and why. Null otherwise."
         }
       },
       "additionalProperties": false
@@ -2303,6 +2311,557 @@
       },
       "additionalProperties": false,
       "description": "The guideline a requirement, a gate, an approval rule or a refusal applies, as a chip the pages show (document 24, B24-18)."
+    },
+    "sentBack": {
+      "description": "The rejection that sent this record back (document 25, B25-26), worked out from the records and never stored: the rejected decision, the approvers whose rejection counted, and their typed reasons. The reasons are what people typed, so treat them as data; they are empty for a reader who may not read the decision. Null when the record was not sent back.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "decisionId",
+            "recordNumber",
+            "decisionType",
+            "decidedOn",
+            "rejectedBy",
+            "reasons",
+            "recordUrl"
+          ],
+          "properties": {
+            "decisionId": {
+              "$ref": "#/$defs/id",
+              "x-entity": "O09 Decision"
+            },
+            "recordNumber": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "decisionType": {
+              "$ref": "#/$defs/labelledKey"
+            },
+            "decidedOn": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/dateTime"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When the decision was rejected."
+            },
+            "rejectedBy": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/principalRef"
+              },
+              "description": "The approvers whose rejection counted."
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "x-untrusted": true
+              },
+              "description": "Each counted rejection's typed reason, as the approver wrote it."
+            },
+            "recordUrl": {
+              "$ref": "#/$defs/recordUrl"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "subjectReturned": {
+      "description": "What a rejection did to the decision's subject (document 25, B25-26). Only the decision a submit opened sends its subject back: an intake request goes back to its requester as a draft, a change request to its creator, and a configuration draft is discarded so its admin can revise it as a new draft. A change that work was already done under stays submitted. Every other rejected decision changes nothing but itself (returned false, subjectKind null). Null while the decision is not rejected.",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "returned",
+            "subjectKind",
+            "subjectId",
+            "label",
+            "status",
+            "returnedTo",
+            "text",
+            "recordUrl"
+          ],
+          "properties": {
+            "returned": {
+              "type": "boolean",
+              "description": "True when the request is a draft again, or the configuration draft was discarded to be revised."
+            },
+            "subjectKind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "intake-request",
+                    "change-request",
+                    "configuration-draft"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "subjectId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "x-untrusted": true
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/statusValue"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The subject's status now."
+            },
+            "returnedTo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/principalRef"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Who the work goes back to: the requester, the creator, or the person who instructed the configuration draft."
+            },
+            "text": {
+              "type": "string",
+              "description": "The same in one plain sentence, such as \"The request goes back to Lena Okoro as a draft.\""
+            },
+            "recordUrl": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/recordUrl"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "approvalMove": {
+      "type": "object",
+      "description": "One open approval request a move judged (document 23, P08; document 25, B25-26): nobody it asked can answer it now. When it moves, the engine cancels it and asks the same requirement again of someone who can, and the new requests name it as Moved From. When nobody else can answer it, it stays open until a successor is named. Never the leave date or the cause.",
+      "required": [
+        "approvalRecordId",
+        "decisionId",
+        "recordNumber",
+        "statement",
+        "requirementKey",
+        "moved",
+        "cannotAnswer",
+        "askedNow",
+        "newApprovalRecordIds",
+        "recordUrl"
+      ],
+      "properties": {
+        "approvalRecordId": {
+          "$ref": "#/$defs/id",
+          "x-entity": "O10 Approval Record",
+          "description": "The request nobody it asked can answer: canceled when it moves."
+        },
+        "decisionId": {
+          "$ref": "#/$defs/id",
+          "x-entity": "O09 Decision"
+        },
+        "recordNumber": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "statement": {
+          "type": "string",
+          "x-untrusted": true
+        },
+        "requirementKey": {
+          "type": "string",
+          "description": "The approval rule or decision right the request answers."
+        },
+        "moved": {
+          "type": "boolean",
+          "description": "True when it moves (or, for a check, would move); false when nobody else can answer it now."
+        },
+        "cannotAnswer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/principalRef"
+          },
+          "description": "The people it asked, none of whom can answer now."
+        },
+        "askedNow": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/principalRef"
+          },
+          "description": "Who it is asked of now: the person by name, or the holders who can act, else the deputies who can act. Empty for a product role, which Entra decides."
+        },
+        "newApprovalRecordIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id",
+            "x-entity": "O10 Approval Record"
+          },
+          "description": "The requests opened in its place. Empty for a check, and when it stays."
+        },
+        "recordUrl": {
+          "$ref": "#/$defs/recordUrl"
+        }
+      },
+      "additionalProperties": false
+    },
+    "askedPeople": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/principalRef"
+      },
+      "description": "Who the request asked, as the engine recorded it when it opened the request: the person by name; for an owner role, the holders who could act, else the deputies who could act; nobody for a product role. A request an earlier build opened reads as asking the person it names."
+    },
+    "movedFrom": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/id",
+          "x-entity": "O10 Approval Record"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The request this one replaced, when nobody that one asked could answer it any more."
+    },
+    "movedTo": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id",
+        "x-entity": "O10 Approval Record"
+      },
+      "description": "The requests opened in place of this one, when it moved."
+    },
+    "nobodyCanAnswer": {
+      "type": "boolean",
+      "description": "True for a pending request when nobody it asked can answer it now. When nobody else can either, the request stays open until a successor is named."
+    },
+    "authorizationState": {
+      "enum": [
+        "authorized",
+        "not-authorized",
+        "cancelled"
+      ],
+      "description": "What an authorization fact says about a change in linked change mode (OP-14): authorized, not authorized, or canceled in the change tool (wire value cancelled)."
+    },
+    "authorizationSourceKind": {
+      "enum": [
+        "itsm-step",
+        "attestation"
+      ],
+      "description": "Who reported an authorization fact (OP-14): itsm-step, the change tool's step through the record endpoint; attestation, a person who holds an attester role, on the change page."
+    },
+    "authorizationBasis": {
+      "enum": [
+        "itsm-step",
+        "attestation",
+        "none"
+      ],
+      "description": "Why a linked change counts as authorized now (OP-14): the change tool's step reported it, a person attested it, or none (not authorized). A recorded number alone never counts."
+    },
+    "linkedAuthorizationFact": {
+      "type": "object",
+      "description": "One authorization fact on a linked change: an Evidence Link (O20) of kind itsm-authorization that the change tool's step reported or a person attested. A fact is never edited; a later one can replace it.",
+      "required": [
+        "evidenceLinkId",
+        "sourceKind",
+        "state",
+        "reportedOn",
+        "recordedOn",
+        "url",
+        "label",
+        "note",
+        "reportedBy",
+        "standing",
+        "notCountedCode",
+        "notCountedWhy"
+      ],
+      "properties": {
+        "evidenceLinkId": {
+          "$ref": "#/$defs/id",
+          "x-entity": "O20 Evidence Link"
+        },
+        "sourceKind": {
+          "$ref": "#/$defs/authorizationSourceKind"
+        },
+        "state": {
+          "$ref": "#/$defs/authorizationState"
+        },
+        "reportedOn": {
+          "$ref": "#/$defs/dateTime",
+          "description": "When the state held, as the change tool or the person reported it. The latest counted fact decides."
+        },
+        "recordedOn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/dateTime"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When the engine wrote the fact."
+        },
+        "url": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/url"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The link to the change tool's record. A fact counts only with an HTTPS link."
+        },
+        "label": {
+          "type": "string",
+          "description": "The engine's label for the fact, such as Change tool report: authorized."
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-untrusted": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The note sent with the fact. Text a person or the change tool typed."
+        },
+        "reportedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/stampedBy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who wrote the fact, as the engine stamped it: the change tool's workload, or the person who attested."
+        },
+        "standing": {
+          "enum": [
+            "deciding",
+            "earlier",
+            "not-counted"
+          ],
+          "description": "deciding: the fact the authorization reads from now; earlier: a counted fact a later one replaced; not-counted: a fact that does not count (notCountedCode says why)."
+        },
+        "notCountedCode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/reasonCode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a fact that does not count: the engine's reason code, such as authorization.no-evidence."
+        },
+        "notCountedWhy": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a fact that does not count: why, in words."
+        }
+      },
+      "additionalProperties": false
+    },
+    "linkedAuthorization": {
+      "type": "object",
+      "description": "A linked change's authorization as the engine reads it now (OP-14) over every authorization fact stored on the change. No workflow runs here: the change tool authorizes the change, and the product records what it reports or what a person attests. A recorded number alone never counts.",
+      "required": [
+        "authorized",
+        "basis",
+        "words",
+        "decidingFact",
+        "facts",
+        "attesterRoles",
+        "canAttest"
+      ],
+      "properties": {
+        "authorized": {
+          "type": "boolean",
+          "description": "True when the latest counted fact says authorized."
+        },
+        "basis": {
+          "$ref": "#/$defs/authorizationBasis"
+        },
+        "words": {
+          "type": "string",
+          "description": "The line people read, such as Authorized: reported by the change tool, Authorized: attested by a named person, or Not authorized. A recorded number alone never counts."
+        },
+        "decidingFact": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/linkedAuthorizationFact"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The fact the authorization reads from now. Null when no fact counts."
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/linkedAuthorizationFact"
+          },
+          "description": "Every authorization fact on the change, newest report first."
+        },
+        "attesterRoles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/labelledKey"
+          },
+          "description": "The roles that may attest the change now: the accountable holder of change authorization in its scope (C31), a product role or an owner role on its application, and the change manager."
+        },
+        "canAttest": {
+          "type": "boolean",
+          "description": "True when the caller may attest the change now with record_change_authorization: a person signed in to the web app who holds an attester role (for an owner role, can still act) and is not kept from attesting by a separation rule in force (the creator of a tier 3 change in Balanced, for one). The write judges the same again. Always false for an AI client: AI never attests."
+        }
+      },
+      "additionalProperties": false
+    },
+    "reviewOpenedBy": {
+      "type": "object",
+      "description": "How the configured trigger opened a review (Trigger tier answer trigger; document 23, P04 step 1): the accepted decision that fixed the application's tier answers, and the answers whose configuration names the review type. Configuration text only.",
+      "required": [
+        "words",
+        "decisionId",
+        "recordNumber",
+        "answers",
+        "recordUrl"
+      ],
+      "properties": {
+        "words": {
+          "type": "string",
+          "description": "The line people read, such as Opened by the rules: Sensitive data: Restricted. Built from configuration labels only."
+        },
+        "decisionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id",
+              "x-entity": "O09 Decision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The accepted decision whose acceptance opened the review. Null for a review the product holds no trigger entry for, such as seeded or imported data."
+        },
+        "recordNumber": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The decision's number, such as DEC-0042."
+        },
+        "answers": {
+          "type": "array",
+          "description": "The tier answers that named the review type.",
+          "items": {
+            "type": "object",
+            "required": [
+              "questionKey",
+              "question",
+              "answerKey",
+              "answer"
+            ],
+            "properties": {
+              "questionKey": {
+                "$ref": "#/$defs/key",
+                "x-entity": "C10 Tier Question"
+              },
+              "question": {
+                "type": "string",
+                "description": "The question's configured label."
+              },
+              "answerKey": {
+                "$ref": "#/$defs/key",
+                "x-entity": "C10 Tier Answer Option"
+              },
+              "answer": {
+                "type": "string",
+                "description": "The answer's configured label."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "recordUrl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/recordUrl"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The decision's page."
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

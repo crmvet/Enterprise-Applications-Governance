@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-mode-move-to-application-with-another-mode-refused",
+  "description": "The creator of a linked draft change points it at another application, whose portfolio path gives built-in mode. A linked change asks nobody, so the move would skip the approvals of the built-in application: it is refused, and the change tool's change stays with its own application.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "maker"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "update",
+    "rowId": "fixture-change-1",
+    "after": {
+      "businessApplication": "fixture-app-2"
+    }
+  },
+  "facts": {
+    "applicationChangeMode": "built-in",
+    "before": {
+      "statusMeaning": "draft",
+      "changeType": "normal",
+      "mode": "linked",
+      "businessApplication": "fixture-app-1",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "change.mode-fixed",
+        "severity": "error",
+        "ref": "fixture-change-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

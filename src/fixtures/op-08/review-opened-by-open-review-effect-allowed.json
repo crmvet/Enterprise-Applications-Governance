@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "review-opened-by-open-review-effect-allowed",
+  "description": "The engine's open-review effect creates the review a counted tier answer names, with Trigger tier answer trigger, as an engine-nested write.",
+  "tags": [
+    "review-trigger"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "review",
+    "operation": "create",
+    "after": {
+      "businessApplication": "fixture-app-1",
+      "reviewType": "architecture",
+      "status": "review-due",
+      "trigger": "tier-answer-trigger",
+      "dueOn": "2026-12-11",
+      "description": "Opened by the rules: Sensitive data: Restricted."
+    },
+    "nestedEffect": "open-review"
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "statusMeaning": "due",
+        "performedByActorKind": "engine"
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

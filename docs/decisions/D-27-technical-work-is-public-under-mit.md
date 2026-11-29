@@ -12,7 +12,7 @@ D-24 kept the code private until the main design choices were settled. The produ
 
 - **Keep D-24.** The code stays private until the data store, the name and the open design questions are settled.
 - **Open everything,** working notes included.
-- **Open the technical work now,** and keep internal notes, goals and plans private. This was the recommended option.
+- **Open the technical work now,** and leave internal notes, goals and plans unpublished. This was the recommended option.
 
 ## Decision
 
@@ -24,12 +24,12 @@ The third option. Everything technical is public under the MIT License:
 - the diagrams, with their Visio source;
 - the playbook and the guidelines.
 
-Internal notes, goals and plans stay private, along with anything that is not technical.
+Internal notes, goals and plans are not published, and neither is anything that is not technical.
 
 The public pass on the code:
 
 - markers for questions that wait on the product owner become "open design question";
-- private paths and internal notes come out of comments;
+- workspace paths and internal notes come out of comments;
 - code, comments and test data are checked for private material before they move;
 - the placeholder names (Product, and a table prefix parameter) stay until a name is picked.
 
@@ -43,7 +43,7 @@ The product is open source by intent. Publishing the technical work now establis
 
 - D-24 is superseded. D-25 and D-26 stand.
 - The code sits in this repository next to its design. The product is still in design, so every capability is something it is designed to do.
-- Internal notes stay private. The step 2 design documents are public in [docs/design/step2](../design/step2/README.md), and the architecture pages are written from them, for readers.
+- Internal notes are not published. The step 2 design documents are public in [docs/design/step2](../design/step2/README.md), and the architecture pages are written from them, for readers.
 
 ## Related
 

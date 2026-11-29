@@ -1,12 +1,14 @@
 // S-11 Platform admin: roles and access (src/docs/demo/scenarios/S-11-roles-and-access.md).
+import { apiData } from '../lib/api';
 import { scenario } from '../lib/demo';
+import { installOwn, isInstallOwn } from '../lib/install-own';
 
 scenario('S-11', 'Platform admin: roles and access', step => {
   step('S-11.1 Every product role', async ({ demo }) => {
     await demo.open('roles', 'owen');
     await demo.count('Product roles', 15);
     await demo.count('No group bound', 0);
-    await demo.count('Workload grants', 2);
+    await demo.count('Workload grants', 3);
     await demo.count('Separation rules', 2);
     await demo.count('Roles', 19);
     await demo.see(/Requester.{0,120}Through Product requesters/, { what: 'Requester: through Product requesters' });
@@ -43,8 +45,18 @@ scenario('S-11', 'Platform admin: roles and access', step => {
     await demo.act('Owen runs the binding check', async () => {
       await demo.click({ text: 'Run the binding check', scope: 'main' });
       await demo.see(/Checked.{0,80}against the demo personas/, { what: 'the check ran against the demo personas', timeout: 20000 });
-      await demo.see('Every human role is bound to a group that exists.');
-      await demo.see('The findings below are about workload identities.');
+      if (installOwn.groups.size) {
+        // The install's own groups (E2E_EXTRA_BINDING) are real groups the demo directory does not hold, so the check
+        // names them; every group of the demo exists.
+        demo.note(`The install's own groups (${installOwn.groups.size}) are not in the demo directory, so the binding check names them.`);
+        await demo.see(/The group bound to .{1,80} does not exist in the directory\./, { what: "the binding check names the install's own groups" });
+        const checked = await apiData<any>('owen', 'check_role_bindings', {});
+        const gone = (checked.bindings ?? []).filter((b: any) => !b.groupExists && !isInstallOwn(b.group?.objectId)).map((b: any) => b.roleKey);
+        demo.check(gone.length === 0, 'every human role is bound to a group of the demo that exists', JSON.stringify(gone));
+      } else {
+        await demo.see('Every human role is bound to a group that exists.');
+        await demo.see('The findings below are about workload identities.');
+      }
       await demo.see('Group exists');
     });
   });

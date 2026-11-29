@@ -3,7 +3,8 @@
 Every scenario of the product demo, on fictional data. Each one has a presenter script in [scenarios/](scenarios/), a
 ready check in the demo kit (`src/demo/kit/scenarios.json`), an end-to-end test of the same name in
 `src/tests/e2e/specs/`, and the section of the product story it belongs to. Every person, group, application, host
-and ID here is fictional.
+and ID here is fictional, except the two Microsoft portal hosts that the Defender and Purview link kinds name
+(S-23.36).
 
 - **Runs:** [5 minutes](run-5-minutes.md) for an executive, [15 minutes](run-15-minutes.md) for the guided story,
   [45 minutes](run-45-minutes.md) for the deep dive. [Tracks](tracks.md) give one route per audience.
@@ -38,7 +39,7 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | Persona | Product role | Scenarios |
 |---|---|---|
 | Lena Okoro | Requester | S-20, S-22, S-23 |
-| Priya Castell | Maker | S-02, S-07, S-12, S-21, S-22, S-23 |
+| Priya Castell | Maker | S-02, S-05, S-07, S-12, S-21, S-22, S-23 |
 | Nadia Ferreira | Application owner | S-04, S-09, S-20, S-22, S-23 |
 | Kai Ostrowski | Data owner | S-07, S-16, S-23 |
 | Elif Dunmore | Architect | S-06, S-17, S-22, S-23 |
@@ -48,10 +49,10 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | Mateo Brandt | PMO | S-01, S-04, S-09, S-13, S-22, S-23 |
 | Dmitri Halloran | AI lead | S-08, S-22, S-23 |
 | Noor Safadi | Security reviewer | S-07, S-08, S-23 |
-| Owen Achterberg | Platform admin | S-03, S-07, S-09, S-11, S-14, S-16, S-21, S-22, S-23 |
+| Owen Achterberg | Platform admin | S-03, S-07, S-09, S-11, S-14, S-16, S-20, S-21, S-22, S-23 |
 | Yusuf Brennan | Configuration admin | S-10, S-23 |
-| Jonah Pereira | Configuration admin | S-10 |
-| Bianca Ferro | Auditor | S-15, S-19 |
+| Jonah Pereira | Configuration admin | S-10, S-23 |
+| Bianca Ferro | Auditor | S-15, S-19, S-23 |
 | Theo Marsh | Reader | S-18 |
 | Hana Lindqvist | Data governance lead | S-07, S-22, S-23 |
 
@@ -63,12 +64,12 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | [S-02](scenarios/S-02-ai-build-loop.md) | Maker and Claude Code: governance inside the AI build loop | Priya | P01, P02, P10, UC-05, UC-10, A-AI-BUILD-POLICY | Claude Code, My work, intake wizard, AI activity | W1 |
 | [S-03](scenarios/S-03-triage-gap-check-places-leavers.md) | Platform admin: triage, the gap check, places and leavers | Owen | P01, A-DELIVERY, P06, A-PLACES, P08 | Intake, intake request, Gap check, Places, Owners | W7 |
 | [S-04](scenarios/S-04-business-owner-approvals.md) | Business owner: approvals, owners and the lifecycle | Nadia, Mateo | UC-01, P03, UC-02, UC-14, P08, P07, A-LIFECYCLE, A-GRADUATION | Approvals, Decision, Application 360, Owners | W3 |
-| [S-05](scenarios/S-05-changes-and-deployments.md) | Change manager: changes and flagged deployments | Hugo | P03, P05, A-EXCEPTIONS, A-DEPENDENCIES | New change, Timeline, change record, Changes, Deployments | W4 |
-| [S-06](scenarios/S-06-reviews-and-exceptions.md) | Architect: reviews and exceptions | Elif, Marcus | P04, UC-03, UC-04, A-LIFECYCLE, A-EXCEPTIONS | Reviews, review record, Decision, Exceptions | W3 |
+| [S-05](scenarios/S-05-changes-and-deployments.md) | Change manager: changes and flagged deployments | Hugo, Priya | P03, P05, A-EXCEPTIONS, A-DEPENDENCIES | New change, Timeline, change record, Changes, Deployments, a change in linked mode | W4 |
+| [S-06](scenarios/S-06-reviews-and-exceptions.md) | Architect: reviews and exceptions | Elif, Marcus | P04, UC-03, UC-04, A-LIFECYCLE, A-EXCEPTIONS | Reviews, review record, Decision, Exceptions, My work | W3 |
 | [S-07](scenarios/S-07-data-taxonomy.md) | Data: domains, a data-use card, the never rule and copies | Hana, Kai, Noor, Priya, Owen | P02-DATA, UC-13, P10, A-AI-BUILD-POLICY | Data (all tabs), Decision, Application 360 | W5 |
 | [S-08](scenarios/S-08-agents.md) | AI lead and security reviewer: agents | Dmitri, Noor | A-AGENTS, P02, P10 | Agents, AI activity, Approvals, Reviews | W6 |
 | [S-09](scenarios/S-09-demand-portfolio-retirement.md) | PMO, business owner and platform admin: demand, the portfolio and retirement | Mateo, Nadia, Owen | A-DEMAND, UC-06, P09 | Demand, Decision, Application 360, Portfolios, Retirement, Data | W7 |
-| [S-10](scenarios/S-10-configuration.md) | Configuration admins: change the rules safely | Yusuf, Jonah | P11, UC-11 | Configuration, configuration draft, Decision | W8 |
+| [S-10](scenarios/S-10-configuration.md) | Configuration admins: change the rules safely | Yusuf, Jonah | P11, UC-11 | Configuration, configuration draft, Decision, the draft builder | W8 |
 | [S-11](scenarios/S-11-roles-and-access.md) | Platform admin: roles and access | Owen | A-ROLES, UC-07 | Roles and access | W8 |
 | [S-12](scenarios/S-12-guidelines.md) | Maker: guidelines and the playbook | Priya | UC-11, A-AI-BUILD-POLICY | AI activity, Guidelines | W1 |
 | [S-13](scenarios/S-13-measures.md) | PMO: measures and slide-back signals | Mateo | A-MEASURES | Measures | W9 |
@@ -78,10 +79,10 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | [S-17](scenarios/S-17-dependency-map.md) | Architect: the dependency map and what breaks | Elif | A-DEPENDENCIES, P03, P09, UC-13 | Dependency map, Application 360, data location | W4 |
 | [S-18](scenarios/S-18-search-and-lists.md) | Reader: search, filters and what a reader may do | Theo | UC-05, UC-07, UC-02 | Search, person page, Decision, Applications, Application 360, Teams | W11 |
 | [S-19](scenarios/S-19-decision-log-and-documents.md) | Auditor: the decision log and the documents | Bianca | UC-04, UC-09, P07, UC-14 | Decisions, Documents | W10 |
-| [S-20](scenarios/S-20-requester.md) | Requester: a request from the web app, with no AI | Lena, Nadia | P01, P02, UC-05, UC-07 | Intake, intake wizard, Approvals, Decision | W7 |
+| [S-20](scenarios/S-20-requester.md) | Requester: a request from the web app, with no AI | Lena, Nadia, Owen | P01, P02, UC-05, UC-07 | Intake, intake wizard, Approvals, Decision | W7 |
 | [S-21](scenarios/S-21-claude-code-refusals.md) | Claude Code over MCP: what an AI client may do, and what it may not | Priya, Owen | UC-10, P10, A-AI-BUILD-POLICY, UC-11 | Claude Code, AI activity, Admin | W1 |
 | [S-22](scenarios/S-22-everyday-records.md) | Everyday records: the work between the decisions | Priya, Elif, Nadia, Owen, Hugo, Hana, Lena, Dmitri, Mateo | UC-05, A-DEPENDENCIES, P04, P08, P05, P03, P07, UC-14, P06, A-PLACES, P02-DATA, UC-13, P01, UC-06, UC-01 | Applications, Dependency map, Application 360, Owners, Record a deployment, change record, Documents, Gap check, Places, Data, intake request, Portfolios, Approvals | W12 |
-| [S-23](scenarios/S-23-every-other-action.md) | Every other action: drafts, answers, rules and records | Claude Code, Priya, Owen, Hugo, Elif, Nadia, Kai, Hana, Yusuf, Dmitri, Mateo, Lena, Noor | P10, UC-10, UC-01, P04, UC-04, P03, P02, P08, P02-DATA, P11, A-AGENTS, P07, A-MEASURES, UC-06, P09, P01, UC-08 | Decision, AI activity, My work, change, data and review records, Application 360, Data, Configuration, Roles and access, Agents, Documents, Decisions, Measures, Portfolios, Retirement, intake wizard, Admin, document record, evidence pack | W12 |
+| [S-23](scenarios/S-23-every-other-action.md) | Every other action: drafts, answers, rules and records | Claude Code, Priya, Owen, Hugo, Elif, Nadia, Kai, Hana, Yusuf, Jonah, Dmitri, Mateo, Lena, Noor, Bianca | P10, UC-10, UC-01, P04, UC-04, P03, P02, P08, P02-DATA, P11, A-AGENTS, P07, A-MEASURES, UC-06, P09, P01, UC-08 | Decision, AI activity, My work, change, data and review records, Application 360, Data, Configuration, Roles and access, Agents, Documents, Decisions, Measures, Portfolios, Retirement, intake wizard, Admin, document record, evidence pack | W12 |
 
 The end-to-end spec of each scenario is `src/tests/e2e/specs/<ID>-<slug>.spec.ts`, the presenter script's file name
 with `.spec.ts`: for example `S-03-triage-gap-check-places-leavers.spec.ts`. `src/demo/kit/scenarios.json` names the
@@ -184,8 +185,15 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
 - S-22 plays last: each of its steps writes a record (a registered app, a dependency, a leave, a deployment, a closed
   change, a document link, claims, a target and a pipeline, a data location, a withdrawn request, a portfolio, a risk
   acceptance) that earlier steps would count. After S-22, a store is no longer fresh: reset it before another run.
+- S-20.6 sends Lena's "Spare parts returns from field vans" back to her draft, and S-20.7 submits it again with the
+  same business owner, so S-22.11 still withdraws it with "Withdrawn. 5 waiting approvals are canceled."
 - S-23 plays after S-22, on the same store: its steps accept what S-23.1 drafts, answer and supersede what S-04 and
   S-02 left waiting, and act on the records S-22 made. S-23.28 needs the demo kit's failed card, on a local run only.
+  S-23.32 sends back the change S-23.5 submits, and S-23.34 rejects the import S-23.20 submits. S-23.36 adds evidence
+  to the security review S-08.6 shows, which is still due then.
+- S-23.37 plays last of all: it records a leave for today for Hugo Brandvold, and from then on he can no longer answer
+  his approvals, which S-23.8, S-23.26 and S-23.32 need him to.
+- S-05.8 needs the demo kit's stand-in for the change tool, on a local run only (`demo local itsm-report`).
 - Played alone, a scenario still works on a fresh store, apart from the counts these notes name.
 
 ## A local run and a demo install
@@ -201,7 +209,7 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
 ## What the demo data holds
 
 The estate (`src/adapters/azure/seed/demo-estate.json`) is the static facts; the demo director
-(`src/adapters/azure/seed/demo-director.mjs`) makes the open work live through the engine, as the personas, in 64
+(`src/adapters/azure/seed/demo-director.mjs`) makes the open work live through the engine, as the personas, in 65
 steps. On a fresh local store after the director:
 
 | Screen | What it shows |
@@ -209,11 +217,11 @@ steps. On a fresh local store after the director:
 | My work, Approvals | Work for every persona but the auditor; the reader has one owner gap. Kai Ostrowski has the Visit Report Agent data card; Jonah Pereira has Yusuf's configuration change; Hana Lindqvist has the Onboarding Buddy Agent data card and the archive decision |
 | Intake | Two requests in triage (three after S-02), Lena's draft "Depot first-aid kit checks", Claude Code's "Toolbox talk sign-off" draft |
 | Demand | Four scored requests, one priority waiting, "Weather alerts for outdoor jobs" unscored |
-| Changes, Timeline | The windows of the coming weeks, two drafts, a withdrawn change, the closed removal change and the closed emergency |
+| Changes, Timeline | The windows of the coming weeks, two drafts, a withdrawn change, the closed removal change and the closed emergency. Customer services keeps its own change tool (linked mode): its two open changes carry the change tool's number and link, and the submitted one asks nobody |
 | Deployments | Seven flagged deployments; three AI-only code approvals (Route Planner 2.0.0-rc.1 from Claude Code, Invoice Matching 1.12.0 and 1.12.1) |
 | Places | Thirteen targets, People Test registered by the platform admin; five pipelines |
 | Gap check | One finished run: two open claims, one claimed, one dismissed, one vanished (Timesheets) |
-| Reviews | Due, overdue and done reviews; Quote Builder's architecture review done today; Identity Directory Sync's access check opened by the daily check; Customer Feedback Bot's security review |
+| Reviews | Due, overdue and done reviews; Quote Builder's architecture review done today; Identity Directory Sync's access check opened by the daily check; Customer Feedback Bot's security review; Contract Clause Finder's architecture review, opened by the rules when its tier decision was accepted (the director's one answered decision: the platform admin and the security reviewer answer it) |
 | Decisions, Exceptions | Two standing exceptions (one review overdue) and two waiting |
 | Documents | Missing, stale, draft and current documents |
 | Owners | Six owner gaps; Wren Abernathy and Amara Quist as leavers |
@@ -253,19 +261,21 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Answer the tier questions, Answer again | Application 360, Tier | `answer_tier_questions` | `pages/app360/sheets#TierAnswersSheet` | S-23.12 |  |
 | Request an architecture review | Application 360, Work | `request_architecture_review` | `pages/app360/sheets#ArchitectureReviewSheet` | S-22.3 | Application 360, Lifecycle and gates |
 | Register an app already built | Applications | `save_application_draft` | `pages/register-extras/RegisterSheet#RegisterBuiltAppSheet` | S-22.1 |  |
+| Attest the authorization | Change record, in linked mode | `record_change_authorization` | `pages/changes-records/AttestSheet#AttestAuthorizationSheet` | S-05.9 |  |
 | Close the change | Change record | `complete_change` | `pages/changes-records/ChangeActions#CompleteChangeSheet` | S-22.6 |  |
 | Record the result, Change the result | Change record | `record_change_result` | `pages/changes-records/ChangeActions#RecordResultSheet` | S-22.6, S-22.28 |  |
-| Submit a change, Accept and submit an AI-drafted change | Change record | `submit_record` (change) | `pages/changes-records/ChangeActions#SubmitChangeSheet` | S-05.3, S-23.5, S-23.11 |  |
+| Submit a change, Accept and submit an AI-drafted change | Change record | `submit_record` (change) | `pages/changes-records/ChangeActions#SubmitChangeSheet` | S-05.3, S-05.7, S-23.5, S-23.11, S-23.33 |  |
 | Withdraw a change | Change record | `withdraw_record` (change) | `pages/changes-records/ChangeActions#WithdrawChangeSheet` | S-22.30 |  |
 | Link a work item, Add evidence | Change record, deployment record, retirement tracker, evidence pack | `save_link` | `pages/changes-records/parts#SaveLinkSheet` | S-22.27, S-22.29, S-23.26, S-23.31 | Audit trail evidence pack on changes, deployments and reviews |
 | Import data domains | Configuration | `import_data_taxonomy` | `pages/configuration/importSheet#ImportDomainsSheet` | S-23.20 | Rules view ("Import data domains") |
 | Change the draft, Propose a binding change | Configuration draft, Roles and access | `propose_configuration_change` | `pages/configuration/sheets#DraftBuilderSheet` | S-23.20, S-23.21 | The blank builder on Configuration; the Rules view's Add, Change and Retire; Data, Domains ("Propose a tree change" and its row pencil) |
+| Revise as a new draft | Configuration draft, discarded by a rejection | `propose_configuration_change` (revision) | `pages/configuration/sheets#DraftBuilderSheet` | S-23.35 |  |
 | Move its rows | Data domain record | `move_data_references` | `pages/data/sheets#MoveDataReferencesSheet` | S-22.14 | Data, Gaps ("Move the rows") |
 | Name a data domain owner, Propose a technical owner for a location | Data domain record, Data Locations | `propose_owner_change` (domain, location) | `pages/data/sheets#ProposeDataOwnerSheet` | S-22.34, S-23.19 | Data, Gaps ("Propose an owner") |
 | Map data here, Change the copy, Change, End the mapping, Check and confirm | Data location record, Data Mapping, mapping record | `save_data_mapping` | `pages/data/sheets#DataMappingSheet` | S-22.10, S-22.35, S-23.7, S-23.17 | Application 360, Data ("Map the data") |
 | Propose a decision (DC-05), a retention decision (DC-13), a copy decision | Data, Gaps and Mapping | `save_decision_proposal` (data) | `pages/data/sheets#DataDecisionSheet` | S-23.16, S-23.17 | Application 360, Data ("Propose retention"); the mapping record ("Propose the copy decision") |
 | Add a location, Confirm it is still there, Change, Retire, Confirm seen, Check and confirm | Data, Locations, data location record | `save_data_location` | `pages/data/sheets#DataLocationSheet` | S-22.10, S-22.33, S-22.35, S-23.7, and 1 more |  |
-| Approve, Reject, give advice | Decision page | `answer_approval` | `components/actions#AnswerSheet` | S-03.3, S-04.3, S-04.4, S-04.5, and 14 more | Approvals and My work ("Answer" opens the decision page); the team page ("Answer on the decision page") |
+| Approve, Reject, give advice | Decision page | `answer_approval` | `components/actions#AnswerSheet` | S-03.3, S-04.3, S-04.4, S-04.5, and 17 more | Approvals and My work ("Answer" opens the decision page); the team page ("Answer on the decision page") |
 | Edit the AI draft | Decision page | `save_decision_proposal` (update) | `pages/work-approvals/decisionSheets#EditProposalSheet` | S-23.2 |  |
 | Add evidence | Decision page | `save_link` (evidence) | `pages/work-approvals/decisionSheets#EvidenceSheet` | S-23.10 | Audit trail evidence pack on a decision |
 | Supersede | Decision page | `save_decision_proposal` (supersedes) | `pages/work-approvals/decisionSheets#SupersedeSheet` | S-23.10 |  |
@@ -296,12 +306,16 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Withdraw a request or a draft | Intake request, intake wizard | `withdraw_record` (intake) | `pages/intake/sheets#WithdrawSheet` | S-22.11, S-23.27 |  |
 | Save the tier answers | Intake wizard | `answer_tier_questions` | `pages/intake/Wizard#TierAnswersSheet` | S-02.5, S-20.3 |  |
 | Save as a draft, Save draft | Intake wizard | `save_intake_draft` | `pages/intake/Wizard#Wizard` | S-20.2, S-23.27 |  |
-| Submit the request, Accept and submit | Intake wizard, intake request | `submit_record` | `pages/intake/sheets#SubmitSheet` | S-02.7, S-20.4 |  |
+| Edit the sent-back draft | Intake wizard, a request sent back by a rejection | `save_intake_draft` (sent back) | `pages/intake/Wizard#Wizard` | S-20.7 |  |
+| Submit the request, Accept and submit | Intake wizard, intake request | `submit_record` | `pages/intake/sheets#SubmitSheet` | S-02.7, S-20.4, S-20.7 |  |
 | Ask again | My work | `renew_approval_request` | `pages/demo-admin/AskAgain#AskAgainSheet` | S-23.11 | The decision page ("Ask again") |
-| Plan the change, Save draft, Edit the draft, Draft the removal change | New change, change record, Retirement tracker | `save_change_request_draft` | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-05.2, S-22.29, S-23.11, S-23.26 | Deployment record ("Draft a change after the fact" opens New change) |
+| Plan the change, Save draft, Edit the draft, Draft the removal change | New change, change record, Retirement tracker | `save_change_request_draft` | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-05.2, S-05.7, S-22.29, S-23.11, S-23.26 | Deployment record ("Draft a change after the fact" opens New change) |
+| Edit the sent-back draft | Change record, a change sent back by a rejection | `save_change_request_draft` (sent back) | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-23.33 |  |
+| Take an application off the affected list | Change record, a draft change, Edit the draft | `save_change_request_draft` (removeAffected) | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-23.33 |  |
 | Submit for approval, after Cancel | Owners banner, review record | `submit_record` (banner) | `pages/owners-reviews/OwnerSheets#SubmitDecisionSheet` | S-04.11, S-23.23 |  |
 | Propose a deputy, Propose a successor, End an owner assignment | Owners, Application 360 Summary | `propose_owner_change` | `pages/owners-reviews/OwnerSheets#ProposeOwnerChangeSheet` | S-04.11, S-22.21, S-22.22 | Application 360 owner rows ("Propose a successor"), Summary ("Propose an owner") and Data ("Propose a data owner", "Propose a deputy") |
-| Record a leave, Change the leave date | Owners, Leavers | `record_owner_leave` | `pages/owners-reviews/OwnerSheets#RecordLeaveSheet` | S-22.4, S-22.20 | Application 360 owner rows ("Record a leave", or "Change the leave date" for a person with one) |
+| Record a leave, Change the leave date | Owners, Leavers | `record_owner_leave` | `pages/owners-reviews/OwnerSheets#RecordLeaveSheet` | S-22.4, S-22.20, S-23.37 | Application 360 owner rows ("Record a leave", or "Change the leave date" for a person with one) |
+| Confirm the leave | Owners, Leavers, a leave someone else reported | `record_owner_leave` (confirm) | `pages/owners-reviews/OwnerSheets#RecordLeaveSheet` | S-23.37 | The person page ("Confirm the leave") |
 | Map a pipeline, Change the map | Places, Pipelines | `map_pipeline` | `pages/deployments-places/sheets#MapPipelineSheet` | S-22.9, S-22.32 |  |
 | Register a target, Change the target | Places, target page | `save_deployment_target` | `pages/deployments-places/sheets#TargetSheet` | S-22.9, S-22.31 |  |
 | Retire, Bring back | Portfolio page | `save_portfolio` | `pages/pmo-portfolio/sheets#PortfolioActiveSheet` | S-22.37 |  |
@@ -310,6 +324,7 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Confirm retired | Retirement tracker | `link_component` (retired) | `pages/pmo-portfolio/sheets#RetireComponentSheet` | S-09.8 |  |
 | Propose retirement complete, a portfolio decision, from the review pack | Retirement tracker, Portfolio page | `save_decision_proposal` | `pages/pmo-portfolio/sheets#ProposeDecisionSheet` | S-09.9, S-23.26 | Retirement tracker, step 3 ("Propose the retention decision") |
 | Add evidence | Review record | `save_link` (evidence) | `pages/owners-reviews/ReviewSheets#AddEvidenceSheet` | S-23.23 |  |
+| Add evidence: a Defender finding, a Purview Audit record | Review record | `save_link` (Microsoft evidence kinds) | `pages/owners-reviews/ReviewSheets#AddEvidenceSheet` | S-23.36 |  |
 | Complete the review | Review record | `complete_review` | `pages/owners-reviews/ReviewSheets#CompleteReviewSheet` | S-06.4 | Application 360, Work ("Complete the review") |
 | Propose the outcome | Review record | `save_decision_proposal` (review outcome) | `pages/owners-reviews/ReviewSheets#ProposeOutcomeSheet` | S-23.23 |  |
 | Retire, Return to service | Target page | `save_deployment_target` | `pages/deployments-places/sheets#RetireTargetSheet` | S-22.31 |  |
@@ -366,3 +381,12 @@ Recorded on 2026-11-25, when the scenarios were walked step by step on a fresh l
   own register, the claims' items and `src/adapters/azure/seed/demo-inventory.json` (one new item, two absent), in
   pages of 25 on every install, so S-22.15 shows a new claim, two vanished items and "Continue the run". The owner check
   of S-22.18 reads the demo's fictional directory the same way: the account states and leave dates the estate records.
+- **The review the rules opened is there before the demo.** The configured review trigger opens a review only when a
+  tier decision, or an intake that registers an application, is accepted, and no step before S-06 accepts one. So the
+  demo director takes one tier decision to its acceptance: Contract Clause Finder, raised to tier 3 by its builder, the
+  AI lead, from tier answers that say its supplier contracts are restricted data. The platform admin and the security
+  reviewer answer it, as Balanced asks at tier 3; Balanced refuses the proposer's own answer there, so the builder
+  proposes it, not the platform admin. Its restricted-data answer opens the architecture review that S-06.7 reads. Why:
+  a step that only reads plays on read-only runs and on a demo install too, and the application is in no other
+  scenario. These two answers are the only approvals the director gives; every other one waits for the people in the
+  demo. At tier 3 the application also needs an architecture decision record, so the missing documents count one more.

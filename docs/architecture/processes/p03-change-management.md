@@ -48,6 +48,7 @@ The change manager authorizes default tier 3 changes and every emergency. The ch
    - **Standard:** the engine accepts the authorization as pre-authorized, citing the standard change model and the decision of the person who approved that model. Standard changes are on the locked list of decisions the engine may accept with no person's answer. Whether that list should exist is an open design question.
    - **Normal:** a change authorization decision goes to the approvers under the most specific approval rule for this tier and change type. By default: the business owner for default tiers 1 and 2; the change manager for default tier 3, with the security reviewer and the architect consulted; the change board for exceptions and changes that cross many applications.
    - **Emergency:** the change manager authorizes at once, on the decision page by default, under the emergency rule. Because an emergency allows authorization after the fact, the deployment may happen first and the record is completed after. The gate policy sets how long the follow-up may take. A review after the change comes due.
+   - **Rejected:** when an approver rejects the change authorization, the change goes back to its creator as a draft in the same transaction, with "Sent back" and who rejected it and why. The creator, or their AI client where the tool policy allows it, changes it (moves the window, or drops an affected application) and submits again, which opens a new decision. The approver who rejected cannot resubmit it. A change that a deployment record already names, or that has a result recorded, stays submitted with its authorization rejected, and the missing-approval flag of [P05](p05-deployment-record.md) shows it. Demo steps S-23.32 and S-23.33 of [S-23](../../../src/docs/demo/scenarios/S-23-every-other-action.md) play it.
 5. **Schedule.** The window shows on the change schedule and, read-only, on the timeline. There are no freeze tables and no booking. Enforcing a window stays in the deployment tool, for example the Azure Pipelines Business Hours check.
 6. **Deploy.** The organization's own tool deploys. Deployment records arrive through [P05](p05-deployment-record.md) and link to the change by its ID, or by match (same application and target, inside the window).
 7. **Go-live.** For a first production deployment, the engine proposes a go-live decision. The Go-live gate is checked when it is accepted: acceptance after testing is accepted, the change is authorized, a production deployment succeeded, and the required documents and reviews are done.
@@ -56,10 +57,12 @@ The change manager authorizes default tier 3 changes and every emergency. The ch
 
 ## Steps, linked mode
 
-1. The change request holds the external change number and link. A person, an AI client or a step the organization builds may enter them. The change tool's workflow is never copied.
-2. The product does not run its own authorization. The organization's change tool reports the authorization through a step the organization builds (the same kind of step as a pipeline record step), with a link to the evidence. Where no such step exists, the change manager confirms "authorized in the external tool" through a confirmation request. A recorded change number alone never counts as authorization.
-3. The missing-approval flag ([P05](p05-deployment-record.md)) treats a linked change as authorized only when that authorization is on record.
-4. Windows, deployment records, flags, the schedule and the timeline work as in built-in mode.
+1. The change request holds the external change number and link. A person, an AI client or a step the organization builds may enter them. The change tool's workflow is never copied. A change takes its mode from the most specific setting on its application's portfolio path when it is created, and keeps it. Its submit asks nobody: "Submitted. Nobody is asked here: the change tool authorizes this change."
+2. The product does not run its own authorization. The organization's change tool reports the authorization through a step the organization builds (the same kind of step as a pipeline record step), with a link to the evidence: the step calls `POST /api/change-authorizations` with an app-only token that carries the app role `ChangeAuthorization.Record`, and the product writes the fact only for an identity with a current workload grant for the authorization reporter role. Where no such step exists, a person who holds an attester role attests "authorized in the change tool" on the change page, signed in as themselves, with the change tool's link. In the default configuration the attesters are the business owner and the change manager. An AI client never attests. Each report or attestation is a fact that is never edited: authorized, not authorized or canceled. A recorded change number alone never counts as authorization. The change tool's report names the change's own number. An attestation is judged by the separation rules for change authorization, as an approval is: in the default configuration the person who created a tier 3 change does not attest it. Once the change tool's step has reported, its report decides: an attestation can still take the authorization away, never give it. An owner who can no longer act does not attest. A change keeps the mode of its application's portfolio, so a draft never moves to an application of the other mode.
+3. The missing-approval flag ([P05](p05-deployment-record.md)) treats a linked change as authorized only when that authorization is on record. A deployment record that arrives later reads the facts; a record already written keeps its flag.
+4. Windows, deployment records, flags, the schedule and the timeline work as in built-in mode. A linked change is never sent back to its draft by the product, because it has no authorization decision here, and it closes from submitted.
+
+Demo steps S-05.7 to S-05.9 of [S-05](../../../src/docs/demo/scenarios/S-05-changes-and-deployments.md) play linked mode in one portfolio beside built-in ones. The record endpoint's route for the change tool's step is tested with a test token issuer, and the generic step samples against a local stand-in of the endpoint. The step's app role is not yet on a real app registration, and no vendor's own outbound step is built; the copy-paste samples are in [samples/itsm-steps](../../../src/samples/itsm-steps/README.md).
 
 ## What is recorded
 
@@ -83,7 +86,7 @@ The change manager authorizes default tier 3 changes and every emergency. The ch
 | Change authorization, emergency | Change manager | First to respond |
 | Change authorization, standard | None per change: pre-authorized by a model a person approved once (open design question) | |
 | Go-live | Business owner | First to respond |
-| Authorization in linked mode, with no reporting step | Change manager, through a confirmation request | First to respond |
+| Authorization in linked mode, with no reporting step | A holder of an attester role (the business owner or the change manager), attesting on the change page | One attestation |
 
 Changing a gate policy row is itself a decision, made through [P11](p11-configuration-change.md).
 
@@ -115,7 +118,7 @@ Every tool runs as the signed-in person.
 
 | Tool | What it does |
 |---|---|
-| `save_change_request_draft` | Creates or updates a draft change. In linked mode it also takes the external change number and link |
+| `save_change_request_draft` | Creates or updates a draft change. In linked mode it also takes the external change number and link. On a draft it can drop affected applications |
 | `check_standard_change` | Says whether the change qualifies as standard, and why |
 | `get_dependency_impact` | Walks the dependencies to find affected applications |
 | `submit_record` | Submits a draft change |
@@ -123,6 +126,8 @@ Every tool runs as the signed-in person.
 | `record_change_result` | Records the result as reported. A person confirms completion |
 | `get_my_queue` | "What needs me" |
 | `save_link` | Records a link to the work item for the change, created by the person's own AI tool |
+
+In linked mode a person attests the authorization in the web app through `record_change_authorization`. No AI client is served that tool, and the change tool's step sends the same contract to the record endpoint.
 
 ## Microsoft tools linked, never rebuilt
 
@@ -137,7 +142,7 @@ Every tool runs as the signed-in person.
 | Concern | Designed to run on |
 |---|---|
 | Change actions | API endpoints in the one Azure Functions app. The rules engine enforces the status rules |
-| Linked-mode authorization step | The organization's step calls the API as a workload identity that holds a recorded grant. Without a step, a confirmation request to the change manager |
+| Linked-mode authorization step | The organization's step calls `POST /api/change-authorizations` as a workload identity with the app role `ChangeAuthorization.Record` and a recorded grant for the authorization reporter role. Without a step, a person who holds an attester role attests on the change page |
 | Dependency walk | A recursive query in Azure SQL Database, run by the API |
 | Authorization notices and cards | The approval runner ([approval cards](README.md#approval-cards)) |
 | Schedule | A view and the timeline page in the web app |

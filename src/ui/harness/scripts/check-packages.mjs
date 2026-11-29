@@ -35,6 +35,12 @@ const EXCEPTIONS = new Map([
   ['lucide-react', { licence: 'ISC', why: 'The icons of the pages (shadcn/ui uses them). In the page bundle. ISC is a short permissive license, close to MIT.' }],
   ['lightningcss', { licence: 'MPL-2.0', why: 'The CSS compiler inside Tailwind CSS 4. Build time only, never in the page bundle, used unchanged.' }],
   ['graceful-fs', { licence: 'ISC', why: 'File reads inside the Tailwind CSS build. Build time only, never in the page bundle. ISC is a short permissive license, close to MIT.' }],
+  // Wave 5: the second MCP client check, tests/mcp-clients. The MCP TypeScript SDK brings these seven with its
+  // server side; they are test only, never in the product.
+  ...['inherits', 'isexe', 'once', 'setprototypeof', 'which', 'wrappy', 'zod-to-json-schema'].map(name => [name, {
+    licence: 'ISC',
+    why: 'Test only, in the second MCP client check (tests/mcp-clients): the MCP TypeScript SDK brings them with its server side; never in the product. ISC is a short permissive license, close to MIT.',
+  }]),
 ]);
 // The platform binaries of an excepted package (lightningcss-win32-x64-msvc and the like) share its exception.
 function exceptionFor(name) {

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-withdrawn-intake-skipped",
+  "description": "The requester withdrew the intake request while an approver rejected it: the request is withdrawn and final, so the rejection does not send it back. The engine warns and the rejection is still written.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-45",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "intake",
+      "subjectKind": "intake-request",
+      "subjectIntakeRequest": "fixture-intake-7",
+      "outcome": "accept"
+    },
+    "subject": {
+      "intake": {
+        "id": "fixture-intake-7",
+        "statusMeaning": "withdrawn",
+        "triageDecision": "fixture-decision-45",
+        "requester": "fixture-person-1"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": []
+    },
+    "reasons": [
+      {
+        "code": "subject.change-skipped",
+        "severity": "warning",
+        "ref": "fixture-intake-7"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

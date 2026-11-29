@@ -249,7 +249,10 @@ public static class ApprovalOutboxHook
             string? decision = Text(change.Columns, "decision");
             if (change.Kind == RowChangeKind.Insert && string.Equals(meaning, "pending", StringComparison.Ordinal) && decision != null)
             {
-                // A new request, or a restart (a restarted approval is a new row, document 22, O10).
+                // A new request, or a restart (a restarted approval is a new row, document 22, O10). A move (document 23,
+                // P08 step 3) is one commit with both changes: the engine cancels the request nobody it asked can answer
+                // any more, which settles its row as cancelled below, and opens the request that asks someone who can
+                // (Moved From names the old one), which enqueues its own row here. The hook needs no move of its own.
                 writes.Add(ApprovalOutboxWrite.Enqueue(change.Id, decision, Moment(change.Columns, "requestedOn") ?? nowUtc));
                 continue;
             }

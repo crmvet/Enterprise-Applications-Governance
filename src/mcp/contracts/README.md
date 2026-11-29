@@ -2,8 +2,9 @@
 
 The MCP tool contracts, from document 24. Every schema is JSON Schema draft 2020-12.
 
-It holds the response envelope, the error codes, the tool index, the input and output schemas for all 102 tools,
-the three R1 resources, the Tool Policy seed rows (proposed C41) and the record endpoint contract for pipelines.
+It holds the response envelope, the error codes, the tool index, the input and output schemas for all 103 tools,
+the three R1 resources, the Tool Policy seed rows (proposed C41) and the record endpoint contract for pipelines and
+the change tool's step.
 
 ## Files
 
@@ -13,15 +14,15 @@ the three R1 resources, the Tool Policy seed rows (proposed C41) and the record 
 | `envelope.schema.json` | The response envelope: success, failure, error, the write result, performed by, engine stamp |
 | `errors.json` | The 12 fixed error codes: meaning, retryable, HTTP status, client action, engine reason examples |
 | `errors.schema.json` | Schema for `errors.json` |
-| `tools.json` | Index of all 102 tools: number, name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations, contract files |
+| `tools.json` | Index of all 103 tools: number, name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations, contract files |
 | `tools.schema.json` | Schema for `tools.json` |
 | `tools/<tool>.input.schema.json` | One per tool: the tool's arguments |
 | `tools/<tool>.output.schema.json` | One per tool: the envelope, with `data` typed for that tool |
 | `resources.json`, `resources.schema.json` | The three R1 resources (`guideline://G{n}`, `configuration://in-force`, `playbook://chapter/{n}`; document 24, section 6.12) |
 | `resources/<resource>.content.schema.json` | One per resource: the JSON a read returns |
-| `tool-policy.seed.json` | 102 Tool Policy seed rows, one per tool. Checked with `config/schema/config-bundle.schema.json#/$defs/entityFile` (C41, a proposal) |
-| `record-endpoint.json`, `record-endpoint.schema.json` | The record endpoint for pipeline record steps: paths, app-only auth, fail-soft, idempotency, HTTP statuses |
-| `record-endpoint/<request or response>.schema.json` | Requests and responses for deployments and corrections |
+| `tool-policy.seed.json` | 103 Tool Policy seed rows, one per tool. Checked with `config/schema/config-bundle.schema.json#/$defs/entityFile` (C41, a proposal) |
+| `record-endpoint.json`, `record-endpoint.schema.json` | The record endpoint for pipeline record steps and the change tool's step in linked change mode: paths, app-only auth (an app role and a workload role per endpoint), fail-soft, idempotency, HTTP statuses |
+| `record-endpoint/<request or response>.schema.json` | Requests and responses for deployments, corrections and change authorizations |
 
 ## How the schemas fit together
 
@@ -62,6 +63,21 @@ accepts a decision: the engine accepts it when the counted answers meet the rule
 decision is accepted, and `complete_change` (tool 64) closes an authorized change with its result. Both are
 `person-only` in the same way: an AI client drafts the outcome and reports the result, and the engine refuses an AI
 actor's done or completed on every path.
+
+**Linked change mode** (tool 103, `record_change_authorization`; document 23, P03 linked mode; document 25, OP-14). Where a
+part of the organization keeps its own change tool, a person who holds an attester role for a linked change (the
+accountable holder of change authorization in its scope, or the change manager) attests its authorization on the change
+page. The tool is `person-only` like `answer_approval`: AI never attests. The change tool's step sends the same contract
+to the record endpoint (`POST /api/change-authorizations`, app role `ChangeAuthorization.Record`, workload role
+`authorization-reporter` through a Workload Grant). Each fact is an Evidence Link of kind `itsm-authorization` that is
+never edited. `get_change_request` reads `authorization.linked` (`linkedAuthorization` in `common.schema.json`: whether the
+change counts as authorized and why, the deciding fact, every fact, the attester roles and `canAttest`), and
+`get_change_schedule` gives each change its `mode` and `linkedSource`. A recorded number alone never counts.
+
+**Reviews the rules open** (document 23, P04 step 1). When an acceptance fixes an application's tier answers, the engine
+opens the reviews the answers name. `answer_approval` and `submit_record` list them in `openedReviewIds`, and
+`list_reviews` and `get_review` give each such review `openedBy` (`reviewOpenedBy`: the words, the decision and the
+answers).
 
 **Two writes of the register are a person's too** (document 24, B24-11). `save_deployment_target` (tool 71) and
 `save_portfolio` (tool 74) are `person-only`: a target's stage and change path, and a portfolio's place in the tree,
@@ -195,7 +211,10 @@ default until the question is decided. The places:
   `retryAfterSeconds` on the error (section 3.5 says rate_limited carries a retry time), and `recordUrl` on the
   error: the record a refusal points to, such as the document link to update instead (wave 4b).
 - A warning is an object with `message`, and optional `code` and `ref`, like the document 25 Reason record.
-- Every write input takes `clientRequestId` and `validateOnly` (section 3.3), also where a tool outline leaves them out.
+- Every write input takes `validateOnly` (section 3.3), and `clientRequestId`, also where a tool outline leaves them
+  out, except four: `record_deployment`, `record_deployment_correction` and `record_change_authorization` take a
+  required `idempotencyKey` instead, and `run_due_state_refresh` takes neither, because the engine keys each notice
+  and opened review itself.
 - `link_component` with outcome moved needs `replacesComponentId`.
 
 ## Open points

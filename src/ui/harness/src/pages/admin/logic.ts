@@ -423,6 +423,19 @@ export function ratioText(numerator: number | null, denominator: number | null):
   return `${numerator.toLocaleString('en-US')} of ${denominator.toLocaleString('en-US')}`;
 }
 
+// What a measure card says when no row stands behind it, or null when there are rows to open. Lead time lists every
+// request it measured; every other measure lists the records that count against it (a late answer, a flagged
+// deployment, an application with an owner gap), so a measure with a value and no such record has nothing to open
+// (wave 5: "No rows behind it yet" stood beside "2 of 2").
+export function measureRowsNote(m: Pick<MeasureItem, 'rowCount' | 'value' | 'trend' | 'kind'>): string | null {
+  if (m.rowCount > 0) return null;
+  const hasValue = m.value !== null || m.trend.some(p => p.value !== null);
+  if (!hasValue) return 'No rows behind it yet.';
+  return m.kind === 'coverage'
+    ? 'No record counts against it now, so there is no row to open.'
+    : 'No record counts against it in these six windows, so there is no row to open.';
+}
+
 export const HEALTHY_TEXT: Record<MeasureItem['healthyDirection'], string> = {
   up: 'Higher is better',
   down: 'Lower is better',
@@ -564,7 +577,9 @@ export const OUTBOX_TEXT: Record<OutboxState, { text: string; help: string }> = 
   sent: { text: 'Sent, no answer yet', help: 'The card or link went out; the person has not answered.' },
   answered: { text: 'Answered', help: 'The person answered on the decision page.' },
   expired: { text: 'Expired', help: 'Nobody answered before the request expired.' },
-  cancelled: { text: 'Canceled', help: 'The decision moved on, or was asked again of someone else, so the engine canceled the request.' },
+  // Wave 5 (P08): a moved request reads canceled too. The outbox keeps no moved state of its own; the decision page marks
+  // the request Moved, and the request asked in its place has its own row.
+  cancelled: { text: 'Canceled', help: 'The decision moved on, or nobody the request asked could answer it any more and it was asked again of someone who can, so the engine canceled it. A card already sent cannot be withdrawn: a late answer to it is refused.' },
   failed: { text: 'Failed', help: 'The runner could not send it after its attempts.' },
 };
 

@@ -4,8 +4,8 @@
 |---|---|
 | Personas | Yusuf Brennan, configuration admin; Jonah Pereira, the second configuration admin |
 | Use cases | P11, UC-11 |
-| Screens | Configuration (Rules in force, Drafts, Versions), the configuration draft, the Decision page |
-| Time | 45 seconds in the 15-minute run, 4 minutes in full |
+| Screens | Configuration (Rules in force, Drafts, Versions), the configuration draft, the Decision page, the draft builder |
+| Time | 45 seconds in the 15-minute run, 5 minutes in full |
 | End-to-end spec | `src/tests/e2e/specs/S-10-configuration.spec.ts` |
 | Story section | W8 Rules that change safely |
 | Ready check | `demo check --base <url> --scenario S-10` |
@@ -24,7 +24,7 @@ draft waits for a second configuration admin.
 - **Say:** "Every rule is a configuration row, read in plain words: tiers, gates, decision rights, approval rules,
   reviews, roles and the data taxonomy. The engine is code over this configuration."
 - **Proof on screen:** "Version 1 is in force since" the install day. The figures Version in force 1, Open drafts 1,
-  Rules in force 693 ("Configuration rows of 43 kinds"), Health findings 0. The Data taxonomy area: Data classification
+  Rules in force 700 ("Configuration rows of 43 kinds"), Health findings 0. The Data taxonomy area: Data classification
   4, Data domain level 3, Data domain 25, Data platform 20. "Gate levels for a normal change" by tier and stage.
 - **Reset:** nothing.
 
@@ -84,3 +84,17 @@ draft waits for a second configuration admin.
   stamp "Yusuf Brennan" for whom Claude Code acted, and
   "Submit the draft. A person accepts the decision on its decision page. Nothing changes until then."
 - **Reset:** nothing: nothing was stored.
+
+### S-10.7 Tiers are rows: check a fourth tier
+
+- **Persona:** Yusuf Brennan.
+- **Page and clicks:** Configuration, the Tier rows (`/app/configuration?entity=tier`), "Add a row". Why the change is
+  wanted "A fourth tier for the systems the whole group depends on.", Label "Tier 4", Rank 4, "Add to the draft". Then
+  "Check the change". Then Cancel.
+- **Say:** "Tiers are configuration: rows with a rank. The tests run two, three and four tiers. Before anyone
+  saves, the check says what a new tier still needs."
+- **Proof on screen:** "What Tier 4 still needs": "Gate policies: 9 combinations of change type and target stage have
+  none. The draft cannot be accepted until each one is covered.", "Review cadences: Access check, Benefit review, Owner
+  check, Tier check.", "Approval rules: Tier 3 has 8." and "Tiers are rows with a rank, so the number of tiers is configuration."
+  After Cancel, the Tier rows in force are the same three, and no draft was saved.
+- **Reset:** nothing: nothing is saved.

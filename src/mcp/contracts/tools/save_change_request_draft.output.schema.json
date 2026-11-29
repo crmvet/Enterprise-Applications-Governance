@@ -47,6 +47,14 @@
           },
           "description": "The Affected Application rows (O12), including the ones the engine proposed."
         },
+        "removedAffectedApplicationIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/id",
+            "x-entity": "O02 Business Application"
+          },
+          "description": "The applications this call took off the affected list (removeAffected)."
+        },
         "requirementsPreview": {
           "type": "object",
           "required": [
@@ -111,6 +119,7 @@
       "required": [
         "mode",
         "affectedApplicationIds",
+        "removedAffectedApplicationIds",
         "requirementsPreview"
       ],
       "unevaluatedProperties": false
@@ -149,6 +158,7 @@
         "created": true,
         "mode": "built-in",
         "affectedApplicationIds": [],
+        "removedAffectedApplicationIds": [],
         "requirementsPreview": {
           "tierKey": "tier-2",
           "targetStageKey": "production",

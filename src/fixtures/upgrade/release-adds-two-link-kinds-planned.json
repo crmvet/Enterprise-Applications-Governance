@@ -1,0 +1,181 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "upgrade",
+  "case": "release-adds-two-link-kinds-planned",
+  "description": "The release adds the Purview Audit record and Defender finding link kinds with their two tool values (document 21, B21-12). The working set came from the older seed, holds the client's own bindings and a label the client changed on a row the release does not change. The plan proposes the four additions and nothing else: the bindings are the client's own rows, and the client's label stays.",
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "oldSeed": {
+      "presetKey": "balanced",
+      "withoutRows": [
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record"
+        },
+        {
+          "entity": "link-kind",
+          "key": "defender-finding"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender"
+        }
+      ]
+    },
+    "newSeed": {
+      "presetKey": "balanced"
+    },
+    "workingSet": {
+      "presetKey": "balanced",
+      "withoutRows": [
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record"
+        },
+        {
+          "entity": "link-kind",
+          "key": "defender-finding"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender"
+        }
+      ],
+      "clientBinding": [
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "configuration-admins",
+          "values": {
+            "label": "configuration admins",
+            "roleKey": "configuration-admin",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000901",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role configuration-admin"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "readers",
+          "values": {
+            "label": "readers",
+            "roleKey": "reader",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000902",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role reader"
+          }
+        }
+      ],
+      "operations": [
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "planner-plan",
+          "values": {
+            "label": "Planner board"
+          }
+        }
+      ]
+    },
+    "baseVersionNumber": 4
+  },
+  "expected": {
+    "outcome": "planned",
+    "payload": {
+      "comparedBy": "kept-seed",
+      "baseVersionNumber": 4,
+      "counts": {
+        "updates": 0,
+        "additions": 4,
+        "conflicts": 0,
+        "noLongerShipped": 0,
+        "operations": 4
+      },
+      "additions": [
+        {
+          "entity": "link-kind",
+          "key": "defender-finding",
+          "change": "addition"
+        },
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record",
+          "change": "addition"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender",
+          "change": "addition"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview",
+          "change": "addition"
+        }
+      ],
+      "patch": {
+        "manifest": {
+          "kind": "patch",
+          "baseVersionNumber": 4,
+          "summary": "Upgrade to the shipped presets: 0 updates and 4 additions."
+        },
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "link-kind",
+            "key": "defender-finding",
+            "values": {
+              "label": "Defender finding",
+              "linkCategory": "evidence",
+              "toolKey": "defender",
+              "urlPattern": "^https://(mto\\.)?security\\.microsoft\\.com/"
+            }
+          },
+          {
+            "op": "upsert",
+            "entity": "link-kind",
+            "key": "purview-audit-record",
+            "values": {
+              "label": "Purview Audit record",
+              "linkCategory": "evidence",
+              "toolKey": "purview"
+            }
+          },
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/defender",
+            "values": {
+              "label": "Microsoft Defender"
+            }
+          },
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/purview",
+            "values": {
+              "label": "Microsoft Purview"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

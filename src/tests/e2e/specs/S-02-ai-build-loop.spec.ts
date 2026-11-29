@@ -13,9 +13,13 @@ async function draftUnderTest(demo: Demo) {
   return demo.readOnly || demo.mode === 'demo' ? intakeByTitle('priya', TOOLBOX, 'mine') : null;
 }
 
+// The wizard of the draft under test at the step, or null when the draft is not on the store (demo.missing).
 async function wizardAt(demo: Demo, step: number) {
   const draft = await draftUnderTest(demo);
-  if (!draft) throw new Error(`no "${CREW}" request: S-02.1 did not run on this store`);
+  if (!draft) {
+    demo.missing(`no "${CREW}" request on this store (S-02.1)`);
+    return null;
+  }
   await demo.open(`records/intake-request/${String(draft.intakeRequestId).toLowerCase()}/edit`, 'priya');
   if (step > 1) {
     await demo.page.locator('nav[aria-label="Steps of the request"] button').nth(step - 1).click();
@@ -97,7 +101,7 @@ scenario('S-02', 'Maker and Claude Code: governance inside the AI build loop', s
   step('S-02.5 The tier questions', async ({ demo }) => {
     demo.writes('answer_tier_questions@pages/intake/Wizard#TierAnswersSheet');
     await demo.act('Priya answers the four tier questions and saves them', async () => {
-      await wizardAt(demo, 3);
+      if (!(await wizardAt(demo, 3))) return;
       await demo.see(/Step 3 of 5/, { what: 'the wizard is on step 3, Tier questions' });
       for (const answer of ['Changes shared business data as the signed-in person', 'Little', 'The builder or a small team', 'Internal data only']) await demo.choose(answer);
       await demo.see(/YOUR ANSWERS POINT TO Tier 2/i, { what: 'the answers point to Tier 2' });
@@ -114,7 +118,7 @@ scenario('S-02', 'Maker and Claude Code: governance inside the AI build loop', s
 
   step('S-02.6 What the tier needs', async ({ demo }) => {
     await demo.act('Priya reads what Tier 2 needs', async () => {
-      await wizardAt(demo, 4);
+      if (!(await wizardAt(demo, 4))) return;
       await demo.see('What Tier 2 for Power Platform app needs');
       await demo.see(/GATES.{0,300}Design.{0,300}G2/, { what: 'the gates: Design (G2)' });
       await demo.see(/Go-live.{0,300}G9/, { what: 'the gates: Go-live (G9)' });
@@ -131,6 +135,7 @@ scenario('S-02', 'Maker and Claude Code: governance inside the AI build loop', s
     demo.writes('submit_record@pages/intake/sheets#SubmitSheet');
     await demo.act('Priya accepts the AI draft and submits it', async () => {
       const draft = await wizardAt(demo, 5);
+      if (!draft) return;
       await demo.see(/Step 5 of 5/);
       await demo.sheet({
         open: { text: 'Accept and submit', scope: 'main' },

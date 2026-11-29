@@ -11,8 +11,9 @@ This page is the install path in order. The full resource list, every parameter 
 ([S4](setup/S4-prepare-entra-and-deploy.md) and the others) explain each Entra step with Microsoft's own words.
 
 **What works today.** The template has been provisioned as a demo install with fictional data and the demo persona
-switch on. A real install with the organization's own data cannot reach its first configuration version yet: the
-engine's bootstrap of version 1 exists, but no route or tool calls it ([A real install](#a-real-install), below).
+switch on. A real install with the organization's own data gets its first configuration version from the local
+server's `bootstrap` command, with no route or tool. The command is built and tested on the SQLite store and has not
+run against a real install yet ([A real install](#a-real-install), below).
 
 Placeholders on this page: `<host>` (the install's public host name), `<tenant-id>`, `<api-client-id>`,
 `<web-client-id>`, `<client-id>` (an MCP client's registration), `<port>`, `<environment-name>` and `<region>`.
@@ -146,9 +147,39 @@ With the base URL that `azd env get-values` prints as `PRODUCT_PUBLIC_BASE_URL`:
 The database starts empty, with no configuration version in force, so every tool that needs the configuration
 answers `configuration_unavailable`. Version 1 is meant to come from the engine's bootstrap: a person with install
 rights applies a preset, its overlays and the organization's binding patch (its Role Group Bindings, Workload Grants
-and Known Clients), and is recorded as the decider. The engine operation is built, but no route and no MCP tool calls
-it yet, so a real install cannot reach version 1 today. Guide [S1](setup/S1-pick-presets-and-overlays.md), steps 7
-and 8, describes the designed steps.
+and Known Clients), and is recorded as the decider. Guide [S1](setup/S1-pick-presets-and-overlays.md), steps 7 and 8,
+describes the steps.
+
+### Install from version 1
+
+The install right belongs to whoever can run the migrations against the database, because before version 1 no product
+role is bound. So version 1 comes from a command of the local server, run against the install's database, never from
+an HTTP route:
+
+```
+dotnet Product.Azure.Server.dll bootstrap --preset <key> [--overlay <key>] --binding <file> --decider <Entra object ID>
+```
+
+- `--preset` and `--overlay` name the shipped presets the organization chose ([S1](setup/S1-pick-presets-and-overlays.md)).
+- `--binding` is the organization's client binding patch: the product roles bound to its Entra groups. Version 1 must
+  bind them, or nobody could make the second change.
+- `--decider` is the Entra object ID of the person who accepts version 1. The engine records that person as the
+  decider and the command as the client app of each write. The person is named, not signed in, so the Audit Entry of
+  version 1 says so (`deciderNamedNotSignedIn`) and records who ran the command (`installOperator`: the operating
+  system account and the machine name), and the command's output names both.
+
+What the command does: it refuses a store that already has a version in force, and it checks the presets and the
+binding patch as version 1, refusing an unknown preset, an overlay given as the full preset, or a group given a
+workload role, with the validator's reasons. It then records the Principal Reference of each group the patch binds
+(kind group), and the engine writes version 1 with the binding: the product roles are bound to the groups, and a
+person in the configuration admin group makes the second change through an ordinary draft. The patch binds roles and
+nothing else: one that also carries draft operations is refused, and nothing is written. The command keeps the seed
+bundle version 1 came from (the presets and overlays, never the binding patch) in the host table `SeedBundle`, for
+later upgrades ([admin.md](admin.md#configuration-and-presets), "Upgrade the configuration"). This is built and tested
+on the SQLite store; it has not run against a real install yet.
+
+The bootstrap runs once, after `migrate` and before the first sign-in; the azd template does not run it, because
+version 1 needs a person's choice of presets and groups.
 
 The local server's `seed` command is not a way around this. It writes version 1 and its rows past the engine, with no
 person recorded as the decider, and it runs only in the Development environment and in the environment named `Demo`.
@@ -173,7 +204,9 @@ badge, and one person, the demo operator, can act as each of the fictional demo 
    no product role of their own. To give the install's own admins product roles as themselves, pass
    `--extra-binding` and `--extra-rows` with files kept out of source control.
 4. **Before each demo:** `demo refresh` asks again every story approval request that expired or expires within 48
-   hours, and `demo check` gives a go or no-go per scenario ([admin.md](admin.md#the-demo-install)).
+   hours, and `demo check` gives a go or no-go per scenario ([admin.md](admin.md#the-demo-install)). `demo refresh`
+   moves no dates: an estate rebuilt days before reads that many days older, so rebuild with `--demo-day` when the
+   dates must read as on the demo day ([preparing.md](demo/preparing.md#the-day-before)).
 
 ## Custom domain
 
@@ -188,8 +221,12 @@ a domain the tenant has verified:
 ## Later changes
 
 - `azd deploy` publishes a new build. `azd provision` reapplies the infrastructure and runs the migrations again; they
-  are idempotent. Each build needs a database schema version (version 9 today) and refuses an Azure SQL schema older
-  than that, so run the migrations before a new build that needs a newer schema.
+  are idempotent. Each build needs a database schema version (version 10 today) and refuses an Azure SQL schema older
+  than that, so run the migrations before a new build that needs a newer schema. Migration 0010 adds the `SeedBundle`
+  table.
+- **A configuration upgrade** after a new build: `upgrade-configuration --dry-run` on the local server compares the
+  seed the version in force came from with this build's presets, and writes nothing
+  ([admin.md](admin.md#configuration-and-presets), "Upgrade the configuration").
 - The template writes the full set of app settings on every provision, so a setting added in the portal is lost at
   the next provision. Add settings to `infra/modules/function-app-settings.bicep`.
 - **The daily check.** The Functions timer `due-state-refresh` fires at five past every hour and runs the engine's

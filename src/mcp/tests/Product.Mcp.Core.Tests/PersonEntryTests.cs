@@ -43,8 +43,9 @@ public sealed class PersonEntryTests
         Assert.Equal(McpHarness.WebAppLabel, McpHarness.Text(asPerson, "clientApp.label"));
         Assert.Equal(Js.Write(Js.Member(asAi, "productRoles")!), Js.Write(Js.Member(asPerson, "productRoles")!));
         // The same tools, and on the person entry also the tools served only to a person: answer_approval (D-38),
-        // complete_change and complete_review (B24-10), and "Ask again" (renew_approval_request, B24-22).
-        string[] personOnly = { "answer_approval", "complete_change", "complete_review", "renew_approval_request" };
+        // complete_change and complete_review (B24-10), "Ask again" (renew_approval_request, B24-22), and the attestation
+        // of a linked change's authorization (record_change_authorization; document 25, OP-14).
+        string[] personOnly = { "answer_approval", "complete_change", "complete_review", "record_change_authorization", "renew_approval_request" };
         Assert.Equal(Js.Strings(asAi, "tools").Concat(personOnly).OrderBy(n => n, StringComparer.Ordinal), Js.Strings(asPerson, "tools").OrderBy(n => n, StringComparer.Ordinal));
         Assert.All(personOnly, t => Assert.DoesNotContain(t, Js.Strings(asAi, "tools")));
     }

@@ -18,7 +18,7 @@
     },
     "idempotencyKey": {
       "$ref": "../common.schema.json#/$defs/idempotencyKey",
-      "description": "The sender's retry key. A retry with the same key returns the first correction."
+      "description": "The sender's retry key. A retry with the same key from the same caller returns the first correction; a key that another caller's record holds is a conflict, and nothing of that record is returned."
     },
     "reason": {
       "type": "string",

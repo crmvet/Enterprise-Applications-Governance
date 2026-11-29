@@ -1,8 +1,11 @@
 {
   "schemaVersion": "1.0",
   "operation": "OP-14",
-  "case": "attestation-not-on-card-not-counted",
-  "description": "An attestation row that did not come through the approval runner's confirmation card does not count, because any client could have written it.",
+  "case": "attestation-removal-after-a-step-report-still-removes",
+  "description": "The change tool's step reported authorized, and a change manager attests canceled later. An attestation that removes the authorization still counts, because the engine never guesses in favor: the change is not authorized.",
+  "workingDefaults": [
+    12
+  ],
   "snapshot": {
     "presetKey": "balanced",
     "overlays": [
@@ -20,14 +23,23 @@
     "facts": [
       {
         "factId": "fixture-fact-1",
-        "sourceKind": "attestation",
+        "sourceKind": "itsm-step",
         "state": "authorized",
         "hasEvidenceUrl": true,
         "reportedOnUtc": "2026-11-21T10:00:00Z",
+        "actorKind": "pipeline",
+        "principalKind": "service-principal"
+      },
+      {
+        "factId": "fixture-fact-2",
+        "sourceKind": "attestation",
+        "state": "cancelled",
+        "hasEvidenceUrl": true,
+        "reportedOnUtc": "2026-11-21T12:00:00Z",
         "actorKind": "person",
         "principalKind": "user",
         "attesterHoldsRole": true,
-        "answeredOnConfirmationCard": false
+        "attestedByThePerson": true
       }
     ],
     "attesterRoleKeys": [
@@ -39,25 +51,15 @@
     "payload": {
       "authorized": false,
       "basis": "none",
-      "ignoredFacts": [
-        {
-          "factId": "fixture-fact-1",
-          "code": "authorization.wrong-source"
-        }
-      ]
+      "ignoredFacts": [],
+      "decidingFactId": "fixture-fact-2"
     },
     "payloadMatch": "exact",
     "reasons": [
       {
-        "code": "authorization.wrong-source",
-        "severity": "warning",
-        "entity": "Evidence Link",
-        "ref": "fixture-fact-1"
-      },
-      {
-        "code": "authorization.number-only",
-        "severity": "warning",
-        "entity": "Change Request"
+        "code": "authorization.revoked",
+        "severity": "info",
+        "ref": "fixture-fact-2"
       }
     ],
     "reasonsMatch": "exact"

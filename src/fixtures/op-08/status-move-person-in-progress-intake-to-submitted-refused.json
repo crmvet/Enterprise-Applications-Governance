@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-person-in-progress-intake-to-submitted-refused",
+  "description": "A person moves an intake request that is in progress back to submitted. No writer makes that move, so it is refused.",
+  "tags": [
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "intake-request",
+    "operation": "update",
+    "rowId": "fixture-intake-6",
+    "after": {
+      "status": "intake-submitted"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "in-progress",
+      "requester": "fixture-person-1",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "engine.effect-only",
+        "severity": "error",
+        "ref": "fixture-intake-6"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

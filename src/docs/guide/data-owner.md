@@ -24,6 +24,14 @@ below it unless those name their own owner. Who owns a domain is an owner assign
   (`propose_owner_change`).
 - **Closes gaps.** **Data**, Gaps lists what is missing or waiting, such as a use with no decision or a copy that
   breaks its rule, each with the act that fixes it.
+- **Rejects with a reason.** A rejected data use, or copy, stays on the register and reads Needed again; its page says
+  who rejected it and why, so the application's owner can change it and send it again. The Design gate stays unmet
+  until a decision allows it.
+- **Has a deputy who acts.** When the data owner can no longer act (their confirmed leave date has come, or their
+  account is disabled or deleted), the deputy acts for them, and their own answer is refused. An open data request
+  that asks only them, by name, is asked again of the deputy data owner by name; the earlier request reads Moved, and
+  the decision still waits for the deputy's answer. A request also asked of someone who can still act stays where it
+  is. An engine test checks this for a data-use request once the owner's confirmed leave has begun.
 
 A data owner who proposed a tier 3 use cannot answer its request: the separation rule refuses it.
 

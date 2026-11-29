@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-09",
+  "case": "two-tiers-working-set-valid",
+  "description": "A fixture preset that extends Balanced, retires tier 3 and moves its rows to tier 2, is valid in draft mode. Every tier question still has answers, and each implies an active tier.",
+  "tags": [
+    "tiers"
+  ],
+  "ruleIds": [
+    "V11",
+    "V12",
+    "V13",
+    "V19",
+    "V21",
+    "V22",
+    "V23",
+    "V26",
+    "V27",
+    "V29"
+  ],
+  "snapshot": {
+    "presetKey": "fixture-two-tiers"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "mode": "draft"
+  },
+  "expected": {
+    "outcome": "valid",
+    "payload": {
+      "isValid": true,
+      "issues": []
+    }
+  }
+}

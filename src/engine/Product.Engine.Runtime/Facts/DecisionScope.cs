@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Product.Engine.Core.Canonical;
+using Product.Engine.Core.Contract;
 using Product.Engine.Runtime.Ports;
 
 namespace Product.Engine.Runtime.Facts;
@@ -80,6 +81,35 @@ public sealed class DecisionScope
     public string? InstructingAdminPrincipalId { get; private set; }
 
     public IReadOnlyList<string> DeployerPrincipalIds { get; private set; } = Array.Empty<string>();
+
+    // True when a deployment record names the subject change request (document 25, B25-26: work already done keeps a
+    // change submitted when its authorization is rejected).
+    public bool ChangeDeployed { get; private set; }
+
+    // Whether a person can act today (PrincipalFacts; document 23, P08 step 2; document 25, B25-26). The runtime sets it
+    // from the Principal References, read once per person and call. Until it is set, everyone can act.
+    public Func<string, bool> CanAct { get; private set; } = _ => true;
+
+    internal void UseCanAct(Func<string, bool> canAct)
+    {
+        CanAct = canAct ?? throw new ArgumentNullException(nameof(canAct));
+    }
+
+    // Who answers an owner role request now (document 25, B25-26): the role's current main holders on the subject's
+    // application who can act, else its deputies who can act, in ID order. Empty when nobody who holds the role can act.
+    public IReadOnlyList<string> ActingOwners(string ownerRoleKey)
+    {
+        IReadOnlyList<string> Of(bool deputy) => Owners
+            .Where(o => string.Equals(o.Text("ownerRole"), ownerRoleKey, StringComparison.Ordinal) && o.Flag("isDeputy") == deputy && o.Text("principal") != null)
+            .Select(o => o.Text("principal")!)
+            .Where(p => CanAct(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+
+        IReadOnlyList<string> main = Of(false);
+        return main.Count > 0 ? main : Of(true);
+    }
 
     // The Accountable Principal of each portfolio on the path, nearest first, with null where a portfolio names none.
     public IReadOnlyList<string?> PortfolioAccountablePrincipals { get; private set; } = Array.Empty<string?>();
@@ -280,7 +310,14 @@ public sealed class DecisionScope
         // The proposer is set once at create: the person an AI client drafted for, else the creator. onBehalfOf is
         // restamped on every write, so a nested acceptance would make the answerer the proposer (product review, major).
         scope.ProposerPrincipalId = decision.Text("draftedForPrincipal") ?? decision.Text("createdByPrincipal");
-        scope.InstructingAdminPrincipalId = scope.Draft?.Text("instructedBy");
+        // The upgrade draft is instructed by the engine itself (document 21, section 4.9), so the configuration admin who
+        // submitted it counts as the instructing admin: the person behind the change decision the submit opened (security
+        // review of wave 5). In Regulated and strict separation a second admin then accepts it.
+        string? instructedBy = scope.Draft?.Text("instructedBy");
+        scope.InstructingAdminPrincipalId = string.Equals(instructedBy, EngineKeys.EnginePrincipalId, StringComparison.OrdinalIgnoreCase)
+            ? decision.Text("draftedForPrincipal") ?? decision.Text("createdByPrincipal")
+            : instructedBy;
+        scope.ChangeDeployed = facts.All("deployments").Count > 0;
         scope.DeployerPrincipalIds = facts.All("deployments").Select(d => d.Text("deployedBy")).Where(p => p != null).Select(p => p!).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         return scope;
     }
@@ -385,7 +422,8 @@ public sealed class DecisionScope
                 return new AskTarget(null, fallbackOwnerRoleKey, fallbackNamed);
             }
 
-            string? accountable = PortfolioAccountablePrincipals.FirstOrDefault(p => !string.IsNullOrEmpty(p));
+            // A portfolio's Accountable Principal who cannot act is skipped for the next portfolio up (document 25, B25-26).
+            string? accountable = PortfolioAccountablePrincipals.FirstOrDefault(p => !string.IsNullOrEmpty(p) && CanAct(p!));
             if (accountable != null)
             {
                 return new AskTarget(null, ownerRoleKey, accountable);
@@ -395,12 +433,13 @@ public sealed class DecisionScope
         return Holders(ownerRoleKey, out string? last) ? new AskTarget(null, ownerRoleKey, last) : new AskTarget(null, ownerRoleKey, null);
     }
 
-    // True when the subject has a current holder of the owner role (a deputy too). named is the person to ask by name when
-    // the holder is the business owner an open intake names for an application that has no business owner yet.
+    // True when the subject has a current holder of the owner role who can act (a deputy too; document 25, B25-26: the Ask
+    // chain ends at someone who can act). named is the person to ask by name when the holder is the business owner an
+    // open intake names for an application that has no business owner yet.
     private bool Holders(string ownerRoleKey, out string? named)
     {
         named = null;
-        if (Owners.Any(o => string.Equals(o.Text("ownerRole"), ownerRoleKey, StringComparison.Ordinal) && o.Text("principal") != null))
+        if (Owners.Any(o => string.Equals(o.Text("ownerRole"), ownerRoleKey, StringComparison.Ordinal) && o.Text("principal") is string p && CanAct(p)))
         {
             return true;
         }
@@ -408,7 +447,7 @@ public sealed class DecisionScope
         string? intakeOwner = Intake?.Text("businessOwner");
         string? meaning = Intake?.Text("statusMeaning");
         bool open = meaning == null || meaning == "draft" || meaning == "submitted" || meaning == "in-progress";
-        if (intakeOwner != null && open && string.Equals(ownerRoleKey, Core.Contract.EngineKeys.BusinessOwnerRole, StringComparison.Ordinal))
+        if (intakeOwner != null && open && CanAct(intakeOwner) && string.Equals(ownerRoleKey, Core.Contract.EngineKeys.BusinessOwnerRole, StringComparison.Ordinal))
         {
             named = intakeOwner;
             return true;

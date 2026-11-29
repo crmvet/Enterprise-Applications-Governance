@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "g16-other-admin-revises-draft-refused",
+  "description": "In Regulated, a second configuration admin's draft operation rewrites the change of a draft another admin instructed. Only the admin a draft names as Instructed By revises it, directly or through their own AI client (security review of wave 5): otherwise the second admin could write rows into the first admin's draft and then accept them, because config-accepter-differs compares the accepter with the instructing admin only. The second admin starts a new draft.",
+  "ruleIds": [
+    "G-16"
+  ],
+  "snapshot": {
+    "presetKey": "regulated"
+  },
+  "context": {
+    "asOfUtc": "2026-11-28T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-2",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "configuration-admin"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "configuration-draft",
+    "operation": "update",
+    "rowId": "fixture-draft-1",
+    "after": {
+      "changeJson": {
+        "schemaVersion": "1.0",
+        "manifest": {
+          "kind": "patch",
+          "baseVersionNumber": 1,
+          "summary": "Add my own row."
+        },
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/my-tool",
+            "values": {
+              "label": "My tool"
+            }
+          }
+        ]
+      },
+      "proposalRationale": "My own change."
+    }
+  },
+  "facts": {
+    "before": {
+      "draftStatus": "draft",
+      "instructedBy": "fixture-person-1",
+      "createdByPrincipal": "fixture-person-1",
+      "configurationSet": "working-set",
+      "baseVersionNumber": 1
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "config.draft-instructor-only",
+        "severity": "error",
+        "ref": "fixture-draft-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

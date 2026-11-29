@@ -869,8 +869,9 @@ internal static partial class ToolHandlers
             throw s.Invalid(Field, "The accountable person is a person signed in as a user; " + objectId + " is not.");
         }
 
+        // The one can-act rule (document 25, B25-26): a leave counts once it is confirmed and its day has come.
         string? state = person.Text("directoryState");
-        if (state == "disabled" || state == "deleted" || (person.Text("leavesOn") is string leaves && string.CompareOrdinal(leaves, s.Today) <= 0))
+        if (state == "disabled" || state == "deleted" || !s.Call.CanAct(person.Text("entraObjectId") ?? objectId))
         {
             throw s.Invalid(Field, (person.Text("displayLabel") ?? objectId) + " has left or is disabled in the directory, so they cannot answer for the portfolio. Name someone else.");
         }

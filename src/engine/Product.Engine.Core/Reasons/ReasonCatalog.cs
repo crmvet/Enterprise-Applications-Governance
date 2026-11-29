@@ -242,6 +242,10 @@ public static class ReasonCatalog
                 "Only a person whose role can change configuration can work on a configuration draft."),
             Named(ReasonCodes.ConfigDraftFrozen, Error, RefusedRule, "OP-08", "G-16",
                 "A submitted configuration draft is frozen."),
+            ProposedForRule(ReasonCodes.ConfigUpgradeEngineOnly, Error, RefusedRole, "OP-08", "G-16",
+                "Only the engine creates an upgrade draft, from the upgrade-configuration command."),
+            ProposedForRule(ReasonCodes.ConfigDraftInstructorOnly, Error, RefusedRole, "OP-08", "G-16",
+                "Only the admin who instructed a configuration draft revises it, directly or through their own AI client, so another admin starts a new draft."),
             // WORKING DEFAULT (open design question 8): only the accept-decision effect sets accepted.
             Named(ReasonCodes.DecisionAcceptByEngineOnly, Error, RefusedRule, "OP-08", "G-17",
                 "Only the engine accepts a decision, after the approvals are satisfied.",
@@ -250,7 +254,9 @@ public static class ReasonCatalog
             // ---- OP-08 write guard: proposed codes ----
             // G-09 replaces caller values in columns the engine computes in the same write. A column the engine sets
             // only as an effect of an accepted decision is refused instead (document 25, section 5.10 Tests; document 26,
-            // section 6.1 and RA-12).
+            // section 6.1 and RA-12). The transition table of O07 and O11 refuses with it too: a move of an intake or
+            // change request that only the engine's effect of a decision writes, such as submitted back to draft
+            // (document 25, B25-26).
             Proposed(ReasonCodes.EngineEffectOnly, Error, RefusedRule, "OP-08",
                 "This row or column changes only as an engine effect, never from a request."),
             Proposed(ReasonCodes.AiForcedDraft, Info, Outcome, "OP-08",
@@ -272,6 +278,8 @@ public static class ReasonCatalog
                 "This row is written once and never changes, so add a new row instead."),
             // Document 22, section 2.3, class F, and document 26, RA-05: a row is frozen once final, for every writer, the
             // engine included. Only the documented transitions remain. O09 and O10 keep G-05 and G-06, C46 keeps G-16.
+            // An intake or change request that is rejected, completed, withdrawn or cancelled never moves again either
+            // (document 25, B25-26).
             Proposed(ReasonCodes.RecordFinal, Error, RefusedRule, "OP-08",
                 "This row reached its final state, so it never changes again, and a new or correcting row is added instead."),
             // Document 22, O04 rules: exactly one target, never the dependency's own application (document 25, B25-13).
@@ -367,6 +375,8 @@ public static class ReasonCatalog
                 "The approval request expired, so it takes no answer and the engine asks again with a new request."),
             Proposed(ReasonCodes.ApprovalAnswerClosed, Error, Conflict, "Approval answer",
                 "The approval request is closed: it was canceled, or its decision is no longer proposed."),
+            Proposed(ReasonCodes.ApprovalAnswerCannotAct, Error, RefusedRole, "Approval answer",
+                "The person can no longer act, so they answer no request asked by name or through an owner role."),
             Proposed(ReasonCodes.ApprovalAnswerReasonRequired, Error, InvalidInput, "Approval answer",
                 "A typed reason is required to reject, and to approve where the approval rule asks for one."),
 
@@ -386,14 +396,40 @@ public static class ReasonCatalog
                 "Only the person who proposed the decision, or a platform admin, asks an approval request again, and only in the web app."),
             Proposed(ReasonCodes.ApprovalNotRenewable, Error, RefusedRule, "Runtime",
                 "Only an approval request that expired, or one in the last 48 hours of its time, is asked again, and only while its decision is proposed."),
+            Proposed(ReasonCodes.ApprovalAlreadyRenewed, Error, RefusedRule, "Runtime",
+                "An approval request that was asked again already is not asked again; the newer request is the one to answer or ask again."),
             Proposed(ReasonCodes.DueStateRefreshNotAllowed, Error, RefusedRole, "Runtime",
                 "Only the engine's own scheduled work, or a person holding the platform admin role, runs the due-state refresh."),
             Proposed(ReasonCodes.DueStateItemFailed, Warning, Outcome, "Runtime",
                 "One item of the due-state refresh did not run and wrote nothing, while the other items ran and the next refresh tries it again."),
             Proposed(ReasonCodes.DecisionConsentWaiting, Info, Outcome, "Runtime",
                 "The engine accepts this decision with no card once the person it makes an owner consents, so it waits for that person's answer."),
+            Proposed(ReasonCodes.SubmitUnchangedSinceRejection, Warning, Outcome, "Runtime",
+                "The request was sent back by a rejection and nobody changed it since, so the approvers see the same request again."),
+            Proposed(ReasonCodes.ApprovalMoved, Info, Outcome, "Runtime",
+                "Nobody this approval request asked can answer it any more, so the engine canceled it and asked someone who can."),
+            Proposed(ReasonCodes.ApprovalNoOneElseToAsk, Warning, Outcome, "Runtime",
+                "Nobody this approval request asked can answer it, and nobody else can either, so it stays open until a successor is named."),
+            Proposed(ReasonCodes.LeaveConfirmedKept, Warning, Outcome, "Runtime",
+                "A confirmed leave is on record, so this report changes nothing; only a platform admin moves a confirmed leave date later."),
             Proposed(ReasonCodes.DeploymentTargetRetired, Error, RefusedRule, "Runtime",
                 "The deployment target is retired, so it takes no new deployment record, and its earlier records stay as they are."),
+
+            // ---- Linked change mode and the configured review trigger (document 25, B25-26) ----
+            Proposed(ReasonCodes.ChangeNotLinked, Error, RefusedRule, "OP-08",
+                "The change request is in built-in mode, so no change tool or attester reports its authorization."),
+            Proposed(ReasonCodes.ChangeExternalNumberMismatch, Error, RefusedRule, "OP-08",
+                "The change number in the report is not the external change number of this change request."),
+            Proposed(ReasonCodes.ChangeAttesterNotInRole, Error, RefusedRole, "OP-08",
+                "The person does not hold an attester role for this change now, so the attestation is refused."),
+            Proposed(ReasonCodes.ChangeAuthorizationSource, Error, RefusedRole, "OP-08",
+                "Only the change tool's step with the authorization reporter role, or a person who attests it, records a change's authorization."),
+            Proposed(ReasonCodes.ChangeModeFixed, Error, RefusedRule, "OP-08",
+                "A change request keeps the change management mode it was created with."),
+            Proposed(ReasonCodes.ChangeAttesterSeparation, Error, RefusedRule, "OP-08",
+                "A separation rule keeps the person who created the change, or for whom it was drafted, from attesting it."),
+            Proposed(ReasonCodes.ReviewTriggerSkipped, Warning, Outcome, "OP-08",
+                "A tier answer names a review type that is retired or unknown, so the engine opened no review of that type."),
 
             // ---- Activation and the bootstrap of version 1 (document 25, section 6.4; document 21, section 4.8) ----
             Proposed(ReasonCodes.ActivationDiscarded, Warning, Outcome, "Activation",
@@ -534,6 +570,8 @@ public static class ReasonCatalog
                 "A standard change model condition uses an unknown condition kind."),
             Named(ReasonCodes.VocabularySource, Warning, Validation, "OP-09", "",
                 "A vocabulary mapping points to a row that does not exist."),
+            Proposed(ReasonCodes.TierRowsMissing, Warning, Validation, "OP-09",
+                "A tier has none of the tier-scoped rows a lower tier has, such as approval rules, documentation requirements or an answer that implies it."),
 
             // ---- OP-10 impact (section 5.12) ----
             Proposed(ReasonCodes.ImpactCycleDetected, Info, Outcome, "OP-10",
@@ -575,7 +613,7 @@ public static class ReasonCatalog
             Named(ReasonCodes.AuthorizationNotAttester, Warning, Outcome, "OP-14", "",
                 "The attester did not hold an attester role, so the attestation does not count."),
             Proposed(ReasonCodes.AuthorizationWrongSource, Warning, Outcome, "OP-14",
-                "An ITSM step fact counts only from a pipeline, and an attestation only from a person on a confirmation card."),
+                "An ITSM step fact counts only from a pipeline, and an attestation only from a person who attests it themselves."),
             Proposed(ReasonCodes.AuthorizationNumberOnly, Warning, Outcome, "OP-14",
                 "A recorded external change number alone never authorizes a change."),
             Proposed(ReasonCodes.AuthorizationRevoked, Info, Outcome, "OP-14",
@@ -584,6 +622,8 @@ public static class ReasonCatalog
             // never authorizes. A removal dated later still removes: the engine never guesses in favor.
             Proposed(ReasonCodes.AuthorizationReportedLater, Warning, Outcome, "OP-14",
                 "An authorization fact dated after the moment of the evaluation never authorizes the change."),
+            Proposed(ReasonCodes.AuthorizationStepReports, Warning, Outcome, "OP-14",
+                "The change tool's step has reported on this change, so its report decides and an attestation does not authorize it."),
 
             // ---- Error model (section 7) ----
             Proposed(ReasonCodes.InputRequired, Error, InvalidInput, "section 7",

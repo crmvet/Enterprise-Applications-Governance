@@ -11,7 +11,7 @@
 // q= over the title, application, target, type and status, so Back keeps them; the figures and the schedule follow the
 // search, so each figure opens the rows it counts. "Your change drafts" follows the application filter (wave 3 QA: it
 // ignored it).
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Archive, PencilLine, Plus, Search, Siren, X } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, Archive, Link2, PencilLine, Plus, Search, ShieldCheck, Siren, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { goTo, hrefTo, recordHref, recordHrefOf, useQueryParam, withParams } from '../app/links';
 import { navigate } from '../app/navigation';
@@ -20,7 +20,7 @@ import { filterByText } from '../data/textSearch';
 import type { RouteOf } from '../app/routes';
 import type { ApplicationCard, ChangeRequestDetail, RecordStatusMeaning, ScheduledChange } from '../data/contracts';
 import type { ToolState } from '../data/toolClient';
-import { addDays, dayKey, fmtDate, fmtDateTime, fmtTimeRange, fmtWeekday, fmtWindow, plural, utcDayRange, zoneLabel } from '../data/format';
+import { addDays, dayKey, fmtDate, fmtDateTime, fmtTimeRangeZoned, fmtWeekday, fmtWindow, plural, utcDayRange, zoneLabel } from '../data/format';
 import { useLabels, useListValues, type Labels } from '../data/labels';
 import { dataOf, useTool } from '../data/toolClient';
 import { useHost } from '../harness';
@@ -33,11 +33,14 @@ import { Input } from '../components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { ChangeTypeBadge } from './Application360';
+import { SentBackAlert, SentBackBadge } from '../components/sentBack';
+import { AttestAuthorizationSheet } from './changes-records/AttestSheet';
 import { BeforeSubmit, CompleteChangeSheet, RecordResultSheet, ResultSummary, SubmitChangeSheet, useApprovalPreview, useTargetOf, WithdrawChangeSheet } from './changes-records/ChangeActions';
 import { ChangeDraftSheet } from './changes-records/ChangeDraftSheet';
 import {
   activeFilterCount,
   addMonths,
+  ATTEST_STATE_TEXT,
   AUTH_PARAM,
   changeFigures,
   changeFilterParams,
@@ -45,11 +48,12 @@ import {
   durationText,
   filterChanges,
   firstOfMonth,
+  isChangeCreator,
   isClosed,
+  linkedAuthorizationText,
   monthWeeks,
   NO_FILTER,
   sameId,
-  samePrincipal,
   STATUS_PARAM,
   TIMING_PARAM,
   windowMinutes,
@@ -84,16 +88,31 @@ function authorizationOf(c: { authorized: boolean; authorizationStatus?: { meani
   return { text: 'Not authorized yet', tone: 'warning' };
 }
 
+// Wave 5: a change in linked mode says so on the list, and its authorization reads from the change tool's facts.
 function AuthorizationBadge({ change }: { change: ScheduledChange }) {
-  const a = authorizationOf(change);
-  return <ToneBadge tone={a.tone} icon={a.tone === 'warning' ? <Clock aria-hidden /> : undefined}>{a.text}</ToneBadge>;
+  const linked = linkedAuthorizationText(change);
+  const a = linked
+    ? { text: linked, tone: change.authorized ? 'success' as const : change.status.meaning === 'draft' ? 'subtle' as const : 'warning' as const }
+    : authorizationOf(change);
+  return (
+    <>
+      {change.mode === 'linked' && <ToneBadge tone="informative" icon={<Link2 aria-hidden />}>Linked</ToneBadge>}
+      <ToneBadge tone={a.tone} icon={a.tone === 'warning' ? <Clock aria-hidden /> : undefined}>{a.text}</ToneBadge>
+    </>
+  );
 }
 
 // On the change record, the authorization decision's own status wins: a rejected or withdrawn authorization says so.
-// An accepted authorization also moves the change to in progress (the update-subject effect); a rejected one changes
-// nothing but the decision.
+// An accepted authorization also moves the change to in progress (the update-subject effect). A rejected one sends the
+// change back to its creator's draft (wave 5), and the "Sent back" badge says so. A linked change has no decision: its
+// authorization reads from the facts the change tool reported or a person attested.
 function RecordAuthorizationBadge({ authorization, scheduled }: { authorization: ChangeRequestDetail['authorization']; scheduled: ScheduledChange | null | undefined }) {
   const meaning = authorization.status?.meaning;
+  if (authorization.linked) {
+    return authorization.linked.authorized
+      ? <ToneBadge tone="success">Authorized in the change tool</ToneBadge>
+      : <ToneBadge tone="warning" icon={<Clock aria-hidden />}>Not authorized yet</ToneBadge>;
+  }
   if (meaning === 'rejected') return <ToneBadge tone="danger">Authorization rejected</ToneBadge>;
   if (meaning === 'withdrawn') return <ToneBadge tone="subtle" icon={null}>Authorization withdrawn</ToneBadge>;
   if (meaning === 'accepted') return <ToneBadge tone="success">Authorized</ToneBadge>;
@@ -428,7 +447,7 @@ function ChangeTable({ items, stages }: { items: ScheduledChange[]; stages: Labe
               <TableCell className="text-sm whitespace-normal text-navy">{c.target ? targetText(c, stages) : 'No target yet'}</TableCell>
               <TableCell><ChangeTypeBadge type={c.changeType} /></TableCell>
               <TableCell><StatusBadge status={c.status} /></TableCell>
-              <TableCell><AuthorizationBadge change={c} /></TableCell>
+              <TableCell><span className="flex flex-wrap gap-1"><AuthorizationBadge change={c} /></span></TableCell>
             </TableRow>
           );
         })}
@@ -486,7 +505,7 @@ function Agenda({ items, from, to, today, stages }: { items: ScheduledChange[]; 
                   lead={<StateIcon change={c} />}
                   primary={href ? <TextLink href={href}>{c.title}</TextLink> : c.title}
                   secondary={`${c.applicationName} to ${targetText(c, stages)}`}
-                  tertiary={c.windowEnd ? `${fmtTimeRange(c.windowStart!, c.windowEnd)} ${zoneLabel()}. ${a.text}.` : `${a.text}.`}
+                  tertiary={c.windowEnd ? `${fmtTimeRangeZoned(c.windowStart!, c.windowEnd)}. ${a.text}.` : `${a.text}.`}
                   badges={<><ChangeTypeBadge type={c.changeType} /><StatusBadge status={c.status} /></>}
                 />
               );
@@ -845,9 +864,9 @@ function SavedDraft({ changeRequestId, state, app, who }: { changeRequestId: str
       title="3. Check and submit"
       footer={(
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <SubmitChangeSheet changeRequestId={changeRequestId} title={detail.change.title} askedText={preview.asked} show={draft && canUse(who, 'submit_record')} />
+          <SubmitChangeSheet changeRequestId={changeRequestId} title={detail.change.title} askedText={preview.asked} show={draft && canUse(who, 'submit_record')} linked={detail.change.mode === 'linked'} />
           {!draft && <StatusBadge status={detail.change.status} />}
-          {!draft && <Muted>The approvers are asked. Follow the approvals on the change record.</Muted>}
+          {!draft && <Muted>{detail.change.mode === 'linked' ? 'Nobody is asked here: the change tool authorizes it. Its authorization shows on the change record.' : 'The approvers are asked. Follow the approvals on the change record.'}</Muted>}
           {href && <TextLink href={href} className="inline-flex items-center gap-1 text-sm">Open the change record <ArrowRight className="size-4" aria-hidden /></TextLink>}
         </div>
       )}
@@ -899,8 +918,13 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
     );
   }
 
-  const isCreator = !change.createdBy || samePrincipal(change.createdBy, me) || samePrincipal(change.performedBy?.onBehalfOf, me);
+  // Wave 5: the engine's stamp after a return names the approver who rejected as On Behalf Of, so only the
+  // creator, or the person an AI client drafted the change for, revises it.
+  const isCreator = isChangeCreator(change, me);
   const draft = meaning === 'draft';
+  const sentBack = draft ? detail.sentBack ?? null : null;
+  const linked = change.mode === 'linked' ? detail.authorization.linked ?? null : null;
+  const canAttest = !!linked?.canAttest && !draft && !isClosed(change.status.meaning) && canUse(who, 'record_change_authorization');
   const canEdit = draft && isCreator && canUse(who, 'save_change_request_draft');
   const canSubmit = draft && isCreator && canUse(who, 'submit_record');
   const canWithdraw = (draft || meaning === 'submitted') && isCreator && canUse(who, 'withdraw_record');
@@ -910,7 +934,7 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
   const canResult = (meaning === 'submitted' || meaning === 'in-progress') && !authorizationRejected && canUse(who, 'record_change_result');
   const canClose = !!detail.closable && canUse(who, 'complete_change');
   const canLink = canUse(who, 'save_link');
-  const aiForMe = change.isAiCreated && (samePrincipal(change.performedBy?.onBehalfOf, me) || samePrincipal(change.createdBy, me));
+  const aiForMe = change.isAiCreated && !!change.createdBy && isCreator;
   const minutes = windowMinutes(change.windowStart, change.windowEnd);
   const appLink = appHref(change.businessApplicationId);
   const decisionHref = decisionId ? recordHrefOf('decision', decisionId) : null;
@@ -926,7 +950,8 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
         subtitle={(
           <span className="flex flex-wrap items-center gap-1.5">
             <ChangeTypeBadge type={change.changeType} />
-            <ToneBadge tone={change.mode === 'linked' ? 'informative' : 'subtle'} icon={null}>{change.mode === 'linked' ? 'Linked to ITSM' : 'Built-in approvals'}</ToneBadge>
+            <ToneBadge tone={change.mode === 'linked' ? 'informative' : 'subtle'} icon={null}>{change.mode === 'linked' ? 'Linked to the change tool' : 'Built-in approvals'}</ToneBadge>
+            <SentBackBadge sentBack={sentBack} />
             <RecordAuthorizationBadge authorization={detail.authorization} scheduled={scheduled} />
             <AiMark isAiCreated={change.isAiCreated} performedBy={change.performedBy} />
           </span>
@@ -944,7 +969,7 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
         actions={(
           <>
             {/* Each act shows while it fits the record, and its sheet stays open after the write changes the record. */}
-            <SubmitChangeSheet changeRequestId={change.changeRequestId} title={change.title} label={aiForMe ? 'Accept and submit' : 'Submit'} askedText={preview.asked} show={canSubmit} />
+            <SubmitChangeSheet changeRequestId={change.changeRequestId} title={change.title} label={aiForMe ? 'Accept and submit' : 'Submit'} askedText={preview.asked} show={canSubmit} linked={change.mode === 'linked'} />
             <ChangeDraftSheet
               applicationId={change.businessApplicationId}
               applicationName={app?.name ?? null}
@@ -952,6 +977,7 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
               trigger={<Button variant="outline"><PencilLine aria-hidden />Edit the draft</Button>}
               show={canEdit}
             />
+            <AttestAuthorizationSheet detail={detail} trigger={<Button variant={linked?.authorized ? 'outline' : 'default'}><ShieldCheck aria-hidden />Attest the authorization</Button>} show={canAttest} />
             <CompleteChangeSheet detail={detail} show={canClose} />
             <RecordResultSheet detail={detail} show={canResult} />
             <WithdrawChangeSheet changeRequestId={change.changeRequestId} title={change.title} show={canWithdraw} />
@@ -961,6 +987,9 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
           </>
         )}
       />
+
+      {/* Wave 5: a rejection sent the change back to its creator's draft, with who rejected it and why. */}
+      <SentBackAlert sentBack={sentBack} kind="change-request" />
 
       {askedOfMe && decisionHref && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-info-line bg-info-soft px-4 py-3 text-navy" role="status">
@@ -987,7 +1016,7 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
               <Fact label="Standard model">{change.standardChangeModel?.label ?? 'None'}</Fact>
               <Fact label="Created by">{change.createdBy?.displayLabel ?? 'Not recorded'}</Fact>
               {(change.externalChangeNumber || change.mode === 'linked') && (
-                <Fact label="ITSM change" wide>
+                <Fact label="Change tool number" wide>
                   {change.externalChangeNumber
                     ? change.externalChangeUrl ? <ExternalLink href={change.externalChangeUrl}>{change.externalChangeNumber}</ExternalLink> : change.externalChangeNumber
                     : 'No number recorded yet'}
@@ -1011,7 +1040,7 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
           ) : (
             <Panel
               title="Authorization"
-              subtitle={change.mode === 'linked' ? 'Authorized in your ITSM tool' : 'The change authorization decision and its approvals'}
+              subtitle={change.mode === 'linked' ? 'The change tool authorizes this change' : 'The change authorization decision and its approvals'}
               actions={decisionHref ? <TextLink href={decisionHref} className="inline-flex items-center gap-1 text-sm">Decision page <ArrowRight className="size-4" aria-hidden /></TextLink> : undefined}
             >
               <Authorization detail={detail} approval={approval} />
@@ -1109,19 +1138,53 @@ export function ChangeRecord({ changeRequestId }: { changeRequestId: string }) {
 function Authorization({ detail, approval }: { detail: ChangeRequestDetail; approval: ReturnType<typeof useTool<'get_approval_status'>> }) {
   const auth = detail.authorization;
   if (detail.change.mode === 'linked') {
-    const source = auth.linkedSource === 'itsm-step' ? 'Your ITSM tool reported the authorization through its step.'
-      : auth.linkedSource === 'attestation' ? 'A person attested the authorization.'
-        : 'No authorization has been reported from your ITSM tool yet.';
+    const linked = auth.linked ?? null;
+    // Wave 5: the engine's own line, from the facts the change tool's step reported or a person attested. A
+    // server before wave 5 sends no linked block, and the page falls back to linkedSource.
+    const words = linked?.words
+      ?? (auth.linkedSource === 'itsm-step' ? 'Authorized: reported by the change tool.'
+        : auth.linkedSource === 'attestation' ? 'Authorized: attested by a person.'
+          : 'Not authorized. A recorded number alone never counts.');
+    const authorized = linked ? linked.authorized : auth.linkedSource === 'itsm-step' || auth.linkedSource === 'attestation';
     return (
-      <div className="flex flex-col gap-2">
-        <p className={plainText}>{source} A recorded change number alone never counts as authorization.</p>
-        {detail.change.externalChangeNumber && (
-          <span className="text-sm text-navy">
-            ITSM change{' '}
-            {detail.change.externalChangeUrl
-              ? <ExternalLink href={detail.change.externalChangeUrl}>{detail.change.externalChangeNumber}</ExternalLink>
-              : detail.change.externalChangeNumber}
-          </span>
+      <div className="flex flex-col gap-3">
+        <p className="m-0 flex items-start gap-1.5 text-sm font-semibold text-navy">
+          {authorized ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <Clock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />}
+          <span>{words}</span>
+        </p>
+        <p className={plainText}>
+          This part of the organization keeps its own change tool, which authorizes the change. The product stores its
+          number and link, and the authorization the change tool's step reports or a person attests. It runs no approval of
+          its own.
+        </p>
+        {linked && linked.facts.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <h3 className={subhead}>Authorization facts, newest first</h3>
+            <RowList label="Authorization facts">
+              {linked.facts.map(f => (
+                <Row
+                  key={f.evidenceLinkId}
+                  primary={f.url ? <ExternalLink href={f.url}>{f.label || ATTEST_STATE_TEXT[f.state]}</ExternalLink> : (f.label || ATTEST_STATE_TEXT[f.state])}
+                  secondary={[
+                    f.sourceKind === 'itsm-step' ? 'Reported by the change tool' : `Attested${f.reportedBy?.principal ? ` by ${f.reportedBy.principal.displayLabel}` : ''}`,
+                    `as of ${fmtDateTime(f.reportedOn)}`,
+                  ].join(', ')}
+                  tertiary={(f.note || f.notCountedWhy) ? (
+                    <span className="flex flex-col gap-0.5">
+                      {f.note && <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.note}</span>}
+                      {f.notCountedWhy && <span>{`Does not count: ${f.notCountedWhy}`}</span>}
+                    </span>
+                  ) : undefined}
+                  end={<ToneBadge tone={f.standing === 'deciding' ? 'success' : 'subtle'} icon={null}>{f.standing === 'deciding' ? 'Counts now' : f.standing === 'earlier' ? 'Replaced by a later fact' : 'Does not count'}</ToneBadge>}
+                />
+              ))}
+            </RowList>
+          </div>
+        )}
+        {linked && linked.attesterRoles.length > 0 && (
+          <Muted>
+            {`Where no step reports, a person who holds ${linked.attesterRoles.length === 1 ? 'this role' : 'one of these roles'} attests it on this page: ${linked.attesterRoles.map(r => r.label).join(', ')}. An AI client never attests.`}
+          </Muted>
         )}
       </div>
     );

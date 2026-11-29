@@ -157,13 +157,15 @@ public sealed class ConfigurationValidator
         V60PresetTenant.Instance,
     };
 
-    // The engine checks beyond V01 to V44 (document 25, section 5.11). They carry a reason code and no V-ID.
+    // The engine checks beyond V01 to V44 (document 25, section 5.11). They carry a reason code and no V-ID. The four of
+    // document 25 come first; tier.rows-missing is a proposal of the build (document 21, B21-12).
     private static readonly EngineCheck[] EngineCheckList =
     {
         RoleConfigAdminCheck.Instance,
         StandardModelTypeCheck.Instance,
         StandardModelConditionKindCheck.Instance,
         VocabularySourceCheck.Instance,
+        TierRowsMissingCheck.Instance,
     };
 
     private readonly ConfigurationComposer _composer;

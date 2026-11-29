@@ -390,11 +390,13 @@ public sealed partial class EngineRuntime
             }
 
             string? state = row.Text("directoryState");
+            Core.Operations.PrincipalFacts can = Core.Operations.PrincipalFacts.FromRow(ids[i], row.Columns);
             list.Add(RuntimeJson.Object(
                 ("principalId", JsonTreeNode.FromString(ids[i])),
                 ("directoryState", state == "enabled" || state == "disabled" || state == "deleted" || state == "unknown" ? JsonTreeNode.FromString(state) : null),
                 ("leavesOn", RuntimeJson.OptionalText(row.Text("leavesOn"))),
-                ("isErased", row.Flag("isErased") ? JsonTreeNode.True : null)));
+                ("isErased", row.Flag("isErased") ? JsonTreeNode.True : null),
+                ("leaveConfirmed", can.LeaveAwaitsConfirmation ? JsonTreeNode.False : null)));
         }
 
         return list;
@@ -406,7 +408,8 @@ public sealed partial class EngineRuntime
         foreach (JsonTreeNode fact in facts)
         {
             string id = RuntimeJson.Text(fact, "principalId")!;
-            map[id] = new DataPrincipalFact(id, RuntimeJson.Text(fact, "directoryState"), RuntimeJson.Text(fact, "leavesOn"), RuntimeJson.Flag(fact, "isErased"));
+            bool confirmed = !(fact.TryGetMember("leaveConfirmed", out JsonTreeNode? flag) && flag.Kind == JsonTreeKind.False);
+            map[id] = new DataPrincipalFact(id, RuntimeJson.Text(fact, "directoryState"), RuntimeJson.Text(fact, "leavesOn"), RuntimeJson.Flag(fact, "isErased"), confirmed);
         }
 
         return id => map.TryGetValue(id, out DataPrincipalFact? found) ? found : null;

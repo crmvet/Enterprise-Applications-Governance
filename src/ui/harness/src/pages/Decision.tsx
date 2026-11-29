@@ -12,9 +12,9 @@
 // decision, and never implies a separation the rules do not make.
 // Wave 4: the page is frozen for the page groups. Under each request it renders WaitingOnTeams (pages/teams) and
 // AskAgainAction (pages/demo-admin); the decision's facts name the slide-back signal it acts on (slideBackSignal).
-import { ArrowRight, CircleCheck, Clock, FileText, GitBranch, History, Info, MessageSquareQuote, TriangleAlert } from 'lucide-react';
+import { ArrowRight, CircleCheck, Clock, FileText, GitBranch, History, Info, MessageSquareQuote, TriangleAlert, Undo2, UserRoundX } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
-import { hrefTo, withParams } from '../app/links';
+import { hrefTo, recordHref, withParams } from '../app/links';
 import { ApprovalAnswerButtons } from '../components/actions';
 import { DataStamp, Empty, Muted, PageHeader, Panel, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../components/blocks';
 import { ExternalLink, Row, RowList } from '../components/rows';
@@ -24,12 +24,13 @@ import { Badge } from '../components/ui/badge';
 import type { ApprovalAnswerResult, ApprovalItem, ApprovalRequirement, DecisionApprovalRecord, DecisionDetail, ProposedChanges } from '../data/contracts';
 import { fmtDate, fmtDateTime, humanizeKey } from '../data/format';
 import { useLabels, type Labels } from '../data/labels';
+import { rejectNoteText, rejectSendsBack } from '../data/sentBack';
 import { dataOf, useTool } from '../data/toolClient';
 import { EditProposalSheet, EvidenceSheet, SupersedeSheet } from './work-approvals/decisionSheets';
-import { askedOfText, askedUnderText, cancelReasonText, countExplained, decisionHistory, expiryText, MODE_WORDS, notSubmitted, optionsWeighed, ownerSubjectText, proposedByMe, recordOutcomeText, splitRecords } from './work-approvals/logic';
+import { askedOfText, askedPeopleText, askedUnderText, cancelReasonText, cannotActOf, countExplained, decisionHistory, expiryText, MODE_WORDS, MOVE_LINE, moveMark, notSubmitted, optionsWeighed, ownerSubjectText, proposedByMe, recordOutcomeText, splitRecords } from './work-approvals/logic';
 import { GateHold } from '../components/gateHold';
 import { DecisionDataPanel } from './data-records';
-import { ConsultedBadge, CountNote, ExpiryBadge, Quote, Sticky, SubmitSheet, subjectHref, useFocusAfterSheet, useNow, WithdrawSheet } from './work-approvals/parts';
+import { ConsultedBadge, CountNote, ExpiryBadge, MoveBadge, Quote, Sticky, SubmitSheet, subjectHref, useFocusAfterSheet, useNow, WithdrawSheet } from './work-approvals/parts';
 import { sessionOf, useWhoami } from './work-approvals/session';
 // ---- wave 4 hook points: each group builds its piece in its own folder ----
 import { AskAgainAction } from './demo-admin';
@@ -97,6 +98,10 @@ export function DecisionRecord({ decisionId }: { decisionId: string }) {
   const canAddEvidence = d.status.meaning !== 'withdrawn' && session.can('save_link');
   const aiDraft = d.isAiCreated || d.performedBy?.actorKind === 'ai-client-for-person' || d.performedBy?.actorKind === 'agent-identity';
   const subjectLine = `${d.recordNumber ? `${d.recordNumber}: ` : ''}${d.statement}`;
+  // Wave 5: Reject sends the work back only for the decision a submit opened.
+  const rejectNote = rejectNoteText(rejectSendsBack(data.subject.subjectKind, d.decisionType.key));
+  // Wave 5 (P08): a pending request that nobody it asked can answer now, and nobody else could be asked.
+  const nobody = data.approvals.records.filter(r => r.outcome.meaning === 'pending' && r.nobodyCanAnswer && !r.isConsultation);
 
   return (
     <>
@@ -134,7 +139,26 @@ export function DecisionRecord({ decisionId }: { decisionId: string }) {
           subjectLine={subjectLine}
           now={now}
           gate={proposed ? data.gate : null}
+          rejectNote={rejectNote}
         />
+      )}
+      {d.status.meaning === 'rejected' && data.subjectReturned && <SubjectReturnedNote detail={data} />}
+      {proposed && nobody.length > 0 && (
+        <Alert variant="warning" className="mb-4">
+          <UserRoundX aria-hidden />
+          <AlertTitle>{nobody.length === 1 ? 'Nobody can answer this request now' : `Nobody can answer ${nobody.length} of these requests now`}</AlertTitle>
+          <AlertDescription>
+            <p className="m-0">
+              The people it asked can no longer answer it, and nobody else who holds the role can. It stays open. Propose a
+              successor: once their ownership decision is accepted, the successor answers it here.
+            </p>
+            {data.subject.businessApplicationId && (
+              <p className="m-0 mt-1.5">
+                <TextLink href={hrefTo({ page: 'owners', view: 'leavers', applicationId: data.subject.businessApplicationId })}>Propose a successor on Owners</TextLink>
+              </p>
+            )}
+          </AlertDescription>
+        </Alert>
       )}
       {mine.status === 'done' && !mine.envelope.ok && pending && (
         <Alert variant="warning" className="mb-4">
@@ -164,6 +188,7 @@ export function DecisionRecord({ decisionId }: { decisionId: string }) {
         </div>
         <div className={stack}>
           <SubjectPanel detail={data} />
+          <EarlierDecisionsPanel detail={data} />
           <ChainPanel detail={data} />
           <Panel
             title="Evidence"
@@ -198,6 +223,7 @@ function YourAnswer(props: {
   subjectLine: string;
   now: number;
   gate: DecisionDetail['gate'];
+  rejectNote?: string;
 }) {
   const ruleKeys = [...new Set(props.items.map(i => i.approvalRuleKey))].filter(k => /^[a-z][a-z0-9-]{0,63}(\/[a-z][a-z0-9-]{0,63})?$/.test(k));
   const rules = useTool('get_configuration', ruleKeys.length ? { entity: 'approval-rule', keys: ruleKeys } : null);
@@ -276,6 +302,9 @@ function YourAnswer(props: {
                       {' '}{answered.decisionStatus.meaning === 'proposed'
                         ? `The decision stays ${answered.decisionStatus.label.toLowerCase()}.`
                         : `The decision is now ${answered.decisionStatus.label.toLowerCase()}.`}
+                      {/* What the rejection did to its subject ("The request goes back to Lena Okoro as a draft.") is said
+                          once, in the alert at the top of the page, which the page shows as soon as it reads the
+                          rejected decision again (fix round 3 of wave 5). */}
                     </p>
                   </AlertDescription>
                 </Alert>
@@ -289,6 +318,7 @@ function YourAnswer(props: {
                   isConsultation={item.isConsultation}
                   onAnswered={result => props.onAnswered(item.approvalRecordId, result)}
                   size="default"
+                  rejectNote={props.rejectNote}
                 />
               </div>
             </li>
@@ -302,10 +332,12 @@ function YourAnswer(props: {
 // A request asks the person, and the engine would not take their answer: the page says why and names the rule, in place
 // of Approve and Reject (D-38, D-40: self-approval is as the configuration in force has it).
 function CannotAnswerNote({ items }: { items: ApprovalItem[] }) {
+  // Wave 5: a person who can no longer answer reads the engine's own refusal, never the date or the cause.
+  const cannotAct = items.every(i => cannotActOf(i.cannotAnswer));
   return (
     <Alert variant="info" className="mb-4">
       <Info aria-hidden />
-      <AlertTitle>{items.length === 1 ? 'You are asked, and another person answers' : 'You are asked, and other people answer'}</AlertTitle>
+      <AlertTitle>{cannotAct ? 'You can no longer answer this request' : items.length === 1 ? 'You are asked, and another person answers' : 'You are asked, and other people answer'}</AlertTitle>
       <AlertDescription>
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {items.map(i => (
@@ -596,6 +628,9 @@ function RequirementRow({ r, who, ruleText }: { r: ApprovalRequirement; who: str
 // about to expire. Each renders nothing where it does not apply.
 function RecordRow({ r, detail, data, now, asksYou, ruleText, separationLabel, cancelReason }: { r: DecisionApprovalRecord; detail: DecisionDetail; data: DecisionDetail['data']; now: number; asksYou: boolean; ruleText: string; separationLabel: (key: string) => string; cancelReason: string }) {
   const pending = r.outcome.meaning === 'pending';
+  // Wave 5 (P08): moved, asked again in place of a moved request, or nobody can answer it now; and who it asked.
+  const mark = moveMark(r);
+  const asked = askedPeopleText(r);
   return (
     <Row
       primary={askedOfText({ ...r, data })}
@@ -610,15 +645,18 @@ function RecordRow({ r, detail, data, now, asksYou, ruleText, separationLabel, c
       tertiary={(
         <span className="flex flex-col gap-1">
           {r.typedReason && <Quote>{r.typedReason}</Quote>}
+          {mark && mark !== 'moved' && <span className="text-xs text-navy">{MOVE_LINE[mark]}</span>}
+          {asked && pending && <span className="text-xs text-navy-2">{`${asked}.`}</span>}
           <CountNote explained={countExplained(r, separationLabel, cancelReason)} />
           <WaitingOnTeams record={r} detail={detail} />
           <AskAgainAction record={r} detail={detail} now={now} />
         </span>
       )}
-      badges={(asksYou || r.isConsultation || pending || !!r.cannotAnswer) ? (
+      badges={(asksYou || r.isConsultation || pending || !!r.cannotAnswer || !!mark) ? (
         <>
           {asksYou && <Badge variant="default">Asks you</Badge>}
-          {!asksYou && r.cannotAnswer && <ToneBadge tone="informative">{r.cannotAnswer.separationRule ? `Asks you, ${r.cannotAnswer.separationRule.label} applies` : 'Asks you, another person answers'}</ToneBadge>}
+          {mark && <MoveBadge mark={mark} />}
+          {!asksYou && r.cannotAnswer && <ToneBadge tone="informative">{r.cannotAnswer.separationRule ? `Asks you, ${r.cannotAnswer.separationRule.label} applies` : cannotActOf(r.cannotAnswer) ? 'You can no longer answer it' : 'Asks you, another person answers'}</ToneBadge>}
           {r.isConsultation && <ConsultedBadge />}
           {pending && <ExpiryBadge expiresOn={r.expiresOn} now={now} />}
         </>
@@ -652,6 +690,60 @@ function HistoryPanel({ detail }: { detail: DecisionDetail }) {
           ))}
         </ol>
       ) : <Empty>The product holds no dated event for this decision yet.</Empty>}
+    </Panel>
+  );
+}
+
+// ---------- what a rejection did, and the earlier decisions (wave 5) ----------
+
+// A rejected decision says what it did to its subject: the request went back to whoever submitted
+// it as a draft, the configuration draft was discarded to be revised, or nothing else changed and a new proposal is how
+// it is revised. The engine words it (subjectReturned.text); the page links where the work goes on.
+function SubjectReturnedNote({ detail }: { detail: DecisionDetail }) {
+  const r = detail.subjectReturned;
+  if (!r) return null;
+  const href = r.recordUrl ? recordHref(r.recordUrl) : null;
+  const s = detail.subject;
+  const subjectLink = subjectHref(s.subjectKind, s.subjectId);
+  return (
+    <Alert variant={r.returned ? 'warning' : 'info'} className="mb-4" role="status">
+      {r.returned ? <Undo2 aria-hidden /> : <Info aria-hidden />}
+      <AlertTitle>{r.returned ? (r.subjectKind === 'configuration-draft' ? 'Rejected: the draft is discarded' : 'Rejected: sent back to its draft') : 'Rejected: nothing else changed'}</AlertTitle>
+      <AlertDescription>
+        <div className="flex flex-col gap-1.5">
+          <p className="m-0">{r.text}</p>
+          {r.returned && href && r.label && <p className="m-0"><TextLink href={href}>{r.label}</TextLink></p>}
+          {!r.returned && subjectLink && (
+            <p className="m-0">
+              <TextLink href={subjectLink}>{`Open ${s.label}`}</TextLink>
+              {' '}
+              <Muted className="inline">to propose again.</Muted>
+            </p>
+          )}
+        </div>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function EarlierDecisionsPanel({ detail }: { detail: DecisionDetail }) {
+  const items = detail.earlierDecisions ?? [];
+  if (!items.length) return null;
+  return (
+    <Panel title="Earlier decisions of this kind" subtitle="About the same record, newest first, such as the rejection a revised request was sent back by." count={items.length} id="earlier">
+      <RowList label="Earlier decisions of this kind">
+        {items.map(e => {
+          const href = recordHref(e.recordUrl) ?? hrefTo({ page: 'decision', id: e.decisionId });
+          return (
+            <Row
+              key={e.decisionId}
+              primary={<TextLink href={href}>{`${e.recordNumber ? `${e.recordNumber}: ` : ''}${e.statement}`}</TextLink>}
+              secondary={e.decidedOn ? `Decided ${fmtDateTime(e.decidedOn)}` : 'Not decided'}
+              end={<StatusBadge status={e.status} />}
+            />
+          );
+        })}
+      </RowList>
     </Panel>
   );
 }

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "record_change_authorization input",
+  "description": "Records one authorization fact about a change in linked change mode, as the signed-in person: the change is authorized, not authorized, or canceled in the change tool. Served only to a person in the product's web app who holds an attester role for the change (the accountable holder of change authorization in its scope, or the change manager), never to an AI client: AI never attests. The engine writes the fact as an Evidence Link (O20) of kind itsm-authorization with source kind attestation, and reads the change's authorization again. No workflow runs. A deployment record that arrives later takes its missing-approval flag from it; records already written keep theirs. A fact is never edited: a later fact replaces it. A recorded number alone never counts.",
+  "x-tool": "record_change_authorization",
+  "type": "object",
+  "required": [
+    "changeRequestId",
+    "state",
+    "evidenceUrl",
+    "idempotencyKey"
+  ],
+  "properties": {
+    "changeRequestId": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "x-entity": "O11 Change Request",
+      "description": "The change, in linked mode."
+    },
+    "state": {
+      "$ref": "../common.schema.json#/$defs/authorizationState",
+      "description": "What the change tool says now: authorized, not-authorized or cancelled."
+    },
+    "evidenceUrl": {
+      "$ref": "../common.schema.json#/$defs/url",
+      "description": "The link to the change in the change tool, or to the record that shows its authorization. A fact counts only with an HTTPS link."
+    },
+    "externalChangeNumber": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "The change tool's number. When given, it must be the change's own."
+    },
+    "reportedOn": {
+      "$ref": "../common.schema.json#/$defs/dateTime",
+      "description": "When the state held. Leave out for now. Never later than now."
+    },
+    "note": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "description": "A short note kept with the fact, such as who authorized it in the change tool."
+    },
+    "idempotencyKey": {
+      "$ref": "../common.schema.json#/$defs/idempotencyKey",
+      "description": "The retry key. The same key from the same caller returns the first fact and writes nothing new; the same key with another fact from that caller is a conflict."
+    },
+    "validateOnly": {
+      "$ref": "../common.schema.json#/$defs/validateOnly"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "changeRequestId": "d0000000-0000-4000-8000-000000000007",
+      "state": "authorized",
+      "evidenceUrl": "https://itsm.example.org/change/CHG0042",
+      "externalChangeNumber": "CHG0042",
+      "note": "Authorized by the change advisory board in the change tool.",
+      "idempotencyKey": "attest-chg0042-1"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "delete-affected-application-without-parent-invalid-input",
+  "description": "A delete of an Affected Application needs its change request as a fact, or the draft rule cannot be judged. Without it the write is invalid input.",
+  "tags": [
+    "return-subject",
+    "delete-policy"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "affected-application",
+    "operation": "delete",
+    "rowId": "fixture-affected-1"
+  },
+  "facts": {
+    "before": {
+      "changeRequest": "fixture-change-3",
+      "businessApplication": "fixture-app-2",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "invalid-input",
+    "reasons": [
+      {
+        "code": "input.required",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

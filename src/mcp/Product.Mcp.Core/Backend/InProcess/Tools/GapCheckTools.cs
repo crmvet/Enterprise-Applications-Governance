@@ -336,7 +336,11 @@ internal static partial class ToolHandlers
             string? leavesOn = state.Value.LeavesOnUtc.HasValue ? state.Value.LeavesOnUtc.Value.ToString("yyyy'-'MM'-'dd", CultureInfo.InvariantCulture) : null;
             if (s.Principal(principal) is StoredRow reference)
             {
-                s.Call.RecordPrincipalFacts(reference.Id, leavesOn, directoryState);
+                // The leave date goes on the reference only when the directory's differs from the one on record (security
+                // review of wave 5), so an owner check never rewrites a leave someone confirmed; the engine keeps a
+                // confirmed leave either way.
+                string? known = s.Call.LeaveDay(reference.Id);
+                s.Call.RecordPrincipalFacts(reference.Id, leavesOn != null && !string.Equals(leavesOn, known, StringComparison.Ordinal) ? leavesOn : null, directoryState);
             }
 
             if (directoryState == "enabled" && leavesOn == null)
@@ -380,14 +384,31 @@ internal static partial class ToolHandlers
         StoredRow runRow = s.Rows.Get("gap-check-run", run.RowId)!;
         s.Update("gap-check-run", run.RowId, Js.Obj(("itemsSeen", JsonTreeNode.FromInt64((runRow.Number("itemsSeen") ?? 0) + page.Count)), ("finishedOn", next == null ? Js.Utc(s.Now) : null)));
         StoredRow written = s.Rows.Get("gap-check-run", run.RowId)!;
+
+        // P08 steps 2 and 3 (document 25, B25-26): the open requests of the owners found disabled, deleted or past a
+        // confirmed leave date, which nobody they asked can answer, are asked again of someone who can; a consent and a
+        // product role request never move, and a request nobody else can answer stays open. A check (validateOnly) and an
+        // AI client's run only say what would move; a person's run moves them.
+        List<string> cannotAct = page.Where(p => !s.Call.CanAct(p)).ToList();
+        bool preview = s.ValidateOnly || s.IsAiCaller;
+        IReadOnlyList<ApprovalMove> moves = cannotAct.Count == 0 ? Array.Empty<ApprovalMove>() : s.Call.MoveOpenApprovals(cannotAct, "run-owner-check", preview);
+        List<JsonTreeNode> moved = MoveItems(s, moves.Where(m => m.Moved));
+        List<JsonTreeNode> stays = MoveItems(s, moves.Where(m => !m.Moved));
         JsonTreeNode data = ToolScope.Merge(
             s.WriteResult(written, run.Created, hasStatus: false),
             ("gapCheckRunId", s.Call.IsDryRun && run.Created ? JsonTreeNode.Null : JsonTreeNode.FromString(run.RowId)),
             ("principalsChecked", JsonTreeNode.FromInt64(page.Count)),
             ("findings", Arr(findings)),
+            ("movedApprovals", Arr(moved)),
+            ("notMovedApprovals", Arr(stays)),
+            ("approvalsMoved", JsonTreeNode.FromBoolean(!preview && moved.Count > 0)),
             ("more", JsonTreeNode.FromBoolean(next != null)),
             ("skipToken", Js.OptStr(next)));
-        return s.Answer(data, Count(page.Count, "owner", "owners") + (demoDirectory ? " checked in the demo's fictional directory, " : " checked live in Entra, ") + Count(findings.Count, "finding", "findings") + ".");
+        string moveWords = (moved.Count == 0 ? string.Empty
+                : " " + Count(moved.Count, "open approval", "open approvals") + (preview ? " would move" : " moved") + " to someone who can answer " + (moved.Count == 1 ? "it" : "them")
+                    + (s.IsAiCaller && !s.ValidateOnly ? "; a person runs the check to move them." : "."))
+            + (stays.Count == 0 ? string.Empty : " " + Count(stays.Count, "approval stays", "approvals stay") + " open, because nobody else can answer " + (stays.Count == 1 ? "it" : "them") + " now.");
+        return s.Answer(data, Count(page.Count, "owner", "owners") + (demoDirectory ? " checked in the demo's fictional directory, " : " checked live in Entra, ") + Count(findings.Count, "finding", "findings") + "." + moveWords);
     }
 
     // The admin role an owner check over a demo's fictional directory records (DemoDirectoryReader.AdminRoleUsedMarker).
@@ -596,8 +617,9 @@ internal static partial class ToolHandlers
     {
         StoredRow? person = s.Principal(s.PersonId);
         string? state = person?.Text("directoryState");
+        // The one can-act rule (document 25, B25-26): a leave counts once it is confirmed and its day has come.
         if (person == null || person.Text("principalKind") != "user" || person.Flag("isErased") || state == "disabled" || state == "deleted"
-            || (person.Text("leavesOn") is string leaves && string.CompareOrdinal(leaves, s.Today) <= 0))
+            || !s.Call.CanAct(person.Text("entraObjectId") ?? s.PersonId))
         {
             return null;
         }

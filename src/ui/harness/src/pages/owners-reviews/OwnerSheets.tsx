@@ -2,7 +2,11 @@
 //   ProposeOwnerChangeSheet   propose_owner_change: a new holder or deputy, a successor, or an assignment that ends.
 //                             It records an ownership decision; nothing changes until people accept it (OP-08).
 //   RecordLeaveSheet          record_owner_leave: the leave date, as reported. The engine opens an owner check review on
-//                             each application the person owns and names the roles that need a successor.
+//                             each application the person owns and names the roles that need a successor. Wave 5
+//                             (P08): a leave the leaving person or a platform admin records counts, and from its day the
+//                             open approvals that wait only on the person move to someone who can answer (never a
+//                             consent or a product role request; NEVER_MOVES); the confirm
+//                             variant ("Confirm the leave") is the same write for a leave someone else reported.
 //   SubmitDecisionSheet       submit_record for a decision: sends a proposal to its approvers.
 //   ProposalBanner            after a proposal: submit it now, or open the decision page.
 // Wave 4: an owner change opens the submit follow-up right after it is saved ("Send it for
@@ -255,13 +259,21 @@ export function RecordLeaveSheet(props: {
   candidates?: PersonOption[];
   currentLeavesOn?: IsoDate | null;
   trigger: ReactElement;
+  // Wave 5: the variant that confirms a leave someone else reported. The same write: the leaving person or a
+  // platform admin records the same leave, and it then counts.
+  confirm?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // Which variant the sheet is, fixed when it opens: after "Confirm the leave" the page reads the leave again, now
+  // confirmed, and would pass the plain variant, so the answer would show under "Record a leave" (fix round 3 of wave 5).
+  const [openedAsConfirm, setOpenedAsConfirm] = useState(!!props.confirm);
+  const confirming = open ? openedAsConfirm : !!props.confirm;
   const [who, setWho] = useState(props.person?.objectId ?? '');
   const [leavesOn, setLeavesOn] = useState(props.currentLeavesOn ?? '');
   const [kind, setKind] = useState<'leave' | 'role-change'>('leave');
   const [note, setNote] = useState('');
   const reset = () => {
+    setOpenedAsConfirm(!!props.confirm);
     setWho(props.person?.objectId ?? '');
     setLeavesOn(props.currentLeavesOn ?? '');
     setKind('leave');
@@ -271,11 +283,14 @@ export function RecordLeaveSheet(props: {
     ?? props.candidates?.find(c => sameId(c.objectId, who))?.displayLabel
     ?? 'this person';
 
+  const verb = confirming ? 'Confirm the leave' : 'Record the leave';
   return (
     <ActionSheet
       tool="record_owner_leave" site="pages/owners-reviews/OwnerSheets#RecordLeaveSheet"
-      title={props.person ? `Record a leave: ${name}` : 'Record a leave'}
-      description="The leave date is recorded as reported. The engine opens an owner check review on each application the person owns and names the owner roles that need a successor. It changes no owner by itself."
+      title={confirming ? `Confirm the leave: ${name}` : props.person ? `Record a leave: ${name}` : 'Record a leave'}
+      description={confirming
+        ? 'The leave was reported by someone else, so it moves nothing yet. Confirming it makes it count: from its day, the open approvals that wait only on the person are asked again of the deputy or another holder who can answer. A consent and a product role request never move, and a request nobody else can answer stays open. Nothing is approved by this. Check first shows what would move.'
+        : 'The leave date is recorded as reported. The engine opens an owner check review on each application the person owns and names the owner roles that need a successor. When the leaving person or a platform admin records it, from its day the open approvals that wait only on the person are asked again of someone who can answer; a leave anyone else records waits for that confirmation. A consent and a product role request never move, and a request nobody else can answer stays open. It changes no owner and approves nothing. Check first shows what would move.'}
       trigger={props.trigger}
       open={open}
       // The form starts from the props each time it opens: Application 360 learns the current leave date after the row
@@ -285,12 +300,14 @@ export function RecordLeaveSheet(props: {
         const built = buildLeave({ principalObjectId: who, leavesOn, kind, note });
         return isProblem(built) ? built : built.input;
       }}
-      submitLabel="Record the leave"
+      submitLabel={verb}
       preview
       confirm={{
-        title: `Record that ${name} ${kind === 'leave' ? 'leaves' : 'changes role'} on ${leavesOn ? fmtDate(leavesOn) : 'that date'}?`,
-        body: 'Owner check reviews open on the applications the person owns, due on the leave date. Their approvals and owner roles still need a successor, through an ownership decision.',
-        confirmLabel: 'Record the leave',
+        title: confirming
+          ? `Confirm that ${name} ${kind === 'leave' ? 'leaves' : 'changes role'} on ${leavesOn ? fmtDate(leavesOn) : 'that date'}?`
+          : `Record that ${name} ${kind === 'leave' ? 'leaves' : 'changes role'} on ${leavesOn ? fmtDate(leavesOn) : 'that date'}?`,
+        body: 'Owner check reviews open on the applications the person owns, due on the leave date. Once the leave counts and its day has come, the open approvals that wait only on the person are asked again of someone who can answer, and the person can no longer answer them. A consent and a product role request never move, and a request nobody else can answer stays open. Their owner roles still need a successor, through an ownership decision.',
+        confirmLabel: verb,
       }}
     >
       {!props.person && (
@@ -310,7 +327,7 @@ export function RecordLeaveSheet(props: {
           )}
         </Field>
       )}
-      <Field label="Leave date" name="leavesOn" required hint={props.currentLeavesOn ? `A leave on ${fmtDate(props.currentLeavesOn)} is recorded now. A new date replaces it.` : undefined}>
+      <Field label="Leave date" name="leavesOn" required hint={props.currentLeavesOn ? (confirming ? `A leave on ${fmtDate(props.currentLeavesOn)} is reported. Keep the date to confirm it, or give the right one.` : `A leave on ${fmtDate(props.currentLeavesOn)} is recorded now. A new date replaces it.`) : 'The first day the person can no longer answer. Their deputy acts from that day.'}>
         {p => <Input {...p} type="date" value={leavesOn} onChange={e => setLeavesOn(e.target.value)} className="w-[200px]" />}
       </Field>
       <Field label="What happens" name="kind" required>

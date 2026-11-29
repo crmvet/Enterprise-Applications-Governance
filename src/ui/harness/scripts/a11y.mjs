@@ -46,6 +46,11 @@
 //     can be checked on a fresh demo store: "Ask again" offers itself in a request's last 48 hours, and the director's
 //     requests last five days, so --clock-days 4 with --pages work-ask-again,decision-ask-again. The server's clock is
 //     not moved, so only the page's own reading of the time changes; nothing is written.
+//     --api-per-minute <n> (default 240): the pace. The server answers 429 for the rest of a minute once one caller
+//     passes Product:Limits:ApiPerMinute (300 by default) requests a minute to the REST API, and each persona is one
+//     caller, so a fast check met the limit and read the refused tiles as issues (wave 5 verify round). Before each
+//     page the check waits until the persona's REST requests of the last minute, plus the most one page has made so
+//     far, fit under n. 0 turns the pace off, for a server run with the limit off.
 // Exit code: 0 when no page has an issue, 1 when one has, 2 for bad usage.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -72,6 +77,7 @@ const widths = opt('--widths', '1280,390').split(',').map(Number);
 const axeFile = opt('--axe', null);
 const asJson = args.includes('--json');
 const clockDays = Number(opt('--clock-days', '0'));
+const apiPerMinute = Number(opt('--api-per-minute', '240'));
 const harnessAppId = '10000000-0000-4000-8000-000000000001';
 const appId = opt('--app-id', appUrl ? DEMO_IDS.application : harnessAppId);
 
@@ -109,6 +115,7 @@ const PERSONA = /^[a-z][a-z0-9-]{0,63}$/;
 if (appUrl && (!personas.length || !personas.every(p => PERSONA.test(p)) || !PERSONA.test(lookupPersona))) usage('a persona is a development persona name such as nadia-web.');
 if (widths.some(w => !Number.isInteger(w) || w < 320)) usage('bad width.');
 if (!Number.isInteger(clockDays) || clockDays < 0 || clockDays > 30 || (clockDays && !appUrl)) usage('--clock-days takes 1 to 30, with --app.');
+if (!Number.isInteger(apiPerMinute) || apiPerMinute < 0) usage('--api-per-minute takes a whole number, 0 for no pace.');
 if (axeFile && (!path.isAbsolute(axeFile) || !fs.existsSync(axeFile))) usage('--axe needs an absolute path to an axe-core file that exists.');
 if (!appUrl && !fs.existsSync(path.join(HARNESS, 'dist', 'harness', 'index.html'))) usage('no dist/harness/index.html. Run "npm run build" first.');
 if (!fs.existsSync(chrome)) usage(`Chrome not found at ${chrome}`);
@@ -706,9 +713,48 @@ try {
 
   const inflight = new Set();
   const pageErrors = [];
+  // The pace (--api-per-minute): the times of each persona's REST API requests in the last minute, the requests of the
+  // page and sheet now open, and the most one page and its sheet have made so far.
+  const apiTimes = new Map();
+  let pacedAs = '';
+  let pageRequests = 0;
+  let pagePeak = 0;
+  let pacedMs = 0;
+  const isApi = url => {
+    try {
+      const u = new URL(url);
+      return !!appBase && u.origin === appBase.origin && u.pathname.startsWith('/api/');
+    } catch {
+      return false;
+    }
+  };
+  const pace = async persona => {
+    pagePeak = Math.max(pagePeak, pageRequests);
+    pageRequests = 0;
+    pacedAs = persona ?? '';
+    if (!appUrl || !apiPerMinute) return;
+    if (!apiTimes.has(pacedAs)) apiTimes.set(pacedAs, []);
+    const times = apiTimes.get(pacedAs);
+    const room = Math.max(0, apiPerMinute - Math.max(pagePeak, 20));
+    for (;;) {
+      const cut = Date.now() - 60000;
+      while (times.length && times[0] <= cut) times.shift();
+      if (times.length <= room) return;
+      const wait = times[times.length - room - 1] - cut + 50;
+      pacedMs += wait;
+      await sleep(wait);
+    }
+  };
   cdp.on(msg => {
     if (msg.sessionId !== sessionId) return;
-    if (msg.method === 'Network.requestWillBeSent') inflight.add(msg.params.requestId);
+    if (msg.method === 'Network.requestWillBeSent') {
+      inflight.add(msg.params.requestId);
+      if (isApi(msg.params.request?.url)) {
+        pageRequests += 1;
+        if (!apiTimes.has(pacedAs)) apiTimes.set(pacedAs, []);
+        apiTimes.get(pacedAs).push(Date.now());
+      }
+    }
     if (msg.method === 'Network.loadingFinished' || msg.method === 'Network.loadingFailed') inflight.delete(msg.params.requestId);
     if (msg.method === 'Runtime.exceptionThrown') pageErrors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
   });
@@ -800,6 +846,7 @@ try {
         }
         for (const variant of variants) {
           if (appUrl) await setPersona(persona);
+          await pace(persona);
           let url = appUrl ? new URL(page.path, appBase).toString() : `${harnessBase}${page.path}`;
           if (variant) url = url.replace('#', `?${variant}#`);
           pageErrors.length = 0;
@@ -871,6 +918,7 @@ try {
       }
     }
   }
+  if (!asJson && pacedMs > 0) console.log(`Paced: waited ${Math.round(pacedMs / 1000)} s in all, so each persona stays under ${apiPerMinute} REST API requests a minute (the most one page made: ${Math.max(pagePeak, pageRequests)}).`);
   await cdp.send('Browser.close').catch(() => {});
   cdp.close();
 } catch (e) {

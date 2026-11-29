@@ -110,7 +110,29 @@ write('OP-15', 'owner-disabled-deputy-acts-dc04', {
   description: 'Hana is disabled in the directory, so Rosa, her deputy, acts for People (P08, step 2), and OP-15 reports DC-04.',
   snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
   facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'disabled' }] },
-  expected: { outcome: 'resolved', payload: { gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
+  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-rosa' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
+});
+// The shared "can act" rule (document 25, B25-26): only a confirmed leave date counts, from that day on.
+write('OP-15', 'owner-confirmed-leave-passed-deputy-acts', {
+  description: 'Hana recorded her own leave for 20 November, so from that day Rosa, her deputy, acts for People. OP-15 names Rosa as the acting data owner and reports DC-04.',
+  tags: ['owner-leave'],
+  snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'enabled', leavesOn: '2026-11-20' }] },
+  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-rosa' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
+});
+write('OP-15', 'owner-leave-still-ahead-holder-acts', {
+  description: 'Hana leaves on 15 December, so she still acts for People today. OP-15 names her as the acting data owner, and DC-04 shows the leave on record.',
+  tags: ['owner-leave'],
+  snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'enabled', leavesOn: '2026-12-15' }] },
+  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-hana' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
+});
+write('OP-15', 'owner-unconfirmed-leave-does-not-count', {
+  description: 'Another owner reported a leave for Hana on 20 November, and nobody with the right confirmed it. An unconfirmed leave moves nothing, so Hana still acts for People; DC-04 shows the leave on record.',
+  tags: ['owner-leave'],
+  snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'enabled', leavesOn: '2026-11-20', leaveConfirmed: false }] },
+  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-hana' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
 });
 write('OP-15', 'ended-assignment-not-counted', {
   description: 'An owner assignment that ended before today no longer holds the role, so Commercial\'s former owner leaves DC-01.',

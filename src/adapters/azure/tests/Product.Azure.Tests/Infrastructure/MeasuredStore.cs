@@ -148,6 +148,16 @@ internal sealed class CountingRowDatabase : IRowDatabase
         return _inner.OutboxSet(next);
     }
 
+    public void SeedBundleAdd(SeedBundle bundle)
+    {
+        _inner.SeedBundleAdd(bundle);
+    }
+
+    public IReadOnlyList<SeedBundle> SeedBundleList(string configurationSetKey)
+    {
+        return _inner.SeedBundleList(configurationSetKey);
+    }
+
     public long Increment(string counterKey, DateTime windowStartUtc, TimeSpan windowLength)
     {
         return _inner.Increment(counterKey, windowStartUtc, windowLength);

@@ -120,6 +120,31 @@ public sealed class FullWriteTests
         Assert.Equal("proposed", Harness.Text(h.Row("decision", decision), "statusMeaning"));
     }
 
+    // No caller moves a submitted request back to draft, neither a person nor an AI client for them: only the engine
+    // sends a request back, after the decision its submit opened is rejected (document 25, B25-26). A direct write would
+    // otherwise take a request back from its approvers. The request stays submitted.
+    [Fact]
+    public void NoCallerMovesASubmittedRequestBackToDraft()
+    {
+        Harness h = Harness.Create();
+        (string intake, _, _) = ReturnToDraftTests.SubmittedIntake(h);
+        (string change, _) = ReturnToDraftTests.SubmittedChange(h, "Fixture export removal");
+
+        foreach (CallerIdentity caller in new[] { Harness.PersonOne, Harness.AiClientOf1 })
+        {
+            RuntimeOutcome intakeBack = h.Runtime.Write(caller, WriteCommand.Update("intake-request", intake, "{\"status\":\"intake-draft\"}"));
+            Assert.Equal("refused", intakeBack.Outcome);
+            Assert.True(intakeBack.HasReason(ReasonCodes.EngineEffectOnly), intakeBack.ToString());
+
+            RuntimeOutcome changeBack = h.Runtime.Write(caller, WriteCommand.Update("change-request", change, "{\"status\":\"change-draft\"}"));
+            Assert.Equal("refused", changeBack.Outcome);
+            Assert.True(changeBack.HasReason(ReasonCodes.EngineEffectOnly), changeBack.ToString());
+        }
+
+        Assert.Equal("submitted", Harness.Text(h.Row("intake-request", intake), "statusMeaning"));
+        Assert.Equal("submitted", Harness.Text(h.Row("change-request", change), "statusMeaning"));
+    }
+
     // ---- A decision on a card by a person ----
 
     // A tier 2 intake goes on one card to the holder of the accountable letter (OP-02 rule 7). The approval runner
@@ -413,6 +438,85 @@ public sealed class FullWriteTests
         RuntimeOutcome reused = h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body.Replace("Fixture need", "Other need"), "key-0001"));
         Assert.Equal("conflict", reused.Outcome);
         Assert.True(reused.HasReason(ReasonCodes.RequestIdempotencyKeyReused));
+        Assert.Equal(dump, h.Store.Dump());
+    }
+
+    // A recorded key answers only the caller identity that recorded it (security review of wave 5), and every caller has
+    // keys of their own (G-15 per caller, fix round 3): the same body under the same key from another caller, or from the
+    // same person on another entry, is that caller's own new request. It is never handed the first caller's result, it is
+    // recorded under the caller's own form of the key, its retry replays its own result, and its other request under
+    // that key is a conflict. This holds on a table write and an engine API call, and the first caller's retry still
+    // replays. A deployment report under a key another caller holds is still refused and reads nothing back.
+    [Fact]
+    public void AKeyAnotherCallerRecordedIsNeverReplayedAndNeverBlocks()
+    {
+        Harness h = Harness.Create();
+        const string body = "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}";
+        RuntimeOutcome first = Harness.Ok(h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, "key-0002")));
+        string dump;
+        foreach (CallerIdentity other in new[] { Harness.PersonOne, Harness.PersonTwo })
+        {
+            RuntimeOutcome own = h.Runtime.Write(other, WriteCommand.Create("intake-request", body, "key-0002"));
+            Assert.False(own.HasReason(ReasonCodes.RequestIdempotencyKeyReused), own.ToString());
+            Assert.False(own.IsReplay);
+            Assert.NotEqual(first.RowId, own.RowId);
+            if (!own.Succeeded)
+            {
+                continue;
+            }
+
+            dump = h.Store.Dump();
+            RuntimeOutcome retry = Harness.Ok(h.Runtime.Write(other, WriteCommand.Create("intake-request", body, "key-0002")));
+            Assert.True(retry.IsReplay);
+            Assert.Equal(own.RowId, retry.RowId);
+            RuntimeOutcome reused = h.Runtime.Write(other, WriteCommand.Create("intake-request", body.Replace("Fixture need", "Other need"), "key-0002"));
+            Assert.Equal("conflict", reused.Outcome);
+            Assert.True(reused.HasReason(ReasonCodes.RequestIdempotencyKeyReused), reused.ToString());
+            Assert.Equal(dump, h.Store.Dump());
+        }
+
+        Assert.Single(h.Store.Rows("audit-entry"), r => r.Text("requestKey") == "key-0002");
+        Assert.Contains(h.Store.Rows("audit-entry"), r => r.Text("requestKey")?.StartsWith(EngineRuntime.CallerKeyPrefix, StringComparison.Ordinal) == true);
+        Assert.Equal(first.RowId, Harness.Ok(h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, "key-0002"))).RowId);
+
+        string decision = h.IntakeDecision(tierTwo: true);
+        Harness.Ok(h.Runtime.RequestApprovals(Harness.AiClientOf1, decision, "request-0002"));
+        RuntimeOutcome api = h.Runtime.RequestApprovals(Harness.PersonTwo, decision, "request-0002");
+        Assert.False(api.IsReplay, api.ToString());
+        Assert.False(api.HasReason(ReasonCodes.RequestIdempotencyKeyReused), api.ToString());
+
+        DeploymentReport report = Report(h, "run-key-0002");
+        string recorded = Harness.Ok(h.Runtime.RecordDeployment(Harness.BuildPipeline, report)).RowId!;
+        dump = h.Store.Dump();
+        RuntimeOutcome deployment = h.Runtime.RecordDeployment(Harness.AiClientOf1, report);
+        Assert.Equal(RuntimeOutcome.Conflict, deployment.Outcome);
+        Assert.True(deployment.HasReason(ReasonCodes.RequestIdempotencyKeyReused), deployment.ToString());
+        Assert.Null(deployment.Payload);
+        Assert.Equal(dump, h.Store.Dump());
+        Assert.Equal(recorded, Harness.Ok(h.Runtime.RecordDeployment(Harness.BuildPipeline, report)).RowId);
+    }
+
+    // The engine keeps the "caller|" form for each caller's own keys (G-15 per caller, fix round 3), so no caller may
+    // send a key in that form: nobody can take another caller's own form first. The write and the engine API call are
+    // refused as malformed input, and nothing is written. The refusal names the field that carried the key, never the
+    // key itself (fix round 4 of wave 5: the envelope's error.field is the input field at fault).
+    [Fact]
+    public void AKeyInTheCallersOwnFormIsRefused()
+    {
+        Harness h = Harness.Create();
+        const string body = "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}";
+        string taken = EngineRuntime.CallerKeyPrefix + new string('0', 64);
+        string decision = h.IntakeDecision(tierTwo: true);
+        string dump = h.Store.Dump();
+
+        RuntimeOutcome write = h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, taken));
+        Assert.Equal(Core.Operations.OperationOutcomes.InvalidInput, write.Outcome);
+        Assert.True(write.HasReason(ReasonCodes.InputMalformed), write.ToString());
+        Assert.Equal(EngineRuntime.IdempotencyKeyField, Assert.Single(write.Reasons, r => r.Code == ReasonCodes.InputMalformed).Ref);
+        RuntimeOutcome api = h.Runtime.RequestApprovals(Harness.AiClientOf1, decision, taken);
+        Assert.Equal(Core.Operations.OperationOutcomes.InvalidInput, api.Outcome);
+        Assert.True(api.HasReason(ReasonCodes.InputMalformed), api.ToString());
+        Assert.Equal(EngineRuntime.IdempotencyKeyField, Assert.Single(api.Reasons, r => r.Code == ReasonCodes.InputMalformed).Ref);
         Assert.Equal(dump, h.Store.Dump());
     }
 

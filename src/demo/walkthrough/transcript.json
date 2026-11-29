@@ -16,7 +16,7 @@
       "Known Client: Claude Code"
     ],
     "version": 1,
-    "contentHash": "8abc8d2fd8e7126126d47287c34daefd0f29d1a163fbf61292715cc22f2d762f"
+    "contentHash": "65612b90aa755530f9d4da4a06a9b7710eb0ee66151bbd4fc3fb453d1cdb9446"
   },
   "people": [
     {
@@ -306,7 +306,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 16681
+                "schemaCharacters": 18488
               },
               {
                 "name": "get_role_holders",
@@ -342,7 +342,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 37788
+                "schemaCharacters": 39532
               },
               {
                 "name": "get_dependency_impact",
@@ -351,7 +351,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 17135
+                "schemaCharacters": 17277
               },
               {
                 "name": "get_portfolio_summary",
@@ -360,7 +360,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 13166
+                "schemaCharacters": 13377
               },
               {
                 "name": "get_requirements",
@@ -397,7 +397,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 17216
+                "schemaCharacters": 17511
               },
               {
                 "name": "answer_tier_questions",
@@ -407,7 +407,7 @@
                   "idempotentHint": false,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 17945
+                "schemaCharacters": 18240
               },
               {
                 "name": "save_application_draft",
@@ -417,7 +417,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 21756
+                "schemaCharacters": 22051
               },
               {
                 "name": "save_decision_proposal",
@@ -427,7 +427,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 23566
+                "schemaCharacters": 23861
               },
               {
                 "name": "submit_record",
@@ -437,7 +437,7 @@
                   "idempotentHint": false,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 20519
+                "schemaCharacters": 21734
               },
               {
                 "name": "withdraw_record",
@@ -447,7 +447,7 @@
                   "idempotentHint": false,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 16652
+                "schemaCharacters": 17106
               },
               {
                 "name": "get_decision_log",
@@ -465,7 +465,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 16310
+                "schemaCharacters": 17482
               },
               {
                 "name": "save_change_request_draft",
@@ -475,7 +475,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 21940
+                "schemaCharacters": 23063
               },
               {
                 "name": "check_standard_change",
@@ -493,7 +493,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 21973
+                "schemaCharacters": 29008
               },
               {
                 "name": "get_change_schedule",
@@ -502,7 +502,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 14282
+                "schemaCharacters": 15190
               },
               {
                 "name": "record_deployment",
@@ -512,7 +512,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 23704
+                "schemaCharacters": 24246
               },
               {
                 "name": "get_deployments",
@@ -549,7 +549,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 17534
+                "schemaCharacters": 17829
               },
               {
                 "name": "confirm_document_checked",
@@ -559,7 +559,7 @@
                   "idempotentHint": false,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 15424
+                "schemaCharacters": 15719
               },
               {
                 "name": "list_claims",
@@ -578,7 +578,7 @@
                   "idempotentHint": false,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 23509
+                "schemaCharacters": 23804
               },
               {
                 "name": "get_configuration",
@@ -596,7 +596,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 10889
+                "schemaCharacters": 10961
               },
               {
                 "name": "save_link",
@@ -606,7 +606,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 17209
+                "schemaCharacters": 17504
               },
               {
                 "name": "record_owner_leave",
@@ -616,7 +616,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 17232
+                "schemaCharacters": 21391
               },
               {
                 "name": "request_architecture_review",
@@ -626,7 +626,7 @@
                   "idempotentHint": false,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 18185
+                "schemaCharacters": 18480
               },
               {
                 "name": "record_deployment_correction",
@@ -636,7 +636,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 18207
+                "schemaCharacters": 18712
               },
               {
                 "name": "explain_rules",
@@ -663,7 +663,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 41694
+                "schemaCharacters": 45592
               },
               {
                 "name": "list_approvals",
@@ -672,7 +672,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 21618
+                "schemaCharacters": 22790
               },
               {
                 "name": "list_intake_requests",
@@ -681,7 +681,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 23492
+                "schemaCharacters": 24916
               },
               {
                 "name": "get_intake_request",
@@ -690,7 +690,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 25886
+                "schemaCharacters": 27403
               },
               {
                 "name": "list_reviews",
@@ -699,7 +699,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 19216
+                "schemaCharacters": 21469
               },
               {
                 "name": "list_portfolios",
@@ -717,7 +717,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 16876
+                "schemaCharacters": 17194
               },
               {
                 "name": "find_people",
@@ -735,7 +735,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 22642
+                "schemaCharacters": 24674
               },
               {
                 "name": "get_evidence",
@@ -816,7 +816,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 32181
+                "schemaCharacters": 33857
               },
               {
                 "name": "find_data_locations",
@@ -862,7 +862,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 25284
+                "schemaCharacters": 27051
               },
               {
                 "name": "list_configuration_changes",
@@ -871,7 +871,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 18692
+                "schemaCharacters": 18993
               },
               {
                 "name": "get_configuration_draft",
@@ -880,7 +880,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 22188
+                "schemaCharacters": 22489
               },
               {
                 "name": "get_role_access",
@@ -943,7 +943,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 20419
+                "schemaCharacters": 21891
               },
               {
                 "name": "list_data_mappings",
@@ -952,7 +952,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 19048
+                "schemaCharacters": 20476
               },
               {
                 "name": "get_demo_freshness",
@@ -1299,7 +1299,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000006\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000006\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":null,\"isConsultation\":false,\"requiredRoleKey\":\"platform-admin\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000007\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"architect\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000008\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"pmo\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000009\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"security-reviewer\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000005\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000001\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/intake-request/00000000-0000-4000-9000-000000000001\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked, and 3 people are consulted. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000006\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000006\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":null,\"isConsultation\":false,\"requiredRoleKey\":\"platform-admin\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000007\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"architect\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000008\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"pmo\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000009\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"security-reviewer\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000005\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"openedReviewIds\":[],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000001\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/intake-request/00000000-0000-4000-9000-000000000001\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked, and 3 people are consulted. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1356,6 +1356,7 @@
                   "engineVersion": "0.1.0"
                 },
                 "isAiCreated": true,
+                "openedReviewIds": [],
                 "performedBy": {
                   "actorKind": "ai-client-for-person",
                   "clientApp": {
@@ -1638,7 +1639,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000008\",\"couldNotRead\":[],\"data\":{\"affectedApplicationIds\":[],\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"mode\":\"built-in\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"requirementsPreview\":{\"approvals\":[{\"approvalMode\":\"everyone-must-approve\",\"approverOwnerRoleKey\":\"business-owner\",\"decisionTypeKey\":\"change-authorization\",\"minimumCount\":1}],\"gateLevel\":\"advise\",\"requiresAuthorization\":true,\"targetStageKey\":\"production\",\"tierKey\":\"tier-2\"},\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"changeRequestId\":\"00000000-0000-4000-9000-00000000000f\"},\"tool\":\"check_standard_change\"},{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"The change request is saved as a draft (built-in mode).\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000008\",\"couldNotRead\":[],\"data\":{\"affectedApplicationIds\":[],\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"mode\":\"built-in\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"removedAffectedApplicationIds\":[],\"requirementsPreview\":{\"approvals\":[{\"approvalMode\":\"everyone-must-approve\",\"approverOwnerRoleKey\":\"business-owner\",\"decisionTypeKey\":\"change-authorization\",\"minimumCount\":1}],\"gateLevel\":\"advise\",\"requiresAuthorization\":true,\"targetStageKey\":\"production\",\"tierKey\":\"tier-2\"},\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"changeRequestId\":\"00000000-0000-4000-9000-00000000000f\"},\"tool\":\"check_standard_change\"},{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"The change request is saved as a draft (built-in mode).\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1675,6 +1676,7 @@
                   }
                 },
                 "recordId": "00000000-0000-4000-9000-00000000000f",
+                "removedAffectedApplicationIds": [],
                 "requirementsPreview": {
                   "approvals": [
                     {
@@ -1759,7 +1761,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000009\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-29T10:00:00Z\",\"isConsultation\":false,\"requiredOwnerRoleKey\":\"business-owner\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000009\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-29T10:00:00Z\",\"isConsultation\":false,\"requiredOwnerRoleKey\":\"business-owner\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"openedReviewIds\":[],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1789,6 +1791,7 @@
                   "engineVersion": "0.1.0"
                 },
                 "isAiCreated": true,
+                "openedReviewIds": [],
                 "performedBy": {
                   "actorKind": "ai-client-for-person",
                   "clientApp": {
@@ -1873,7 +1876,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000010\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[{\"approvalRuleKey\":\"change-auth-owner\",\"requiredOwnerRoleKey\":\"business-owner\",\"stillNeeded\":1}],\"ready\":false,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":null,\"approverActorKind\":null,\"approverPrincipalKind\":null,\"countsTowardRequirement\":false,\"outcome\":{\"label\":\"Waiting\",\"meaning\":\"pending\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":null,\"typedReason\":null}],\"required\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRuleKey\":\"change-auth-owner\",\"isConsultation\":false,\"minimumCount\":1,\"received\":0,\"requiredOwnerRoleKey\":\"business-owner\"}],\"settledBy\":null},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"1 approval is still missing. Only a person's answer counts.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000010\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[{\"approvalRuleKey\":\"change-auth-owner\",\"requiredOwnerRoleKey\":\"business-owner\",\"stillNeeded\":1}],\"ready\":false,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":null,\"approverActorKind\":null,\"approverPrincipalKind\":null,\"askedPeople\":[{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":false,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Waiting\",\"meaning\":\"pending\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":null,\"typedReason\":null}],\"required\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRuleKey\":\"change-auth-owner\",\"isConsultation\":false,\"minimumCount\":1,\"received\":0,\"requiredOwnerRoleKey\":\"business-owner\"}],\"settledBy\":null},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"1 approval is still missing. Only a person's answer counts.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1900,7 +1903,17 @@
                     "approver": null,
                     "approverActorKind": null,
                     "approverPrincipalKind": null,
+                    "askedPeople": [
+                      {
+                        "displayLabel": "Nadia Ferreira",
+                        "objectId": "00000000-0000-4000-8000-000000000212",
+                        "principalKind": "user"
+                      }
+                    ],
                     "countsTowardRequirement": false,
+                    "movedFrom": null,
+                    "movedTo": [],
+                    "nobodyCanAnswer": false,
                     "outcome": {
                       "label": "Waiting",
                       "meaning": "pending"
@@ -2429,7 +2442,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T15:20:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000012\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[],\"ready\":true,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"countsTowardRequirement\":true,\"outcome\":{\"label\":\"Approved\",\"meaning\":\"approved\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":\"2026-11-24T15:18:00Z\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}],\"required\":[],\"settledBy\":\"answers\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"The decision is accepted.\",\"untrustedFields\":[\"records[].typedReason\"],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T15:20:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000012\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[],\"ready\":true,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"askedPeople\":[{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":true,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Approved\",\"meaning\":\"approved\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":\"2026-11-24T15:18:00Z\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}],\"required\":[],\"settledBy\":\"answers\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"The decision is accepted.\",\"untrustedFields\":[\"records[].typedReason\"],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -2454,7 +2467,17 @@
                     },
                     "approverActorKind": "person",
                     "approverPrincipalKind": "user",
+                    "askedPeople": [
+                      {
+                        "displayLabel": "Nadia Ferreira",
+                        "objectId": "00000000-0000-4000-8000-000000000212",
+                        "principalKind": "user"
+                      }
+                    ],
                     "countsTowardRequirement": true,
+                    "movedFrom": null,
+                    "movedTo": [],
+                    "nobodyCanAnswer": false,
                     "outcome": {
                       "label": "Approved",
                       "meaning": "approved"

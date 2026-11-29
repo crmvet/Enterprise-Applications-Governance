@@ -417,6 +417,116 @@ public sealed class ComposedCall
         return _runtime.ComposedRecordDeployment(_call, report, out payload);
     }
 
+    // ---- Linked change mode (document 23, P03 linked mode; document 25, OP-14 and B25-26) ----
+
+    // record_change_authorization inside this call (RecordChangeAuthorization): a person's attestation on the web app, or
+    // the change tool's report through another composed entry. The engine sets the source kind from the caller, refuses a
+    // caller who may not report or attest (an AI client among them), writes one authorization fact, and answers with OP-14
+    // after the write. The same idempotency key returns the first fact; another report under it is a conflict.
+    public ComposedWrite RecordChangeAuthorization(ChangeAuthorizationReport report, out JsonTreeNode? payload)
+    {
+        RequireWrite();
+        if (report == null)
+        {
+            throw new ArgumentNullException(nameof(report));
+        }
+
+        return _runtime.ComposedRecordChangeAuthorization(_call, report, out payload);
+    }
+
+    // OP-14 for a change over every authorization fact stored on it, this call's own writes included: { authorized, basis
+    // (itsm-step, attestation or none), decidingFactId, ignoredFacts }. Built-in mode gives OP-14's not-applicable answer.
+    // Null when the change does not exist. The linkedSource of the change reads is basis.
+    public EvaluationResult<JsonTreeNode?>? LinkedAuthorization(string changeRequestId)
+    {
+        if (string.IsNullOrEmpty(changeRequestId))
+        {
+            throw new ArgumentException("The read names a change request.", nameof(changeRequestId));
+        }
+
+        EngineRuntime.LinkedChangeScope? scope = EngineRuntime.LinkedScope(_call, changeRequestId);
+        return scope == null ? null : EngineRuntime.LinkedAuthorizationIn(_call, scope);
+    }
+
+    // The roles allowed to attest the change in its scope now: the accountable holder of change authorization and the
+    // change manager (28 Q22). Empty when the change does not exist.
+    public IReadOnlyList<string> AttesterRoleKeys(string changeRequestId)
+    {
+        if (string.IsNullOrEmpty(changeRequestId))
+        {
+            throw new ArgumentException("The read names a change request.", nameof(changeRequestId));
+        }
+
+        EngineRuntime.LinkedChangeScope? scope = EngineRuntime.LinkedScope(_call, changeRequestId);
+        return scope == null ? Array.Empty<string>() : EngineRuntime.AttesterRoles(_call, scope);
+    }
+
+    // True when the caller may attest the change now, for the web app's "Attest the authorization" sheet: the change is in
+    // linked mode, the caller is a person signed in as a user on their own entry (never an AI client), holds an attester
+    // role for it (for an owner role, as a holder who can still act: HoldsAttesterRole; a product role through a group
+    // counts as the binding stands), and no separation rule in force keeps them from attesting it (the creator of a tier 3
+    // change in Balanced, for one). The facts and the separation helper are the write's own
+    // (AuthorizationFactOf, LinkedChanges.AttesterSeparationRuleKeys), so the page never offers an attestation the
+    // engine then refuses; the write judges the same again.
+    public bool CanAttest(string changeRequestId)
+    {
+        if (string.IsNullOrEmpty(changeRequestId))
+        {
+            throw new ArgumentException("The read names a change request.", nameof(changeRequestId));
+        }
+
+        ActorInfo actor = _call.Actor;
+        if (actor.ActorKind != ActorKindMeaning.Person || !ContractFacts.CanApprove(actor.PrincipalKind))
+        {
+            return false;
+        }
+
+        EngineRuntime.LinkedChangeScope? scope = EngineRuntime.LinkedScope(_call, changeRequestId);
+        if (scope == null || !string.Equals(scope.Change.Text("mode"), EngineContract.ChangeManagementModes.ToWire(Core.Contract.ChangeManagementMode.Linked), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ChangeAuthorizationFact fact = EngineRuntime.AuthorizationFactOf(_call, scope, null, workload: false);
+        return fact.AttesterHoldsRole
+            && fact.AttesterRoleKeys.Count > 0
+            && LinkedChanges.AttesterSeparationRuleKeys(_call.Snapshot.Snapshot, fact, actor.PrincipalId).Count == 0;
+    }
+
+    // The change management mode a new change of the application is created with, as its wire value (built-in or
+    // linked): the most specific change-management-mode row on the application's portfolio path (28 Q2). The change keeps
+    // it: OP-08 refuses a later change of Mode (change.mode-fixed).
+    public string ChangeManagementMode(string businessApplicationId)
+    {
+        if (string.IsNullOrEmpty(businessApplicationId))
+        {
+            throw new ArgumentException("The read names a business application.", nameof(businessApplicationId));
+        }
+
+        return EngineRuntime.ChangeManagementModeIn(_call, businessApplicationId);
+    }
+
+    // ---- The configured review trigger (document 23, P04 step 1; document 25, B25-26) ----
+
+    // The person's own calendar day (yyyy-MM-dd), as the product's web app sends it, for the due date of a review the
+    // trigger opens in this call. It counts only when it is the UTC day or the day before or after (the range every time
+    // zone falls in); any other value, or none, leaves the UTC day.
+    public void UsePersonDay(string? personDay)
+    {
+        _call.PersonDay = personDay != null && personDay.Length == 10
+            && DateTime.TryParseExact(personDay, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime day)
+            && Math.Abs((day.Date - _call.AsOfUtc.Date).TotalDays) <= 1
+                ? personDay
+                : null;
+    }
+
+    // The reviews the configured trigger opened in this call (engine-nested creates of the open-review effect), in the
+    // order the engine wrote them, so an answer can name them.
+    public IReadOnlyList<string> OpenedReviewIds => _call.Writes
+        .Where(w => w.Entity == "review" && w.Operation == WriteOperation.Create && w.Effect == EffectKind.OpenReview)
+        .Select(w => w.RowId)
+        .ToList();
+
     // submit_record for a configuration draft inside this call (SubmitConfigurationDraft).
     public JsonTreeNode SubmitConfigurationDraft(string configurationDraftId)
     {
@@ -446,14 +556,60 @@ public sealed class ComposedCall
 
     // The engine records facts a caller reports about a directory object on its Principal Reference (O05): the leave date
     // and the account state (document 24, tools 46 and 49: "as reported"). O05 rows are written only by the engine
-    // (OP-08), so this is an engine-nested write of the engine's own operation, with no effect. Only these three columns.
+    // (OP-08), so this is an engine-nested write of the engine's own operation, with no effect. Only these columns.
+    //
+    // A leave date names who recorded it (Leave Reported By: the person behind the call) and, when the leaving person or a
+    // platform admin records it as a person, who confirmed it (Leave Confirmed By). Only a confirmed leave date stops the
+    // person from acting (PrincipalFacts; document 25, B25-26). A leave another owner, the data governance lead or an AI
+    // client records waits for the platform admin, who confirms it by recording the same leave as a person; until then it
+    // moves nothing and refuses nobody.
+    //
+    // A confirmed leave stays (security review of wave 5): a report nobody confirms (a co-owner's, the data
+    // governance lead's, an AI client's, or an owner check an AI client runs) never changes it or clears its confirmation,
+    // and the leaving person may only bring it earlier. Only a platform admin, as a person, moves a confirmed date later.
+    // A report the rule keeps out writes no leave column, says so (leave.confirmed-kept) when its date differs, and sets
+    // LeaveKept.
     public ComposedWrite RecordPrincipalFacts(string principalReferenceId, string? leavesOn, string? directoryState)
     {
         RequireWrite();
+        LeaveKept = false;
         var columns = new List<(string, JsonTreeNode?)>();
         if (leavesOn != null)
         {
-            columns.Add(("leavesOn", JsonTreeNode.FromString(leavesOn)));
+            ActorInfo actor = _call.Actor;
+            string? person = actor.ActorKind == ActorKindMeaning.Person ? actor.PrincipalId
+                : actor.ActorKind == ActorKindMeaning.AiClientForPerson ? actor.OnBehalfOfPrincipalId
+                : null;
+            StoredRow? stored = _call.Tx.Get("principal-reference", principalReferenceId);
+            string? leaving = stored?.Text("entraObjectId");
+            bool asPerson = actor.ActorKind == ActorKindMeaning.Person && actor.PrincipalKind == PrincipalKind.User;
+            bool admin = asPerson && actor.HoldsRole(EngineKeys.PlatformAdminRole);
+            bool confirms = admin || (asPerson && leaving != null && string.Equals(leaving, actor.PrincipalId, StringComparison.OrdinalIgnoreCase));
+            Core.Operations.PrincipalFacts? current = stored == null ? null : Core.Operations.PrincipalFacts.FromRow(leaving ?? principalReferenceId, stored.Columns);
+            string? confirmedOn = current?.LeavesOn != null && current.LeaveConfirmed ? Day(current.LeavesOn) : null;
+            bool keep = confirmedOn != null && (!confirms || (!admin && string.CompareOrdinal(Day(leavesOn), confirmedOn) > 0));
+            if (keep)
+            {
+                LeaveKept = true;
+                if (!string.Equals(Day(leavesOn), confirmedOn, StringComparison.Ordinal))
+                {
+                    _call.AddReasons(new[]
+                    {
+                        new Reason(
+                            ReasonCodes.LeaveConfirmedKept,
+                            ReasonSeverity.Warning,
+                            "A confirmed leave is on record for this person, so this report changes nothing. Only a platform admin moves a confirmed leave date later.",
+                            "Principal Reference",
+                            principalReferenceId),
+                    });
+                }
+            }
+            else
+            {
+                columns.Add(("leavesOn", JsonTreeNode.FromString(leavesOn)));
+                columns.Add(("leaveReportedBy", RuntimeJson.OptionalText(person ?? actor.PrincipalId)));
+                columns.Add(("leaveConfirmedBy", confirms ? JsonTreeNode.FromString(actor.PrincipalId) : JsonTreeNode.Null));
+            }
         }
 
         if (directoryState != null)
@@ -464,6 +620,11 @@ public sealed class ComposedCall
 
         if (columns.Count == 0)
         {
+            if (LeaveKept)
+            {
+                return new ComposedWrite(principalReferenceId, false, false, true, null);
+            }
+
             throw new ArgumentException("A principal fact names a leave date or a directory state.", nameof(leavesOn));
         }
 
@@ -476,9 +637,74 @@ public sealed class ComposedCall
         return new ComposedWrite(step.RowId, step.Created, step.IsReplay, step.IsNoOp, step.Plan?.ToJson());
     }
 
+    // True when the last RecordPrincipalFacts in this call kept a confirmed leave as it was and wrote no leave column
+    // (security review of wave 5).
+    public bool LeaveKept { get; private set; }
+
+    // The day of the leave date on a Principal Reference (yyyy-MM-dd), confirmed or not, or null when none is on record.
+    public string? LeaveDay(string principalReferenceId)
+    {
+        string? leavesOn = _call.Tx.Get("principal-reference", principalReferenceId)?.Text("leavesOn");
+        return leavesOn == null ? null : Day(leavesOn);
+    }
+
+    private static string Day(string value)
+    {
+        return value.Length >= 10 ? value.Substring(0, 10) : value;
+    }
+
+    // True when the leave date on a Principal Reference counts: confirmed, or written by an earlier build (document 25,
+    // B25-26). False for a leave that waits for the platform admin's confirmation, and when no leave is on record.
+    public bool LeaveConfirmed(string principalReferenceId)
+    {
+        StoredRow? row = _call.Tx.Get("principal-reference", principalReferenceId);
+        if (row == null || row.Text("leavesOn") == null)
+        {
+            return false;
+        }
+
+        return Core.Operations.PrincipalFacts.FromRow(row.Text("entraObjectId") ?? principalReferenceId, row.Columns).LeaveConfirmed;
+    }
+
+    // Whether a person can act today, by Entra object ID (PrincipalFacts; document 25, B25-26). For reads, such as the
+    // decision page's "can no longer answer" and the owner check.
+    public bool CanAct(string principalId)
+    {
+        if (string.IsNullOrEmpty(principalId))
+        {
+            throw new ArgumentException("The read names a person.", nameof(principalId));
+        }
+
+        return EngineRuntime.CanActIn(_call, principalId);
+    }
+
+    // P08 steps 2 and 3 (document 25, B25-26): the open approval requests that nobody they asked can answer now are
+    // canceled and asked again of someone who can, each with its approval-moved Audit Entry; a consent and a product
+    // role request never move, and a request nobody else can answer stays, and the list says so. principalIds limits
+    // the moves to requests that ask these people (null: every pending request). preview judges and writes nothing
+    // (validateOnly's "would move"). trigger names the path for the Audit Entry: record-owner-leave, run-owner-check,
+    // due-state-refresh or runner-claim.
+    public IReadOnlyList<ApprovalMove> MoveOpenApprovals(IReadOnlyCollection<string>? principalIds, string trigger, bool preview = false)
+    {
+        if (string.IsNullOrEmpty(trigger))
+        {
+            throw new ArgumentException("A move names its trigger.", nameof(trigger));
+        }
+
+        if (!preview)
+        {
+            RequireWrite();
+        }
+
+        return _runtime.ComposedMoveOpenApprovals(_call, principalIds, trigger, preview);
+    }
+
     // withdraw_record for a configuration draft (document 24, tool 19; document 21, section 4.2): the engine's draft
     // operation discards the draft for its configuration admin, as an engine-nested write with no effect (G-16 allows
-    // draft to discarded, and submitted to discarded with only the outcome columns).
+    // draft to discarded, and submitted to discarded with only the outcome columns). Discard Reason takes the model value
+    // withdrawn (C46, text(20); document 25, B25-26): the person's typed reason goes on the withdrawn change decision's
+    // Reason, as withdraw_record does for intake and change requests, so a long reason never breaks the column. The reason
+    // argument is kept for the callers and not stored here.
     public ComposedWrite DiscardConfigurationDraft(string configurationDraftId, string reason)
     {
         RequireWrite();
@@ -488,7 +714,7 @@ public sealed class ComposedCall
             After = RuntimeJson.Object(
                 ("draftStatus", JsonTreeNode.FromString(EngineContract.DraftStatusMeanings.ToWire(DraftStatusMeaning.Discarded))),
                 ("discardedOn", JsonTreeNode.FromUtcDateTime(_call.AsOfUtc)),
-                ("discardReason", JsonTreeNode.FromString(reason ?? "Withdrawn by the person who instructed it."))),
+                ("discardReason", JsonTreeNode.FromString(EngineKeys.DiscardReasonWithdrawn))),
             Nested = true,
         });
         return new ComposedWrite(step.RowId, step.Created, step.IsReplay, step.IsNoOp, step.Plan?.ToJson());
@@ -624,10 +850,11 @@ public sealed partial class EngineRuntime
         return Run(caller, purpose, call =>
         {
             string? requestHash = null;
+            string? recordKey = null;
             if (!request.ReadOnly && !request.DryRun)
             {
                 JsonTreeNode parameters = RuntimeJson.Object(("api", JsonTreeNode.FromString(request.ApiName)), ("parameters", request.Parameters));
-                CallAnswer? replay = ApiReplay(call, request.IdempotencyKey, parameters, out requestHash);
+                CallAnswer? replay = ApiReplay(call, request.IdempotencyKey, ClientRequestIdField, parameters, out requestHash, out recordKey);
                 if (replay != null)
                 {
                     return replay;
@@ -647,9 +874,9 @@ public sealed partial class EngineRuntime
 
             string? rowId = RuntimeJson.Text(payload, "recordId");
             bool changed = call.Writes.Count > 0 || call.HostChanges.Count > 0;
-            if (request.IdempotencyKey != null && requestHash != null && changed)
+            if (recordKey != null && requestHash != null && changed)
             {
-                WriteAudit(call, call.Snapshot, request.ApiName, rowId ?? FirstHostRow(call), "composed-call", payload, request.IdempotencyKey, requestHash);
+                WriteAudit(call, call.Snapshot, request.ApiName, rowId ?? FirstHostRow(call), "composed-call", payload, recordKey, requestHash);
             }
             else if (!request.ReadOnly && !request.DryRun && changed)
             {

@@ -9,6 +9,7 @@ import {
   aiStampOf,
   answerList,
   approvalsText,
+  askedState,
   bucketsOf,
   changedFields,
   checkFields,
@@ -235,4 +236,17 @@ test('what the tier needs leads with the approvals this request meets: intake an
   });
   assert.deepEqual(split.now.map(a => a.decisionTypeKey), ['intake', 'go-live', 'architecture']);
   assert.deepEqual(split.later.map(a => a.decisionTypeKey), ['exception', 'data-use']);
+});
+
+test('an approval asked of the reader loses Approve and Reject once the list no longer has it pending', () => {
+  const id = '00000000-0000-4000-8000-00000000c001';
+  // Not read again yet: it waits.
+  assert.equal(askedState(id, false, null), 'waiting');
+  // Still pending after a read: it waits. The ID is matched in any case.
+  assert.equal(askedState(id.toUpperCase(), false, new Set([id])), 'waiting');
+  // Answered on this page: the answer shows, whatever the list says.
+  assert.equal(askedState(id, true, new Set()), 'answered');
+  assert.equal(askedState(id, true, new Set([id])), 'answered');
+  // Another answer settled the decision, or the request was canceled: it moved on, with no buttons.
+  assert.equal(askedState(id, false, new Set()), 'moved-on');
 });

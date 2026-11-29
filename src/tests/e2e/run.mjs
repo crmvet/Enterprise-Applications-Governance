@@ -7,13 +7,16 @@
 // plays the first project only and says so. A read-only run (--read-only) plays both projects on the same store.
 //
 // Usage: node run.mjs [--base <url>] [--read-only] [--projects desktop-1280,phone-390] [--reset "<command>"]
-//                     [--kit-folder <folder>] [--run <name>] [<spec filter> ...] [-- <more Playwright options>]
+//                     [--kit-folder <folder>] [--extra-binding <file>] [--run <name>] [<spec filter> ...]
+//                     [-- <more Playwright options>]
 //   --base       the web app or the server, such as http://127.0.0.1:5083/app/ (default E2E_BASE_URL, then port 5083)
 //   --read-only  skip every write (E2E_READ_ONLY=1): for a deployed Demo install or a store that must not change
 //   --projects   which projects, in order (default both)
 //   --reset      a shell command that gives the server a fresh demo store again, run before each project after the first
 //   --kit-folder the demo kit's --folder of the local run (E2E_KIT_FOLDER), such as /root/eag-e2e: the steps that need
 //                a rehearsal aid ("demo local fail-card") run it there. A writing run against a local server needs it
+//   --extra-binding  the install's own bindings (E2E_EXTRA_BINDING), the --extra-binding file of "demo sandbox
+//                rebuild": the steps that count bindings, rules or teams count without them (wave 5)
 //   --run        the run folder's name under runs/ (default: the start time)
 // Exit code: 0 when every step passed, 1 when one failed or a writing run skipped a write, 2 for bad usage or setup.
 // A writing run against a local server performs every write: a skipped write there means an earlier step left out the
@@ -40,7 +43,7 @@ const usage = message => {
   process.exit(2);
 };
 
-const valued = new Set(['--base', '--projects', '--reset', '--run', '--kit-folder']);
+const valued = new Set(['--base', '--projects', '--reset', '--run', '--kit-folder', '--extra-binding']);
 const filters = own.filter((a, i) => !a.startsWith('--') && !valued.has(own[i - 1]));
 const readOnly = own.includes('--read-only') || /^(1|true|yes)$/i.test(process.env.E2E_READ_ONLY ?? '');
 const projects = (opt('--projects') ?? PROJECTS.join(',')).split(',').map(s => s.trim()).filter(Boolean);
@@ -58,6 +61,8 @@ try {
   usage(`--base is not a URL: ${baseUrl}`);
 }
 const kitFolder = opt('--kit-folder') ?? process.env.E2E_KIT_FOLDER ?? '';
+const extraBinding = opt('--extra-binding') ? path.resolve(opt('--extra-binding')) : '';
+if (extraBinding && !fs.existsSync(extraBinding)) usage(`--extra-binding names a file that does not exist: ${extraBinding}`);
 if (localRun && !readOnly && !kitFolder) usage("a writing run against a local server needs --kit-folder <folder> (E2E_KIT_FOLDER), the folder the kit runs the server in: S-23.28 makes a failed approval card with the kit there. Or run with --read-only.");
 
 const runDir = path.join(ROOT, 'runs', runId);
@@ -68,6 +73,7 @@ const env = {
   ...(opt('--base') ? { E2E_BASE_URL: opt('--base') } : {}),
   ...(readOnly ? { E2E_READ_ONLY: '1' } : {}),
   ...(opt('--kit-folder') ? { E2E_KIT_FOLDER: opt('--kit-folder') } : {}),
+  ...(extraBinding ? { E2E_EXTRA_BINDING: extraBinding } : {}),
 };
 
 const playwright = (args, extra = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, env: { ...env, ...extra }, stdio: 'inherit' });

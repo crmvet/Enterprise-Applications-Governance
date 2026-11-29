@@ -3,48 +3,21 @@
 // so a label failure never blanks a panel.
 import { useMemo } from 'react';
 import { humanizeKey } from './format';
-import { childRows, outcomesOf, type KeyedChoice } from './configRows';
-import { dataOf, useTool } from './toolClient';
+import { childRows, labelsOf, outcomesOf, type KeyedChoice, type Labels } from './configRows';
+import { dataOf, readFailed, useTool } from './toolClient';
 
-export interface Labels {
-  label(key: string | null | undefined): string;
-  field<T = unknown>(key: string, name: string): T | undefined;
-  rank(key: string | null | undefined): number;
-  // The configured keys in configured order (active rows only). Empty when the read failed or is still loading.
-  keys(): string[];
-  // True when the configuration returned a row with this key.
-  has(key: string | null | undefined): boolean;
-}
+export { inConfiguredOrder, labelsOf, type Labels } from './configRows';
 
-export function useLabels(entity: string): Labels {
+export function useLabels(entity: string): Labels & { failed: boolean } {
   // top 100: get_configuration pages at 25 rows by default, and an entity such as decision-right holds more, so a label
   // past the 25th row by key showed as its key in words ("Priority a"; product review 2026-11-24). The same input as
-  // useConfigRows, so both share one read.
+  // useConfigRows, so both share one read. The labels and the configured order are worked out by labelsOf.
+  // failed: the read answered with an error. A label still reads in plain words then, but a figure worked out from a
+  // configured field (a stage rank, a gate's stage) is not known, so its tile says "Not read" (fix round 3 of wave 5).
   const state = useTool('get_configuration', { entity, top: 100 });
   const data = dataOf(state);
-  return useMemo<Labels>(() => {
-    const list = data?.rows ?? [];
-    const rows = new Map(list.map(r => [r.key, r]));
-    // Configured order: a numeric rank field where the entity has one (rank for tiers and target stages, stageRank for
-    // lifecycle stages), else the order the rows came in.
-    const rankOf = (r: (typeof list)[number], i: number) => {
-      const rank = typeof r.fields.rank === 'number' ? r.fields.rank : r.fields.stageRank;
-      return typeof rank === 'number' ? rank : i;
-    };
-    const sorted = list.map((r, i) => ({ r, at: rankOf(r, i), i })).sort((a, b) => a.at - b.at || a.i - b.i).map(x => x.r);
-    const order = sorted.map(r => r.key);
-    const active = sorted.filter(r => r.isActive).map(r => r.key);
-    return {
-      label: key => (key ? rows.get(key)?.label ?? humanizeKey(key) : 'Not set'),
-      field: <T,>(key: string, name: string) => rows.get(key)?.fields[name] as T | undefined,
-      rank: key => {
-        const i = key ? order.indexOf(key) : -1;
-        return i < 0 ? Number.MAX_SAFE_INTEGER : i;
-      },
-      keys: () => active,
-      has: key => !!key && rows.has(key),
-    };
-  }, [data]);
+  const failed = readFailed(state);
+  return useMemo(() => ({ ...labelsOf(data?.rows ?? []), failed }), [data, failed]);
 }
 
 // The values of one configured value list (C07 List Value rows "<list>/<value>"), such as change-result or confidence,

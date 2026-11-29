@@ -31,11 +31,12 @@
         "rebase",
         "activate",
         "bootstrap",
+        "upgrade",
         "proposal-right",
         "approval-answer"
       ],
-      "description": "The engine operation under test: OP-01 to OP-14 (document 25, section 5.2), a configuration operation of document 21 that has no OP number, such as rebase (document 21, section 4.5), activate (document 25, section 6.4) or bootstrap (document 21, section 4.8), proposal-right, the check of who may propose a decision (document 24, tool 17; B24-5), or approval-answer, the check a person's own answer to an approval passes before the engine writes it (D-38; document 26, AN-01 and AN-02).",
-      "$comment": "rebase, activate, bootstrap, proposal-right and approval-answer are proposals of this schema: documents 21, 24, 25 and 26 name the operations, but give them no ID or outcome words. The other configuration operations (upgrade draft, revert, seed staging, draft expiry) are added the same way."
+      "description": "The engine operation under test: OP-01 to OP-14 (document 25, section 5.2), a configuration operation of document 21 that has no OP number, such as rebase (document 21, section 4.5), activate (document 25, section 6.4), bootstrap (document 21, section 4.8) or upgrade (the upgrade planner of document 21, section 4.9), proposal-right, the check of who may propose a decision (document 24, tool 17; B24-5), or approval-answer, the check a person's own answer to an approval passes before the engine writes it (D-38; document 26, AN-01 and AN-02).",
+      "$comment": "rebase, activate, bootstrap, upgrade, proposal-right and approval-answer are proposals of this schema: documents 21, 24, 25 and 26 name the operations, but give them no ID or outcome words. The other configuration operations (revert, seed staging, draft expiry) are added the same way."
     },
     "case": {
       "$ref": "config-bundle.schema.json#/$defs/key",
@@ -492,10 +493,26 @@
         "properties": {
           "snapshot": { "required": ["none"] },
           "input": { "$ref": "#/$defs/bootstrapInput" },
-          "facts": { "$ref": "#/$defs/noFacts" },
+          "facts": { "$ref": "#/$defs/bootstrapFacts" },
           "expected": {
             "properties": {
               "outcome": { "enum": ["bootstrapped", "invalid", "refused", "invalid-input"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["operation"], "properties": { "operation": { "const": "upgrade" } } },
+      "then": {
+        "required": ["input"],
+        "properties": {
+          "snapshot": { "required": ["none"] },
+          "input": { "$ref": "#/$defs/upgradeInput" },
+          "facts": { "$ref": "#/$defs/noFacts" },
+          "expected": {
+            "properties": {
+              "outcome": { "enum": ["planned", "unchanged"] }
             }
           }
         }
@@ -769,7 +786,7 @@
     "approvalAnswerInput": {
       "type": "object",
       "description": "What a person sends to answer their own Approval Record on the product's decision page (D-38): the record, approve or reject, and whether they typed a reason. The responder is the context's actor, never a field of the input.",
-      "$comment": "Outcome words, a proposal of this schema: allowed (the engine writes the answer and recomputes the decision), refused (approval.answer-person-only, approval.answer-not-asked, approval.answer-separation, approval.answer-already-given, approval.answer-expired or approval.answer-closed; nothing is written), invalid-input (approval.answer-reason-required, or a malformed input), unavailable.",
+      "$comment": "Outcome words, a proposal of this schema: allowed (the engine writes the answer and recomputes the decision), refused (approval.answer-person-only, approval.answer-not-asked, approval.answer-cannot-act, approval.answer-separation, approval.answer-already-given, approval.answer-expired or approval.answer-closed; nothing is written), invalid-input (approval.answer-reason-required, or a malformed input), unavailable.",
       "required": ["approvalRecordId", "answer"],
       "properties": {
         "approvalRecordId": { "type": "string", "minLength": 1 },
@@ -812,6 +829,7 @@
         "parties": { "type": "object", "description": "SeparationFacts, as for OP-03: proposerPrincipalId, instructingAdminPrincipalId, deployerPrincipalIds, ownerRoleHolders, roleHolders." },
         "acceptedExceptionDecisionTypeKeys": { "type": "array", "items": { "$ref": "config-bundle.schema.json#/$defs/key" }, "uniqueItems": true },
         "ownerRoleKeys": { "type": "array", "items": { "$ref": "config-bundle.schema.json#/$defs/key" }, "uniqueItems": true },
+        "responderCannotAct": { "type": "boolean", "default": false, "description": "A proposal (document 25, B25-26): true when the person can no longer act (disabled, deleted, erased, or on or after a confirmed leave date). Such a person answers no by-name or owner role request (approval.answer-cannot-act)." },
         "earlierAnswers": {
           "type": "array",
           "items": {
@@ -1237,7 +1255,7 @@
     },
     "linkedAuthorizationFacts": {
       "type": "object",
-      "description": "OP-14 facts the adapter fetches: the authorization facts recorded on the change request (Evidence Links, O20) and the roles allowed to attest (the accountable holder for change authorization in this scope, C31). answeredOnConfirmationCard is a proposal: an attestation counts only when it came through the approval runner's confirmation card.",
+      "description": "OP-14 facts the adapter fetches: the authorization facts recorded on the change request (Evidence Links, O20) and the roles allowed to attest (the accountable holder for change authorization in this scope, C31, and the change manager). attestedByThePerson is a proposal (D-38; document 25, B25-26): an attestation counts only when the person wrote it themselves on the product's person entry.",
       "properties": {
         "facts": {
           "type": "array",
@@ -1253,7 +1271,7 @@
               "actorKind": { "$ref": "config-bundle.schema.json#/$defs/contract.actor-kind-meaning" },
               "principalKind": { "$ref": "config-bundle.schema.json#/$defs/contract.principal-kind" },
               "attesterHoldsRole": { "type": "boolean", "default": false },
-              "answeredOnConfirmationCard": { "type": "boolean", "default": false }
+              "attestedByThePerson": { "type": "boolean", "default": false }
             },
             "additionalProperties": false
           }
@@ -1305,15 +1323,20 @@
         "rowId": { "$ref": "config-bundle.schema.json#/$defs/rowId" },
         "after": { "type": "object", "description": "The changed columns and their new values. Absent for a delete." },
         "nestedEffect": {
-          "enum": ["update-subject", "supersede-decision", "accept-decision", "activate-configuration", "recompute-approvals", "write-audit-entry"]
+          "enum": ["update-subject", "supersede-decision", "accept-decision", "activate-configuration", "recompute-approvals", "write-audit-entry", "open-review"]
         },
-        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 100 }
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "draftReason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A proposal of the build (document 26, B26-23): for the engine's own create of a Configuration Draft, why the engine writes it. Only upgrade, the one upgrade draft of the upgrade-configuration command; any other value, or any other actor, is refused."
+        }
       },
       "additionalProperties": false
     },
     "guardFacts": {
       "type": "object",
-      "description": "OP-08 facts the adapter fetches: the pre-image (before), the set kind of a configuration row (G-02), the principal kind a Role Group Binding names (G-12), what an accept-decision write rests on (G-17), the OP-07 payload for a gate decision (G-14), the Request Hash stored with a reused idempotency key (G-15), the Principal Reference of an approval outcome's Approver (G-06), the approval answer check behind a person's own answer (G-06, D-38), and the subject of an accepted decision for the update-subject effect (document 25, B25-8), and the outcome decision of a review set done (document 25, B25-12).",
+      "description": "OP-08 facts the adapter fetches: the pre-image (before), the set kind of a configuration row (G-02), the principal kind a Role Group Binding names (G-12), what an accept-decision write rests on (G-17), the OP-07 payload for a gate decision (G-14), the Request Hash stored with a reused idempotency key (G-15), the Principal Reference of an approval outcome's Approver (G-06), the approval answer check behind a person's own answer (G-06, D-38), and the subject of an accepted or rejected decision for the update-subject effect and the return to the draft (document 25, B25-8 and B25-26), the outcome decision of a review set done (document 25, B25-12), the parent change request of an Affected Application deleted (B25-26), and what the change authorization step read for a linked change's authorization fact (B25-26).",
       "properties": {
         "before": { "type": "object", "description": "The current values of the columns the rules need." },
         "configurationSetKind": { "enum": ["preset", "working"] },
@@ -1356,7 +1379,7 @@
         },
         "subject": {
           "type": "object",
-          "description": "A proposal (document 25, B25-8): for an accept-decision write, the decision's subject as the store holds it, for the update-subject effect. Each row is a JSON object of its columns with its id.",
+          "description": "A proposal (document 25, B25-8 and B25-26): for an accept-decision or a rejection write, the decision's subject as the store holds it, for the update-subject effect and the return to the draft. Each row is a JSON object of its columns with its id.",
           "properties": {
             "application": { "$ref": "#/$defs/guardRow", "description": "The application the decision changes: the subject application, or the one the subject intake or change request names." },
             "intake": { "$ref": "#/$defs/guardRow", "description": "The subject intake request, for an intake decision." },
@@ -1365,7 +1388,11 @@
             "owners": { "type": "array", "items": { "$ref": "#/$defs/guardRow" }, "description": "The current owner assignments of the application." },
             "dueReviewIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The reviews of the application still due, for a move to a retired stage." },
             "newRowIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The IDs the rows the effect creates take, used in order: the core makes no random values." },
-            "intakeOwnerConsented": { "type": "boolean", "description": "A proposal (document 25, B25-18): true when the business owner the subject intake names accepted the role on their own approval request. Absent reads as false, so the named person is not assigned." }
+            "intakeOwnerConsented": { "type": "boolean", "description": "A proposal (document 25, B25-18): true when the business owner the subject intake names accepted the role on their own approval request. Absent reads as false, so the named person is not assigned." },
+            "configurationDraft": { "$ref": "#/$defs/guardRow", "description": "A proposal (document 25, B25-26): the subject configuration draft, for a decision about a configuration draft. A rejection discards it when it is the draft's own change decision." },
+            "changeDeployed": { "type": "boolean", "description": "A proposal (document 25, B25-26): true when a deployment record names the subject change request. A rejected authorization then leaves the change submitted. Absent reads as false." },
+            "dueReviews": { "type": "array", "items": { "$ref": "#/$defs/guardRow" }, "description": "A proposal (document 25, B25-26): the application's reviews still due, each with its reviewType, for the configured review trigger. A triggered review type with a due review opens nothing new." },
+            "personDay": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "A proposal (document 25, B25-26): the person's own calendar day, for the due date of a review the trigger opens. Absent: the UTC day of the moment." }
           },
           "additionalProperties": false
         },
@@ -1381,6 +1408,32 @@
             "usedByReviewId": { "type": "string", "minLength": 1, "description": "Another done review that already names the decision. A decision closes one review only (document 25, B25-15)." },
             "decidedOn": { "type": "string", "minLength": 10, "description": "The decision's Decided On." },
             "cycleStartedOn": { "type": "string", "minLength": 10, "description": "The latest Done On of an earlier done review of the same type and application. A decision decided before it is from an earlier cycle (B25-15)." }
+          },
+          "additionalProperties": false
+        },
+        "parent": {
+          "$ref": "#/$defs/guardRow",
+          "description": "A proposal (document 25, B25-26): for a delete of an Affected Application (O12), its change request as the store holds it. The row is removed only while the change is a draft, by the change's creator."
+        },
+        "applicationChangeMode": {
+          "$ref": "config-bundle.schema.json#/$defs/contract.change-management-mode",
+          "description": "A proposal (document 25, B25-26): for a create of a change request, or an update that names its business application, the mode that application's portfolio path gives now. The engine sets Mode from it and refuses a mode that differs. Absent reads as built-in."
+        },
+        "changeAuthorization": {
+          "type": "object",
+          "description": "A proposal (document 25, OP-14 and B25-26): for the write of a linked change's authorization fact (an Evidence Link of kind itsm-authorization), what the change authorization step read about the change and the caller. Without it the authorization columns are refused.",
+          "required": ["changeRequestId", "changeManagementMode"],
+          "properties": {
+            "changeRequestId": { "type": "string", "minLength": 1, "description": "The change request the fact is about." },
+            "changeManagementMode": { "$ref": "config-bundle.schema.json#/$defs/contract.change-management-mode", "description": "The mode the change was created with. A fact is written only in linked mode." },
+            "changeExternalNumber": { "type": "string", "minLength": 1, "description": "The change tool's number the change records." },
+            "reportedExternalNumber": { "type": "string", "minLength": 1, "description": "The number the report names. It must be the change's own." },
+            "attesterRoleKeys": { "$ref": "config-bundle.schema.json#/$defs/keys", "description": "The roles allowed to attest in the change's scope: the accountable holder of change authorization and the change manager." },
+            "attesterHoldsRole": { "type": "boolean", "default": false, "description": "For an attestation: the caller holds one of the attester roles now (for an owner role, as a person who can still act)." },
+            "attesterCannotAct": { "type": "boolean", "default": false, "description": "For an attestation: the caller holds an attester owner role on the application but can no longer act (a confirmed leave has begun, or the account is disabled or deleted)." },
+            "proposerPrincipalIds": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true, "description": "The change's creator and the person it was drafted for. The separation rules in force for change authorization compare the attester with each." },
+            "tierKey": { "$ref": "config-bundle.schema.json#/$defs/key", "description": "The tier of the change's application, for the separation rules." },
+            "targetStageKey": { "$ref": "config-bundle.schema.json#/$defs/key", "description": "The stage of the change's planned target, for the separation rules." }
           },
           "additionalProperties": false
         },
@@ -1534,7 +1587,64 @@
         "presetKey": { "$ref": "config-bundle.schema.json#/$defs/key" },
         "overlays": { "type": "array", "items": { "$ref": "config-bundle.schema.json#/$defs/key" } },
         "noVersionExists": { "type": "boolean" },
-        "hasInstallRights": { "type": "boolean" }
+        "hasInstallRights": { "type": "boolean" },
+        "clientBinding": {
+          "type": "array",
+          "items": { "$ref": "client-binding-patch.schema.json#/$defs/operation" },
+          "description": "The client binding patch's operations, applied after the presets so version 1 binds the product roles (document 21, section 6.8; B21-5 and B21-12). Its rows are the client's own (origin local)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "bootstrapFacts": {
+      "type": "object",
+      "description": "Bootstrap facts: the principal kinds of the directory objects the client binding patch names (V35), as [{ objectId, principalKind }]. Usually none.",
+      "properties": {
+        "principals": { "type": "array", "items": { "type": "object" } }
+      },
+      "additionalProperties": false
+    },
+    "seedSource": {
+      "type": "object",
+      "description": "One bundle of an upgrade case: a preset selection composed as a working set, every row stamped origin shipped, less the rows withoutRows names (a fictional older seed); then the client binding patch and draft operations, whose rows become origin local. Or a snapshot bundle written inline. For oldSeed, none means that no seed was kept (a store from an earlier build).",
+      "properties": {
+        "presetKey": { "$ref": "config-bundle.schema.json#/$defs/key" },
+        "overlays": { "type": "array", "items": { "$ref": "config-bundle.schema.json#/$defs/key" } },
+        "bundle": { "$ref": "config-bundle.schema.json#/$defs/snapshotBundle" },
+        "none": { "const": true },
+        "withoutRows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["entity", "key"],
+            "properties": {
+              "entity": { "$ref": "config-bundle.schema.json#/$defs/key" },
+              "key": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+          },
+          "description": "Rows the composed preset loses, by entity and key path (\"parent/child\" for a child row)."
+        },
+        "clientBinding": { "type": "array", "items": { "$ref": "client-binding-patch.schema.json#/$defs/operation" } },
+        "operations": { "type": "array", "items": { "$ref": "config-bundle.schema.json#/$defs/draftOperation" } }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["presetKey"] },
+        { "required": ["bundle"] },
+        { "required": ["none"] }
+      ]
+    },
+    "upgradeInput": {
+      "type": "object",
+      "description": "Upgrade planner input (document 21, section 4.9; B21-12): the seed the version in force came from, the seed of this release, and the working set in force, with its version number.",
+      "$comment": "Outcome words, a proposal of this schema: planned (the plan proposes updates or additions), unchanged (it proposes nothing; conflicts and rows no longer shipped are still listed). The payload is the plan, with the upgrade draft's patch document under patch.",
+      "required": ["oldSeed", "newSeed", "workingSet"],
+      "properties": {
+        "oldSeed": { "$ref": "#/$defs/seedSource" },
+        "newSeed": { "$ref": "#/$defs/seedSource" },
+        "workingSet": { "$ref": "#/$defs/seedSource" },
+        "baseVersionNumber": { "type": "integer", "minimum": 1 }
       },
       "additionalProperties": false
     }

@@ -1,14 +1,17 @@
 // Pure helpers for the Changes pages and the deployment, document and claim record pages. No React here, so the unit
 // tests run them in Node (logic.test.ts).
 import type {
+  AuthorizationState,
   DeploymentFlags,
   DeploymentItem,
   GateLevel,
   IsoDate,
   IsoDateTime,
+  RecordChangeAuthorizationInput,
   RecordStatusMeaning,
   SaveChangeRequestDraftInput,
   ScheduledChange,
+  StampedBy,
   StatusMeaning,
 } from '../../data/contracts';
 
@@ -143,8 +146,10 @@ export function isHttpsUrl(value: string): boolean {
 }
 
 // The save_change_request_draft input for the form, or the first problem the page can see itself. The engine checks the
-// rest (the type, the model, the target, the linked mode) and names the field it refuses.
-export function buildChangeDraft(form: ChangeFormValues, businessApplicationId: string, changeRequestId?: string): ChangeDraftInput | Problem {
+// rest (the type, the model, the target, the linked mode) and names the field it refuses. listedNow, for an existing
+// draft, is the affected list it holds: an application unticked in the form goes in removeAffected (wave 5),
+// so a change sent back for being too broad can be narrowed.
+export function buildChangeDraft(form: ChangeFormValues, businessApplicationId: string, changeRequestId?: string, listedNow: readonly string[] = []): ChangeDraftInput | Problem {
   const title = form.title.trim();
   if (!title) return { problem: 'Give the change a short title.', field: 'title' };
   if (title.length > 200) return { problem: 'The title is longer than 200 characters.', field: 'title' };
@@ -162,9 +167,9 @@ export function buildChangeDraft(form: ChangeFormValues, businessApplicationId: 
 
   const number = form.externalChangeNumber.trim();
   const url = form.externalChangeUrl.trim();
-  if (number.length > 100) return { problem: 'The ITSM change number is longer than 100 characters.', field: 'externalChangeNumber' };
-  if (url && !isHttpsUrl(url)) return { problem: 'The ITSM change link must be a full https address.', field: 'externalChangeUrl' };
-  if ((number && !url) || (!number && url)) return { problem: 'Give both the ITSM change number and its link, or leave both empty.', field: number ? 'externalChangeUrl' : 'externalChangeNumber' };
+  if (number.length > 100) return { problem: 'The change tool number is longer than 100 characters.', field: 'externalChangeNumber' };
+  if (url && !isHttpsUrl(url)) return { problem: 'The change tool link must be a full https address.', field: 'externalChangeUrl' };
+  if ((number && !url) || (!number && url)) return { problem: 'Give both the change tool number and its link, or leave both empty.', field: number ? 'externalChangeUrl' : 'externalChangeNumber' };
 
   const seen = new Set<string>();
   const affected = form.affected.filter(a => {
@@ -183,11 +188,75 @@ export function buildChangeDraft(form: ChangeFormValues, businessApplicationId: 
   }
   if (form.plannedTargetId) input.plannedTargetId = form.plannedTargetId;
   if (affected.length) input.affected = affected;
+  const removed = changeRequestId ? removedAffected(listedNow, affected, businessApplicationId) : [];
+  if (removed.length) input.removeAffected = removed;
   if (number && url) {
     input.externalChangeNumber = number;
     input.externalChangeUrl = url;
   }
   return input;
+}
+
+// The applications a draft lists now that the form no longer keeps: each once, never the change's own application,
+// and never one the form still sends in affected (the tool refuses both at once).
+export function removedAffected(listedNow: readonly string[], kept: readonly { businessApplicationId: string }[], businessApplicationId: string): string[] {
+  const keep = new Set(kept.map(a => a.businessApplicationId.toLowerCase()));
+  const own = businessApplicationId.toLowerCase();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const id of listedNow) {
+    const key = id.toLowerCase();
+    if (key === own || keep.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(id);
+  }
+  return out;
+}
+
+// ---------- who revises a change ----------
+
+// The creator of a change, or the person an AI client drafted it for. On Behalf Of counts only on an AI client's own
+// stamp: when a rejection sends the change back, the engine stamps the approver who rejected as On Behalf Of, and that
+// approver never edits, submits or withdraws the creator's draft (wave 5). The engine checks again on every
+// write. A change with no creator recorded is offered to anyone who may call the tool, as before.
+export function isChangeCreator(change: { createdBy: { objectId: string } | null; performedBy: StampedBy | null }, objectId: string | null | undefined): boolean {
+  if (!change.createdBy) return true;
+  if (!objectId) return false;
+  const stamp = change.performedBy;
+  const aiStamp = stamp?.actorKind === 'ai-client-for-person' || stamp?.actorKind === 'agent-identity';
+  return samePrincipal(change.createdBy, objectId)
+    || samePrincipal(stamp?.draftedBy?.forPrincipal, objectId)
+    || (aiStamp && samePrincipal(stamp?.onBehalfOf, objectId));
+}
+
+// ---------- linked change mode (wave 5) ----------
+
+export const ATTEST_STATE_TEXT: Record<AuthorizationState, string> = {
+  authorized: 'Authorized',
+  'not-authorized': 'Not authorized',
+  cancelled: 'Canceled in the change tool',
+};
+
+export type AttestInput = Omit<RecordChangeAuthorizationInput, 'idempotencyKey' | 'validateOnly'>;
+
+// The record_change_authorization input from the attest sheet, or the first problem the page can see itself. The
+// change's own number goes with it, so the engine checks that the fact is about this change.
+export function attestInput(form: { changeRequestId: string; externalChangeNumber: string | null; state: AuthorizationState; url: string; note: string }): AttestInput | Problem {
+  const url = form.url.trim();
+  if (!isHttpsUrl(url)) return { problem: 'Give the full https address of the change in the change tool.', field: 'evidenceUrl' };
+  const input: AttestInput = { changeRequestId: form.changeRequestId, state: form.state, evidenceUrl: url };
+  if (form.externalChangeNumber) input.externalChangeNumber = form.externalChangeNumber;
+  const note = form.note.trim();
+  if (note) input.note = note;
+  return input;
+}
+
+// The authorization of a linked change on the Changes list: the change tool authorizes it, and a counted fact makes it
+// authorized. Null for a built-in change.
+export function linkedAuthorizationText(c: Pick<ScheduledChange, 'mode' | 'authorized' | 'linkedSource' | 'status'>): string | null {
+  if (c.mode !== 'linked') return null;
+  if (c.authorized) return c.linkedSource === 'attestation' ? 'Authorized: attested' : 'Authorized: reported by the change tool';
+  return c.status.meaning === 'draft' ? 'Not submitted' : 'Not authorized yet';
 }
 
 // ---------- the change list ----------

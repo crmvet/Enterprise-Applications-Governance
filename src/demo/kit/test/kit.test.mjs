@@ -8,14 +8,16 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { UsageError, parseArgs } from '../lib/args.mjs';
-import { check, evaluate, matchesWhere, meets, readScenarios, storyRequestOf } from '../lib/check.mjs';
+import { check, dayFrom, evaluate, matchesWhere, meets, readExtraBinding, readScenarios, resolveInput, storyRequestOf } from '../lib/check.mjs';
 import { plain, readPersonas } from '../lib/client.mjs';
-import { local, mirrorRules, serverArgs, snapshotOf } from '../lib/local.mjs';
+import { local, mirrorRules, serverArgs, snapshotOf, wslArgs } from '../lib/local.mjs';
 import { SRC, toWslPath } from '../lib/paths.mjs';
 import { play, playPlan } from '../lib/play.mjs';
 import { refresh } from '../lib/refresh.mjs';
-import { decisionNumber, engineTime } from '../lib/rehearse.mjs';
-import { STEPS, parseEnvValues, redact, sandbox, shownPath } from '../lib/sandbox.mjs';
+import { AUTHORIZATION_STATES, CHANGE_AUTHORIZATION_PATH, CHANGE_TOOL_IDENTITY, changeNumber, decisionNumber, engineTime } from '../lib/rehearse.mjs';
+import { STEPS, buildFiles, parseEnvValues, redact, sandbox, shownPath } from '../lib/sandbox.mjs';
+import { estateMove, estateMoveText, writeMovedSeed } from '../lib/estate.mjs';
+import { ESTATE_DAY, estateShiftDays, moveDate, moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 function capture() {
   const lines = [];
@@ -40,6 +42,17 @@ test('options take a value, a value after =, or nothing for a flag', () => {
 test('a Windows path reads the way WSL mounts it', () => {
   assert.equal(toWslPath('D:\\Github\\repo\\src'), '/mnt/d/Github/repo/src');
   assert.equal(toWslPath('/root/eag-kit'), '/root/eag-kit');
+});
+
+test('from Windows, a command runs in WSL without its shell, so an argument with a shell character arrives as given', () => {
+  const target = { distro: 'Ubuntu', user: 'root' };
+  const key = 'approval-moved|00000000-0000-4000-8000-00000000ab01';
+  const command = ['node', '/root/eag-kit/src/demo/kit/demo.mjs', 'local', 'itsm-report', '--key', key, '--note', 'a b; c $HOME `id` "q" \'s\'', ''];
+  const a = wslArgs(target, command);
+  assert.deepEqual(a.slice(0, 5), ['-d', 'Ubuntu', '-u', 'root', '--exec'], 'the command runs through --exec, never "--" and the shell');
+  assert.ok(!a.includes('--'), 'no "--": wsl.exe would hand the line to the shell');
+  assert.deepEqual(a.slice(5), command, 'every argument is passed on as its own argument, unchanged');
+  assert.equal(a[a.indexOf('--key') + 1], key);
 });
 
 test('the copy into WSL keeps the built web app and leaves out build output, packages and stores', () => {
@@ -130,6 +143,28 @@ test('a precondition counts matching items, reads one value, or reads a pending 
     input: { portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'name' } } },
   }, { read, pending });
   assert.equal(looked.ok, true);
+});
+
+test('a {"$day": n} input is the day n days from today (UTC), inside lists and lookups too', async () => {
+  const now = Date.parse('2026-11-28T23:30:00-05:00'); // 04:30 UTC on 29 Nov
+  assert.equal(dayFrom(0, now), '2026-11-29');
+  assert.equal(dayFrom(14, now), '2026-12-13');
+  assert.equal(dayFrom(-30, now), '2026-10-30');
+  assert.throws(() => dayFrom(1.5, now), UsageError);
+  assert.throws(() => dayFrom('7', now), UsageError);
+  const seen = [];
+  const read = { all: async (persona, tool, input) => { seen.push(input); return [{ portfolioId: 'p1', name: 'B' }]; } };
+  const input = await resolveInput(read, 'mateo', { from: { $day: 0 }, to: { $day: 13 }, keys: [{ $day: -1 }], portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'portfolioId' } } }, now);
+  assert.deepEqual(input, { from: '2026-11-29', to: '2026-12-12', keys: ['2026-11-28'], portfolioId: 'p1' });
+  // Inside a $lookup's own input: its $day values, and a $lookup inside it, are resolved before its read is sent
+  // (fix round 3 of wave 5).
+  seen.length = 0;
+  const nested = await resolveInput(read, 'mateo', {
+    portfolioId: { $lookup: { tool: 'get_change_schedule', input: { from: { $day: -2 }, to: { $day: 5 }, portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'portfolioId' } } }, where: { name: 'B' }, pick: 'portfolioId' } },
+  }, now);
+  assert.deepEqual(nested, { portfolioId: 'p1' });
+  assert.deepEqual(seen.at(-1), { from: '2026-11-27', to: '2026-12-04', portfolioId: 'p1' }, 'the outer lookup reads with its input resolved');
+  assert.ok(!JSON.stringify(seen).includes('$day'), 'no $day reaches a read');
 });
 
 // ---- a fake product server ----
@@ -255,6 +290,198 @@ test('demo check: a scenario that stands on an expired story request is NO GO, a
   assert.equal(storyRequestOf({ ...pre, where: { 'decision.statement': 'Something else' } }, items).state, 'soon');
   assert.equal(storyRequestOf({ ...pre, tool: 'list_documents' }, items), null);
   assert.equal(storyRequestOf(pre, []), null);
+});
+
+// ---- the install's own bindings (wave 5): the --extra-binding file of the sandbox rebuild ----
+
+// A fictional extra binding: three groups the demo binding does not have, one role group binding that reuses a demo
+// group, and a workload grant. Every ID is a patterned placeholder.
+function extraBindingFile(dir) {
+  const file = join(dir, 'extra-binding.json');
+  const binding = (key, roleKey, group) => ({ op: 'upsert', entity: 'role-group-binding', key, values: { label: key, roleKey, entraGroupObjectId: group, bindingMethod: 'entra-app-role-assignment', bindingDetail: 'App role ' + roleKey } });
+  writeFileSync(file, JSON.stringify({
+    bindingOperations: [
+      binding('own-platform-admin-group', 'platform-admin', '00000000-0000-4000-8000-0000000009A1'),
+      binding('own-configuration-admin-group', 'configuration-admin', '00000000-0000-4000-8000-0000000009a2'),
+      binding('own-auditor-group', 'auditor', '00000000-0000-4000-8000-0000000009a3'),
+      binding('own-reader-group', 'reader', '00000000-0000-4000-8000-000000000101'),
+    ],
+  }));
+  return file;
+}
+
+test('an --extra-binding file: its own groups, its bindings, the rows it adds and the roles of its own groups', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-extra-'));
+  try {
+    const own = readExtraBinding(extraBindingFile(dir));
+    assert.deepEqual([...own.groups].sort(), ['00000000-0000-4000-8000-0000000009a1', '00000000-0000-4000-8000-0000000009a2', '00000000-0000-4000-8000-0000000009a3']);
+    assert.equal(own.bindings, 4, 'four role group bindings, one of them to a group the demo binds already');
+    assert.equal(own.rows, 4, 'four new keys, so four more configuration rows');
+    assert.deepEqual(own.roles, ['platform-admin', 'configuration-admin', 'auditor']);
+    assert.throws(() => readExtraBinding(join(dir, 'missing.json')), /Cannot read the --extra-binding file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('demo check --extra-binding: the binding check names the install\'s own groups, leaves them out, and stays GO', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-check-'));
+  const scenarioFile = join(dir, 'scenarios.json');
+  const extra = extraBindingFile(dir);
+  writeFileSync(scenarioFile, JSON.stringify({
+    description: 'test', personaCount: PERSONAS.length,
+    scenarios: [{
+      id: 'S-11', title: 'Roles', personas: ['owen'], useCases: [], screens: [],
+      preconditions: [{ label: 'Every human role is bound to a group that exists', as: 'owen', tool: 'check_role_bindings', input: {}, list: 'data.bindings', page: false, where: { groupExists: false }, count: { equals: 0 }, installOwnGroup: 'group.objectId' }],
+    }],
+  }));
+  const row = (roleKey, objectId, groupExists) => ({ roleKey, group: { objectId, displayLabel: 'Group ' + roleKey }, bindingMethod: 'entra-app-role-assignment', groupExists, lastVerifiedOn: null });
+  const { server, base } = await fakeServer({
+    get_demo_freshness: () => fresh,
+    check_role_bindings: () => ({ ok: true, data: { bindings: [
+      row('requester', '00000000-0000-4000-8000-000000000101', true),
+      row('platform-admin', '00000000-0000-4000-8000-0000000009a1', false),
+      row('configuration-admin', '00000000-0000-4000-8000-0000000009a2', false),
+      row('auditor', '00000000-0000-4000-8000-0000000009a3', false),
+    ], workloadGrants: [], directAssignments: [], findings: [], auditEntryId: '00000000-0000-4000-8000-000000000001' } }),
+  });
+  try {
+    const without = capture();
+    assert.equal(await check(parseArgs(['check', '--base', base]), without.out, { scenarioFile }), 1, without.text());
+    assert.match(without.text(), /S-11 is not ready:\n {4}- Every human role is bound to a group that exists: found 3, expected exactly 0/);
+    const withFile = capture();
+    assert.equal(await check(parseArgs(['check', '--base', base, '--extra-binding', extra]), withFile.out, { scenarioFile }), 0, withFile.text());
+    assert.match(withFile.text(), /The install's own bindings \(--extra-binding\): 4 bindings to 3 groups the demo does not have \(platform-admin, configuration-admin, auditor\), and 4 configuration rows\./);
+    assert.match(withFile.text(), /GO: every check passed, and the scenario is ready\./);
+    const json = capture();
+    await check(parseArgs(['check', '--base', base, '--extra-binding', extra, '--json']), json.out, { scenarioFile });
+    const result = JSON.parse(json.lines.join('\n'));
+    assert.equal(result.installOwn.groups, 3);
+    assert.match(result.scenarios[0].checks[0].detail, /^found 0; 3 more are the install's own \(the --extra-binding file\), left out: platform-admin, configuration-admin, auditor$/);
+    assert.ok(!json.lines.join('\n').includes('0000000009a1'), 'no group ID of the install is printed');
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('S-11\'s binding check in scenarios.json names the group path that marks the install\'s own', () => {
+  const s11 = readScenarios().scenarios.find(s => s.id === 'S-11');
+  const pre = s11.preconditions.find(p => p.tool === 'check_role_bindings');
+  assert.equal(pre.installOwnGroup, 'group.objectId');
+});
+
+test('sandbox rebuild --dry-run with --extra-binding: the files step counts the install\'s own, and the check step passes the file on', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-sandbox-'));
+  const envFile = join(dir, 'env');
+  writeFileSync(envFile, 'PRODUCT_DEMO="true"\n');
+  try {
+    const c = capture();
+    assert.equal(await sandbox(parseArgs(['sandbox', 'rebuild', '--dry-run', '--env-file', envFile, '--folder', join(dir, 'work'), '--extra-binding', extraBindingFile(dir)]), c.out), 0);
+    assert.match(c.text(), /would write 15 roles in 19 bindings \(4 of them the install's own, from the --extra-binding file\), and \d+ rows/);
+    assert.match(c.text(), /demo\.mjs check --base http:\/\/127\.0\.0\.1:5099 --timeout 240 --extra-binding <extra-binding-file>/);
+    assert.ok(!c.text().includes(dir), 'the file outside the source tree is printed by its role, not its path');
+    const plain = capture();
+    assert.equal(await sandbox(parseArgs(['sandbox', 'rebuild', '--dry-run', '--env-file', envFile, '--folder', join(dir, 'work')]), plain.out), 0);
+    assert.doesNotMatch(plain.text(), /--extra-binding|the install's own/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- the estate's dates, moved to the demo day (fix round 3 of wave 5) ----
+
+const SEED_DIR = join(SRC, 'adapters', 'azure', 'seed');
+const estateRows = () => JSON.parse(readFileSync(join(SEED_DIR, 'demo-estate.json'), 'utf8')).rows;
+const isDate = v => typeof v === 'string' && moveDate(v, 1) !== v;
+
+test('a date or a date and time moves by whole days; nothing else changes', () => {
+  assert.equal(moveDate('2026-11-22T12:10:00Z', 30), '2026-12-22T12:10:00Z');
+  assert.equal(moveDate('2026-12-31', 1), '2027-01-01');
+  assert.equal(moveDate('2027-03-01', -1), '2027-02-28');
+  assert.equal(moveDate('2026-11-22T12:10:00.250+01:00', -30), '2026-10-23T12:10:00.250+01:00');
+  for (const kept of ['parking-rules-7', '2026-02-30', 'Released 2026-11-22', 'DEC-0204', '1.12.1', '']) assert.equal(moveDate(kept, 9), kept);
+  assert.deepEqual(moveDates({ on: '2026-11-28', list: ['2026-11-28T09:00Z', 3, null, true], '2026-11-28': 'key kept' }, 2),
+    { on: '2026-11-30', list: ['2026-11-30T09:00Z', 3, null, true], '2026-11-28': 'key kept' });
+  assert.equal(estateShiftDays('2026-12-22'), 24);
+  assert.equal(estateShiftDays(ESTATE_DAY), 0);
+  assert.equal(estateShiftDays('2026-11-21'), -7);
+  assert.throws(() => estateShiftDays('2026-13-01'));
+});
+
+test('local up and sandbox rebuild take the demo day, today by default, or keep the dates with --fixed-dates', () => {
+  const now = new Date(2026, 11, 22, 23, 30); // 23:30 on 22 Dec 2026, on the machine's own calendar
+  assert.deepEqual(estateMove(parseArgs(['local', 'up']), now), { day: '2026-12-22', days: 24, fixed: false });
+  assert.deepEqual(estateMove(parseArgs(['local', 'up', '--demo-day', '2027-01-04']), now), { day: '2027-01-04', days: 37, fixed: false });
+  assert.deepEqual(estateMove(parseArgs(['local', 'up', '--fixed-dates']), now), { day: null, days: 0, fixed: true });
+  assert.throws(() => estateMove(parseArgs(['local', 'up', '--demo-day', '22/12/2026']), now), UsageError);
+  assert.throws(() => estateMove(parseArgs(['local', 'up', '--demo-day', '2026-02-30']), now), UsageError);
+  assert.throws(() => estateMove(parseArgs(['local', 'up', '--fixed-dates', '--demo-day', '2027-01-04']), now), UsageError);
+  assert.equal(estateMoveText({ day: '2026-12-22', days: 24, fixed: false }), 'Estate dates: moved 24 days later, so on 2026-12-22 the estate reads as on 2026-11-28.');
+  assert.match(estateMoveText({ day: '2026-11-28', days: 0, fixed: false }), /as written/);
+});
+
+test('a store made on any day reads as on the estate day: the moved seed keeps every age the scenarios name', () => {
+  const rows = estateRows();
+  const ageOn = (iso, demoDay) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(demoDay)) / 86400000);
+  const dated = rows.flatMap(r => Object.values(r.columns ?? {}).filter(isDate));
+  assert.ok(dated.length > 900, 'the estate has dates to move: ' + dated.length);
+  const before = dated.map(v => ageOn(v, ESTATE_DAY));
+  for (const demoDay of [ESTATE_DAY, '2026-12-22', '2027-03-01', '2028-07-15']) {
+    const moved = moveDates({ rows }, estateShiftDays(demoDay)).rows;
+    assert.equal(moved.length, rows.length);
+    // S-01.5: invoice-matching 1.12.1 to Finance Prod finished six days before the demo day, inside the 30-day range.
+    const artifact = moved.find(r => r.entity === 'artifact-version' && r.columns.artifactName === 'invoice-matching' && r.columns.version === '1.12.1');
+    const deployment = moved.find(r => r.entity === 'deployment-record' && r.columns.artifactVersion === artifact.id);
+    assert.equal(ageOn(deployment.columns.finishedOn, demoDay), -6, demoDay + ': invoice-matching 1.12.1');
+    assert.ok(deployment.columns.isMissingApproval && deployment.columns.isAiOnlyCodeApproval);
+    // S-14: the done access check of Identity Directory Sync came due again five days before the demo day.
+    const next = moved.filter(r => r.entity === 'review' && r.columns.nextDueOn).map(r => r.columns.nextDueOn);
+    assert.deepEqual(next.map(d => ageOn(d, demoDay)), [-5], demoDay + ': the next access check');
+    // Every date moved by the same days, so every age is as it is on the estate day.
+    const after = moved.flatMap(r => Object.values(r.columns ?? {}).filter(isDate)).map(v => ageOn(v, demoDay));
+    assert.deepEqual(after, before, demoDay + ': every age');
+  }
+});
+
+test('the moved seed is written to the work folder; with no move the kit seeds the files themselves', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-estate-'));
+  try {
+    const files = { rows: join(SEED_DIR, 'demo-estate.json'), binding: join(SEED_DIR, 'demo-binding.patch.json') };
+    assert.deepEqual(writeMovedSeed(dir, { day: ESTATE_DAY, days: 0, fixed: false }, files), files);
+    const out = writeMovedSeed(dir, { day: '2026-12-05', days: 7, fixed: false }, files);
+    assert.deepEqual(out, { rows: join(dir, 'seed', 'demo-estate.json'), binding: join(dir, 'seed', 'demo-binding.patch.json') });
+    const rows = JSON.parse(readFileSync(out.rows, 'utf8')).rows;
+    assert.deepEqual(rows.map(r => r.id), estateRows().map(r => r.id), 'the same rows, in the same order');
+    const grant = JSON.parse(readFileSync(out.binding, 'utf8')).bindingOperations.find(o => o.entity === 'workload-grant');
+    assert.equal(grant.values.expiresOn, moveDate('2027-06-30', 7), 'a workload grant stays seven months ahead');
+    // The sandbox's files step moves the demo files the same way, and keeps the install's own rows as written.
+    const extraRows = join(dir, 'extra-rows.json');
+    writeFileSync(extraRows, JSON.stringify({ rows: [{ entity: 'review', id: '00000000-0000-4000-8000-00000009f001', columns: { dueOn: '2026-12-01' } }] }));
+    const write = { binding: join(dir, 'b.json'), rows: join(dir, 'r.json') };
+    buildFiles({ ...files, extraBinding: null, extraRows, days: 7 }, write);
+    const world = JSON.parse(readFileSync(write.rows, 'utf8')).rows;
+    assert.equal(world.at(-1).columns.dueOn, '2026-12-01', 'the extra row keeps its date');
+    assert.deepEqual(world.slice(0, -1), rows, 'the demo rows move as local up moves them');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no precondition names a calendar date, and no spec sets a fixed moment: each counts from the day the store is made', () => {
+  const pre = JSON.stringify(readScenarios().scenarios.map(s => s.preconditions));
+  assert.doesNotMatch(pre, /20\d\d-\d\d-\d\d/);
+  const specs = join(SRC, 'tests', 'e2e', 'specs');
+  for (const f of readdirSync(specs).filter(n => n.endsWith('.spec.ts'))) {
+    const code = readFileSync(join(specs, f), 'utf8').split('\n').filter(l => !/^\s*\/\//.test(l)).join('\n');
+    assert.doesNotMatch(code, /['`]20\d\d-\d\d-\d\dT/, f + ' sets no fixed moment');
+  }
+});
+
+test('demo play --extra-binding hands the file to the suite as E2E_EXTRA_BINDING', () => {
+  const plan = playPlan({ id: 'S-16', spec: 'specs/S-16-teams-and-committees.spec.ts' }, { base: 'http://127.0.0.1:5086', extraBinding: 'extra.json' });
+  assert.match(plan.env.E2E_EXTRA_BINDING, /extra\.json$/);
+  assert.equal(playPlan({ id: 'S-16', spec: 'x' }, { base: 'http://127.0.0.1:5086' }).env.E2E_EXTRA_BINDING, undefined);
 });
 
 test('demo refresh: asks each expired or soon-expiring request again as the platform admin, and says what it renewed', async () => {
@@ -580,6 +807,128 @@ test('local age-request and fail-card refuse a demo install, a non-loopback base
     rmSync(join(dir, 'state.json'));
     await assert.rejects(run(['fail-card', '--decision', 'DEC-0206']), /has no state\.json/);
   } finally {
+    demo.server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- demo local itsm-report: the change tool of the linked portfolio, on a local run (wave 5, S-05.8) ----
+
+// A store with three changes: a submitted change in linked mode with the change tool's number and link, a draft in
+// linked mode, and a submitted built-in change.
+function linkedFolder() {
+  const { dir, file } = rehearsalFolder();
+  const db = new sqlite.DatabaseSync(file);
+  const row = db.prepare('INSERT INTO "Row" VALUES (?, ?, NULL, ?, 1, NULL, ?, ?)');
+  const on = new Date(NOW - DAY).toISOString();
+  row.run('change-request', ID(4234), JSON.stringify({ recordNumber: 'CHG-0234', title: 'Contractor Portal sign-in page update', mode: 'linked', statusMeaning: 'submitted', externalChangeNumber: 'CHG0031742', externalChangeUrl: 'https://itsm.example.org/change/CHG0031742' }), on, on);
+  row.run('change-request', ID(4243), JSON.stringify({ recordNumber: 'CHG-0243', title: 'Customer Feedback Bot pilot', mode: 'linked', statusMeaning: 'draft', externalChangeNumber: 'CHG0031755', externalChangeUrl: 'https://itsm.example.org/change/CHG0031755' }), on, on);
+  row.run('change-request', ID(4206), JSON.stringify({ recordNumber: 'CHG-0206', title: 'Retire the old export flow', mode: 'built-in', statusMeaning: 'submitted' }), on, on);
+  db.close();
+  return { dir, file };
+}
+
+// A local server that answers config.json and the record endpoint's change authorization route, and keeps each report.
+function changeToolServer(config, answer) {
+  const reports = [];
+  const server = createServer((req, res) => {
+    let text = '';
+    req.on('data', c => { text += c; });
+    req.on('end', () => {
+      if (req.method === 'GET' && req.url === '/app/config.json') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(config));
+        return;
+      }
+      if (req.method === 'POST' && req.url === CHANGE_AUTHORIZATION_PATH) {
+        const body = JSON.parse(text);
+        reports.push({ identity: req.headers['x-product-dev-identity'], authorization: req.headers.authorization ?? null, body });
+        const [status, envelope] = answer(body);
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(envelope));
+        return;
+      }
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end('{}');
+    });
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ server, reports, base: 'http://127.0.0.1:' + server.address().port })));
+}
+
+const REPORTED = body => [200, { ok: true, summary: "The change tool's report is recorded. Authorized: reported by the change tool.", data: { created: true, state: body.state, authorization: { authorized: body.state === 'authorized', basis: 'itsm-step' } } }];
+
+test("change numbers: the change's own number, or the change tool's", () => {
+  assert.deepEqual(changeNumber('chg-0234'), { recordNumber: 'CHG-0234' });
+  assert.deepEqual(changeNumber('234'), { recordNumber: 'CHG-0234' });
+  assert.deepEqual(changeNumber('CHG0031742'), { externalChangeNumber: 'CHG0031742' });
+  assert.throws(() => changeNumber(''), UsageError);
+  assert.deepEqual(AUTHORIZATION_STATES, ['authorized', 'not-authorized', 'cancelled']);
+});
+
+test("local itsm-report posts the change tool's report of a linked change as its workload, and reads the store only", { skip: !sqlite && 'needs node:sqlite (Node.js 22.13 or later)' }, async () => {
+  const { dir, file } = linkedFolder();
+  const { server, reports, base } = await changeToolServer(LOCAL_RUN, REPORTED);
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ port: Number(new URL(base).port), pid: 0, base, db: file }));
+  const run = (argv, out) => local(parseArgs(['local', ...argv, '--native', '--folder', dir]), out, { now: NOW });
+  const before = readFileSync(file);
+  try {
+    const said = capture();
+    assert.equal(await run(['itsm-report', '--change', 'CHG0031742', '--state', 'authorized'], said.out), 0, said.text());
+    assert.match(said.text(), /the change tool reports CHG-0234 "Contractor Portal sign-in page update" \(CHG0031742 in the change tool\) as authorized/);
+    assert.match(said.text(), /Authorized: reported by the change tool\./);
+    assert.equal(reports.length, 1);
+    const [r] = reports;
+    assert.equal(r.identity, CHANGE_TOOL_IDENTITY, "the report comes from the change tool's development identity");
+    assert.equal(r.authorization, null, 'no token of a person');
+    assert.equal(r.body.changeRequestId, ID(4234));
+    assert.equal(r.body.state, 'authorized');
+    assert.equal(r.body.evidenceUrl, 'https://itsm.example.org/change/CHG0031742', "the change's own link by default");
+    assert.equal(r.body.externalChangeNumber, 'CHG0031742');
+    assert.equal(r.body.reportedOn, new Date(NOW - 1000).toISOString(), 'a moment before now, never later');
+    assert.match(r.body.idempotencyKey, /^demo-itsm-CHG-0234-authorized-/);
+    assert.ok(r.body.note);
+
+    const json = capture();
+    assert.equal(await run(['itsm-report', '--change', 'CHG-0234', '--state', 'cancelled', '--evidence-url', 'https://itsm.example.org/change/CHG0031742/history', '--key', 'retry-1', '--json'], json.out), 0, json.text());
+    const result = JSON.parse(json.text());
+    assert.equal(result.ok, true);
+    assert.equal(result.state, 'cancelled');
+    assert.equal(result.change.externalChangeNumber, 'CHG0031742');
+    assert.equal(reports[1].body.idempotencyKey, 'retry-1');
+    assert.equal(reports[1].body.evidenceUrl, 'https://itsm.example.org/change/CHG0031742/history');
+
+    await assert.rejects(run(['itsm-report', '--change', 'CHG-0206', '--state', 'authorized'], capture().out), /CHG-0206 "Retire the old export flow" is in built-in mode/);
+    await assert.rejects(run(['itsm-report', '--change', 'CHG0031755', '--state', 'authorized'], capture().out), /is a draft/);
+    await assert.rejects(run(['itsm-report', '--change', 'CHG-0999', '--state', 'authorized'], capture().out), /no change CHG-0999/);
+    await assert.rejects(run(['itsm-report', '--change', 'CHG-0234', '--state', 'approved'], capture().out), /--state is authorized, not-authorized, cancelled/);
+    assert.equal(reports.length, 2, 'a refused command posts nothing');
+    assert.ok(readFileSync(file).equals(before), 'the store is unchanged: the engine writes the fact, not the kit');
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('local itsm-report says what the engine refused, and refuses a demo install and a folder whose server does not answer', { skip: !sqlite && 'needs node:sqlite (Node.js 22.13 or later)' }, async () => {
+  const { dir, file } = linkedFolder();
+  const refused = await changeToolServer(LOCAL_RUN, () => [422, { ok: false, summary: 'Refused.', error: { code: 'rule_violation', message: 'The report names change CHG0043, and the change records CHG0031742.' } }]);
+  const demo = await changeToolServer(DEMO_INSTALL, REPORTED);
+  const run = (argv, out = capture().out) => local(parseArgs(['local', ...argv, '--native', '--folder', dir]), out, { now: NOW });
+  try {
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ port: Number(new URL(refused.base).port), pid: 0, base: refused.base, db: file }));
+    const said = capture();
+    assert.equal(await run(['itsm-report', '--change', 'CHG-0234', '--state', 'authorized'], said.out), 1);
+    assert.match(said.text(), /Refused \(422, rule_violation\): The report names change CHG0043/);
+
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ port: Number(new URL(demo.base).port), pid: 0, base: demo.base, db: file }));
+    await assert.rejects(run(['itsm-report', '--change', 'CHG-0234', '--state', 'authorized']), /local run only.*is a demo install/);
+    await assert.rejects(run(['itsm-report', '--change', 'CHG-0234', '--state', 'authorized', '--mode', 'demo']), /local run only.*--mode demo/);
+    assert.equal(demo.reports.length, 0, 'nothing is posted to a demo install');
+
+    writeFileSync(join(dir, 'state.json'), JSON.stringify({ port: 1, pid: 0, base: 'http://127.0.0.1:1', db: file }));
+    await assert.rejects(run(['itsm-report', '--change', 'CHG-0234', '--state', 'authorized']), /No server answers at http:\/\/127\.0\.0\.1:1/);
+  } finally {
+    refused.server.close();
     demo.server.close();
     rmSync(dir, { recursive: true, force: true });
   }

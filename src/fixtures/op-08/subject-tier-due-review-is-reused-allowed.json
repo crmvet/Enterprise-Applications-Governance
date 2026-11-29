@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-tier-due-review-is-reused-allowed",
+  "description": "The answers name the architecture review, and an architecture review of the application is still due. Nothing new is written: the review-triggered Audit Entry names the review it found open.",
+  "tags": [
+    "update-subject",
+    "review-trigger"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "after": {
+      "status": "decision-accepted"
+    },
+    "nestedEffect": "accept-decision",
+    "rowId": "fixture-decision-61"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "tier",
+      "subjectKind": "business-application",
+      "subjectApplication": "fixture-app-1",
+      "outcome": "raise",
+      "proposedChangesJson": {
+        "tierKey": "tier-3"
+      }
+    },
+    "acceptance": {
+      "basis": "approvals-satisfied",
+      "approvalStatusOutcome": "satisfied"
+    },
+    "subject": {
+      "application": {
+        "id": "fixture-app-1",
+        "statusMeaning": "registered",
+        "tier": "tier-2",
+        "applicationKind": "power-platform-app"
+      },
+      "tierAssessment": {
+        "id": "fixture-assessment-1",
+        "computedTier": "tier-3",
+        "answersJson": [
+          {
+            "questionKey": "data-change",
+            "answerKey": "own-identity"
+          },
+          {
+            "questionKey": "failure-impact",
+            "answerKey": "little"
+          },
+          {
+            "questionKey": "reach",
+            "answerKey": "organization"
+          },
+          {
+            "questionKey": "sensitivity",
+            "answerKey": "none"
+          }
+        ]
+      },
+      "dueReviews": [
+        {
+          "id": "fixture-review-7",
+          "businessApplication": "fixture-app-1",
+          "reviewType": "architecture",
+          "statusMeaning": "due"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "decision-accepted"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Business Application",
+          "operation": "update",
+          "rowId": "fixture-app-1",
+          "columns": {
+            "tier": "tier-3",
+            "tierDecision": "fixture-decision-61"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Tier Assessment",
+          "operation": "update",
+          "rowId": "fixture-assessment-1",
+          "columns": {
+            "tierDecision": "fixture-decision-61"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-updated"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "review-triggered",
+            "rowId": "fixture-review-7",
+            "entityName": "Review",
+            "changedValuesJson": {
+              "answers": [
+                "data-change/own-identity",
+                "reach/organization"
+              ],
+              "basisDecision": "fixture-decision-61",
+              "foundOpen": true,
+              "reviewType": "architecture"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

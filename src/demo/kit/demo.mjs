@@ -5,8 +5,9 @@
 //   demo local down      stop the server "local up" started (by its PID)
 //   demo local status    say whether that server runs
 //   demo local reset     put back the store saved after the director, and restart the server
-//   demo local age-request, demo local fail-card
-//                        rehearsal and test aids on a local run: a request in its last 48 hours, a failed card
+//   demo local age-request, demo local fail-card, demo local itsm-report
+//                        rehearsal and test aids on a local run: a request in its last 48 hours, a failed card, the
+//                        change tool's report of a change in linked mode
 //   demo refresh         ask the story's expired or soon-expiring approval requests again, then rerun the director
 //   demo check           go or no-go for every scenario of scenarios.json
 //   demo play <id>       play one scenario in a visible browser (the Playwright suite in src/tests/e2e)
@@ -33,6 +34,9 @@ Commands:
                    --rebuild             build the server and the web app even when they look up to date
                    --no-build            use the server as built       --no-web-build   use the web app as built
                    --no-director         start with the estate only    --keep-store     keep the store as it is
+                   --demo-day <date>     the day of the demo (YYYY-MM-DD, default today): the estate's dates move so
+                                         that on that day it reads as on the day it is told from (2026-11-28)
+                   --fixed-dates         seed the estate's dates as written: the story ages as real days pass
                    --timeout <s>         the director's wait for one answer (default 180)
                    --ready-timeout <s>   how long to wait for the server to be ready (default 180)
                    --native              on Windows: run here instead of driving WSL
@@ -51,26 +55,34 @@ Commands:
                  that is answered, canceled or expired fails instead, so the Admin page offers "Close the card" for it.
                  Both edit the SQLite store of --folder directly, past the engine, and refuse a demo install, a
                  non-loopback --base or --mode demo. The audit trail does not show the edit. "local reset" undoes it.
+  local itsm-report --change <number> --state authorized|not-authorized|cancelled [--evidence-url <url>] [--note <text>]
+                 [--key <text>] [--json]
+                 Rehearsal and test aid, local run only. The fictional change tool of the linked portfolio reports a
+                 change in linked mode (CHG-0234, or the change tool's number such as CHG0031742) through the record
+                 endpoint, as its workload identity change-tool; the engine checks and writes the fact. Refuses what
+                 fail-card refuses, and a folder whose server does not answer.
 
   refresh        --base <url> [--dry-run] [--no-director] [--within-hours <n>] [--as <persona>]
                  Asks again ("Ask again", renew_approval_request) every story approval request that expired or expires
                  within 48 hours, as the platform admin persona owen, then reruns the director, which adds only what
                  is missing. Prints what it renewed.
-  check          --base <url> [--scenario <id> | --track <run or track>] [--json]
+  check          --base <url> [--scenario <id> | --track <run or track>] [--extra-binding <file>] [--json]
                  Go or no-go: health, config.json, the persona count, every persona's sign-in and pending counts,
                  the story's approval requests, and each scenario's preconditions (scenarios.json). Exit 1 when any
                  scenario is not ready. --track checks only the scenarios a run or track plays, such as run-15,
-                 with the scenarios of its "before" steps.
-  play <id>      --base <url> [--record] [--phone] [--slow-mo <ms>] [--hold <s>] [--read-only]
+                 with the scenarios of its "before" steps. --extra-binding names the install's own bindings (the
+                 file "sandbox rebuild" took): their groups are named as the install's own and left out of the counts.
+  play <id>      --base <url> [--record] [--phone] [--slow-mo <ms>] [--hold <s>] [--read-only] [--extra-binding <file>]
                  Plays one scenario (S-04), a run (run-5, run-15) or a role track (cio-cto, it-platform, security,
                  data-governance, makers, pmo, auditor) in a visible browser at human pace, with captions, through the
                  Playwright suite. --hold keeps the end of each step on screen (default 4 seconds). --record saves a
-                 video and prints where.
+                 video and prints where. --extra-binding: the suite counts without the install's own bindings.
   sandbox rebuild [--dry-run] [--steps a,b] [--yes] [--env-file <file>] [--folder <dir>] [--client-ip <ipv4>]
-                  [--extra-binding <file>] [--extra-rows <file>] [--local-port <n>]
+                  [--extra-binding <file>] [--extra-rows <file>] [--local-port <n>] [--demo-day <date> | --fixed-dates]
                  The demo install's rebuild on Azure: files, reset, provision, deploy, seed, director, check. Every
                  value comes from the azd environment. Prints every command; --dry-run runs nothing. A real run needs
-                 --yes, whatever the steps, and stops before its first step unless PRODUCT_DEMO is true.
+                 --yes, whatever the steps, and stops before its first step unless PRODUCT_DEMO is true. The files step
+                 moves the estate's dates as "local up" does (--demo-day, --fixed-dates).
 
 Options for every command that calls a server:
   --mode dev|demo     dev: the development identity on a loopback URL (the default there); demo: a demo install

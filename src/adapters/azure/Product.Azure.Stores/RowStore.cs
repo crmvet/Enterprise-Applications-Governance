@@ -28,7 +28,8 @@ namespace Product.Azure.Stores;
 //
 // Beside the engine's rows it keeps the approval outbox (ApprovalOutbox.cs), a host table outside the entity catalog:
 // an engine commit that inserts a pending Approval Record opens its outbox row, and one that writes a final outcome
-// settles it, in the same database transaction (the commit hook). Seeding never touches it, and Dump leaves it out.
+// settles it, in the same database transaction (the commit hook). Seeding never touches it, and Dump leaves it out. It
+// also keeps the seed bundles (SeedBundles.cs), which only the seed, bootstrap and upgrade-configuration commands write.
 //
 // A few checks go further than the in-memory store, so a local run fails where Azure SQL would: a row of an entity the
 // logical model has no table for cannot be written (reads of it find nothing, as in memory); a row of an append-only
@@ -328,6 +329,25 @@ public abstract class RowStore : IProductStore, IKeySetReader
 
         ThrowIfDisposed();
         return IsStorableId(next.ApprovalRecordId) && Database.OutboxSet(next);
+    }
+
+    // ---- ISeedBundleStore (host bookkeeping for the install and upgrade commands; never an engine row) ----
+
+    public void KeepSeedBundle(SeedBundle bundle)
+    {
+        if (bundle == null)
+        {
+            throw new ArgumentNullException(nameof(bundle));
+        }
+
+        ThrowIfDisposed();
+        Database.SeedBundleAdd(bundle);
+    }
+
+    public IReadOnlyList<SeedBundle> SeedBundles(string configurationSetKey)
+    {
+        ThrowIfDisposed();
+        return ConfigurationKey.IsValid(configurationSetKey) ? Database.SeedBundleList(configurationSetKey) : Array.Empty<SeedBundle>();
     }
 
     // ---- IProductStore ----

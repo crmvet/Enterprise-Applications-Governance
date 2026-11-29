@@ -31,11 +31,11 @@ import { fmtDate, plural } from '../data/format';
 import { useLabels } from '../data/labels';
 import { ListSearch, useListText } from '../components/listSearch';
 import { filterByText } from '../data/textSearch';
-import { dataOf, useTool } from '../data/toolClient';
+import { dataOf, readFailed, useTool } from '../data/toolClient';
 import { useHost } from '../harness';
 import { cn } from '../lib/utils';
 import { useAllPages, useQueryParam, useWhoAmI, withParams } from './owners-reviews/hooks';
-import { approvalsText, countBy, isSubmitted, mayCall, overdueDays, previousDone, sameId, sortReviews, triggerText, withArticle, type ReviewSort } from './owners-reviews/model';
+import { approvalsText, countBy, descriptionToShow, isSubmitted, mayCall, openedText, overdueDays, previousDone, sameId, sortReviews, withArticle, type ReviewSort } from './owners-reviews/model';
 import { ProposalBanner, SubmitDecisionSheet, useStickyAction, type Proposal } from './owners-reviews/OwnerSheets';
 import { Chip, Fact, factsClass, kpiRowClass4, PersonLink, twoColumnClass } from './owners-reviews/people';
 import { AddEvidenceSheet, CompleteReviewSheet, ProposeOutcomeSheet } from './owners-reviews/ReviewSheets';
@@ -134,10 +134,10 @@ export function Reviews({ route }: { route: RouteOf<'reviews'> }) {
       />
 
       <div className={kpiRowClass4} role="group" aria-label="Key figures">
-        <KpiTile label="Overdue" value={data?.counts.overdue ?? null} caption="Due, past the due date" attention={!!data?.counts.overdue} onClick={() => go({ state: 'overdue' }, { mine: keep.mine })} />
-        <KpiTile label="Due in 30 days" value={dataOf(soon)?.totalCount ?? null} caption="Overdue ones included" onClick={() => go({ state: 'due' }, { within: '30', mine: keep.mine })} />
-        <KpiTile label="Due" value={data?.counts.due ?? null} caption="Every open review" onClick={() => go({ state: 'due' }, { mine: keep.mine })} />
-        <KpiTile label="Done" value={data?.counts.done ?? null} caption="With their outcome recorded" onClick={() => go({ state: 'done' }, { mine: keep.mine })} />
+        <KpiTile label="Overdue" value={data?.counts.overdue ?? null} failed={readFailed(list)} caption="Due, past the due date" attention={!!data?.counts.overdue} onClick={() => go({ state: 'overdue' }, { mine: keep.mine })} />
+        <KpiTile label="Due in 30 days" value={dataOf(soon)?.totalCount ?? null} failed={readFailed(soon)} caption="Overdue ones included" onClick={() => go({ state: 'due' }, { within: '30', mine: keep.mine })} />
+        <KpiTile label="Due" value={data?.counts.due ?? null} failed={readFailed(list)} caption="Every open review" onClick={() => go({ state: 'due' }, { mine: keep.mine })} />
+        <KpiTile label="Done" value={data?.counts.done ?? null} failed={readFailed(list)} caption="With their outcome recorded" onClick={() => go({ state: 'done' }, { mine: keep.mine })} />
       </div>
 
       <div className="mb-4 flex items-start gap-x-2 rounded-lg border border-info-line bg-info-soft px-3 py-2.5 text-sm leading-5 text-navy-2" role="note">
@@ -294,7 +294,7 @@ function ReviewTable({ items, today }: { items: ReviewItem[]; today: string }) {
             secondary={r.businessApplicationId
               ? <TextLink href={hrefTo({ page: 'app', id: r.businessApplicationId.toLowerCase() })}>{r.applicationName}</TextLink>
               : 'No application'}
-            tertiary={`${dueText(r)}.${r.leadOwnerRole ? ` ${r.leadOwnerRole.label}: ${r.leadOwner?.displayLabel ?? 'no holder'}.` : ''}`}
+            tertiary={`${dueText(r)}. ${openedText(r)}.${r.leadOwnerRole ? ` ${r.leadOwnerRole.label}: ${r.leadOwner?.displayLabel ?? 'no holder'}.` : ''}`}
             badges={<AiMark isAiCreated={r.isAiCreated} performedBy={r.performedBy} />}
             end={(
               <>
@@ -325,7 +325,7 @@ function ReviewTable({ items, today }: { items: ReviewItem[]; today: string }) {
             <TableCell className="whitespace-normal">
               <div className="flex flex-col items-start gap-1">
                 <TextLink href={hrefTo({ page: 'review', id: r.reviewId.toLowerCase() })} className="text-sm">{r.reviewType.label}</TextLink>
-                <Muted>{triggerText(r.trigger)}</Muted>
+                <Muted>{openedText(r)}</Muted>
                 <AiMark isAiCreated={r.isAiCreated} performedBy={r.performedBy} />
               </div>
             </TableCell>
@@ -489,7 +489,16 @@ export function ReviewRecord({ reviewId }: { reviewId: string }) {
             </Fact>
             <Fact label="Portfolio">{review.portfolio?.name ?? 'None'}</Fact>
             <Fact label="Review type">{review.reviewType.label}</Fact>
-            <Fact label="Why it opened">{triggerText(review.trigger)}</Fact>
+            <Fact label="Why it opened">
+              {`${openedText(review)}.`}
+              {review.trigger === 'tier-answer-trigger' && review.openedBy?.decisionId && (
+                <span className="block text-xs text-navy-3">
+                  {'The engine opened it when '}
+                  <TextLink href={hrefTo({ page: 'decision', id: review.openedBy.decisionId.toLowerCase() })}>{review.openedBy.recordNumber ?? 'the decision'}</TextLink>
+                  {' was accepted.'}
+                </span>
+              )}
+            </Fact>
             <Fact label="Due on">{fmtDate(review.dueOn, 'No due date')}</Fact>
             <Fact label="Done on">{fmtDate(review.doneOn, 'Not done')}</Fact>
             <Fact label="Lead owner">
@@ -505,7 +514,7 @@ export function ReviewRecord({ reviewId }: { reviewId: string }) {
               {fmtDate(review.nextDueOn, isDone ? 'None: no cadence' : detail.nextDueIfDoneToday ? `${fmtDate(detail.nextDueIfDoneToday)} if done today` : 'None: no cadence')}
             </Fact>
           </dl>
-          {review.description && <p className="m-0 whitespace-pre-wrap text-sm text-navy-2">{review.description}</p>}
+          {descriptionToShow(review) && <p className="m-0 whitespace-pre-wrap text-sm text-navy-2">{descriptionToShow(review)}</p>}
         </Panel>
 
         <Panel title="What completing it needs" notes={[]} subtitle="Propose the outcome, have it accepted, then complete the review">
@@ -620,7 +629,7 @@ export function ReviewRecord({ reviewId }: { reviewId: string }) {
                     <Row
                       key={r.reviewId}
                       primary={<TextLink href={hrefTo({ page: 'review', id: r.reviewId.toLowerCase() })}>{r.reviewType.label}</TextLink>}
-                      secondary={`${dueText(r)}. ${triggerText(r.trigger)}.`}
+                      secondary={`${dueText(r)}. ${openedText(r)}.`}
                       end={<><StatusBadge status={r.status} /><OverdueBadge review={r} today={today} /></>}
                     />
                   ))}

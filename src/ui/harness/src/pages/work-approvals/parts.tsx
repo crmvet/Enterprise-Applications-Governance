@@ -1,7 +1,7 @@
 // Pieces My work, Approvals and the decision page share: an approval request row, the counted-or-not note, the expiry
 // badge, the submit and withdraw sheets, and Sticky, which keeps an action's sheet open after the record moves on.
 // Every write goes through the shared ActionSheet (components/actions.tsx).
-import { Bot, CircleCheck, CircleSlash, Clock, Gavel, Hourglass, Info, Lock, MessageSquareQuote, Send, Undo2, UserRoundCheck } from 'lucide-react';
+import { Bot, CircleCheck, CircleSlash, Clock, Gavel, Hourglass, Info, Lock, MessageSquareQuote, Send, Shuffle, Undo2, UserRoundCheck, UserRoundX } from 'lucide-react';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { hrefTo, recordHrefOf, withParams } from '../../app/links';
 import { RECORD_PAGES } from '../../app/routes';
@@ -16,7 +16,7 @@ import type { ApprovalItem, StampedBy, SubmittableKind, WithdrawableKind } from 
 import { DATA_RULE_TEXT, DATA_RULE_TONE } from '../../data/dataTaxonomy';
 import { fmtDateTime } from '../../data/format';
 import type { Tone } from '../../data/meanings';
-import { countExplained, expiryText, requestFacts, splitKept, type CountExplained, type CountState } from './logic';
+import { askedPeopleText, cannotAnswerText, countExplained, expiryText, MOVE_BADGE, MOVE_LINE, moveMark, requestFacts, splitKept, type CountExplained, type CountState, type MoveMark } from './logic';
 
 // The time the page opened, so ages and expiries do not shift while the person reads.
 export function useNow(): number {
@@ -97,6 +97,16 @@ const toneText: Record<Tone, string> = {
   subtle: 'text-navy-3',
 };
 
+// Wave 5 (P08): a request that moved, one asked again in its place, or one nobody can answer now. Words and an icon,
+// never color alone.
+export function MoveBadge({ mark }: { mark: Exclude<MoveMark, null> }) {
+  return (
+    <ToneBadge tone={mark === 'nobody' ? 'danger' : mark === 'moved' ? 'subtle' : 'informative'} icon={mark === 'nobody' ? <UserRoundX aria-hidden /> : <Shuffle aria-hidden />}>
+      {MOVE_BADGE[mark]}
+    </ToneBadge>
+  );
+}
+
 export function ConsultedBadge() {
   return <ToneBadge tone="informative" icon={<MessageSquareQuote aria-hidden />}>Consulted, advice only</ToneBadge>;
 }
@@ -112,12 +122,16 @@ export function Quote({ children }: { children: ReactNode }) {
 
 // ---------- one approval request in a list ----------
 
-export function ApprovalRow({ item, now, view }: { item: ApprovalItem; now: number; view: 'mine' | 'asked-by-me' | 'open' | 'answered' }) {
+// why: a line of the person's queue that says why the request is theirs, such as "Hugo Brandvold can no longer answer,
+// and you are the deputy business owner." for a request that moved to them (wave 5, get_my_queue).
+export function ApprovalRow({ item, now, view, why }: { item: ApprovalItem; now: number; view: 'mine' | 'asked-by-me' | 'open' | 'answered'; why?: string | null }) {
   const decisionHref = hrefTo({ page: 'decision', id: item.decision.decisionId });
   const subjectHref = subjectLink(item);
   const answerable = item.nextTool === 'answer_approval';
   const facts = requestFacts(item, now);
   const answered = item.outcome.meaning !== 'pending';
+  const mark = moveMark(item);
+  const askedPeople = askedPeopleText(item);
   const subjectText = item.subject.applicationName && item.subject.applicationName !== item.subject.label
     ? `${item.subject.label}, ${item.subject.applicationName}`
     : item.subject.label;
@@ -136,6 +150,9 @@ export function ApprovalRow({ item, now, view }: { item: ApprovalItem; now: numb
         <span className="flex flex-col gap-1">
           {item.data && <DataFacts data={item.data} />}
           <span>{facts.join(', ')}.</span>
+          {why && <span className="font-medium text-navy">{why}</span>}
+          {!why && mark && <span className="text-navy">{MOVE_LINE[mark]}</span>}
+          {askedPeople && !answered && <span>{`${askedPeople}.`}</span>}
           {answered && (
             <>
               <span>
@@ -147,17 +164,15 @@ export function ApprovalRow({ item, now, view }: { item: ApprovalItem; now: numb
             </>
           )}
           {!answered && !answerable && item.cannotAnswer && (
-            <span className="text-navy-2">
-              {item.cannotAnswer.separationRule
-                ? `The separation rule ${item.cannotAnswer.separationRule.label} keeps you from answering. Another person who is asked answers it.`
-                : 'The engine would not take your answer on this request. Another person who is asked answers it.'}
-            </span>
+            // Wave 5: the engine's own words for a person who can no longer answer, never the date or the cause.
+            <span className="text-navy-2">{cannotAnswerText(item.cannotAnswer)}</span>
           )}
         </span>
       )}
-      badges={(item.decision.isAiCreated || item.isConsultation || item.isOwnProposal || !answered) ? (
+      badges={(item.decision.isAiCreated || item.isConsultation || item.isOwnProposal || !answered || !!mark) ? (
         <>
           <AiMark isAiCreated={item.decision.isAiCreated} performedBy={null} />
+          {mark && <MoveBadge mark={mark} />}
           {item.isConsultation && <ConsultedBadge />}
           {item.isOwnProposal && view !== 'asked-by-me' && <OwnProposalBadge />}
           {!answered && <ExpiryBadge expiresOn={item.expiresOn} now={now} />}
@@ -179,8 +194,9 @@ export function ApprovalRow({ item, now, view }: { item: ApprovalItem; now: numb
 // answer now, so nobody reads them as theirs to answer; they stay in view so the person sees what was asked and why.
 // count is the server's count of them (list_approvals totalCount less answerableCount), or the rows shown.
 export function KeptFromAnswering({ items, now, count }: { items: ApprovalItem[]; now: number; count: number }) {
-  // A separation rule's rows apart from the ones that cannot be answered now for another reason (review).
-  const { separated, notNow } = splitKept(items);
+  // A separation rule's rows apart from the ones the person can no longer answer (wave 5) and the ones that cannot be
+  // answered now for another reason (review).
+  const { separated, cannotAct, notNow } = splitKept(items);
   return (
     <>
       {separated.length > 0 && (
@@ -188,7 +204,16 @@ export function KeptFromAnswering({ items, now, count }: { items: ApprovalItem[]
           title="Asked of you, but another person answers"
           note="A separation rule keeps you from answering these. Another person answers each, as its decision page says."
           items={separated}
-          count={Math.max(separated.length, count - notNow.length)}
+          count={Math.max(separated.length, count - cannotAct.length - notNow.length)}
+          now={now}
+        />
+      )}
+      {cannotAct.length > 0 && (
+        <KeptGroup
+          title="Asked of you, but you can no longer answer"
+          note="A leave or account change is on record for you. Another person who is asked answers each, as its decision page says."
+          items={cannotAct}
+          count={cannotAct.length}
           now={now}
         />
       )}

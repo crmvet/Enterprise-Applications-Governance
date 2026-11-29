@@ -2067,3 +2067,130 @@ weeks. Fixtures: `op-09/v38-review-request-due-days-valid` and `op-09/v38-review
 The seed now writes Published On (the seed moment) on version 1's Configuration Set Version row, so "in force since" and
 the date `configuration-review-days` gives stay the same across calls; a store seeded before reads the oldest audit
 entry's moment instead (document 24, B24-23, item 3). A row value: the schema stays at version 8.
+
+### B21-12 Wave 5: a rejected change, linked mode per portfolio, four and two tiers, Microsoft's evidence link kinds, the bootstrap with the binding and the upgrade planner (built 2026-11-27, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-26. Balanced grows
+from 651 to 656 rows: the link kinds `itsm-authorization`, `purview-audit-record` and `defender-finding`, and the tool
+values `purview` and `defender`. The replay records carry the new hashes of Balanced, and of Balanced with linked change
+management.
+
+**A rejected configuration change** (section 4.2; G-16).
+
+- **The discard that follows a rejection is written.** When the configuration change decision a submit opened is
+  rejected, the engine discards the submitted draft: Draft Status discarded, Discarded On now, Discard Reason `rejected`.
+  The person revises the change as a new draft from the discarded draft's operations, on the version in force; the web
+  app fills in the draft builder with a rationale that starts "Revises <draft>." and keeps the discarded draft's own,
+  which the person can edit. A withdrawal writes
+  `withdrawn`. Both are model values of C46, never configuration. Reason: G-16 freezes a submitted draft and makes a
+  discarded one final, and the model already names the reasons.
+- **The status labels stay configuration.** An intake or change request sent back takes the active status whose meaning
+  is draft, and the configured label ("Draft" in Balanced) stays; the pages add "Sent back" from the read. Reason:
+  labels are configuration, and the badge is derived.
+
+**Linked change mode per portfolio** (document 28, Q2).
+
+- **A setting row can narrow `change-management-mode` to one portfolio** (`narrowsSettingKey` and `portfolioId`, as V38
+  already validated). A change takes the most specific row on its application's portfolio path when it is created, and
+  keeps it. The `linked-change-management` overlay still sets the mode for the whole install. The demo binding narrows
+  the mode to linked for one portfolio, Customer services. Reason: a part of an organization can keep its own change
+  tool while the rest stays built in.
+- **`authorization-reporter` is adopted** in Balanced and the presets that extend it: the change tool's step holds it
+  through a Workload Grant. `consistency-checker` stays a proposal. **The link kind `itsm-authorization`** (category
+  evidence, tool `itsm`) is the kind of an authorization fact, written only by the change authorization step.
+
+**Four and two tiers** (D-06; C08 Tier). The engine is designed to run any number of tiers; the tests run two, three
+and four.
+
+- **No shipped preset changes.** Two fixture presets, written by `fixtures/tier-presets.gen.mjs` from Balanced's tier 3
+  rows: `fixture-four-tiers`, an overlay that adds Tier 4 at rank 4 with a copy of every row tier 3 has and two answers
+  that imply it, and `fixture-two-tiers`, a full preset that extends Balanced, retires tier 3 and moves its rows to tier
+  2. The shipped presets keep three tiers and the 44 selections the build checks. Reason: the number of tiers is the
+  client's choice, and a shipped extra preset would be a product claim about what tiers mean.
+- **The engine check `tier.rows-missing`** (a warning, a proposal of the build) says what a tier added alone still
+  lacks: the approval rules, decision rights, documentation and gate requirements and separation rules a lower tier
+  has, and an answer to a tier question that implies it. V23 already reports the gate policies it lacks (an error) and
+  V29 its review cadences (a warning), so the check leaves those out. It compares with lower tiers only, so the lowest
+  tier may ask nothing of its own, and it never warns on a shipped preset. Reason: a configuration admin should learn
+  what a new tier needs before submit (`op-09/v23-tier-added-alone`, `EngineCheckTests`).
+- **No code assumes three tiers.** A search of the engine, the tools and the web app for tier keys, rank 3 and the
+  words "tier 3" outside presets, fixtures and tests found tier lists in the tools sorted by key; they sort by rank now,
+  then by key (`FlowTests.TierListsFollowTheRankNotTheKey`). The four-tier and two-tier sets run in the fixtures (OP-01, OP-02, OP-03, OP-07, OP-09 and OP-12), the
+  tool tests (`FlowTests.AFourTierInstallRunsAnIntakeToGoLiveAtTier4`, `ATwoTierInstallRunsTheSame`), the host test
+  `WebAppApiTests.AFourTierConfigurationServesTheWebApp` and the web app's unit tests. The demo kit and the browser suite
+  keep Balanced.
+
+**Microsoft's evidence link kinds** (C37 Link Kind and the `tool` list).
+
+- **Two link kinds in Balanced:** `purview-audit-record` ("Purview Audit record", category evidence, tool `purview`, URL
+  pattern `^https://purview\.microsoft\.com/`) and `defender-finding` ("Defender finding", category evidence, tool
+  `defender`, URL pattern `^https://(mto\.)?security\.microsoft\.com/`). The tool list gains `purview` ("Microsoft
+  Purview") and `defender` ("Microsoft Defender"). Reason: a pattern keeps a wrong link out.
+- **The hosts were checked on Microsoft Learn on 2026-11-27:** the audit search in the Microsoft Purview portal
+  (https://learn.microsoft.com/purview/audit-search), and the Microsoft Defender portal with its multitenant view
+  (https://learn.microsoft.com/defender-xdr/mto-incidents-alerts), so the Defender pattern takes both hosts. Reason: a
+  pattern that refuses a real link would push people back to the general evidence kind.
+- **A Purview audit record has no page of its own,** so its link holds the audit search or export URL, and its label
+  carries the record's ID. **Links only:** the product never reads Purview or Defender.
+- **An install gets them through an upgrade.** The full presets that extend Balanced inherit the rows; a running install
+  gets them only through an accepted change, and the upgrade fixtures use exactly these additions.
+
+**The bootstrap takes the client binding patch** (section 4.8; answers B21-5's first point).
+
+- The engine's bootstrap applies the client binding patch after the presets, so version 1 binds the product roles and
+  nobody needs a second path to bind them. The patch holds binding operations only; any other operation is refused
+  before anything is written, and a binding to a user fails V35 with nothing created (`fixtures/bootstrap`, two new
+  cases). Reason: B21-5's recommendation; otherwise nobody holds Can Change Configuration to make the second change.
+
+**The upgrade planner** (section 4.9).
+
+- **`UpgradePlanner`** (`Product.Engine.Configuration/Upgrades/`) is a pure compare of three bundles: the seed the
+  version in force came from, the release's seed for the same presets, and the working set in force. Per row, child
+  rows included:
+
+  | Case | The plan |
+  |---|---|
+  | A shipped row the client did not change, changed in the new seed | An update: an upsert of the fields the seed changed, or a retire when the seed retires it |
+  | A shipped row the client changed, changed in the new seed too | A conflict: kept as it is and listed |
+  | A row new in the new seed | An addition, unless the client retired the key or a client's own row holds it (then a conflict) |
+  | A row the new seed no longer has | Listed as no longer shipped, never retired or deleted |
+  | A row the client added | Untouched |
+
+  "The client did not change it" means the row equals the old seed row with its origin ignored, so a row an earlier
+  upgrade updated still reads as unchanged. An absent field equals null, and a field the new seed drops stays, because
+  an upsert cannot clear it. Without a kept seed (a store from an earlier build), the compare reads Origin: a shipped row
+  that differs is an update, a local row that differs is a conflict. Reason: section 4.9, and a client's local changes
+  are never lost (`UpgradePlannerTests`, one case per row of the table and the fallback by Origin; `fixtures/upgrade`,
+  four cases with the two Microsoft link kinds as the release's additions).
+- **The result is one upgrade draft** the engine creates (Draft Reason `upgrade`), validated in draft mode, that
+  configuration admins submit and accept like any change (document 25, B25-26).
+- **The seed is kept by the host,** never as a configuration row: `host.SeedBundle` holds the preset keys, the content,
+  its Content Hash and when it was staged. The local server's seed and bootstrap commands keep it. Reason: the
+  three-way compare needs the old seed, and a host table needs no new effect kind (B21-5, G-02).
+- **Wired in fix round 1 of wave 5** (2026-11-28): the local server's `bootstrap` command records the Principal Reference
+  of each group the client binding patch names (kind group) and passes the patch to the engine's bootstrap, so version 1
+  binds the product roles; a refused bootstrap removes the references it recorded. Its `upgrade-configuration` command
+  calls the engine's upgrade draft when the seeds differ, and keeps the new seed bundle with the draft's ID. Reason: the
+  plan's install path, and a version 1 that binds no role leaves nobody able to make the second change
+  (`ServerCommandTests.BootstrapThenTheWebAppWorksWithTheBoundRoles`, `AnUpgradeCreatesOneDraftAndKeepsItsSeed`,
+  `WhenTheSeedsDifferADryRunPlansAndWritesNothing`). Both run on the SQLite store in the host tests; neither has run
+  against a real install. The upgrade draft keeps the engine's plan (G-16), and its submitter counts as the instructing
+  admin (document 25, B25-26).
+
+**Fix round 3 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason.
+
+- **The bootstrap records who ran it** (section 4.8). When an install command runs the engine's bootstrap for a decider
+  it names, the `configuration-activated` Audit Entry of version 1 also records `decider`, `deciderNamedNotSignedIn`
+  (true) and `installOperator`. The local server's `bootstrap` command passes the operator, by default the operating
+  system account and the machine name, and its output reads "Decided by <object ID> (named, not signed in) as decision
+  ..., performed by the bootstrap command, run by <operator>." A signed-in person's bootstrap keeps the entry it always
+  had. Reason: the decider never signs in, and anyone who can write to the database can name any object ID, so the
+  trail must not read as if that person did the writes with nobody else behind them
+  (`ConfigurationFlowTests.ABootstrapForANamedDeciderRecordsWhoRanIt`,
+  `ServerCommandTests.ABootstrapWritesVersionOneDecidedByThePersonNamedAndKeepsItsSeed`).
+- **Only the draft's own admin revises it** (section 4.2; G-16, document 26, B26-23). Only the configuration admin a
+  draft names as Instructed By revises its change or its rationale, directly or through their own AI client; another
+  admin starts a new draft. Submitting and withdrawing are not revisions, the upgrade draft keeps its own rule, and a
+  submitted draft stays frozen. Reason: in Regulated, `config-accepter-differs` compares the accepter with the
+  instructing admin only, so an admin who rewrote another admin's draft could accept rows they wrote
+  (`ConfigurationFlowTests.OnlyTheInstructingAdminRevisesADraftInRegulated`; three `g16-` fixtures).

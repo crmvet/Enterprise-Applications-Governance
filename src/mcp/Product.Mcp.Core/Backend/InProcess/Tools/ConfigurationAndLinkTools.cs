@@ -390,7 +390,10 @@ internal static partial class ToolHandlers
             }
 
             JsonTreeNode? entities = Js.Member(bundle, "entities");
-            var tiers = Js.Items(entities, "tier").Where(t => Js.Flag(t, "isActive") != false).Select(t => Js.Obj(("key", JsonTreeNode.FromString(Js.Text(t, "key")!)), ("label", JsonTreeNode.FromString(Js.Text(t, "label") ?? Js.Text(t, "key")!))));
+            // The preset's tiers in rank order (C08 Rank): a preset may have any number of tiers, with any keys.
+            var tiers = Js.Items(entities, "tier").Where(t => Js.Flag(t, "isActive") != false)
+                .OrderBy(t => Js.Number(t, "rank") ?? long.MaxValue).ThenBy(t => Js.Text(t, "key"), StringComparer.Ordinal)
+                .Select(t => Js.Obj(("key", JsonTreeNode.FromString(Js.Text(t, "key")!)), ("label", JsonTreeNode.FromString(Js.Text(t, "label") ?? Js.Text(t, "key")!))));
             var levels = Js.Items(entities, "gate-policy").Where(p => Js.Text(p, "tierKey") is string t && t != "*" && Js.Text(p, "targetStageKey") is string g && g != "*" && Js.Text(p, "changeTypeKey") == "normal")
                 .Select(p => Js.Obj(("tierKey", JsonTreeNode.FromString(Js.Text(p, "tierKey")!)), ("targetStageKey", JsonTreeNode.FromString(Js.Text(p, "targetStageKey")!)), ("gateLevel", JsonTreeNode.FromString(Js.Text(p, "gateLevel")!))));
             string? mode = Js.Items(entities, "setting").FirstOrDefault(r => Js.Text(r, "key") == "change-management-mode") is JsonTreeNode m ? Js.Text(m, "value") : null;

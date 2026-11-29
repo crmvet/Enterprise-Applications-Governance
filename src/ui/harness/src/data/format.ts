@@ -122,6 +122,21 @@ export function fmtTimeRange(start: IsoDateTime, end: IsoDateTime): string {
     : `${fmtTime(start)} to ${fmtDayMonth(end)}, ${fmtTime(end)}`;
 }
 
+// The same with the zone at its own moments, as fmtWindow names it (wave 5): "18:00 to 21:00 EDT" for a July
+// window even in December, and "01:00 EDT to 01:30 EST" across the clock change. A list line that names its day
+// elsewhere uses it in place of today's zone name.
+export function fmtTimeRangeZoned(start: IsoDateTime, end: IsoDateTime): string {
+  const startZone = zoneAt(toDate(start));
+  const endZone = zoneAt(toDate(end));
+  if (startZone === endZone) return `${fmtTimeRange(start, end)} ${endZone}`;
+  return dayKey(start) === dayKey(end)
+    ? `${fmtTime(start)} ${startZone} to ${fmtTime(end)} ${endZone}`
+    : `${fmtTime(start)} ${startZone} to ${fmtDayMonth(end)}, ${fmtTime(end)} ${endZone}`;
+}
+
+// "09:30 EDT": a time with the zone at that moment.
+export const fmtTimeZoned = (value: IsoDateTime) => `${fmtTime(value)} ${zoneAt(toDate(value))}`;
+
 // Whole days between two ISO dates (b minus a).
 export function daysBetween(a: IsoDate, b: IsoDate): number {
   return Math.round((toDate(b).getTime() - toDate(a).getTime()) / 86400000);

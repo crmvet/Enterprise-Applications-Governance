@@ -33,7 +33,7 @@ public sealed partial class EngineRuntime
         return Run(caller, SnapshotPurpose.Write, call =>
         {
             JsonTreeNode parameters = RuntimeJson.Object(("api", JsonTreeNode.FromString("request-approvals")), ("decisionId", JsonTreeNode.FromString(decisionId)));
-            CallAnswer? replay = ApiReplay(call, idempotencyKey, parameters, out string? requestHash);
+            CallAnswer? replay = ApiReplay(call, idempotencyKey, IdempotencyKeyField, parameters, out string? requestHash, out string? recordKey);
             if (replay != null)
             {
                 return replay;
@@ -42,7 +42,7 @@ public sealed partial class EngineRuntime
             JsonTreeNode payload = RequestApprovalsIn(call, decisionId);
             if (idempotencyKey != null)
             {
-                WriteAudit(call, call.Snapshot, "Decision", decisionId, "approvals-requested", payload, idempotencyKey, requestHash);
+                WriteAudit(call, call.Snapshot, "Decision", decisionId, "approvals-requested", payload, recordKey, requestHash);
             }
 
             return new CallAnswer(RuntimeOutcome.Allowed, decisionId, false, payload);
@@ -221,7 +221,8 @@ public sealed partial class EngineRuntime
                 break;
             case "rejected":
                 // Decided On is when the decision was accepted or rejected (document 22, O09), so the rejection stamps it
-                // as the acceptance does.
+                // as the acceptance does. The subject's facts go with it: the rejection of the decision a request's submit
+                // opened sends the request back to its draft in the same transaction (document 25, B25-26).
                 GuardedWrite(call, new WriteSpec("decision", WriteOperation.Update)
                 {
                     RowId = decisionId,
@@ -230,6 +231,7 @@ public sealed partial class EngineRuntime
                         ("decidedOn", JsonTreeNode.FromUtcDateTime(call.AsOfUtc))),
                     Nested = true,
                     Effect = EffectKind.RecomputeApprovals,
+                    Subject = ReturnFactsOf(scope),
                 });
                 CancelPendingRecords(call, decisionId, EffectKind.RecomputeApprovals);
                 break;
@@ -440,12 +442,28 @@ public sealed partial class EngineRuntime
         StoredRow? app = scope.Application;
         bool tier = type == EngineKeys.TierDecisionType && app != null && scope.SubjectKind != "intake-request";
         bool retiring = app != null && RetiringOutcome(call.Snapshot, type, outcome);
-        FactSet facts = FactSet.Run(call.Tx, f => SubjectFactsPlan(f, app, tier, retiring));
+
+        // The configured review trigger (document 25, B25-26): a tier decision about a registered application, or an
+        // accepted intake that registers one (a new application, or the linked draft), opens the reviews its tier answers
+        // name. The trigger reads the application's due reviews, and the IDs the new reviews take are given here, after the
+        // intake's own new rows, as many as the plan opens.
+        bool intakeRegisters = type == EngineKeys.IntakeDecisionType && outcome == EngineKeys.IntakeAcceptOutcome && scope.Intake != null
+            && (scope.Intake.Text("businessApplication") == null ? scope.Intake.Text("proposedKind") != null : app != null && (app.Text("statusMeaning") ?? "draft") == "draft");
+        bool tierTrigger = tier && app!.Text("statusMeaning") == "registered";
+        StoredRow? reviewApp = tierTrigger || (intakeRegisters && scope.Intake!.Text("businessApplication") != null) ? app : null;
+        FactSet facts = FactSet.Run(call.Tx, f => SubjectFactsPlan(f, app, tier, retiring, reviewApp));
         call.FactRounds += facts.Rounds;
 
         StoredRow? assessment = scope.SubjectKind == "intake-request" ? scope.LatestAssessment
             : !tier ? null
             : LatestAssessment(facts);
+        List<JsonTreeNode> dueReviews = facts.All("trigger-due-reviews").Select(r => RowFact(r)!).ToList();
+        int reviewIds = 0;
+        if ((tierTrigger || intakeRegisters) && assessment != null)
+        {
+            string? kind = intakeRegisters ? scope.Intake!.Text("proposedKind") ?? app?.Text("applicationKind") : app!.Text("applicationKind");
+            reviewIds = ReviewTriggers.Plan(call.Snapshot.Snapshot, kind, assessment.Column("answersJson"), dueReviews).Count(r => r.Opens);
+        }
 
         // New rows, in the order the effect takes their IDs: the application an accepted intake creates, then the business
         // owner assignment of the person the intake names; each owner assignment an ownership decision starts.
@@ -473,6 +491,7 @@ public sealed partial class EngineRuntime
             newRows.AddRange(owners.Items.Where(o => RuntimeJson.Text(o, "addObjectId") != null).Select(_ => "owner-assignment"));
         }
 
+        newRows.AddRange(Enumerable.Repeat("review", reviewIds));
         List<string> ids = newRows.Select(entity => call.Tx.NewId(entity)).ToList();
 
         return new SubjectFacts(
@@ -485,17 +504,21 @@ public sealed partial class EngineRuntime
                 : scope.Owners).Select(o => RowFact(o)!),
             facts.All("due-reviews").Select(r => r.Id).OrderBy(r => r, StringComparer.Ordinal),
             ids,
-            consented);
+            consented,
+            dueReviews: dueReviews,
+            personDay: call.PersonDay);
     }
 
     // True when the business owner an intake names accepted the role (document 25, B25-18): an Approval Record on a
     // decision about the intake asks them by name for the business owner role, holds approved, and counts. The Accept gate
-    // counts them, and the update-subject effect assigns them, only then.
+    // counts them, and the update-subject effect assigns them, only then. A consent counts only from a decision that is not
+    // rejected or withdrawn (document 25, B25-26): a request sent back and revised is new work, and the owner consents to
+    // what they see.
     private static bool IntakeOwnerConsented(RuntimeCall call, StoredRow intake, string named)
     {
         FactSet facts = FactSet.Run(call.Tx, f => IntakeConsentPlan(f, intake.Id));
         call.FactRounds += facts.Rounds;
-        int decisions = facts.All("intake-all-decisions").Count;
+        int decisions = ConsentDecisions(facts).Count;
         return Enumerable.Range(0, decisions).SelectMany(i => facts.All("intake-consent-" + i)).Any(r =>
             string.Equals(r.Text("askedPrincipal"), named, StringComparison.OrdinalIgnoreCase)
             && string.Equals(r.Text("requiredOwnerRole"), EngineKeys.BusinessOwnerRole, StringComparison.Ordinal)
@@ -506,19 +529,41 @@ public sealed partial class EngineRuntime
     private static IEnumerable<FactPlan> IntakeConsentPlan(FactSet facts, string intakeId)
     {
         yield return FactPlan.Of(FactQuery.Where("intake-all-decisions", RowQuery.For("decision").Where("subjectIntakeRequest", intakeId)));
-        IReadOnlyList<StoredRow> decisions = facts.All("intake-all-decisions");
+        IReadOnlyList<StoredRow> decisions = ConsentDecisions(facts);
         if (decisions.Count > 0)
         {
             yield return FactPlan.Of(decisions.Select((d, i) => FactQuery.Where("intake-consent-" + i, RowQuery.For("approval-record").Where("decision", d.Id))).ToArray());
         }
     }
 
-    private static IEnumerable<FactPlan> SubjectFactsPlan(FactSet facts, StoredRow? app, bool tier, bool retiring)
+    // The decisions about an intake whose consents still count: not rejected and not withdrawn, in ID order.
+    private static IReadOnlyList<StoredRow> ConsentDecisions(FactSet facts)
+    {
+        return facts.All("intake-all-decisions")
+            .Where(d => d.Text("statusMeaning") != "rejected" && d.Text("statusMeaning") != "withdrawn")
+            .OrderBy(d => d.Id, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    // What the return to the draft reads (document 25, B25-26): the decision's subject request or draft as the store holds
+    // it, and for a change request whether a deployment record names it. The return never depends on the decision's
+    // outcome, so the facts go with every rejection.
+    private static SubjectFacts ReturnFactsOf(DecisionScope scope)
+    {
+        return new SubjectFacts(
+            intake: RowFact(scope.Intake),
+            changeRequest: RowFact(scope.Change),
+            configurationDraft: RowFact(scope.Draft),
+            changeDeployed: scope.ChangeDeployed);
+    }
+
+    private static IEnumerable<FactPlan> SubjectFactsPlan(FactSet facts, StoredRow? app, bool tier, bool retiring, StoredRow? reviewApp = null)
     {
         yield return FactPlan.Of(
             tier ? FactQuery.Where("app-assessments", RowQuery.For("tier-assessment").Where("businessApplication", app!.Id)) : null,
             tier ? FactQuery.Where("app-intakes", RowQuery.For("intake-request").Where("businessApplication", app!.Id)) : null,
-            retiring ? FactQuery.Where("due-reviews", RowQuery.For("review").Where("businessApplication", app!.Id).Where("statusMeaning", "due")) : null);
+            retiring ? FactQuery.Where("due-reviews", RowQuery.For("review").Where("businessApplication", app!.Id).Where("statusMeaning", "due")) : null,
+            reviewApp == null ? null : FactQuery.Where("trigger-due-reviews", RowQuery.For("review").Where("businessApplication", reviewApp.Id).Where("statusMeaning", "due")));
         IReadOnlyList<StoredRow> intakes = facts.All("app-intakes");
         if (intakes.Count > 0)
         {
@@ -566,6 +611,9 @@ public sealed partial class EngineRuntime
 
         // The data taxonomy's scope fields and owner facts (EngineRuntime.Data; docs/architecture/data-taxonomy.md, Who answers and Approval rules).
         ApplyDataScope(call, scope);
+
+        // Who can act today, read once per person and call (document 25, B25-26).
+        scope.UseCanAct(id => CanAct(call, id));
         return scope;
     }
 
@@ -983,20 +1031,26 @@ public sealed partial class EngineRuntime
         return node.TryGetMember(member, out JsonTreeNode? array) && array.Kind == JsonTreeKind.Array ? array.Items : Enumerable.Empty<JsonTreeNode>();
     }
 
-    // An engine API call with an idempotency key (document 25, section 8): the same request again returns the first result
-    // and writes nothing; another request with that key is refused.
-    private static CallAnswer? ApiReplay(RuntimeCall call, string? idempotencyKey, JsonTreeNode parameters, out string? requestHash)
+    // An engine API call with an idempotency key (document 25, section 8): the same request again from the same caller
+    // returns the first result and writes nothing; another request with that key from that caller is refused. recordKey is
+    // the key this call's Audit Entry records (OwnPriorRequest): the key as sent, or the caller's own form of it when
+    // another caller holds the key. keyField is the input field that carried the key (ClientRequestIdField or
+    // IdempotencyKeyField), named as the field at fault when the key is refused.
+    private static CallAnswer? ApiReplay(RuntimeCall call, string? idempotencyKey, string keyField, JsonTreeNode parameters, out string? requestHash, out string? recordKey)
     {
         requestHash = null;
+        recordKey = null;
         if (idempotencyKey == null)
         {
             return null;
         }
 
         requestHash = CanonicalHash.ComputeRequestHash(parameters);
-        FactSet facts = FactSet.Run(call.Tx, f => new[] { FactPlan.Of(FactQuery.Where("prior-request", RowQuery.For("audit-entry").Where("requestKey", idempotencyKey))) });
+        string callerKey = CallerKey(call.Actor, idempotencyKey);
+        FactSet facts = FactSet.Run(call.Tx, f => new[] { FactPlan.Of(PriorRequestQueries(idempotencyKey, callerKey)) });
         call.FactRounds += facts.Rounds;
-        StoredRow? prior = facts.One("prior-request");
+        StoredRow? prior = OwnPriorRequest(call, facts, idempotencyKey, callerKey, keyField, out string resolved);
+        recordKey = resolved;
         if (prior == null)
         {
             return null;
@@ -1013,6 +1067,133 @@ public sealed partial class EngineRuntime
             "The idempotency key \"" + idempotencyKey + "\" was used before with a different request, so this call is refused. Use a new key for a new request.",
             null,
             idempotencyKey);
+    }
+
+    // The facts that hold a key's prior requests: the Audit Entry that holds the key as sent, and the one that holds the
+    // caller's own form of it (CallerKey). One round.
+    internal const string PriorRequestFact = "prior-request";
+    internal const string PriorCallerRequestFact = "prior-request-caller";
+
+    internal static FactQuery[] PriorRequestQueries(string idempotencyKey, string callerKey)
+    {
+        return new[]
+        {
+            FactQuery.Where(PriorRequestFact, RowQuery.For("audit-entry").Where("requestKey", idempotencyKey)),
+            FactQuery.Where(PriorCallerRequestFact, RowQuery.For("audit-entry").Where("requestKey", callerKey)),
+        };
+    }
+
+    // G-15 per caller (fix round 3 of wave 5): every caller has idempotency keys of their own. The store keeps one Audit
+    // Entry per Request Key, so a key another caller already holds is recorded under the caller's own form of it:
+    // "caller|" and the SHA-256 of the caller's actor kind, principal (lower case) and the key. No caller may send a key
+    // that starts with "caller|" (OwnPriorRequest refuses it), so nobody can take another caller's own form first.
+    // Reason: an AI client that sent the change tool step's predictable key first, with any keyed write, made the step's
+    // later report a conflict, and an earlier "authorized" fact then kept deciding.
+    public const string CallerKeyPrefix = "caller|";
+
+    // The key forms the engine writes under its own name (settle 3 of fix round 3, wave 5). They share the Audit Entry's
+    // Request Key with every caller's keys: one approval move ("approval-moved|" and the canceled request's ID,
+    // MoveUnanswerableRequests), and the due-state refresh's notices and the review it opens ("due-state|"). No caller
+    // may send a key in one of these forms either (OwnPriorRequest refuses it, as it refuses "caller|"), so nobody can
+    // take the engine's own key first. Reason: a caller who sent "approval-moved|<record>" first made the leave that
+    // moves that request fail with a store conflict, and the runner's claim and the daily refresh, which run the same
+    // move, failed the same way; a caller who sent a due-state key first stopped that notice, or that cadence review,
+    // for good.
+    public const string ApprovalMovedKeyPrefix = "approval-moved|";
+    public const string DueStateKeyPrefix = "due-state|";
+
+    // Every key form the engine keeps for itself: no caller's idempotency key may start with one of them.
+    public static readonly IReadOnlyList<string> ReservedKeyPrefixes = new[] { CallerKeyPrefix, ApprovalMovedKeyPrefix, DueStateKeyPrefix };
+
+    // The input field that carries a caller's key, which a refused key names as the field at fault (the envelope's
+    // error.field is the input field, never its value; fix round 4 of wave 5). A composed call, an MCP tool or a product
+    // route that runs one, takes clientRequestId; an engine API call, a table write and a change authorization report
+    // take idempotencyKey.
+    public const string ClientRequestIdField = "clientRequestId";
+    public const string IdempotencyKeyField = "idempotencyKey";
+
+    internal static string CallerKey(ActorInfo actor, string idempotencyKey)
+    {
+        return CallerKeyPrefix + CanonicalHash.Sha256Hex(EngineContract.ActorKindMeanings.ToWire(actor.ActorKind) + "\n" + actor.PrincipalId.ToLowerInvariant() + "\n" + idempotencyKey);
+    }
+
+    // This caller's prior request under the key, or null when they have none: their Audit Entry under the key as sent, or
+    // under their own form of it. Another caller's entry is never returned, so its answer is never handed to this caller.
+    // recordKey is the key a new request of this caller records: the key as sent when nobody holds it, or the caller's own
+    // form when another caller holds the key. A key sent in a form the engine keeps for itself (ReservedKeyPrefixes: a
+    // caller's own form, an approval move's key, a due-state key) is refused before anything is replayed, and the refusal
+    // names keyField, the input field that carried the key, as the field at fault. Should another caller still hold this
+    // caller's own form (a row written before this rule), the call is refused as a reused key, as before
+    // (RequireSameCaller).
+    internal static StoredRow? OwnPriorRequest(RuntimeCall call, FactSet facts, string idempotencyKey, string callerKey, string keyField, out string recordKey)
+    {
+        string? reserved = ReservedKeyPrefixes.FirstOrDefault(p => idempotencyKey.StartsWith(p, StringComparison.Ordinal));
+        if (reserved != null)
+        {
+            throw CallFailure.Of(
+                OperationOutcomes.InvalidInput,
+                ReasonCodes.InputMalformed,
+                "The " + keyField + " may not start with \"" + reserved + "\": the engine keeps that form for "
+                    + (reserved == CallerKeyPrefix ? "each caller's own keys" : "its own records") + ". Use another key.",
+                null,
+                keyField);
+        }
+
+        IReadOnlyList<StoredRow> sent = facts.All(PriorRequestFact);
+        StoredRow? own = sent.FirstOrDefault(r => SameCaller(call.Actor, r.Text("actor"), r.Text("actorKind")));
+        if (own != null)
+        {
+            recordKey = idempotencyKey;
+            return own;
+        }
+
+        IReadOnlyList<StoredRow> scoped = facts.All(PriorCallerRequestFact);
+        own = scoped.FirstOrDefault(r => SameCaller(call.Actor, r.Text("actor"), r.Text("actorKind")));
+        if (own != null)
+        {
+            recordKey = callerKey;
+            return own;
+        }
+
+        if (scoped.Count > 0)
+        {
+            RequireSameCaller(call, scoped[0], idempotencyKey);
+        }
+
+        recordKey = sent.Count == 0 ? idempotencyKey : callerKey;
+        return null;
+    }
+
+    // G-15 per caller (security review of wave 5): a recorded idempotency key answers only the caller identity that
+    // recorded it, the same principal on the same entry (a person, an AI client acting for them, a workload). Another
+    // caller's entry is never handed to this caller, such as a person's attestation returned to the change tool's step as
+    // its own report. Since fix round 3 a key another caller holds is recorded under the caller's own form
+    // (OwnPriorRequest), so this refusal is left only for that form held by someone else. A Deployment Record's key keeps
+    // a refusal of its own (RecordDeploymentIn). prior is the Audit Entry that holds the key, and its Actor and Actor Kind
+    // are the caller that wrote it.
+    internal static void RequireSameCaller(RuntimeCall call, StoredRow prior, string idempotencyKey)
+    {
+        if (SameCaller(call.Actor, prior.Text("actor"), prior.Text("actorKind")))
+        {
+            return;
+        }
+
+        throw CallFailure.Of(
+            RuntimeOutcome.Conflict,
+            ReasonCodes.RequestIdempotencyKeyReused,
+            "The idempotency key \"" + idempotencyKey + "\" was used before by another caller, so this call is refused and nothing from the first call is returned. Use a new key for a new request.",
+            null,
+            idempotencyKey);
+    }
+
+    // The caller of this call is the one a stored stamp names: the same principal (an Entra object ID, compared ignoring
+    // letter case) on the same entry (the actor kind). An AI client acting for a person is stamped with that person's
+    // object ID and its own actor kind, so the person and their AI client are two callers here.
+    internal static bool SameCaller(ActorInfo actor, string? principalId, string? actorKind)
+    {
+        return principalId != null
+            && string.Equals(principalId, actor.PrincipalId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(actorKind, EngineContract.ActorKindMeanings.ToWire(actor.ActorKind), StringComparison.Ordinal);
     }
 
     // What OP-07 reads about a subject.

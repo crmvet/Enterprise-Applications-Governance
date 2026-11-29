@@ -62,6 +62,42 @@ internal static partial class ToolHandlers
         return s.Answer(data, write.Created ? "The deployment is recorded as reported. The engine set the route and the flags." : "This idempotency key was recorded before; the first record is returned and nothing new was written.", s.Call.IsDryRun && write.Created ? null : s.RecordUrl("deployment-record", record.Id));
     }
 
+    // ---- 103. record_change_authorization ----
+
+    // Linked change mode (document 23, P03 linked mode, step 4; document 25, OP-14): where no change tool step reports a
+    // change's authorization, a person who holds an attester role for it (the accountable holder of change authorization
+    // in its scope, or the change manager) attests it on the change page. Served only on the person entry, as
+    // answer_approval is: AI never attests. The engine sets the source kind from the caller (attestation for a person),
+    // refuses a change in built-in mode (change.not-linked), a number that is not the change's own
+    // (change.external-number-mismatch) and a person without an attester role now (change.attester-not-in-role), and
+    // writes one fact: an Evidence Link of kind itsm-authorization, never edited after (class A). No workflow runs. The
+    // same idempotency key returns the first fact; another fact under it is a conflict. The change tool's step sends the
+    // same contract to the record endpoint, whose host builds the same answer through RecordEndpointAnswers.
+    private static JsonTreeNode RecordChangeAuthorization(ToolScope s)
+    {
+        StoredRow change = s.RequireRow("change-request", s.Text("changeRequestId"), "changeRequestId");
+        ChangeAuthorizationReport report = RecordEndpointAnswers.ChangeAuthorizationReportFrom(s.Args, s.Now, out string? field, out string? problem)
+            ?? throw s.Invalid(field ?? "changeRequestId", problem ?? "The report does not read.");
+        if (report.ReportedOnUtc > s.Now)
+        {
+            throw s.Invalid("reportedOn", "reportedOn is later than now. An attestation says what already holds.");
+        }
+
+        ComposedWrite write = s.Call.RecordChangeAuthorization(report, out JsonTreeNode? payload);
+        StoredRow fact = s.Rows.Get("evidence-link", write.RowId) ?? throw new InvalidOperationException("Evidence Link " + write.RowId + " was written but cannot be read back.");
+        JsonTreeNode data = RecordEndpointAnswers.ChangeAuthorizationData(RecordAnswers(s), fact, write.Created, payload);
+        // The words read the engine's own answer, so a check (validateOnly) names the fact it would write as deciding.
+        JsonTreeNode? authorization = Js.Member(payload, "authorization") ?? Js.Member(data, "authorization");
+        StoredRow? deciding = Js.Text(authorization, "decidingFactId") is string decidingId ? s.Rows.Get("evidence-link", decidingId) : null;
+        string words = LinkedWords(s, Js.Flag(authorization, "authorized") == true, Js.Text(authorization, "basis") ?? "none", deciding);
+        string summary = s.Call.IsDryRun
+            ? "The attestation would be recorded, and the change would read: " + words + " Nothing was written (validateOnly)."
+            : write.IsReplay || !write.Created
+            ? "This idempotency key was recorded before; the first fact is returned and nothing new was written. " + words
+            : "The attestation is recorded. " + words;
+        return s.Answer(data, summary, s.RecordUrl("change-request", change.Id));
+    }
+
     // What the record answers read from this call: its rows and snapshot, its time and the session's caller. The record
     // endpoint for pipelines builds the same data through RecordEndpointAnswers with its own caller.
     private static RecordAnswerContext RecordAnswers(ToolScope s)

@@ -26,6 +26,9 @@ public enum ProductCallerKind
 
     /// <summary>An app-only token with the approval app role.</summary>
     ApprovalWriter,
+
+    /// <summary>An app-only token with the change authorization app role (the change tool's step).</summary>
+    ChangeAuthorizationWriter,
 }
 
 /// <summary>An authorization requirement on the caller's token kind, scope and app role.</summary>
@@ -45,7 +48,8 @@ public sealed class ProductCallerRequirement : IAuthorizationRequirement
     {
         ProductCallerKind.ApiCaller => "This route takes a delegated user token with the API scope. App-only tokens use the record endpoint.",
         ProductCallerKind.RecordWriter => "The record endpoint takes only an app-only token with the Deployment.Record app role. People record deployments through record_deployment on MCP or on the page.",
-        _ => "Only the approval runner's app-only token with the Approval.Write app role writes approval outcomes. AI clients never approve.",
+        ProductCallerKind.ChangeAuthorizationWriter => "This route takes only the change tool's app-only token with the ChangeAuthorization.Record app role. A person attests a change's authorization on the change page; AI never attests.",
+        _ =>"Only the approval runner's app-only token with the Approval.Write app role writes approval outcomes. AI clients never approve.",
     };
 }
 
@@ -77,6 +81,7 @@ public sealed class ProductCallerHandler : AuthorizationHandler<ProductCallerReq
             ProductCallerKind.ApiCaller => !caller.IsAppOnly && caller.HasScope(auth.ApiScope) && !caller.GroupsOverage,
             ProductCallerKind.RecordWriter => caller.IsAppOnly && caller.HasAppRole(auth.RecordAppRole),
             ProductCallerKind.ApprovalWriter => caller.IsAppOnly && caller.HasAppRole(auth.ApprovalAppRole),
+            ProductCallerKind.ChangeAuthorizationWriter => caller.IsAppOnly && caller.HasAppRole(auth.ChangeAuthorizationAppRole),
             _ => false,
         };
         if (met)
@@ -163,6 +168,7 @@ internal static class ProductPolicyBuilder
         yield return (ProductPolicies.ApiCaller, Build(ProductCallerKind.ApiCaller));
         yield return (ProductPolicies.RecordWriter, Build(ProductCallerKind.RecordWriter));
         yield return (ProductPolicies.ApprovalWriter, Build(ProductCallerKind.ApprovalWriter));
+        yield return (ProductPolicies.ChangeAuthorizationWriter, Build(ProductCallerKind.ChangeAuthorizationWriter));
     }
 
     private static AuthorizationPolicy Build(ProductCallerKind kind)

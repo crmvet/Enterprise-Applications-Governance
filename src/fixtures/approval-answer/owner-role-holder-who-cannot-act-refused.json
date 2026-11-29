@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "approval-answer",
+  "case": "owner-role-holder-who-cannot-act-refused",
+  "description": "The business owner of the application left today (a confirmed leave), and still holds the owner role on record. A person who can no longer act answers no owner role request, so nothing is recorded. When nobody else the request asked can answer it, the engine asks someone who can, if there is someone.",
+  "tags": [
+    "owner-leave"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-23T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "approvalRecordId": "fixture-approval-1",
+    "answer": "approve",
+    "hasReason": false
+  },
+  "facts": {
+    "record": {
+      "outcome": "pending",
+      "approvalRuleKey": "go-live-tier-3-owner",
+      "requiredOwnerRoleKey": "business-owner"
+    },
+    "decisionStatus": "proposed",
+    "scope": {
+      "decisionTypeKey": "go-live",
+      "tierKey": "tier-3"
+    },
+    "parties": {
+      "proposerPrincipalId": "fixture-person-9"
+    },
+    "ownerRoleKeys": [
+      "business-owner"
+    ],
+    "responderCannotAct": true
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "approval.answer-cannot-act",
+        "severity": "error",
+        "ref": "fixture-approval-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

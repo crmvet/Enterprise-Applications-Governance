@@ -102,6 +102,9 @@ This is the app the service validates tokens for. Its client ID is the token aud
 6. **App roles > Create app role** for workloads, allowed member types "Applications":
    - `Deployment.Record`: pipelines that record deployments (`POST /api/deployments`).
    - `Approval.Write`: the approval runner that writes approval outcomes.
+   - `ChangeAuthorization.Record`: the change tool's step of a portfolio in linked change mode, which reports a
+     change's authorization (`POST /api/change-authorizations`; `../../../samples/itsm-steps`). Only when a portfolio
+     keeps its own change tool.
 7. **Token configuration > Add groups claim.** Choose "Groups assigned to the application" and emit the group ID in
    the access token. (In the manifest this is `groupMembershipClaims` set to `ApplicationGroup`.) The engine reads
    product roles from these group object IDs.
@@ -157,8 +160,9 @@ App-only callers use their own workload identity: a managed identity, or an app 
 credential. Never a client secret.
 
 1. Assign the API's app role to the workload's service principal: `Deployment.Record` for each pipeline that records
-   deployments, `Approval.Write` for the approval runner. Microsoft: "Application permissions can be granted directly
-   with app role assignments, or through a consent experience"
+   deployments, `Approval.Write` for the approval runner, `ChangeAuthorization.Record` for the change tool's step.
+   Microsoft: "Application permissions can be granted directly with app role assignments, or through a consent
+   experience"
    ([New-MgServicePrincipalAppRoleAssignedTo](https://learn.microsoft.com/powershell/module/microsoft.graph.applications/new-mgserviceprincipalapproleassignedto)).
    For an app registration, the consent route is **API permissions > Add a permission > Application permissions** on
    the workload's registration, then admin consent. A managed identity has no app registration of its own, and
@@ -170,12 +174,12 @@ credential. Never a client secret.
    New-MgServicePrincipalAppRoleAssignedTo -ServicePrincipalId <API service principal object ID> `
      -PrincipalId <workload service principal object ID> `
      -ResourceId <API service principal object ID> `
-     -AppRoleId <ID of the Deployment.Record or Approval.Write app role>
+     -AppRoleId <ID of the Deployment.Record, Approval.Write or ChangeAuthorization.Record app role>
    ```
 
 2. The workload requests a token for `<Application ID URI>/.default` with its own credential and calls the route.
-3. A configuration admin records the same identity in the product as a Workload Grant (`deployment-recorder` or
-   `approval-writer`). The app role lets the token through the door; the Workload Grant is what the engine checks.
+3. A configuration admin records the same identity in the product as a Workload Grant (`deployment-recorder`,
+   `approval-writer` or `authorization-reporter`). The app role lets the token through the door; the Workload Grant is what the engine checks.
    Without it the engine refuses the call.
 
 The approval route takes only app-only tokens with `Approval.Write`. People and AI clients cannot write an approval
@@ -358,8 +362,9 @@ Application ID URI only on a verified domain of the tenant. So a production inst
   your group IDs, Workload Grants, Known Clients) is the engine's bootstrap of version 1, which no route or MCP tool
   calls yet (guide S1, step 7, and guide S4, part F, in `../../../docs/setup/`). The local server's `seed` command
   (`../README.md`) is not a way around this: it writes version 1 and its rows past the engine, so no person is
-  recorded as the decider, and it runs only in the Development environment, for local runs and tests. Do not point it
-  at a deployed database, except a demo install (below). The fictional demo binding in `../seed` is for local runs and
+  recorded as the decider, and it runs only in the Development environment, for local runs and tests, or in the
+  environment named `Demo`, for a demo install. Do not point it at a deployed database, except a demo install
+  (below). The fictional demo binding in `../seed` is for local runs and
   demo installs only.
 - **A demo install** (for showing the product, never for real data): set `PRODUCT_DEMO` to `true` before `azd up`, so
   the web app shows a "Demo, fictional data" badge on every page. Then seed the fictional walkthrough estate into the
@@ -367,8 +372,8 @@ Application ID URI only on a verified domain of the tenant. So a production inst
   `dotnet run --project ../Product.Azure.Server -- seed --environment Demo --binding <your binding patch>
   --Product:Store:Provider=sqlserver --ConnectionStrings:Product="<the database, Authentication=Active Directory Default>"`.
   The binding patch must bind the product roles to your own Entra group IDs (a copy of `../seed/demo-binding.patch.json`
-  with your IDs, kept out of source control), or nobody who signs in holds a product role. The seed refuses every other
-  environment name and any store that already has a version in force.
+  with your IDs, kept out of source control), or nobody who signs in holds a product role. The seed runs only in the
+  environment named `Demo` or in Development, and refuses any store that already has a version in force.
 - **The demo persona switch** (D-39, a demo install only): one person, the demo operator, shows every role by acting as
   fictional personas in the web app. Set `PRODUCT_DEMO_PERSONAS` to `true` as well as `PRODUCT_DEMO`, with the web app
   on. The template then sets three app settings, none of them a secret: `AZURE_FUNCTIONS_ENVIRONMENT` and

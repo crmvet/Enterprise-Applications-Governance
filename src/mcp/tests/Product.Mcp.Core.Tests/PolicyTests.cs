@@ -76,6 +76,24 @@ public sealed class PolicyTests
         h.Fails(McpHarness.TokenOwner, "dismiss_claim", "{\"claimId\":\"" + McpHarness.Expense + "\",\"reason\":\"x\"}", McpErrorCodes.NotAuthorized);
     }
 
+    // Tool 103, record_change_authorization (linked change mode), is served only to a person: the catalog holds 103 tools,
+    // and an AI client is served the same 93 R1 tools as before it, for any role (no tool an AI client is served approves
+    // or attests).
+    [Fact]
+    public void TheCatalogHolds103ToolsAndAnAiClientIsServedTheSame93()
+    {
+        Assert.Equal(103, ContractSet.Embedded.Tools.Count);
+        Assert.Equal(93, ContractSet.Embedded.Tools.Count(t => t.IsR1 && !t.IsPersonOnly));
+        Assert.Equal(103, ContractSet.Embedded.SeedPolicyRows.Count);
+        McpHarness h = McpHarness.Create();
+        foreach (string token in new[] { McpHarness.TokenOwner, McpHarness.TokenAdmin, McpHarness.TokenConfigAdmin })
+        {
+            List<string> tools = ListTools(h, token);
+            Assert.DoesNotContain("record_change_authorization", tools);
+            Assert.All(tools, t => Assert.False(ContractSet.Embedded.Tools.Single(c => c.Name == t).IsPersonOnly, t));
+        }
+    }
+
     [Fact]
     public void ToolsListPublishesSelfContainedSchemasAndAnnotations()
     {

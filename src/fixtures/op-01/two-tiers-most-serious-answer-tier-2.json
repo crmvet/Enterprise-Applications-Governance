@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-01",
+  "case": "two-tiers-most-serious-answer-tier-2",
+  "description": "With two tiers, the answers that implied Tier 3 in Balanced imply Tier 2, the top tier, so changing data under its own identity computes Tier 2.",
+  "tags": [
+    "tiers"
+  ],
+  "snapshot": {
+    "presetKey": "fixture-two-tiers"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "applicationKindKey": "power-platform-app",
+    "answers": [
+      {
+        "questionKey": "data-change",
+        "answerKey": "own-identity"
+      },
+      {
+        "questionKey": "sensitivity",
+        "answerKey": "none"
+      },
+      {
+        "questionKey": "reach",
+        "answerKey": "small-team"
+      },
+      {
+        "questionKey": "failure-impact",
+        "answerKey": "little"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "computed",
+    "payload": {
+      "computedTierKey": "tier-2",
+      "computedTierRank": 2,
+      "triggeredReviewTypeKeys": [
+        "architecture"
+      ]
+    }
+  }
+}

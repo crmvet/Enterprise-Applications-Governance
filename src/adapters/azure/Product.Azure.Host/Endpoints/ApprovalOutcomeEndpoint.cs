@@ -37,7 +37,14 @@ namespace Product.Azure.Host;
 /// writes nothing, and the same key with another body is a conflict. A different outcome for a record that already holds
 /// a final outcome (an answer, expired or cancelled) is the engine's conflict. The route itself answers 409 only to the
 /// same outcome from another responder or at another time, which the engine would take as the same answer again: before
-/// the engine runs, and again after an engine no-op, in case the first answer committed in between.
+/// the engine runs, and again after an engine no-op, in case the first answer committed in between. When the engine
+/// refuses an answer to a request it canceled to ask it again of someone who can answer (document 23, P08 step 3), the
+/// 409 names the request opened in its place.
+/// </para>
+/// <para>
+/// A responder who can no longer act on the day of the answer (disabled, deleted, erased, or on or after a confirmed leave
+/// date) is recorded as not holding the role of an owner role or by-name request, so the answer never counts (document
+/// 23, P08 step 2).
 /// </para>
 /// <para>
 /// The approver is an Entra object ID in its 36-character form, stored in lower case, so no other spelling of one ID
@@ -168,7 +175,7 @@ public static class ApprovalOutcomeEndpoint
         // refuses it.
         if (stored != null && ApprovalRunnerEndpoints.IsApprovalRunner(services, caller, now))
         {
-            McpError? conflict = Conflict(stored, body, key, records);
+            McpError? conflict = Conflict(stored, body, key, caller.ObjectId, records);
             if (conflict != null)
             {
                 await HttpJson.WriteFailure(context, conflict, contracts, now).ConfigureAwait(false);
@@ -180,7 +187,13 @@ public static class ApprovalOutcomeEndpoint
         RuntimeOutcome outcome = runtime.Write(identity, new WriteCommand("approval-record", WriteOperation.Update, id, body, key));
         if (!outcome.Succeeded)
         {
-            await HttpJson.WriteFailure(context, ProductErrorMap.Map(outcome, contracts, aiCaller: false), contracts, now, outcome.ConfigurationVersion).ConfigureAwait(false);
+            McpError failure = ProductErrorMap.Map(outcome, contracts, aiCaller: false);
+            if (stored != null && outcome.HasReason(Product.Engine.Core.Reasons.ReasonCodes.ApprovalOutcomeFinal))
+            {
+                failure = MovedConflict(records.Get("approval-record", id) ?? stored, records) ?? failure;
+            }
+
+            await HttpJson.WriteFailure(context, failure, contracts, now, outcome.ConfigurationVersion).ConfigureAwait(false);
             return;
         }
 
@@ -193,7 +206,7 @@ public static class ApprovalOutcomeEndpoint
         // responder's answer, or one given at another time, and it is not the one that stands: the same conflict as above.
         if (outcome.IsNoOp && !outcome.IsReplay && ApprovalRunnerEndpoints.IsApprovalRunner(services, caller, now))
         {
-            McpError? raced = Conflict(row, body, key, records);
+            McpError? raced = Conflict(row, body, key, caller.ObjectId, records);
             if (raced != null)
             {
                 await HttpJson.WriteFailure(context, raced, contracts, now).ConfigureAwait(false);
@@ -295,6 +308,14 @@ public static class ApprovalOutcomeEndpoint
     // product role's holders are the members of its Entra groups, which the runner reads; its value stands as sent.
     // A record that asks one person by name (Asked Principal; document 25, B25-14) is held only by that person, whatever
     // roles they hold.
+    // A person who can no longer act on the day of the answer (document 23, P08 step 2; document 25, B25-26: disabled,
+    // deleted or erased, or on or after a confirmed leave date) holds no owner role and answers no request by name, as
+    // the engine refuses them on the decision page (approval.answer-cannot-act). Their relayed answer is recorded as
+    // from someone who does not hold the role, so it does not count and the record is answered. The engine's recompute
+    // then opens a new request for any requirement still unmet, as for any answer that does not count, whether or not
+    // someone else the first request asked can answer: an owner role request asks the holders who can act, and a
+    // consent opens a new consent request of the same person. A product role request is left to its Entra groups, as
+    // the engine leaves it.
     internal static JsonTreeNode WithOwnerRoleChecked(JsonTreeNode body, StoredRow stored, IRecordReader records)
     {
         string? ownerRole = stored.Text("requiredOwnerRole");
@@ -305,16 +326,39 @@ public static class ApprovalOutcomeEndpoint
         }
 
         string approver = Js.Text(body, "approver")!;
+        DateTime responded = RecordEndpoints.Moment(Js.Text(body, "respondedOn"))!.Value;
+        if (stored.Text("requiredRole") == null && ApprovalRequestCards.CannotAct(records, approver, responded))
+        {
+            return WithMember(body, "approverHoldsRequiredRole", JsonTreeNode.False);
+        }
+
         if (asked != null)
         {
             return string.Equals(asked, approver, StringComparison.OrdinalIgnoreCase) ? body : WithMember(body, "approverHoldsRequiredRole", JsonTreeNode.False);
         }
 
-        DateTime responded = RecordEndpoints.Moment(Js.Text(body, "respondedOn"))!.Value;
         StoredRow? decision = stored.Text("decision") is string decisionId ? records.Get("decision", decisionId) : null;
         return decision != null && ApprovalRequestCards.HoldsOwnerRole(records, decision, ownerRole!, approver, responded)
             ? body
             : WithMember(body, "approverHoldsRequiredRole", JsonTreeNode.False);
+    }
+
+    // A late answer to a request the engine canceled to ask it again of someone who can answer it (document 23, P08 step
+    // 3; document 25, B25-26). The Approvals connector has no cancel, so the first card can still be answered after the
+    // move. The engine refuses the answer as it refuses any answer to a canceled request (approval.outcome-final), and the
+    // route's 409 names the request that was opened in its place, so the runner and the person know which one to answer.
+    // It says only that the person first asked can no longer answer, never the date or the cause (document 24, B24-14).
+    // Null when the record was not moved.
+    internal static McpError? MovedConflict(StoredRow record, IRecordReader records)
+    {
+        if (!string.Equals(record.Text("outcomeMeaning"), "cancelled", StringComparison.Ordinal) || ApprovalRequestCards.MovedTo(records, record) is not string newer)
+        {
+            return null;
+        }
+
+        return new McpError(
+            McpErrorCodes.Conflict,
+            "Approval request " + record.Id + " was asked again as approval request " + newer + ", because the person first asked can no longer answer it. The Approval Record already holds the final outcome cancelled, so this answer is not recorded. Answer approval request " + newer + " instead.");
     }
 
     // An answer is given after its request was made. The engine counts an answer only when its Responded On is before
@@ -348,9 +392,17 @@ public static class ApprovalOutcomeEndpoint
     // that answer as the same one again and answer that nothing changed; it is a second person's answer to a request
     // that already has its answer, and it is never recorded. Everything else goes to the engine, which decides: a pending
     // record takes the answer (an answer given at or after Expires On is kept but does not count, and the engine opens
-    // a new request), a recorded Idempotency-Key returns the first result or refuses a reused key, the very same answer
-    // is a no-op, and a different outcome is a conflict with the stored one (approval.outcome-final).
-    private static McpError? Conflict(StoredRow stored, JsonTreeNode body, string? key, IRecordStore records)
+    // a new request), the runner's own recorded Idempotency-Key returns the first result, or is a conflict for another
+    // body, the very same answer is a no-op, and a different outcome is a conflict with the stored one
+    // (approval.outcome-final).
+    //
+    // Keys are per caller (G-15 per caller; document 25, B25-26): only an Audit Entry the runner itself wrote under the
+    // key, the same principal with the approval runner's actor kind, makes this answer a replay for the engine. An entry
+    // another caller wrote under the same key is theirs, never this answer's first result, so the check above still
+    // applies (fix round 4 of wave 5). The runner's entry under its own form of a key someone else took first
+    // (EngineRuntime.CallerKey) is not read here: the engine wrote that record's answer, so the same responder and time
+    // pass the same-answer check below and reach the engine, which replays it.
+    private static McpError? Conflict(StoredRow stored, JsonTreeNode body, string? key, string runnerPrincipalId, IRecordStore records)
     {
         string? meaning = stored.Text("outcomeMeaning");
         if (meaning == null || string.Equals(meaning, "pending", StringComparison.Ordinal) || !string.Equals(stored.Text("outcome"), Js.Text(body, "outcome"), StringComparison.Ordinal))
@@ -358,7 +410,10 @@ public static class ApprovalOutcomeEndpoint
             return null;
         }
 
-        if (key != null && records.Query(RowQuery.For("audit-entry").Where("requestKey", key)).Count > 0)
+        string runnerKind = EngineContract.ActorKindMeanings.ToWire(ActorKindMeaning.ApprovalRunner);
+        if (key != null && records.Query(RowQuery.For("audit-entry").Where("requestKey", key)).Any(entry =>
+            string.Equals(entry.Text("actor"), runnerPrincipalId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(entry.Text("actorKind"), runnerKind, StringComparison.Ordinal)))
         {
             return null;
         }

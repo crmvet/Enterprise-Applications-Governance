@@ -12,6 +12,7 @@ import { CircleCheck, CircleSlash, Info, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ApplicationCard, ApprovalNeeded, ChangeRequestDetail, GateLevel, Requirements, ScheduledChange, StandardChangeCheck, StatusMeaning } from '../../data/contracts';
 import { useLabels, useListValues } from '../../data/labels';
+import { evidenceLinkKinds, startingLinkKind } from '../../data/meanings';
 import { dataOf, useTool, type ToolState } from '../../data/toolClient';
 import { ActionSheet, Field } from '../../components/actions';
 import { Empty, Muted, Panel, PanelFailure, TextLink, ToneBadge } from '../../components/blocks';
@@ -120,7 +121,7 @@ export function BeforeSubmit(props: {
         <h3 className={subhead}>Who will authorize it</h3>
         {change.mode === 'linked' ? (
           <p className="m-0 text-sm text-navy-2">
-            Linked mode: your ITSM tool authorizes this change, so no built-in approval starts. A recorded number alone never
+            Linked mode: the change tool authorizes this change, so no built-in approval starts. A recorded number alone never
             counts as authorization.
           </p>
         ) : requiresAuthorization === false ? (
@@ -208,7 +209,8 @@ function StandardCheck({ state, isStandardType }: { state: ToolState<StandardCha
 
 // show: the trigger shows. A sheet stays open after its write changes the record (the change is then no longer a draft),
 // so the engine's answer stays in view until the person closes it.
-export function SubmitChangeSheet(props: { changeRequestId: string; title: string; label?: string; askedText?: ReactNode; show?: boolean }) {
+// linked: the change is in linked mode (wave 5): the change tool authorizes it, so the submit asks nobody here.
+export function SubmitChangeSheet(props: { changeRequestId: string; title: string; label?: string; askedText?: ReactNode; show?: boolean; linked?: boolean }) {
   const [note, setNote] = useState('');
   const sheet = useSheet(() => setNote(''));
   if (props.show === false && !sheet.open) return null;
@@ -216,7 +218,9 @@ export function SubmitChangeSheet(props: { changeRequestId: string; title: strin
     <ActionSheet
       tool="submit_record" site="pages/changes-records/ChangeActions#SubmitChangeSheet"
       title={`Submit: ${props.title}`}
-      description="The engine opens the change's authorization decision and asks the approvers the rules name. Only people answer, on the decision page."
+      description={props.linked
+        ? 'The change tool authorizes this change, so nobody is asked here. The product keeps its number and link, and the authorization the change tool\'s step reports or a person attests. A recorded number alone never counts.'
+        : 'The engine opens the change\'s authorization decision and asks the approvers the rules name. Only people answer, on the decision page.'}
       trigger={props.show === false ? undefined : <Button>{props.label ?? 'Submit'}</Button>}
       open={sheet.open}
       onOpenChange={sheet.onOpenChange}
@@ -227,14 +231,18 @@ export function SubmitChangeSheet(props: { changeRequestId: string; title: strin
         title: 'Submit this change?',
         body: (
           <>
-            <p className="m-0">The approvers are asked now. You can withdraw the change while it waits, which cancels the open requests.</p>
+            <p className="m-0">
+              {props.linked
+                ? 'Nobody is asked here: the change tool authorizes it. You can withdraw the change while it is open.'
+                : 'The approvers are asked now. You can withdraw the change while it waits, which cancels the open requests.'}
+            </p>
             {props.askedText && <div className="mt-2">{props.askedText}</div>}
           </>
         ),
         confirmLabel: 'Submit',
       }}
     >
-      <Field label="Note for the approvers" name="note" hint="Optional. Shown with the request.">
+      <Field label={props.linked ? 'Note' : 'Note for the approvers'} name="note" hint="Optional. Shown with the request.">
         {p => <Textarea {...p} rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} />}
       </Field>
     </ActionSheet>
@@ -280,7 +288,8 @@ export function RecordResultSheet(props: { detail: ChangeRequestDetail; show?: b
   const { detail } = props;
   const results = useListValues('change-result');
   const kinds = useLabels('link-kind');
-  const evidenceKinds = choicesOf(kinds, k => kinds.field<string>(k, 'linkCategory') === 'evidence');
+  const evidenceKeys = evidenceLinkKinds(kinds);
+  const evidenceKinds = choicesOf(kinds, k => evidenceKeys.includes(k));
   const suggested = suggestResult(detail.deployments.map(d => d.result.meaning as StatusMeaning));
   const [resultKey, setResultKey] = useState('');
   const [note, setNote] = useState('');
@@ -288,7 +297,9 @@ export function RecordResultSheet(props: { detail: ChangeRequestDetail; show?: b
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState('');
   const chosen = resultKey || detail.result?.key || suggested || '';
-  const chosenKind = kind || (evidenceKinds.length === 1 ? evidenceKinds[0].value : '');
+  // The general kind (any https address) when the configuration has one; a Purview Audit record or a Defender finding
+  // is the person's choice (wave 5).
+  const chosenKind = kind || (startingLinkKind(evidenceKeys, kinds) ?? '');
   const reset = () => { setResultKey(''); setNote(''); setUrl(''); setLabel(''); setKind(''); };
   const sheet = useSheet(reset);
   if (props.show === false && !sheet.open) return null;

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-07",
+  "case": "four-tiers-go-live-tier-4-all-met-ready",
+  "description": "With four tiers, the go-live gate at Tier 4 needs what tier 3 needs, from the tier 4 rows: the acceptance, a named data owner, a current runbook and a done security review. All are met.",
+  "tags": [
+    "tiers"
+  ],
+  "workingDefaults": [
+    9
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "gateKey": "go-live",
+    "tierKey": "tier-4",
+    "applicationKindKey": "power-platform-app"
+  },
+  "facts": {
+    "acceptedDecisionTypeKeys": [
+      "acceptance"
+    ],
+    "documentation": {
+      "items": [
+        {
+          "requirementKey": "runbook-tier-4",
+          "documentTypeKey": "runbook",
+          "status": "current",
+          "documentLinkId": "fixture-link-r1"
+        }
+      ]
+    },
+    "doneReviewTypeKeys": [
+      "security-review"
+    ],
+    "assignedOwnerRoleKeys": [
+      "data-owner"
+    ]
+  },
+  "expected": {
+    "outcome": "ready",
+    "payload": {
+      "gateKey": "go-live",
+      "ready": true,
+      "requirements": [
+        {
+          "requirementKey": "go-live-acceptance",
+          "met": true
+        },
+        {
+          "requirementKey": "go-live-data-owner-tier-4",
+          "requirementKind": "owner-assigned",
+          "met": true
+        },
+        {
+          "requirementKey": "go-live-runbook-tier-4",
+          "requirementKind": "document-current",
+          "met": true
+        },
+        {
+          "requirementKey": "go-live-security-tier-4",
+          "requirementKind": "review-done",
+          "met": true
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

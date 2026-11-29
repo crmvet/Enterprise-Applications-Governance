@@ -38,8 +38,8 @@ public sealed class SqlScriptTests
     {
         string[] files = Directory.GetFiles(Paths.Sql, "*.sql").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray()!;
         Assert.Equal(files, SqlServerMigrations.All.Select(m => m.Name));
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 }, SqlServerMigrations.All.Select(m => m.Version));
-        Assert.Equal(9, SqlServerMigrations.RequiredVersion);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, SqlServerMigrations.All.Select(m => m.Version));
+        Assert.Equal(10, SqlServerMigrations.RequiredVersion);
         foreach (SqlMigration migration in SqlServerMigrations.All)
         {
             Assert.Equal(Normalize(File.ReadAllText(Path.Combine(Paths.Sql, migration.Name))), Normalize(migration.Text));
@@ -368,6 +368,39 @@ public sealed class SqlScriptTests
         Assert.Contains("AND JSON_VALUE([r].[Columns], N'$.statusMeaning') = N'archived';", batches[0]);
         Assert.DoesNotContain("UPDATE", script, StringComparison.Ordinal);
         Assert.DoesNotContain("[ops].[DataLocation] SET", script, StringComparison.Ordinal);
+        Assert.Empty(SqlServerMigrations.VariablesOf(script));
+    }
+
+    // 0010: the seed bundles are a host table the app reads and inserts but never updates or deletes, with the sources,
+    // the columns and the lengths the stores write, the check that a bundle names either its version or its upgrade draft,
+    // and every statement checking before it acts. The script changes no engine table and no security policy.
+    [Fact]
+    public void TheSeedBundleScriptMatchesTheStoresAndKeepsEveryBundleOnce()
+    {
+        SqlMigration migration = SqlServerMigrations.All.Single(m => m.Version == 10);
+        string script = Normalize(migration.Text);
+        Assert.Equal("0010-seed-bundle.sql", migration.Name);
+        IReadOnlyList<string> batches = SqlServerMigrations.SplitBatches(script);
+        Assert.Equal(3, batches.Count);
+        Assert.Contains("IF OBJECT_ID(N'[host].[SeedBundle]', N'U') IS NULL\n    CREATE TABLE [host].[SeedBundle]", batches[0]);
+        Assert.Contains("[SeedBundleId] varchar(" + RowStore.MaxIdLength + ") COLLATE Latin1_General_BIN2 NOT NULL CONSTRAINT [PK_SeedBundle] PRIMARY KEY", batches[0]);
+        Assert.Contains("[ConfigurationSetKey] varchar(" + Product.Engine.Core.Contract.ConfigurationKey.MaxLength + ") COLLATE Latin1_General_BIN2 NOT NULL", batches[0]);
+        Assert.Contains("CHECK ([Source] IN (" + string.Join(", ", SeedBundleSources.All.Select(s => "'" + s + "'")) + "))", batches[0]);
+        Assert.Contains("[ConfigurationDraftId] varchar(" + RowStore.MaxIdLength + ") COLLATE Latin1_General_BIN2 NULL", batches[0]);
+        Assert.Contains("[PresetKeys] nvarchar(" + SeedBundle.MaxPresetKeysLength + ") NOT NULL CONSTRAINT [CK_SeedBundle_PresetKeys] CHECK (ISJSON([PresetKeys]) = 1)", batches[0]);
+        Assert.Contains("[ContentHash] char(" + Product.Engine.Core.Canonical.CanonicalHash.HexLength + ") COLLATE Latin1_General_BIN2 NOT NULL", batches[0]);
+        Assert.Contains("[Content] nvarchar(max) NOT NULL CONSTRAINT [CK_SeedBundle_Content] CHECK (ISJSON([Content]) = 1)", batches[0]);
+        Assert.Contains("[StagedOn] datetime2(7) NOT NULL", batches[0]);
+        Assert.Contains("CHECK (([Source] = 'upgrade' AND [ConfigurationDraftId] IS NOT NULL AND [VersionNumber] IS NULL)", batches[0]);
+        Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'IX_SeedBundle_Set'", batches[1]);
+        Assert.Contains("CREATE INDEX [IX_SeedBundle_Set] ON [host].[SeedBundle] ([ConfigurationSetKey], [StagedOn]);", batches[1]);
+        Assert.Contains("GRANT SELECT, INSERT ON [host].[SeedBundle] TO [product_app];", batches[2]);
+        Assert.Contains("DENY UPDATE, DELETE ON [host].[SeedBundle] TO [product_app];", batches[2]);
+        Assert.DoesNotContain("GRANT UPDATE", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("GRANT DELETE", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SECURITY POLICY", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("[config].", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("[ops].", script, StringComparison.Ordinal);
         Assert.Empty(SqlServerMigrations.VariablesOf(script));
     }
 

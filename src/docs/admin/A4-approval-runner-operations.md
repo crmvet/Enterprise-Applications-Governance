@@ -1,6 +1,6 @@
 # Guide A4. Run the approval runner day to day
 
-- **Status:** 0.2 draft, 2026-11-23. Nothing here was run against a tenant. The runner's flows have not been imported anywhere; the outbox, its routes and the approval outcome endpoint are built and tested on the local server.
+- **Status:** 0.3 draft, 2026-11-27 (a request that asks only people who can no longer answer moves; a consent and a product role request never move, and a request also asked of someone who can still act stays). Nothing here was run against a tenant. The runner's flows have not been imported anywhere; the outbox, its routes and the approval outcome endpoint are built and tested on the local server.
 - **Guide set:** setup guides S1 to S7 and admin guides A1 to A4. Index: [README](../README.md).
 - **See also:** [admin.md](../admin.md), [concepts.md](../concepts.md); `src/adapters/azure/flows/README.md`; `src/adapters/azure/README.md`, "The approval runner"; `src/adapters/azure/sql/0005-approval-outbox.sql`.
 - **Open design questions that touch this guide:** none.
@@ -25,7 +25,7 @@ Two rules hold in every case below. An approval outcome is written only for the 
 | Place | What it shows | Who can see it |
 |---|---|---|
 | `get_approval_status` on the decision | Each Approval Record: the role or owner role asked, the outcome, the approver, the time of the answer, whether it counts (`countsTowardRequirement`), the separation rule that refused it, and what is still needed | Any product role |
-| The service's logs (Application Insights) | "Approval runner claimed N item(s) ... M item(s) needed no card. The refresh brought D decision(s) up to date: E record(s) expired, C cancelled, O opened." per poll; "More decisions have approval work due than one claim refreshes (N); the next claim goes on." when more than `Product:ApprovalRunner:MaxRefresh` (default 50) decisions are due at once; a warning that names the decision when a refresh did not run, and one when the engine could not list the approvals due; and "Approval runner released `<record ID>` (`<reason>`); attempts n, now `<state>`" per release. Reasons come from a closed list, so no text a person wrote reaches the log | Whoever the client lets read the logs |
+| The service's logs (Application Insights) | "Approval runner claimed N item(s) ... M item(s) needed no card. The refresh brought D decision(s) up to date: E record(s) expired, C canceled, O opened, V of them asked again because nobody first asked can answer any more." per poll; "More decisions have approval work due than one claim refreshes (N); the next claim goes on." when more than `Product:ApprovalRunner:MaxRefresh` (default 50) decisions are due at once; a warning that names the decision when a refresh did not run, and one when the engine could not list the approvals due; and "Approval runner released `<record ID>` (`<reason>`); attempts n, now `<state>`" per release. Reasons come from a closed list, so no text a person wrote reaches the log | Whoever the client lets read the logs |
 | The parent and child flows' run history | One parent run every five minutes, one child run per request, and why a child failed | The runner's owner |
 | The outbox table, `host.ApprovalOutbox` in Azure SQL | One row per Approval Record: state, attempts, card reference, run link, times. IDs only | Database principals with read rights; no product route lists it yet (open point 1) |
 
@@ -38,7 +38,7 @@ The outbox states:
 | `sent` | A card went out; the runner waits for the answer | `answered`, `expired`, `cancelled`, or back to `pending` on a release |
 | `answered` | The record holds an answer (approved, rejected or recommendation only) | Never changes again |
 | `expired` | The engine wrote expired on the record, which passed its Expires On, and opened a restart with a row of its own | Never changes again |
-| `cancelled` | The engine canceled the record: on a withdraw, or because the decision was accepted or rejected while the record was still pending | Never changes again |
+| `cancelled` | The engine canceled the record: on a withdraw, because the decision was accepted or rejected while the record was still pending, or because it moved the request to someone who can answer it (below). The outbox keeps no state of its own for a move | Never changes again |
 | `failed` | Given back as many times as `Product:ApprovalRunner:MaxAttempts` allows (default 3); no new card goes out | Nothing moves it yet (open point 2) |
 
 ## Situations
@@ -73,7 +73,7 @@ An answer given at or after Expires On that reaches the product before the engin
 
 ### An answer does not count
 
-`get_approval_status` shows `countsTowardRequirement` false. The engine counts an answer only from a person signed in as a user who holds the role the card asked for (for an owner role, a current Owner Assignment on the application), passes the separation rules in force, answered before Expires On, and has not already given a counting answer for the same requirement; `refusedBySeparationRuleKey` names a separation rule that refused it. An answer from an agent user, an agent identity or another non-user principal is stored as recommendation only. The engine opens a new request for the requirement in the same transaction, so a new card goes out on the next poll: make sure it reaches someone who holds the role. If no such person exists, the runner gives the request back with `no-approvers` (above).
+`get_approval_status` shows `countsTowardRequirement` false. The engine counts an answer only from a person signed in as a user who holds the role the card asked for (for an owner role, a current Owner Assignment on the application) and, for an owner role or a request by name, can still act, passes the separation rules in force, answered before Expires On, and has not already given a counting answer for the same requirement; `refusedBySeparationRuleKey` names a separation rule that refused it. An answer from an agent user, an agent identity or another non-user principal is stored as recommendation only. The engine opens a new request for the requirement in the same transaction, so a new card goes out on the next poll: make sure it reaches someone who holds the role. If no such person exists, the runner gives the request back with `no-approvers` (above).
 
 ### A rule needs more than one answer
 
@@ -81,7 +81,19 @@ A rule with Minimum Count above 1 gets that many requests and cards, and "everyo
 
 ### A decision settled while cards were still out
 
-When the decision is accepted or rejected, the engine cancels the records still pending in the same transaction, which settles their outbox rows as `cancelled`. Their cards stay in the action center (below); an answer on one of them is refused with 409.
+When the decision is accepted or rejected, the engine cancels the records still pending in the same transaction, which settles their outbox rows as `cancelled`. Their cards stay in the action center (below); an answer on one of them is refused with 409. When the rejected decision is the one a request's submit opened, the same transaction also sends the intake or change request back to its requester's or creator's draft, or discards the configuration draft. Nothing in the runner changes for that: the person revises the draft and submits again, which opens a new decision with new requests and new outbox rows.
+
+### The person asked can no longer answer
+
+When an owner can no longer act (their confirmed leave date has come, or their account is disabled or deleted), the engine cancels each open request that asks only people who can no longer act, and asks it again of the deputy or another holder of the role who can. A consent and a product role request are never moved, and a request nobody else can answer stays open (the decision page says so). For the runner this means:
+
+1. **The claim moves first.** Each claim's refresh has the engine move such a request before it leases anything, so no card goes to a person who can no longer act. The refresh counts the moves as `movedRecords`; they are also counted in `cancelledRecords` and `openedRecords`. One commit cancels the old request and opens the new one, so the old outbox row settles as `cancelled` and the new request gets its own `pending` row.
+2. **The new card says why,** in fixed words: "This request is asked again, because the person first asked can no longer answer it." It never gives a date or a cause.
+3. **Who the card asks.** For an owner role, the people the engine recorded it asked when it opened the request, less anyone who can no longer act and anyone whose answer already counts. When no set is stored, or everyone who can act already counts, it falls back to the role's holders who can act, else its deputies who can act.
+4. **The first card cannot be withdrawn,** because the Approvals connector has no cancel. An answer on it is refused with 409, and the message names the request opened in its place. The child flow does not give the request back for a 409.
+5. **An answer relayed from someone who can no longer act never counts.** For an owner role or a request by name, the outcome route judges the person on the day they answered (`respondedOn`): an answer given before the leave date counts as usual; one given after is recorded as from someone who does not hold the role, and the engine asks again.
+
+The runner's side of this is tested through a stand-in for the runner, not with a real card.
 
 ### Old cards in the action center
 

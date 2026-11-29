@@ -22,7 +22,7 @@ public sealed class AuthorizationFact
         ActorKindMeaning actorKind,
         PrincipalKind principalKind,
         bool attesterHoldsRole = false,
-        bool answeredOnConfirmationCard = false)
+        bool attestedByThePerson = false)
     {
         if (string.IsNullOrEmpty(factId))
         {
@@ -42,13 +42,13 @@ public sealed class AuthorizationFact
         ActorKind = actorKind;
         PrincipalKind = principalKind;
         AttesterHoldsRole = attesterHoldsRole;
-        AnsweredOnConfirmationCard = answeredOnConfirmationCard;
+        AttestedByThePerson = attestedByThePerson;
     }
 
     // The Evidence Link row (O20).
     public string FactId { get; }
 
-    // itsm-step (a client-built step, a workload principal) or attestation (a person on a confirmation card).
+    // itsm-step (a client-built step, a workload principal) or attestation (a person who attests it themselves).
     public AuthorizationFactSourceKind SourceKind { get; }
 
     // Authorized, not authorized or cancelled, as the ITSM tool or the attester reports it.
@@ -64,13 +64,31 @@ public sealed class AuthorizationFact
 
     public PrincipalKind PrincipalKind { get; }
 
-    // For an attestation: the person held an attester role when answering (supplied from the approval runner's record).
+    // For an attestation: the person held an attester role when attesting (the runtime checks it when the fact is
+    // written, and the write is refused without it).
     public bool AttesterHoldsRole { get; }
 
-    // For an attestation: it was answered on a confirmation card through the approval runner (document 25, rule 4).
-    // A proposal of this build: document 25 names the card but lists no field for it, and without the field the engine
-    // could not tell a card answer from a row any client wrote. Absent means no card, so the attestation never counts.
-    public bool AnsweredOnConfirmationCard { get; }
+    // For an attestation: the person wrote it themselves on the product's person entry, the web app, as an approval
+    // answer is written on the decision page (D-38; document 25, B25-26). It replaces the confirmation card field of an
+    // earlier build: without it the engine could not tell the person's own attestation from a row another writer made.
+    // Absent means no, so the attestation never counts.
+    public bool AttestedByThePerson { get; }
+
+    // The fact as OP-14's wire input takes it (input.facts), so the runtime passes stored facts through the same reader.
+    public JsonTreeNode ToJson()
+    {
+        return new WireWriter()
+            .Add("factId", FactId)
+            .Add("sourceKind", EngineContract.AuthorizationFactSourceKinds.ToWire(SourceKind))
+            .Add("state", EngineContract.AuthorizationStates.ToWire(State))
+            .Add("hasEvidenceUrl", HasEvidenceUrl)
+            .Add("reportedOnUtc", (DateTime?)ReportedOnUtc)
+            .Add("actorKind", EngineContract.ActorKindMeanings.ToWire(ActorKind))
+            .Add("principalKind", EngineContract.PrincipalKinds.ToWire(PrincipalKind))
+            .Add("attesterHoldsRole", AttesterHoldsRole)
+            .Add("attestedByThePerson", AttestedByThePerson)
+            .Build();
+    }
 
     internal static AuthorizationFact FromJson(WireObject wire)
     {
@@ -83,7 +101,7 @@ public sealed class AuthorizationFact
             wire.Contract("actorKind", EngineContract.ActorKindMeanings),
             wire.Contract("principalKind", EngineContract.PrincipalKinds),
             wire.Bool("attesterHoldsRole", false),
-            wire.Bool("answeredOnConfirmationCard", false));
+            wire.Bool("attestedByThePerson", false));
     }
 }
 
@@ -138,7 +156,7 @@ public sealed class LinkedAuthorizationRequest
             "actorKind",
             "principalKind",
             "attesterHoldsRole",
-            "answeredOnConfirmationCard"))
+            "attestedByThePerson"))
         {
             AuthorizationFact parsed = AuthorizationFact.FromJson(fact);
             if (facts.Any(f => string.Equals(f.FactId, parsed.FactId, StringComparison.Ordinal)))
@@ -211,9 +229,9 @@ public sealed class LinkedAuthorizationResult : IOperationPayload
 }
 
 // OP-14 Evaluate linked-mode authorization (document 25, section 5.15). Backs the missing-approval flag in linked mode
-// (OP-04) and the check step. Working default, 28 Q22: the client's ITSM tool reports the authorization state through
-// a client-built step; where no step exists, the change manager attests on a confirmation card; a recorded external
-// change number alone never counts (D-08).
+// (OP-04) and the check step. Working default, 28 Q22, as D-38 moves the answer to the web page: the client's ITSM tool
+// reports the authorization state through a client-built step; where no step exists, a person who holds an attester
+// role attests it on the change page; a recorded external change number alone never counts (D-08).
 //
 // WORKING DEFAULT (open design question 12): an itsm-step fact counts only from a workload principal with actor kind
 // pipeline. That workload would hold the proposed authorization-reporter role through a workload grant (C42).
@@ -272,9 +290,9 @@ public static class LinkedAuthorizationOperation
         }
         else
         {
-            // Rule 4: an attestation counts only from a person signed in as a user, answered on a confirmation card
-            // through the approval runner, holding an attester role.
-            if (!ai && (!ContractFacts.IsPerson(fact.ActorKind) || !ContractFacts.CanApprove(fact.PrincipalKind) || !fact.AnsweredOnConfirmationCard))
+            // Rule 4: an attestation counts only from a person signed in as a user, who attested it themselves on the
+            // person entry (D-38), holding an attester role.
+            if (!ai && (!ContractFacts.IsPerson(fact.ActorKind) || !ContractFacts.CanApprove(fact.PrincipalKind) || !fact.AttestedByThePerson))
             {
                 codes.Add(ReasonCodes.AuthorizationWrongSource);
             }
@@ -345,6 +363,23 @@ public static class LinkedAuthorizationOperation
             }
         }
 
+        // Rule 5a, a proposal of this build (security review of wave 5; document 25, B25-26): the attester attests
+        // where no change tool step reports (28 Q22). Once a counting ITSM step fact exists, the change tool's report
+        // decides: an attestation that says authorized does not count, so an attester can never turn the change tool's
+        // not authorized or canceled into authorized. An attestation that removes the authorization still counts: the
+        // engine never guesses in favor.
+        if (counting.Any(f => f.SourceKind == AuthorizationFactSourceKind.ItsmStep))
+        {
+            foreach (AuthorizationFact attested in counting.Where(f => f.SourceKind == AuthorizationFactSourceKind.Attestation && f.State == AuthorizationState.Authorized).ToList())
+            {
+                counting.Remove(attested);
+                ignored.Add(new IgnoredAuthorizationFact(attested.FactId, ReasonCodes.AuthorizationStepReports));
+                reasons.Add(new Reason(ReasonCodes.AuthorizationStepReports, ReasonCatalog.Get(ReasonCodes.AuthorizationStepReports).DefaultSeverity, Explain(ReasonCodes.AuthorizationStepReports, attested, request.AttesterRoleKeys.Count > 0, asOfUtc), FactEntity, attested.FactId));
+            }
+
+            ignored = ignored.OrderBy(f => f.FactId, StringComparer.Ordinal).ToList();
+        }
+
         // Rule 5: the latest counting fact by Reported On decides. At the same moment, a fact that removes the
         // authorization wins over one that grants it, then the larger fact ID: the engine never guesses in favor.
         AuthorizationFact? deciding = counting
@@ -385,6 +420,8 @@ public static class LinkedAuthorizationOperation
             case ReasonCodes.AuthorizationReportedLater:
                 return who + " is dated " + fact.ReportedOnUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + ", after the moment of this evaluation ("
                     + asOfUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + "), so it does not authorize the change.";
+            case ReasonCodes.AuthorizationStepReports:
+                return who + " is an attestation that says authorized, and the change tool's step has reported on this change, so the step's report decides.";
             case ReasonCodes.AuthorizationAiNotCounted:
                 return who + " was recorded by " + EngineContract.ActorKindMeanings.ToWire(fact.ActorKind) + " (" + EngineContract.PrincipalKinds.ToWire(fact.PrincipalKind) + "), and an AI client or agent identity never authorizes a change.";
             case ReasonCodes.AuthorizationNoEvidence:
@@ -392,7 +429,7 @@ public static class LinkedAuthorizationOperation
             case ReasonCodes.AuthorizationWrongSource:
                 return fact.SourceKind == AuthorizationFactSourceKind.ItsmStep
                     ? who + " is an ITSM step fact from " + EngineContract.ActorKindMeanings.ToWire(fact.ActorKind) + " (" + EngineContract.PrincipalKinds.ToWire(fact.PrincipalKind) + "); only a pipeline workload principal reports one."
-                    : who + " is an attestation that did not come from a person signed in as a user on a confirmation card, so it does not count.";
+                    : who + " is an attestation that the person did not write themselves, signed in as a user, so it does not count.";
             default:
                 return anyAttesterRole
                     ? who + " is an attestation by a person who did not hold an attester role, so it does not count."

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-step-without-grant-refused",
+  "description": "A pipeline that holds only the deployment recorder grant reports a change's authorization. Only a current grant of the authorization reporter role lets a workload report one (RA-07), so the write is refused.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-pipeline-1",
+      "principalKind": "service-principal",
+      "actorKind": "pipeline",
+      "roleKeys": [
+        "deployment-recorder"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Change tool report: authorized",
+      "evidenceLevel": "as-reported",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "itsm-step",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "change-manager"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "actor.workload-grant-missing",
+        "severity": "error",
+        "ref": "authorization-reporter"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

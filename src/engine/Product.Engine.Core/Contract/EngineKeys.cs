@@ -72,6 +72,12 @@ public static class EngineKeys
     // section 4.8: "recorded as a configuration change decision"). V32 already names the same key.
     public const string ConfigurationChangeDecisionType = "configuration-change";
 
+    // C46 Discard Reason, text(20) (document 21, C46: withdrawn, rejected, expired or rebase conflict): the model values
+    // the engine writes when a person withdraws a draft, and when the engine discards a submitted draft whose change
+    // decision is rejected (document 25, B25-26). The person's typed reason goes on the withdrawn decision's Reason.
+    public const string DiscardReasonWithdrawn = "withdrawn";
+    public const string DiscardReasonRejected = "rejected";
+
     // WORKING DEFAULT (open design question 1), WORKING DEFAULT (open design question 12): the workload role the
     // approval runner holds through a workload grant (document 26, section 3.4). G-06 lets only its holder write an
     // approval outcome. The row must be active and flagged Is Workload Role, or nobody can write an outcome.
@@ -81,6 +87,26 @@ public static class EngineKeys
     // pipeline's workload identity holds through a workload grant to record deployments (document 26, section 3.4). The
     // engine runtime names a caller holding it a pipeline, and the record step needs it (RA-07).
     public const string DeploymentRecorderRole = "deployment-recorder";
+
+    // WORKING DEFAULT (open design question 1), WORKING DEFAULT (open design question 12): the workload role the change
+    // tool's step holds through a workload grant to report a linked change's authorization (document 25, OP-14; document
+    // 23, P03 linked mode). Adopted in Balanced with linked change mode (document 25, B25-26).
+    public const string AuthorizationReporterRole = "authorization-reporter";
+
+    // Linked change mode (document 25, OP-14 and B25-26): the C04 setting whose most specific row on the portfolio path
+    // gives the mode a change is created with (28 Q2), the C37 link kind an authorization fact carries (category evidence,
+    // tool itsm), and the role that attests where no change tool step reports, beside the accountable holder of change
+    // authorization in scope (28 Q22: the change manager attests).
+    public const string ChangeManagementModeSetting = "change-management-mode";
+    public const string ItsmAuthorizationLinkKind = "itsm-authorization";
+    public const string ChangeManagerRole = "change-manager";
+
+    // The configured review trigger (document 23, P04 step 1; document 25, B25-26): a review the engine opens from a
+    // counted tier answer has the O21 Trigger meaning tier answer trigger, and falls due the setting's number of days after
+    // the person's day, as a requested review does (14 when a configuration lacks the setting).
+    public const string TierAnswerTrigger = "tier-answer-trigger";
+    public const string ReviewRequestDueDays = "review-request-due-days";
+    public const int ReviewRequestDueDaysDefault = 14;
 
     // WORKING DEFAULT (open design question 1): the role that performs an erasure (document 26, sections 5.3 and 9.5:
     // "Erasure is a recorded decision performed by a platform admin").
@@ -109,6 +135,11 @@ public static class EngineKeys
 
     // The Client App label the engine stamps on the rows its scheduled work writes.
     public const string EngineClientApp = "Due-state refresh";
+
+    // The draft reason of the one upgrade draft the engine creates (document 21, section 4.9; document 26, B26-23), and the
+    // client app the upgrade-configuration command names as performer.
+    public const string UpgradeDraftReason = "upgrade";
+    public const string UpgradeClientApp = "upgrade-configuration command";
 
     // WORKING DEFAULT (open design question 1): a person runs the refresh now only with the platform admin role
     // (PlatformAdminRole), as the platform admin runs the owner check and the gap check.

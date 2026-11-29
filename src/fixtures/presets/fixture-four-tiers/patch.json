@@ -1,0 +1,458 @@
+{
+  "$comment": [
+    "Overlays apply after the full preset's wildcards expand, so each wildcard row with tierKey * has its own tier 4 row here.",
+    "Every row is a copy of a tier 3 row of Balanced with tier 4 in its key, label and tierKey."
+  ],
+  "schemaVersion": "1.0",
+  "manifest": {
+    "kind": "patch",
+    "presetKey": "fixture-four-tiers",
+    "presetKind": "overlay",
+    "extends": null,
+    "conflictsWith": []
+  },
+  "operations": [
+    {
+      "op": "upsert",
+      "entity": "tier",
+      "key": "tier-4",
+      "values": {
+        "label": "Tier 4",
+        "rank": 4,
+        "description": "Fixture tier: runs a regulated or safety-critical process, or holds special category data at scale."
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "data-use-tier-4-data-owner",
+      "values": {
+        "label": "Tier 4 data use: data owner",
+        "decisionTypeKey": "data-use",
+        "tierKey": "tier-4",
+        "subjectKind": "business-application",
+        "approverOwnerRoleKey": "data-owner",
+        "approvalMode": "everyone-must-approve",
+        "timeoutDays": 10,
+        "requiresTypedReason": true
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "data-use-tier-4-security",
+      "values": {
+        "label": "Tier 4 data use: security reviewer",
+        "decisionTypeKey": "data-use",
+        "tierKey": "tier-4",
+        "subjectKind": "business-application",
+        "approverRoleKey": "security-reviewer",
+        "approvalMode": "everyone-must-approve",
+        "timeoutDays": 10,
+        "requiresTypedReason": true
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "tier-tier-4-platform-admin",
+      "values": {
+        "label": "Tier 4: platform admin confirms the tier",
+        "decisionTypeKey": "tier",
+        "tierKey": "tier-4",
+        "approverRoleKey": "platform-admin",
+        "approvalMode": "everyone-must-approve",
+        "timeoutDays": 10
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "tier-tier-4-security",
+      "values": {
+        "label": "Tier 4: security reviewer agrees the tier",
+        "decisionTypeKey": "tier",
+        "tierKey": "tier-4",
+        "approverRoleKey": "security-reviewer",
+        "approvalMode": "everyone-must-approve",
+        "timeoutDays": 10,
+        "requiresTypedReason": true
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "change-auth-tier-4",
+      "values": {
+        "label": "Change manager authorizes tier 4",
+        "decisionTypeKey": "change-authorization",
+        "tierKey": "tier-4",
+        "approverRoleKey": "change-manager",
+        "approvalMode": "first-to-respond",
+        "minimumCount": 1,
+        "timeoutDays": 5,
+        "requiresTypedReason": true
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "change-auth-tier-4-emergency",
+      "values": {
+        "label": "Change manager authorizes a tier 4 emergency",
+        "decisionTypeKey": "change-authorization",
+        "tierKey": "tier-4",
+        "changeTypeKey": "emergency",
+        "approverRoleKey": "change-manager",
+        "approvalMode": "first-to-respond",
+        "timeoutDays": 2,
+        "requiresTypedReason": true
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "go-live-tier-4-owner",
+      "values": {
+        "label": "Tier 4 go-live: business owner first",
+        "decisionTypeKey": "go-live",
+        "tierKey": "tier-4",
+        "approverOwnerRoleKey": "business-owner",
+        "approvalMode": "sequential",
+        "sequence": 1,
+        "timeoutDays": 5
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "go-live-tier-4-security",
+      "values": {
+        "label": "Tier 4 go-live: then security",
+        "decisionTypeKey": "go-live",
+        "tierKey": "tier-4",
+        "approverRoleKey": "security-reviewer",
+        "approvalMode": "sequential",
+        "sequence": 2,
+        "timeoutDays": 5,
+        "requiresTypedReason": true
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-4-a",
+      "values": {
+        "label": "Tier 4 change: accountable",
+        "decisionTypeKey": "change-authorization",
+        "tierKey": "tier-4",
+        "letter": "accountable",
+        "roleKey": "change-manager"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-4-c",
+      "values": {
+        "label": "Tier 4 change: consulted",
+        "decisionTypeKey": "change-authorization",
+        "tierKey": "tier-4",
+        "letter": "consulted",
+        "ownerRoleKey": "business-owner"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-4-s",
+      "values": {
+        "label": "Tier 4 change: AI drafts",
+        "decisionTypeKey": "change-authorization",
+        "tierKey": "tier-4",
+        "letter": "supports"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-4-emergency-a",
+      "values": {
+        "label": "Tier 4 emergency: accountable",
+        "decisionTypeKey": "change-authorization",
+        "tierKey": "tier-4",
+        "changeTypeKey": "emergency",
+        "letter": "accountable",
+        "roleKey": "change-manager"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "documentation-requirement",
+      "key": "runbook-tier-4",
+      "values": {
+        "label": "Tier 4 runbook",
+        "documentTypeKey": "runbook",
+        "tierKey": "tier-4",
+        "fromStageKey": "change-and-release"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "documentation-requirement",
+      "key": "adr-tier-4",
+      "values": {
+        "label": "Tier 4 architecture decision record",
+        "documentTypeKey": "architecture-decision-record",
+        "tierKey": "tier-4",
+        "fromStageKey": "design-and-review"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "documentation-requirement",
+      "key": "support-guide-tier-4",
+      "values": {
+        "label": "Tier 4 support guide",
+        "documentTypeKey": "support-guide",
+        "tierKey": "tier-4",
+        "fromStageKey": "operate"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "design-adr-tier-4",
+      "values": {
+        "label": "Architecture decision recorded",
+        "gateKey": "design",
+        "tierKey": "tier-4",
+        "requirementKind": "document-current",
+        "requiredDocumentTypeKey": "architecture-decision-record"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "go-live-runbook-tier-4",
+      "values": {
+        "label": "Runbook current",
+        "gateKey": "go-live",
+        "tierKey": "tier-4",
+        "requirementKind": "document-current",
+        "requiredDocumentTypeKey": "runbook"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "go-live-security-tier-4",
+      "values": {
+        "label": "Security review done",
+        "gateKey": "go-live",
+        "tierKey": "tier-4",
+        "requirementKind": "review-done",
+        "requiredReviewTypeKey": "security-review"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "go-live-data-owner-tier-4",
+      "values": {
+        "label": "A data owner is named",
+        "gateKey": "go-live",
+        "tierKey": "tier-4",
+        "requirementKind": "owner-assigned",
+        "requiredOwnerRoleKey": "data-owner",
+        "guidelineKey": "g2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "design-data-uses-declared-tier-4",
+      "values": {
+        "label": "Data uses are declared",
+        "gateKey": "design",
+        "tierKey": "tier-4",
+        "requirementKind": "data-uses-declared",
+        "guidelineKey": "g2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "design-data-uses-decided-tier-4",
+      "values": {
+        "label": "Data uses are decided",
+        "gateKey": "design",
+        "tierKey": "tier-4",
+        "requirementKind": "data-uses-decided",
+        "requiredDecisionTypeKey": "data-use",
+        "guidelineKey": "g2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-policy",
+      "key": "gp-development-tier-4",
+      "values": {
+        "label": "Development is not governed",
+        "tierKey": "tier-4",
+        "changeTypeKey": "*",
+        "targetStageKey": "development",
+        "gateLevel": "off"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-policy",
+      "key": "gp-test-tier-4",
+      "values": {
+        "label": "Test: flag",
+        "tierKey": "tier-4",
+        "changeTypeKey": "*",
+        "targetStageKey": "test",
+        "gateLevel": "flag"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-policy",
+      "key": "gp-prod-tier-4",
+      "values": {
+        "label": "Production tier 4: enforce",
+        "tierKey": "tier-4",
+        "changeTypeKey": "*",
+        "targetStageKey": "production",
+        "gateLevel": "enforce",
+        "failMode": "fail-closed"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-policy",
+      "key": "gp-emergency-test-tier-4",
+      "values": {
+        "label": "Emergency in test: record",
+        "tierKey": "tier-4",
+        "changeTypeKey": "emergency",
+        "targetStageKey": "test",
+        "gateLevel": "record"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-policy",
+      "key": "gp-emergency-prod-tier-4",
+      "values": {
+        "label": "Emergency in production, tier 4",
+        "tierKey": "tier-4",
+        "changeTypeKey": "emergency",
+        "targetStageKey": "production",
+        "gateLevel": "flag",
+        "emergencyRule": {
+          "passWithoutApproval": true,
+          "approvalDueWorkingDays": 2,
+          "reviewTypeKey": "post-change"
+        }
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "review-cadence",
+      "key": "owner-check-tier-4",
+      "values": {
+        "label": "Owner check, tier 4",
+        "reviewTypeKey": "owner-check",
+        "tierKey": "tier-4",
+        "intervalDays": 90,
+        "leadDays": 14,
+        "escalateAfterDays": 7
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "review-cadence",
+      "key": "tier-check-tier-4",
+      "values": {
+        "label": "Tier check",
+        "reviewTypeKey": "tier-check",
+        "tierKey": "tier-4",
+        "intervalDays": 365,
+        "leadDays": 14,
+        "escalateAfterDays": 14
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "review-cadence",
+      "key": "access-check-tier-4",
+      "values": {
+        "label": "Access check, tier 4",
+        "reviewTypeKey": "access-check",
+        "tierKey": "tier-4",
+        "intervalDays": 90,
+        "leadDays": 14,
+        "escalateAfterDays": 7
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "review-cadence",
+      "key": "benefit-tier-4",
+      "values": {
+        "label": "Benefit review",
+        "reviewTypeKey": "benefit",
+        "tierKey": "tier-4",
+        "intervalDays": 365,
+        "leadDays": 30,
+        "escalateAfterDays": 30
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "separation-rule",
+      "key": "no-self-approval-tier-4",
+      "values": {
+        "label": "No self-approval at tier 4",
+        "ruleKind": "approver-differs",
+        "tierKey": "tier-4",
+        "mustDifferFrom": "proposer",
+        "enforcement": "refuse"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "data-change/critical-system",
+      "values": {
+        "label": "Critical system",
+        "answerText": "Changes data in a system that runs a regulated or safety-critical process",
+        "impliedTierKey": "tier-4",
+        "triggers": {
+          "reviewTypeKeys": [
+            "architecture",
+            "security-review"
+          ]
+        }
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "sensitivity/special-category",
+      "values": {
+        "label": "Special category",
+        "answerText": "Special category or regulated personal data at scale",
+        "impliedTierKey": "tier-4",
+        "triggers": {
+          "reviewTypeKeys": [
+            "architecture"
+          ]
+        }
+      }
+    }
+  ]
+}

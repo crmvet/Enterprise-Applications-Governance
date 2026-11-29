@@ -1,0 +1,511 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
+using Product.Azure.Host.Seeding;
+using Product.Azure.Server;
+using Product.Azure.Stores;
+using Product.Azure.Stores.Sqlite;
+using Product.Engine.Core.Canonical;
+using Product.Engine.Core.Contract;
+using Product.Engine.Runtime.Ports;
+using Product.Mcp.Core.Json;
+using Xunit;
+
+namespace Product.Azure.Tests;
+
+// The local server's install commands on a SQLite file: bootstrap (version 1 of an install, accepted by the person named,
+// with the command as performer) and upgrade-configuration (the comparison with the presets this build ships), and the
+// seed bundles they and the seed command keep. No HTTP route reaches either command.
+public sealed class ServerCommandTests
+{
+    private const string Decider = "00000000-0000-4000-8000-000000000231";
+
+    [Fact]
+    public void BootstrapRefusesAStoreWithAVersion()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(0, Run(ServerCommands.Seed, file, out string seeded, "--validated-on", "2026-11-22"));
+            Assert.Contains("version 1", seeded, StringComparison.Ordinal);
+            string before = Dump(file);
+
+            Assert.Equal(1, Run(ServerCommands.Bootstrap, file, out string refused, "--preset", "balanced", "--binding", TestPaths.DemoBinding, "--decider", Decider));
+            Assert.Contains("already has a configuration version in force", refused, StringComparison.Ordinal);
+            Assert.Equal(before, Dump(file));
+            using SqliteProductStore store = Open(file);
+            SeedBundle kept = Assert.Single(store.SeedBundles("working-set"));
+            Assert.Equal(SeedBundleSources.Seed, kept.Source);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // An install binds roles and nothing else (document 21, section 4.8): the demo's seed patch also carries draft
+    // operations, so the engine refuses it as a client binding patch, and the command removes the group references it
+    // recorded for it. Nothing is written.
+    [Fact]
+    public void TheBootstrapCommandRefusesABindingWithDraftOperationsAndWritesNothing()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(1, Run(ServerCommands.Bootstrap, file, out string output, "--preset", "balanced", "--binding", TestPaths.DemoBinding, "--decider", Decider));
+            Assert.Contains("Nothing was written", output, StringComparison.Ordinal);
+            using SqliteProductStore store = Open(file);
+            Assert.False(store.HasInForceVersion);
+            Assert.Empty(store.Query(RowQuery.For("decision")));
+            Assert.Empty(store.Query(RowQuery.For("principal-reference")));
+            Assert.Empty(store.SeedBundles("working-set"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // The bootstrap command installs version 1 with the client binding patch (security review of wave 5): each
+    // bound group gets its Principal Reference (kind group) first, the engine binds the product roles to the groups, and
+    // the web app then works with the bound roles at once. A person in no bound group holds no role.
+    [Fact]
+    public async Task BootstrapThenTheWebAppWorksWithTheBoundRoles()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            string binding = BindingOnly(folder);
+            Assert.Equal(0, Run(ServerCommands.Bootstrap, file, out string output, "--preset", "balanced", "--binding", binding, "--decider", Decider));
+            Assert.Contains("Bootstrapped working-set version 1", output, StringComparison.Ordinal);
+            Assert.Contains("Bound the product roles to ", output, StringComparison.Ordinal);
+            Assert.Contains("recorded the Principal Reference of ", output, StringComparison.Ordinal);
+
+            using (SqliteProductStore store = Open(file))
+            {
+                Assert.Equal(1, store.ProbeInForceVersion()!.VersionNumber);
+                StoredRow requesters = store.Query(RowQuery.For("role-group-binding")).Single(b => b.Text("entraGroupObjectId") == Personas.RequesterGroup);
+                Assert.Equal("requester", requesters.Text("roleKey"));
+                StoredRow group = store.Query(RowQuery.For("principal-reference")).Single(r => r.Text("entraObjectId") == Personas.ConfigurationAdminGroup);
+                Assert.Equal("group", group.Text("principalKind"));
+                Assert.Equal(SeedBundleSources.Bootstrap, Assert.Single(store.SeedBundles("working-set")).Source);
+            }
+
+            SqliteConnection.ClearAllPools();
+            await using (ProductTestHost host = ProductTestHost.Start(new HostSettings { DatabaseFile = file, Seed = false }))
+            {
+                Assert.Contains("platform-admin", await Roles(host, Personas.OwenWeb));
+                string[] priya = await Roles(host, Personas.PriyaWeb);
+                Assert.Contains("requester", priya);
+                Assert.Contains("maker", priya);
+                Assert.Contains("reader", await Roles(host, Personas.MateoWeb));
+
+                // The configuration admin makes the second change through an ordinary draft; a requester cannot.
+                const string Change = "{\"operations\":[{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-2\",\"values\":{\"label\":\"Tier 2: department\"}}],"
+                    + "\"baseVersionNumber\":1,\"proposalRationale\":\"The department tier gets its name.\"}";
+                JsonNode admin = await host.Call(Personas.AllRoles, "propose_configuration_change", Change);
+                Assert.True(admin["ok"]!.GetValue<bool>(), admin.ToJsonString());
+                JsonNode requester = await host.Call(Personas.Priya, "propose_configuration_change", Change);
+                Assert.False(requester["ok"]!.GetValue<bool>(), requester.ToJsonString());
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    [Fact]
+    public void BootstrapNeedsThePresetTheBindingAndTheDecider()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(1, Run(ServerCommands.Bootstrap, file, out string noDecider, "--preset", "balanced", "--binding", TestPaths.DemoBinding));
+            Assert.Contains("needs --preset, --binding and --decider", noDecider, StringComparison.Ordinal);
+            Assert.Equal(1, Run(ServerCommands.Bootstrap, file, out string noFile, "--preset", "balanced", "--binding", Path.Combine(folder, "missing.json"), "--decider", Decider));
+            Assert.Contains("does not exist", noFile, StringComparison.Ordinal);
+            Assert.False(File.Exists(file));
+            Assert.Contains("bootstrap ", ServerCommands.Usage, StringComparison.Ordinal);
+            Assert.Contains("upgrade-configuration", ServerCommands.Usage, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // The engine's bootstrap through the install work: version 1 from the preset, the configuration change decision
+    // accepted by the person named, the command as the client app of every write, and the seed bundle kept, which is the
+    // preset composed and nothing else. The decider never signed in, so the bootstrap's Audit Entry also says who ran
+    // the command and that the decider was named (security review of wave 5). A second bootstrap is refused and keeps
+    // nothing more.
+    [Fact]
+    public void ABootstrapWritesVersionOneDecidedByThePersonNamedAndKeepsItsSeed()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            using SqliteProductStore store = Open(Path.Combine(folder, "product.db"));
+            InstallOutcome outcome = ProductInstall.Bootstrap(store, DemoSeed.Catalog, "balanced", null, null, Decider.ToUpperInvariant(), DemoSeed.Start, "operating system account installer@build-01");
+            Assert.True(outcome.Succeeded, string.Join("\n", outcome.Lines));
+            Assert.Equal(InstallOutcome.Bootstrapped, outcome.Outcome);
+
+            InForceVersion probe = store.ProbeInForceVersion()!;
+            Assert.Equal(1, probe.VersionNumber);
+            StoredRow decision = store.Get("decision", outcome.Engine!.RowId!)!;
+            Assert.Equal("accepted", decision.Text("statusMeaning"));
+            Assert.Equal("configuration-change", decision.Text("decisionType"));
+            Assert.Equal(Decider, decision.Text("decider"));
+            IReadOnlyList<StoredRow> audit = store.Query(RowQuery.For("audit-entry"));
+            Assert.NotEmpty(audit);
+            Assert.All(audit, a => Assert.Equal(ProductInstall.BootstrapClientApp, a.Text("clientApp")));
+            StoredRow activated = Assert.Single(audit, a => a.Text("operation") == "configuration-activated");
+            JsonTreeNode values = activated.Column("changedValuesJson")!;
+            Assert.Equal("operating system account installer@build-01", Js.Text(values, "installOperator"));
+            Assert.Equal(Decider, Js.Text(values, "decider"));
+            Assert.Equal(true, Js.Flag(values, "deciderNamedNotSignedIn"));
+            Assert.Contains(outcome.Lines, l => l.Contains("(named, not signed in)", StringComparison.Ordinal) && l.Contains("run by operating system account installer@build-01", StringComparison.Ordinal));
+
+            SeedBundle kept = Assert.Single(store.SeedBundles(probe.ConfigurationSetKey));
+            Assert.Equal(SeedBundleSources.Bootstrap, kept.Source);
+            Assert.Equal(1, kept.VersionNumber);
+            Assert.Equal(new[] { "balanced" }, kept.PresetKeys);
+            Assert.Equal(DemoSeed.Start, kept.StagedOnUtc);
+            Assert.Equal(ProductSeedBundles.Compose(DemoSeed.Catalog, probe.ConfigurationSetKey, "balanced", null, SeedBundleSources.Seed, 1, null, DemoSeed.Start).ContentHash, kept.ContentHash);
+            Assert.Contains(outcome.Lines, l => l.Contains("Decided by " + Decider, StringComparison.Ordinal));
+
+            InstallOutcome again = ProductInstall.Bootstrap(store, DemoSeed.Catalog, "balanced", null, null, Decider);
+            Assert.False(again.Succeeded);
+            Assert.Equal(InstallOutcome.Refusal, again.Outcome);
+            Assert.Single(store.SeedBundles(probe.ConfigurationSetKey));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // What cannot be version 1 is refused before anything is written: a decider that is not an Entra object ID, an unknown
+    // preset, an overlay given as the full preset, and a binding that gives a group a workload role.
+    [Fact]
+    public void TheBootstrapRefusesWhatCannotBeVersionOne()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            using SqliteProductStore store = Open(Path.Combine(folder, "product.db"));
+            Assert.Equal(InstallOutcome.Refusal, ProductInstall.Bootstrap(store, DemoSeed.Catalog, "balanced", null, null, "not-an-object-id").Outcome);
+            Assert.Equal(InstallOutcome.Invalidity, ProductInstall.Bootstrap(store, DemoSeed.Catalog, "no-such-preset", null, null, Decider).Outcome);
+            Assert.Equal(InstallOutcome.Invalidity, ProductInstall.Bootstrap(store, DemoSeed.Catalog, "small-team", null, null, Decider).Outcome);
+            JsonTreeNode workloadByGroup = CanonicalJson.Parse("[{\"op\":\"upsert\",\"entity\":\"role-group-binding\",\"key\":\"runner-group\",\"values\":{\"label\":\"runner group\","
+                + "\"roleKey\":\"approval-writer\",\"entraGroupObjectId\":\"" + Personas.RequesterGroup + "\",\"bindingMethod\":\"entra-app-role-assignment\",\"bindingDetail\":\"App role approval-writer\"}}]");
+            InstallOutcome invalid = ProductInstall.Bootstrap(store, DemoSeed.Catalog, "balanced", null, workloadByGroup, Decider);
+            Assert.Equal(InstallOutcome.Invalidity, invalid.Outcome);
+            Assert.Contains(invalid.Lines, l => l.Contains("workload role", StringComparison.Ordinal));
+            Assert.False(store.HasInForceVersion);
+            Assert.Empty(store.Query(RowQuery.For("audit-entry")));
+            Assert.Empty(store.SeedBundles("working-set"));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // A store seeded by this build came from this build's presets: the upgrade finds nothing to do, with or without
+    // --dry-run, and writes nothing.
+    [Fact]
+    public void UpgradeDryRunWritesNothing()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(0, Run(ServerCommands.Seed, file, out _, "--validated-on", "2026-11-22"));
+            string before = Dump(file);
+            string bundlesBefore = Bundles(file);
+
+            Assert.Equal(0, Run(ServerCommands.UpgradeConfiguration, file, out string dry, "--dry-run"));
+            Assert.Contains("Dry run of the configuration upgrade, nothing written", dry, StringComparison.Ordinal);
+            Assert.Contains("nothing to upgrade", dry, StringComparison.Ordinal);
+            Assert.Equal(0, Run(ServerCommands.UpgradeConfiguration, file, out string run));
+            Assert.Contains("nothing to upgrade", run, StringComparison.Ordinal);
+
+            Assert.Equal(before, Dump(file));
+            Assert.Equal(bundlesBefore, Bundles(file));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // A store from an earlier build keeps no seed: the upgrade reads the presets from the version in force, composes
+    // this build's seed for them, and the engine plans by origin. A dry run plans and validates, and writes nothing.
+    [Fact]
+    public void WhenTheSeedsDifferADryRunPlansAndWritesNothing()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            using SqliteProductStore earlier = Open(Path.Combine(folder, "earlier.db"));
+            earlier.SeedVersion(DemoSeed.Version, DemoSeed.ValidatedOn);
+            string before = earlier.Dump();
+            InstallOutcome noSeed = ProductInstall.CompareForUpgrade(earlier, DemoSeed.Catalog, dryRun: true);
+            Assert.True(noSeed.Succeeded, string.Join("\n", noSeed.Lines));
+            Assert.Equal(InstallOutcome.UpgradePlanned, noSeed.Outcome);
+            Assert.Null(noSeed.KeptBundle);
+            Assert.Equal(new[] { "balanced" }, noSeed.NextBundle!.PresetKeys);
+            Assert.Contains(noSeed.Lines, l => l.Contains("no seed is kept", StringComparison.Ordinal));
+            Assert.Contains(noSeed.Lines, l => l.StartsWith("The plan: ", StringComparison.Ordinal));
+            Assert.Contains(noSeed.Lines, l => l.Contains("Nothing was written", StringComparison.Ordinal));
+            Assert.Equal(before, earlier.Dump());
+            Assert.Empty(earlier.SeedBundles("working-set"));
+            Assert.Empty(earlier.Query(RowQuery.For("configuration-draft")));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // When the kept seed differs from this build's, the engine plans the upgrade and proposes it as one upgrade draft it
+    // creates itself (security review of wave 5), and the command keeps the new seed with the draft's ID. Nothing
+    // in the version in force changes, and a second run returns the open draft. The kept seed here says version 1 came
+    // from Balanced with the small team overlay while its content is Balanced alone, so the overlay's rows are the
+    // release's changes.
+    [Fact]
+    public void AnUpgradeCreatesOneDraftAndKeepsItsSeed()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(0, Run(ServerCommands.Seed, file, out _, "--validated-on", "2026-11-22"));
+            using SqliteProductStore store = Open(file);
+            JsonTreeNode balanced = ProductSeedBundles.Compose(DemoSeed.Catalog, "working-set", "balanced", null, SeedBundleSources.Seed, 1, null, DemoSeed.Start).Content;
+            store.KeepSeedBundle(new SeedBundle(Guid.NewGuid().ToString("D"), "working-set", SeedBundleSources.Bootstrap, 1, null, new[] { "balanced", "small-team" }, balanced, DateTime.UtcNow.AddMinutes(5)));
+            string before = store.Dump();
+
+            InstallOutcome dry = ProductInstall.CompareForUpgrade(store, DemoSeed.Catalog, dryRun: true);
+            Assert.Equal(InstallOutcome.UpgradePlanned, dry.Outcome);
+            Assert.Equal(before, store.Dump());
+
+            InstallOutcome proposed = ProductInstall.CompareForUpgrade(store, DemoSeed.Catalog, dryRun: false);
+            Assert.True(proposed.Succeeded, string.Join("\n", proposed.Lines));
+            Assert.Equal(InstallOutcome.UpgradeProposed, proposed.Outcome);
+            string draftId = Js.Text(proposed.Engine!.Payload, "configurationDraftId")!;
+            StoredRow draft = store.Get("configuration-draft", draftId)!;
+            Assert.Equal("draft", draft.Text("draftStatus"));
+            Assert.Equal(EngineKeys.EnginePrincipalId, draft.Text("instructedBy"));
+            Assert.Single(store.Query(RowQuery.For("configuration-draft")));
+            Assert.Equal(1, store.ProbeInForceVersion()!.VersionNumber);
+            SeedBundle upgrade = store.SeedBundles("working-set").Single(b => b.Source == SeedBundleSources.Upgrade);
+            Assert.Equal(draftId, upgrade.ConfigurationDraftId);
+            Assert.Equal(new[] { "balanced", "small-team" }, upgrade.PresetKeys);
+            Assert.Contains(proposed.Lines, l => l.Contains("Configuration Draft " + draftId + " proposes the upgrade", StringComparison.Ordinal));
+
+            InstallOutcome again = ProductInstall.CompareForUpgrade(store, DemoSeed.Catalog, dryRun: false);
+            Assert.Equal(InstallOutcome.UpgradeOpen, again.Outcome);
+            Assert.Equal(draftId, again.OpenDraft!.ConfigurationDraftId);
+            Assert.Single(store.Query(RowQuery.For("configuration-draft")));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // While an upgrade draft is open, a second run returns it and writes nothing. The draft row stands in for the one the
+    // engine's upgrade path makes.
+    [Fact]
+    public void ASecondUpgradeRunReturnsTheOpenDraft()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(0, Run(ServerCommands.Seed, file, out _, "--validated-on", "2026-11-22"));
+            string draft = Guid.NewGuid().ToString("D");
+            using (SqliteProductStore store = Open(file))
+            {
+                store.Seed("configuration-draft", CanonicalJson.Parse("{\"configurationSet\":\"working-set\",\"draftStatus\":\"submitted\",\"baseVersionNumber\":1}"), draft);
+                store.KeepSeedBundle(ProductSeedBundles.Compose(DemoSeed.Catalog, "working-set", "balanced", new[] { "small-team" }, SeedBundleSources.Upgrade, null, draft, DemoSeed.Start));
+            }
+
+            SqliteConnection.ClearAllPools();
+            string before = Dump(file);
+            string bundlesBefore = Bundles(file);
+            Assert.Equal(0, Run(ServerCommands.UpgradeConfiguration, file, out string again));
+            Assert.Contains("An upgrade draft is open: Configuration Draft " + draft + " (submitted)", again, StringComparison.Ordinal);
+            Assert.Equal(before, Dump(file));
+            Assert.Equal(bundlesBefore, Bundles(file));
+
+            // Once that draft is discarded, the version in force still came from the seed, and nothing is open.
+            using (SqliteProductStore store = Open(file))
+            {
+                store.Replace("configuration-draft", draft, CanonicalJson.Parse("{\"configurationSet\":\"working-set\",\"draftStatus\":\"discarded\",\"baseVersionNumber\":1}"));
+                InstallOutcome settled = ProductInstall.CompareForUpgrade(store, DemoSeed.Catalog, dryRun: true);
+                Assert.Equal(InstallOutcome.UpToDate, settled.Outcome);
+                Assert.Equal(SeedBundleSources.Seed, settled.KeptBundle!.Source);
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // The bundle a version came from: the one that gave the highest version at or below the version in force. A seed or
+    // bootstrap bundle names its version; an upgrade bundle counts once its draft is activated, with the draft's
+    // Resulting Version. The open draft is the latest upgrade bundle whose draft is a draft or submitted.
+    [Fact]
+    public void TheKeptSeedInForceFollowsTheUpgradeDraftsThatBecameVersions()
+    {
+        DateTime t0 = DemoSeed.Start;
+        JsonTreeNode content = CanonicalJson.Parse("{\"schemaVersion\":\"1.0\",\"manifest\":{\"kind\":\"bundle\"},\"entities\":{}}");
+        SeedBundle seed = new(Guid.NewGuid().ToString("D"), "working-set", SeedBundleSources.Bootstrap, 1, null, new[] { "balanced" }, content, t0);
+        SeedBundle activated = new(Guid.NewGuid().ToString("D"), "working-set", SeedBundleSources.Upgrade, null, "draft-a", new[] { "balanced" }, content, t0.AddDays(1));
+        SeedBundle discarded = new(Guid.NewGuid().ToString("D"), "working-set", SeedBundleSources.Upgrade, null, "draft-b", new[] { "balanced" }, content, t0.AddDays(2));
+        SeedBundle open = new(Guid.NewGuid().ToString("D"), "working-set", SeedBundleSources.Upgrade, null, "draft-c", new[] { "balanced" }, content, t0.AddDays(3));
+        var drafts = new Drafts(
+            new StoredRow("configuration-draft", "draft-a", null, CanonicalJson.Parse("{\"draftStatus\":\"activated\",\"resultingVersion\":3}")),
+            new StoredRow("configuration-draft", "draft-b", null, CanonicalJson.Parse("{\"draftStatus\":\"discarded\"}")),
+            new StoredRow("configuration-draft", "draft-c", null, CanonicalJson.Parse("{\"draftStatus\":\"draft\"}")));
+        SeedBundle[] all = { seed, activated, discarded, open };
+
+        Assert.Same(seed, ProductSeedBundles.InForce(all, drafts, 2));
+        Assert.Same(activated, ProductSeedBundles.InForce(all, drafts, 3));
+        Assert.Same(activated, ProductSeedBundles.InForce(all, drafts, 7));
+        Assert.Null(ProductSeedBundles.InForce(new[] { activated, open }, drafts, 2));
+        Assert.Null(ProductSeedBundles.InForce(Array.Empty<SeedBundle>(), drafts, 1));
+
+        OpenUpgradeDraft found = ProductSeedBundles.OpenUpgrade(all, drafts)!;
+        Assert.Same(open, found.Bundle);
+        Assert.Equal("draft-c", found.ConfigurationDraftId);
+        Assert.Equal("draft", found.DraftStatus);
+        Assert.Null(ProductSeedBundles.OpenUpgrade(new[] { seed, activated, discarded }, drafts));
+    }
+
+    // The seed command keeps the seed bundle version 1 came from: the preset only, never the seed patch, staged at the
+    // seed moment.
+    [Fact]
+    public void TheSeedCommandKeepsThePresetsItSeededFrom()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string file = Path.Combine(folder, "product.db");
+            Assert.Equal(0, Run(ServerCommands.Seed, file, out _, "--validated-on", "2026-11-22"));
+            using SqliteProductStore store = Open(file);
+            SeedBundle kept = Assert.Single(store.SeedBundles("working-set"));
+            Assert.Equal(SeedBundleSources.Seed, kept.Source);
+            Assert.Equal(1, kept.VersionNumber);
+            Assert.Equal(new[] { "balanced" }, kept.PresetKeys);
+            string text = kept.ContentText;
+            Assert.DoesNotContain(Personas.RequesterGroup, text, StringComparison.Ordinal);
+            Assert.Contains("\"origin\":\"shipped\"", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"origin\":\"local\"", text, StringComparison.Ordinal);
+            Assert.Equal(ProductSeedBundles.Compose(DemoSeed.Catalog, "working-set", "balanced", null, SeedBundleSources.Seed, 1, null, DateTime.UtcNow).ContentHash, kept.ContentHash);
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    private static int Run(Func<string[], TextWriter, int> command, string file, out string output, params string[] args)
+    {
+        using var writer = new StringWriter();
+        int code = command(args.Concat(new[] { "--environment=Development", "--Product:Store:Provider=sqlite", "--Product:Store:Sqlite:ConnectionString=Data Source=" + file }).ToArray(), writer);
+        output = writer.ToString();
+        SqliteConnection.ClearAllPools();
+        return code;
+    }
+
+    // The demo's role group bindings alone, as an install's client binding patch: the product roles bound to the
+    // fictional groups, and nothing else.
+    private static string BindingOnly(string folder)
+    {
+        JsonTreeNode demo = CanonicalJson.Parse(File.ReadAllText(TestPaths.DemoBinding, Encoding.UTF8));
+        JsonTreeNode bindings = JsonTreeNode.CreateArray(Js.Items(demo, "bindingOperations").Where(o => Js.Text(o, "entity") == "role-group-binding"));
+        string path = Path.Combine(folder, "client-binding.json");
+        File.WriteAllText(path, Js.Write(bindings), new UTF8Encoding(false));
+        return path;
+    }
+
+    private static async Task<string[]> Roles(ProductTestHost host, Persona persona)
+    {
+        HttpCall whoami = await host.Post("/api/whoami", persona, "{}");
+        Assert.True(whoami.Status == 200, whoami.ToString());
+        return whoami.Json!["data"]!["productRoles"]!.AsArray().Select(r => r!["roleKey"]!.GetValue<string>()).ToArray();
+    }
+
+    private static SqliteProductStore Open(string file)
+    {
+        return new SqliteProductStore(new SqliteStoreOptions { ConnectionString = "Data Source=" + file });
+    }
+
+    private static string Dump(string file)
+    {
+        using SqliteProductStore store = Open(file);
+        string dump = store.Dump();
+        SqliteConnection.ClearAllPools();
+        return dump;
+    }
+
+    private static string Bundles(string file)
+    {
+        using SqliteProductStore store = Open(file);
+        string text = string.Join("\n", store.SeedBundles("working-set").Select(b => b.ToString()));
+        SqliteConnection.ClearAllPools();
+        return text;
+    }
+
+    // Draft rows by ID, for the bundle reads.
+    private sealed class Drafts : IRecordReader
+    {
+        private readonly Dictionary<string, StoredRow> _rows;
+
+        public Drafts(params StoredRow[] rows)
+        {
+            _rows = rows.ToDictionary(r => r.Id, StringComparer.Ordinal);
+        }
+
+        public StoredRow? Get(string entity, string id)
+        {
+            return entity == "configuration-draft" && _rows.TryGetValue(id, out StoredRow? row) ? row : null;
+        }
+
+        public StoredRow? GetByKey(string entity, string key)
+        {
+            return null;
+        }
+
+        public IReadOnlyList<StoredRow> Query(RowQuery query)
+        {
+            return Array.Empty<StoredRow>();
+        }
+    }
+}

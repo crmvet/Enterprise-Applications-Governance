@@ -61,6 +61,14 @@ public interface IRowDatabase : IDisposable
     // settled (answered, expired or cancelled). False otherwise.
     bool OutboxSet(ApprovalOutboxItem next);
 
+    // ---- The seed bundles (SeedBundles.cs): a host table outside the entity catalog ----
+
+    // Inserts a bundle in its own transaction. A bundle with this ID kept already throws StoreConflictException.
+    void SeedBundleAdd(SeedBundle bundle);
+
+    // The bundles of a working set, by Staged On then Seed Bundle ID (ordinal).
+    IReadOnlyList<SeedBundle> SeedBundleList(string configurationSetKey);
+
     // ICounterStore.Increment, in one atomic statement.
     long Increment(string counterKey, DateTime windowStartUtc, TimeSpan windowLength);
 

@@ -1190,7 +1190,15 @@ internal static partial class ToolHandlers
             ("endedOn", ToolScope.DateOrNull(use.Text("endedOn"))),
             ("isAiCreated", AiCreated(use)),
             ("performedBy", Stamp(s, use)),
-            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("data-use", use.Id))));
+            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("data-use", use.Id))),
+            ("lastRejection", DataRejection(s, "subjectDataUse", use.Id, Js.Text(evaluation, "state"))));
+    }
+
+    // A data use or a copy stays confirmed after a rejection, and its state reads Needed again (document 25, B25-26), so
+    // its item says who rejected the last decision and why. Read only while a decision is needed again.
+    private static JsonTreeNode DataRejection(ToolScope s, string subjectColumn, string rowId, string? state)
+    {
+        return state is "needed" or "re-decide" ? LastRejection(s, subjectColumn, rowId, EngineKeys.DataUseDecisionType) : JsonTreeNode.Null;
     }
 
     // One data mapping as lists show it, with its copy state from OP-16 when it is a copy outside production.
@@ -1217,6 +1225,7 @@ internal static partial class ToolHandlers
             ("endedOn", ToolScope.DateOrNull(mapping.Text("endedOn"))),
             ("isAiCreated", AiCreated(mapping)),
             ("performedBy", Stamp(s, mapping)),
-            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("data-mapping", mapping.Id))));
+            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("data-mapping", mapping.Id))),
+            ("lastRejection", copy ? DataRejection(s, "subjectDataMapping", mapping.Id, Js.Text(evaluation, "state")) : JsonTreeNode.Null));
     }
 }

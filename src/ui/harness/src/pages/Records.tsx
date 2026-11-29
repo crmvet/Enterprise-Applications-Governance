@@ -175,7 +175,7 @@ function DeploymentView({ deployment: d, scanned, envelope }: { deployment: Depl
                 <a href={recordHrefOf('decision', covering.decisionId) ?? '#'}>{covering.status.meaning === 'proposed' ? 'Open the exception waiting' : 'Open the exception that covers it'}</a>
               </Button>
             )}
-            {/* Kept mounted once the exception covers it (Sticky), so the sheet's follow-up stays open (wave 4b, S10-9). */}
+            {/* Kept mounted once the exception covers it (Sticky), so the sheet's follow-up stays open (wave 4b). */}
             <Sticky show={raised.length > 0 && !covering && mayProposeException}><ProposeExceptionSheet deployment={d} trigger={<Button>Propose an exception</Button>} /></Sticky>
             {/* Only while no change is named: a record that names its change needs no change after the fact (QA walk). */}
             {raised.length > 0 && !d.changeRequestId && d.businessApplicationId && session.can('save_change_request_draft') && (

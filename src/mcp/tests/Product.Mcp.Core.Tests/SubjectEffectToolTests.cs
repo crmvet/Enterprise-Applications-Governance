@@ -95,31 +95,41 @@ public sealed class SubjectEffectToolTests
         Assert.Equal(decision, registered.Text("stageDecision"));
     }
 
-    // A change the business owner's deputy rejects on the decision page: the decision is rejected and changes nothing
-    // else, so the change request stays submitted, and both reads say its authorization was rejected. A change the owner
-    // approves moves to in progress (Balanced: Scheduled), and the schedule shows it authorized.
+    // A change the business owner's deputy rejects on the decision page: the decision is rejected, and the change goes back
+    // to its creator as a draft in the same call (document 25, B25-26), with the rejection and its reason on the change's
+    // read. A change the owner approves moves to in progress (Balanced: Scheduled), and the schedule shows it authorized.
     [Fact]
-    public void ARejectedChangeShowsRejectedAndAnAuthorizedOneIsScheduled()
+    public void ARejectedChangeGoesBackToItsDraftAndAnAuthorizedOneIsScheduled()
     {
         McpHarness h = McpHarness.Create();
         (string rejectedChange, string rejectedRecord) = SubmittedChange(h, "Remove the export");
         (string authorizedChange, string authorizedRecord) = SubmittedChange(h, "Add an approval step");
 
-        h.Ok(McpHarness.TokenDeputyWeb, "answer_approval", "{\"approvalRecordId\":\"" + rejectedRecord + "\",\"answer\":\"reject\",\"reason\":\"Finance still uses the export.\"}", server: h.PersonServer());
+        JsonTreeNode answer = h.Ok(McpHarness.TokenDeputyWeb, "answer_approval", "{\"approvalRecordId\":\"" + rejectedRecord + "\",\"answer\":\"reject\",\"reason\":\"Finance still uses the export.\"}", server: h.PersonServer());
+        Assert.Equal("true", McpHarness.Text(McpHarness.Data(answer), "subjectReturned.returned"));
+        Assert.Equal(McpHarness.Owner, McpHarness.Text(McpHarness.Data(answer), "subjectReturned.returnedTo.objectId"));
+        Assert.Contains("The engine rejected the decision, and the change goes back to", Js.Text(answer, "summary"));
         h.Ok(McpHarness.TokenOwnerWeb, "answer_approval", "{\"approvalRecordId\":\"" + authorizedRecord + "\",\"answer\":\"approve\"}", server: h.PersonServer());
 
-        JsonTreeNode rejected = McpHarness.Data(h.Ok(McpHarness.TokenOwner, "get_change_request", "{\"changeRequestId\":\"" + rejectedChange + "\"}"));
+        JsonTreeNode rejectedEnvelope = h.Ok(McpHarness.TokenOwner, "get_change_request", "{\"changeRequestId\":\"" + rejectedChange + "\"}");
+        JsonTreeNode rejected = McpHarness.Data(rejectedEnvelope);
         Assert.Equal("rejected", McpHarness.Text(rejected, "authorization.status.meaning"));
-        Assert.Equal("submitted", McpHarness.Text(rejected, "change.status.meaning"));
+        Assert.Equal("draft", McpHarness.Text(rejected, "change.status.meaning"));
+        Assert.Equal(McpHarness.Text(rejected, "authorization.decisionId"), McpHarness.Text(rejected, "sentBack.decisionId"));
+        Assert.Equal(McpHarness.Deputy, McpHarness.Text(Assert.Single(Js.Items(Js.Member(rejected, "sentBack"), "rejectedBy")), "objectId"));
+        Assert.Equal(new[] { "Finance still uses the export." }, Js.Strings(Js.Member(rejected, "sentBack"), "reasons"));
+        Assert.Contains("sentBack.reasons[]", Js.Strings(rejectedEnvelope, "untrustedFields"));
+        Assert.Contains("was sent back to its draft", Js.Text(rejectedEnvelope, "summary"));
+        StoredRow returned = h.Store.Get("change-request", rejectedChange)!;
+        Assert.Equal("engine", returned.Text("performedByActorKind"));
+        Assert.Single(h.Store.Query(RowQuery.For("audit-entry").Where("rowId", rejectedChange)), e => e.Text("operation") == "subject-returned");
         JsonTreeNode authorized = McpHarness.Data(h.Ok(McpHarness.TokenOwner, "get_change_request", "{\"changeRequestId\":\"" + authorizedChange + "\"}"));
         Assert.Equal("accepted", McpHarness.Text(authorized, "authorization.status.meaning"));
         Assert.Equal("in-progress", McpHarness.Text(authorized, "change.status.meaning"));
+        Assert.Equal("null", McpHarness.Text(authorized, "sentBack"));
 
         JsonTreeNode schedule = McpHarness.Data(h.Ok(McpHarness.TokenOwner, "get_change_schedule", "{\"from\":\"2026-11-27\",\"to\":\"2026-11-29\"}"));
-        JsonTreeNode rejectedItem = Js.Items(schedule, "items").Single(i => McpHarness.Text(i, "changeRequestId") == rejectedChange);
-        Assert.Equal("false", McpHarness.Text(rejectedItem, "authorized"));
-        Assert.Equal("rejected", McpHarness.Text(rejectedItem, "authorizationStatus.meaning"));
-        Assert.Equal("submitted", McpHarness.Text(rejectedItem, "status.meaning"));
+        Assert.DoesNotContain(Js.Items(schedule, "items"), i => McpHarness.Text(i, "changeRequestId") == rejectedChange && McpHarness.Text(i, "authorized") == "true");
         JsonTreeNode authorizedItem = Js.Items(schedule, "items").Single(i => McpHarness.Text(i, "changeRequestId") == authorizedChange);
         Assert.Equal("true", McpHarness.Text(authorizedItem, "authorized"));
         Assert.Equal("accepted", McpHarness.Text(authorizedItem, "authorizationStatus.meaning"));

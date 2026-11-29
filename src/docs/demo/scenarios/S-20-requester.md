@@ -2,18 +2,19 @@
 
 | | |
 |---|---|
-| Personas | Lena Okoro, requester; Nadia Ferreira, application owner |
+| Personas | Lena Okoro, requester; Nadia Ferreira, application owner; Owen Achterberg, platform admin |
 | Use cases | P01, P02, UC-05, UC-07 |
 | Screens | Intake (My requests), the intake wizard, Approvals, the Decision page |
-| Time | 3 minutes in full |
+| Time | 4 minutes in full |
 | End-to-end spec | `src/tests/e2e/specs/S-20-requester.spec.ts` |
 | Story section | W7 From request to retirement |
 | Ready check | `demo check --base <url> --scenario S-20` |
 
 **Before it starts.** Act as Lena Okoro ("Lena Okoro, requester"). Her draft "Depot first-aid kit checks" is not
-submitted yet.
+submitted yet, and her request "Spare parts returns from field vans" is submitted, waiting for the platform admin.
 
-**Reset.** A fresh store: Lena's draft is finished and submitted, and Nadia accepts the role, here.
+**Reset.** A fresh store: Lena's draft is finished and submitted, and Nadia accepts the role, here; then Owen sends her
+other request back, and she submits it again.
 
 ## Steps
 
@@ -68,4 +69,30 @@ submitted yet.
   still not ready once every approval is in, the decision stays proposed until it is". After: "The decision is now accepted."
   "Depot first-aid kit checks" is in the register at the stage "Prioritize and fund", with Nadia Ferreira as business
   owner.
+- **Reset:** a fresh store.
+
+### S-20.6 The platform admin sends a request back
+
+- **Persona:** switch to Owen Achterberg, platform admin.
+- **Page and clicks:** Approvals, Waiting for me, "Answer" on "Accept the intake request: Spare parts returns from
+  field vans" (Lena's other request, submitted before the demo). "Reject", Reason "Say which depots and van routes it
+  covers, so the architect can check reuse with the stores app.", "Check my answer", Reject, Reject.
+- **Say:** "A no from an approver is not the end of the request. It goes back to the person who asked, with the
+  reason."
+- **Proof on screen:** "The engine rejected the decision, and the request goes back to Lena Okoro as a draft." and "The
+  decision is now rejected."
+- **Reset:** a fresh store.
+
+### S-20.7 The requester revises and submits again
+
+- **Persona:** switch to Lena Okoro.
+- **Page and clicks:** Intake, My requests: "Spare parts returns from field vans" reads Draft and Sent back. Continue:
+  the wizard opens with the alert "Sent back to its draft". In The need, add "It covers the north and east depots and
+  their van routes, and the stores app keeps the stock." "Save draft", then "Save draft" in the sheet. Next to Review
+  and submit, keeping the business owner. Submit, then Submit in the sheet "Submit the request".
+- **Say:** "She sees who said no and why, fixes it and submits again. The rejected decision stays on record."
+- **Proof on screen:** My requests: "Sent back: Owen Achterberg rejected DEC-nnnn on" the day, "Change it and submit it
+  again." The alert names Owen's reason. The submit asks again: "Submitted. 2 approvals are asked, and 3 people are
+  consulted." The request's page then shows the new intake decision Proposed, and "Decisions about this request" keeps
+  the earlier one Rejected.
 - **Reset:** a fresh store.

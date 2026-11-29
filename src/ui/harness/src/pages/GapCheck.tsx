@@ -34,7 +34,7 @@ import type { ClaimItem, GapCheckRunList } from '../data/contracts';
 import { fmtDate, fmtDateTime, plural } from '../data/format';
 import { usePagedRead, useRead } from '../data/reads';
 import { useSession } from '../data/session';
-import { dataOf } from '../data/toolClient';
+import { dataOf, readFailed } from '../data/toolClient';
 import { BarList, DataStamp, Empty, KpiTile, Muted, PageHeader, Panel, PanelFailure, StatusBadge, SwitchTabs, TextLink, ToneBadge, useNarrow } from '../components/blocks';
 import { ExternalLink, Row, RowList } from '../components/rows';
 import { AiMark, StampLine } from '../components/stamps';
@@ -168,7 +168,7 @@ export function GapCheck({ route }: { route: RouteOf<'gap-check'> }) {
           <KpiTile label="Vanished" value={claimsDone ? counts.vanished : null} caption="Registered, no longer found" attention={counts.vanished > 0} onClick={() => go({ view: 'vanished' })} />
           <KpiTile label="Claimed" value={claimsDone ? counts.claimed : null} caption="Now in an application" onClick={() => go({ view: 'claimed' })} />
           <KpiTile label="Dismissed" value={claimsDone ? counts.dismissed : null} caption="Not a business application" onClick={() => go({ view: 'dismissed' })} />
-          {showRuns && <KpiTile label="Runs" value={runTotal} caption="Gap checks run so far" onClick={() => go({ view: 'runs' })} />}
+          {showRuns && <KpiTile label="Runs" value={runTotal} failed={readFailed(runs)} caption="Gap checks run so far" onClick={() => go({ view: 'runs' })} />}
         </div>
       )}
 

@@ -30,6 +30,13 @@ namespace Product.Azure.Host;
 /// identity (actor kind pipeline, route pipeline-step) when it holds a current Workload Grant for the deployment
 /// recorder role, and sets the route, the flags and the gate level itself. A retry with the same idempotency key returns
 /// the first record (200); the same key with a different body is a conflict (409).
+/// <para>
+/// The same endpoint takes the change tool's step for a change in linked mode (<c>POST /api/change-authorizations</c>,
+/// operation record-change-authorization): an app-only token with the <c>ChangeAuthorization.Record</c> app role, the
+/// contract of <c>record_change_authorization</c> with <c>reportedOn</c> required, and the same envelope back. The engine
+/// writes the fact as the step's workload identity when it holds a current Workload Grant for the authorization reporter
+/// role, sets the source kind itsm-step itself, and reads the change's authorization again (OP-14). No workflow runs.
+/// </para>
 /// </summary>
 public static class RecordEndpoints
 {
@@ -37,6 +44,15 @@ public static class RecordEndpoints
     private const string CorrectionSchema = "record-endpoint/deployment-correction.request.schema.json";
     private const string DeploymentResponseSchema = "record-endpoint/deployment.response.schema.json";
     private const string CorrectionResponseSchema = "record-endpoint/deployment-correction.response.schema.json";
+    private const string ChangeAuthorizationSchema = "record-endpoint/change-authorization.request.schema.json";
+    private const string ChangeAuthorizationResponseSchema = "record-endpoint/change-authorization.response.schema.json";
+
+    /// <summary>The path of the change tool's step on the record endpoint.</summary>
+    public const string ChangeAuthorizationPath = "/api/change-authorizations";
+
+    // A change tool's clock a little ahead of the product's is a clock difference, not a report about the future. A
+    // reportedOn further ahead is refused: the step reports a state the change tool already holds.
+    private static readonly TimeSpan ReportedOnSkew = TimeSpan.FromMinutes(5);
 
     /// <summary><c>POST /api/deployments</c>: records one deployment.</summary>
     public static Task HandleDeployment(HttpContext context)
@@ -48,6 +64,157 @@ public static class RecordEndpoints
     public static Task HandleCorrection(HttpContext context)
     {
         return Handle(context, correction: true);
+    }
+
+    /// <summary>
+    /// <c>POST /api/change-authorizations</c>: records what the change tool says about one change in linked mode
+    /// (authorized, not authorized or canceled) as one authorization fact. 201 when a new fact was written; 200 for a retry
+    /// with the same idempotency key (the first fact, nothing new written) or a check (validateOnly, nothing written); 409
+    /// for the same key with another body. The step fails soft on any other answer.
+    /// </summary>
+    public static async Task HandleChangeAuthorization(HttpContext context)
+    {
+        if (context == null)
+        {
+            throw new ArgumentNullException(nameof(context));
+        }
+
+        IServiceProvider services = context.RequestServices;
+        ContractSet contracts = services.GetRequiredService<ContractSet>();
+        CallerClaims? caller = ProductRequest.Caller(context);
+        if (caller == null || !caller.IsAppOnly)
+        {
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.NotAuthorized, "This route takes only the change tool's app-only token with the ChangeAuthorization.Record app role. A person attests a change's authorization on the change page; AI never attests."), contracts).ConfigureAwait(false);
+            return;
+        }
+
+        string? text = await HttpJson.ReadBody(context, services.GetRequiredService<IOptions<ProductHostOptions>>().Value.MaxRequestBytes).ConfigureAwait(false);
+        if (text == null || !HttpJson.IsJson(context.Request.ContentType) || !CanonicalJson.TryParse(text, out JsonTreeNode? body, out _) || body.Kind != JsonTreeKind.Object)
+        {
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, text == null ? "The request body is larger than this server reads." : "The body is one JSON object, sent as application/json.", "body"), contracts).ConfigureAwait(false);
+            return;
+        }
+
+        SchemaResult check = contracts.Schemas.Evaluate(body, ChangeAuthorizationSchema);
+        if (!check.IsValid)
+        {
+            SchemaIssue first = check.Issues[0];
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, "The body does not match the request schema: " + first + ".", FieldName(first.InstancePath)), contracts).ConfigureAwait(false);
+            return;
+        }
+
+        string key = Js.Text(body, "idempotencyKey")!;
+        if (context.Request.Headers.TryGetValue("Idempotency-Key", out var header) && header.Count > 0 && !string.Equals(header.ToString(), key, StringComparison.Ordinal))
+        {
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, "The Idempotency-Key header must equal idempotencyKey in the body.", "Idempotency-Key"), contracts).ConfigureAwait(false);
+            return;
+        }
+
+        EngineRuntime runtime = services.GetRequiredService<EngineRuntime>();
+        IRecordStore records = services.GetRequiredService<IRecordStore>();
+        CallerFacts facts = services.GetRequiredService<CallerFacts>();
+        DateTime now = CallerFacts.Utc(runtime.Clock.UtcNow);
+        CompiledSnapshot? snapshot = runtime.Cache.Load(services.GetRequiredService<IConfigurationStore>(), SnapshotPurpose.Read, now).Snapshot;
+
+        // The report as the record_change_authorization tool reads it (the MCP core's function), so both entries take the
+        // same fields the same way. The engine sets the source kind from the caller, never from the body.
+        ChangeAuthorizationReport? report = RecordEndpointAnswers.ChangeAuthorizationReportFrom(body, now, out string? field, out string? problem);
+        if (report == null)
+        {
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, problem ?? "The report does not read.", field ?? "body"), contracts, now, snapshot?.VersionNumber).ConfigureAwait(false);
+            return;
+        }
+
+        if (report.ReportedOnUtc > now + ReportedOnSkew)
+        {
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, "reportedOn is later than now. The step reports a state the change tool already holds; check the step's clock.", "reportedOn"), contracts, now, snapshot?.VersionNumber).ConfigureAwait(false);
+            return;
+        }
+
+        bool validateOnly = Js.Flag(body, "validateOnly") == true;
+        CallerIdentity identity = facts.Identity(caller);
+        Func<string, string> label = objectId => facts.DisplayLabel(objectId) ?? "a person";
+        RuntimeOutcome outcome;
+        JsonTreeNode data;
+        string words;
+        if (validateOnly)
+        {
+            // A check: every rule and the write run, then the transaction rolls back. The words read the engine's own
+            // answer inside the call, so they name the fact the report would write as deciding.
+            JsonTreeNode? dryData = null;
+            string? dryWords = null;
+            var request = new ComposeRequest(EngineRuntime.ChangeAuthorizationApi, report.ToJson()) { DryRun = true, CorrelationId = ProductRequest.CorrelationId(context) };
+            outcome = runtime.Compose(identity, request, composed =>
+            {
+                ComposedWrite write = composed.RecordChangeAuthorization(report, out JsonTreeNode? payload);
+                StoredRow fact = composed.Rows.Get("evidence-link", write.RowId) ?? throw new InvalidOperationException("Evidence Link " + write.RowId + " cannot be read inside its own call.");
+                var dry = new RecordAnswerContext(composed.Rows, composed.Snapshot.Snapshot, now, caller.ObjectId, caller.ClientAppId, "pipeline", isDryRun: true);
+                dryData = RecordEndpointAnswers.ChangeAuthorizationData(dry, fact, write.Created, payload);
+                dryWords = AuthorizationWords(Js.Member(payload, "authorization"), composed.Rows, label);
+                return dryData;
+            });
+            if (!outcome.Succeeded)
+            {
+                await HttpJson.WriteFailure(context, ProductErrorMap.Map(outcome, contracts, aiCaller: false), contracts, now, outcome.ConfigurationVersion).ConfigureAwait(false);
+                return;
+            }
+
+            data = dryData ?? throw new InvalidOperationException("The check of a change authorization report answered no data.");
+            words = dryWords!;
+        }
+        else
+        {
+            outcome = runtime.RecordChangeAuthorization(identity, report);
+            if (!outcome.Succeeded)
+            {
+                await HttpJson.WriteFailure(context, ProductErrorMap.Map(outcome, contracts, aiCaller: false), contracts, now, outcome.ConfigurationVersion).ConfigureAwait(false);
+                return;
+            }
+
+            snapshot = runtime.Cache.Load(services.GetRequiredService<IConfigurationStore>(), SnapshotPurpose.Read, now).Snapshot;
+            StoredRow fact = records.Get("evidence-link", outcome.RowId!) ?? throw new InvalidOperationException("The authorization fact " + outcome.RowId + " was written but cannot be read back.");
+
+            // The same data the record_change_authorization tool answers, from the same function.
+            var answer = new RecordAnswerContext(records, snapshot?.Snapshot, now, caller.ObjectId, caller.ClientAppId, "pipeline");
+            data = RecordEndpointAnswers.ChangeAuthorizationData(answer, outcome, fact);
+            words = AuthorizationWords(Js.Member(data, "authorization"), records, label);
+        }
+
+        bool created = Js.Flag(data, "created") == true;
+        string summary = validateOnly
+            ? "The report would be recorded, and the change would read: " + words + " Nothing was written (validateOnly)."
+            : created ? "The change tool's report is recorded. " + words : "This idempotency key was recorded before; the first fact is returned and nothing new was written. " + words;
+        string changeId = Js.Text(data, "changeRequestId") ?? report.ChangeRequestId;
+        string recordUrl = services.GetRequiredService<InProcessBackend>().Options.RecordUrlBase.TrimEnd('/') + "/change-request/" + changeId;
+        JsonTreeNode envelope = Envelope.Success(data, summary, now, outcome.ConfigurationVersion ?? snapshot?.VersionNumber ?? 1, ProductRequest.CorrelationId(context), recordUrl, outcome.Reasons);
+        CheckOutput(services, contracts, envelope, ChangeAuthorizationResponseSchema);
+        await HttpJson.Write(context, created ? StatusCodes.Status201Created : StatusCodes.Status200OK, envelope).ConfigureAwait(false);
+    }
+
+    // The change's authorization in words, as the change page reads it (the record_change_authorization tool's words):
+    // who authorized it, or why it is not authorized. authorization is { authorized, basis, decidingFactId } as the engine
+    // answered; rows reads the deciding fact; label names a person by Entra object ID.
+    internal static string AuthorizationWords(JsonTreeNode? authorization, IRecordReader rows, Func<string, string> label)
+    {
+        bool authorized = Js.Flag(authorization, "authorized") == true;
+        string basis = Js.Text(authorization, "basis") ?? "none";
+        StoredRow? deciding = Js.Text(authorization, "decidingFactId") is string id ? rows.Get("evidence-link", id) : null;
+        string? person = deciding?.Text("createdByPrincipal") ?? deciding?.Text("performedByPrincipal");
+        string who = person == null ? "a person" : label(person);
+        if (authorized)
+        {
+            return basis == "itsm-step" ? "Authorized: reported by the change tool." : "Authorized: attested by " + who + ".";
+        }
+
+        if (deciding == null)
+        {
+            return "Not authorized. A recorded number alone never counts.";
+        }
+
+        bool cancelled = deciding.Text("authorizationState") == "cancelled";
+        return deciding.Text("authorizationSourceKind") == "itsm-step"
+            ? "Not authorized: the change tool reported the change " + (cancelled ? "canceled." : "not authorized.")
+            : "Not authorized: " + who + " attested that the change is " + (cancelled ? "canceled." : "not authorized.");
     }
 
     private static async Task Handle(HttpContext context, bool correction)

@@ -125,6 +125,12 @@ public sealed class ProductAuthOptions
     /// <summary>The app role the approval runner holds to write approval outcomes.</summary>
     public string ApprovalAppRole { get; set; } = "Approval.Write";
 
+    /// <summary>
+    /// The app role the change tool's step holds to report a linked change's authorization
+    /// (<c>POST /api/change-authorizations</c>; mcp/contracts/record-endpoint.json, operation record-change-authorization).
+    /// </summary>
+    public string ChangeAuthorizationAppRole { get; set; } = "ChangeAuthorization.Record";
+
     /// <summary>The audience after defaults.</summary>
     public string EffectiveAudience => string.IsNullOrWhiteSpace(Audience) ? ClientId : Audience;
 
@@ -165,4 +171,7 @@ public static class ProductPolicies
 
     /// <summary>An app-only token with the <c>Approval.Write</c> app role (the approval runner).</summary>
     public const string ApprovalWriter = "product.approval-writer";
+
+    /// <summary>An app-only token with the <c>ChangeAuthorization.Record</c> app role (the change tool's step).</summary>
+    public const string ChangeAuthorizationWriter = "product.change-authorization-writer";
 }

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "bootstrap",
+  "case": "client-binding-binds-roles-bootstrapped",
+  "description": "At install, a person with install rights applies Balanced with the client binding patch. Version 1 holds the two role group bindings beside Balanced's rows, so a person in the configuration admin group can make the second change (B21-5 and B21-12).",
+  "workingDefaults": [
+    8,
+    12
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person"
+    }
+  },
+  "input": {
+    "presetKey": "balanced",
+    "noVersionExists": true,
+    "hasInstallRights": true,
+    "clientBinding": [
+      {
+        "op": "upsert",
+        "entity": "role-group-binding",
+        "key": "configuration-admins",
+        "values": {
+          "label": "configuration admins",
+          "roleKey": "configuration-admin",
+          "entraGroupObjectId": "00000000-0000-4000-8000-000000000901",
+          "bindingMethod": "entra-app-role-assignment",
+          "bindingDetail": "App role configuration-admin"
+        }
+      },
+      {
+        "op": "upsert",
+        "entity": "role-group-binding",
+        "key": "readers",
+        "values": {
+          "label": "readers",
+          "roleKey": "reader",
+          "entraGroupObjectId": "00000000-0000-4000-8000-000000000902",
+          "bindingMethod": "entra-app-role-assignment",
+          "bindingDetail": "App role reader"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "bootstrapped",
+    "payload": {
+      "versionNumber": 1,
+      "errorCount": 0,
+      "rowWriteCount": 658
+    }
+  }
+}

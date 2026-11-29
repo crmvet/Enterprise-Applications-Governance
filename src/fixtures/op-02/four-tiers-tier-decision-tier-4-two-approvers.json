@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-02",
+  "case": "four-tiers-tier-decision-tier-4-two-approvers",
+  "description": "With four tiers, a tier decision at Tier 4 asks the platform admin and the security reviewer of the tier 4 rules; the broader rule drops out, as at tier 3.",
+  "tags": [
+    "tiers"
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "decisionTypeKey": "tier",
+    "tierKey": "tier-4",
+    "portfolioPath": []
+  },
+  "expected": {
+    "outcome": "required",
+    "payload": {
+      "requirements": [
+        {
+          "source": "approval-rule",
+          "ruleKey": "tier-tier-4-platform-admin",
+          "approverRoleKey": "platform-admin"
+        },
+        {
+          "source": "approval-rule",
+          "ruleKey": "tier-tier-4-security",
+          "approverRoleKey": "security-reviewer",
+          "requiresTypedReason": true
+        }
+      ],
+      "consultations": []
+    },
+    "trace": [
+      {
+        "entity": "Approval Rule",
+        "key": "tier-tier-4-platform-admin",
+        "role": "won"
+      },
+      {
+        "entity": "Approval Rule",
+        "key": "tier-platform-admin",
+        "role": "dropped"
+      }
+    ]
+  }
+}

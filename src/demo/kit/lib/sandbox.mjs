@@ -1,6 +1,7 @@
 // sandbox.mjs: "demo sandbox rebuild", the rebuild of a demo install on Azure (a "sandbox"), in seven steps:
-//   files      the role binding patch and the rows the seed writes: the demo's own files, plus the install's extra
-//              bindings and rows when it has any (--extra-binding, --extra-rows), written to --folder;
+//   files      the role binding patch and the rows the seed writes: the demo's own files, with the estate's dates moved
+//              to the demo day (estate.mjs: --demo-day, default today; --fixed-dates keeps them as written), plus the
+//              install's extra bindings and rows when it has any (--extra-binding, --extra-rows), written to --folder;
 //   reset      delete the database, so the provision creates it empty;
 //   provision  azd provision --no-state with the persona switch on (after a reset the templates are unchanged, so a
 //              plain provision would skip the deployment that creates the database);
@@ -9,7 +10,9 @@
 //   director   the demo director in dev mode, through a local server on loopback whose store is the install's database:
 //              the development personas carry the same fictional object IDs and groups as the demo personas, so the
 //              rows are the ones the persona switch would write, and no person's token is handled;
-//   check      the install's health and config.json, then "demo check" through the same local server.
+//   check      the install's health and config.json, then "demo check" through the same local server, with the
+//              --extra-binding file when there is one, so the install's own groups are named and left out of what the
+//              check counts (wave 5).
 // Every value comes from the azd environment (azd env get-values, in src/adapters/azure), or from --env-file. Every
 // command is printed before it runs, with $NAME in place of each value, so no value of the install is printed, and
 // the output of az, azd and dotnet goes to a log in --folder, with IDs and URLs left out of what is shown. Local paths
@@ -23,6 +26,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { UsageError } from './args.mjs';
 import { readPersonas } from './client.mjs';
+import { estateMove, estateMoveText } from './estate.mjs';
+import { moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
 import { AZURE, DIRECTOR, KIT, SEED, SERVER_DLL, SRC } from './paths.mjs';
 
 export const STEPS = ['files', 'reset', 'provision', 'deploy', 'seed', 'director', 'check'];
@@ -137,7 +142,8 @@ export function plan(options) {
       actions: [
         own('read ${PRODUCT_PUBLIC_BASE_URL}/health/ready and /app/config.json', 'public-health'),
         own('start the local server over the install\'s database, unless the director step started it', 'local-start'),
-        cmd('demo check through the local server', 'node', [rel(join(KIT, 'demo.mjs')), 'check', '--base', base, '--timeout', String(timeout)]),
+        cmd('demo check through the local server', 'node', [rel(join(KIT, 'demo.mjs')), 'check', '--base', base, '--timeout', String(timeout),
+          ...(extraBinding ? ['--extra-binding', fileArg(extraBinding, '<extra-binding-file>')] : [])]),
       ],
     },
     localServer: { base, port, args: [dll, '--environment', 'Development', '--urls', base, '--Product:DevIdentity:Enabled=true', '--Product:Directory:Mode=Demo', '--Product:WebApp:Demo=true'], env: SQL_ENV },
@@ -151,7 +157,9 @@ function printCommand(out, action) {
 }
 
 // The files step: the binding patch and the rows, with the extras added. Returns the counts; writes only when asked.
-export function buildFiles({ binding, rows, extraBinding, extraRows }, write) {
+// days: the estate's dates move by that many days (estate.mjs), in the demo binding and rows only; the install's own
+// extras are kept as written.
+export function buildFiles({ binding, rows, extraBinding, extraRows, days = 0 }, write) {
   const read = (file, what) => {
     try {
       return JSON.parse(readFileSync(file, 'utf8'));
@@ -159,10 +167,12 @@ export function buildFiles({ binding, rows, extraBinding, extraRows }, write) {
       throw new UsageError('Cannot read ' + what + ' ' + file + ': ' + e.message);
     }
   };
-  const patch = read(binding, 'the binding patch');
-  const world = read(rows, 'the rows');
+  const patch = moveDates(read(binding, 'the binding patch'), days);
+  const world = moveDates(read(rows, 'the rows'), days);
+  let own = 0;
   if (extraBinding) {
     const extra = read(extraBinding, 'the extra bindings');
+    own = (extra.bindingOperations ?? []).filter(o => o.entity === 'role-group-binding').length;
     patch.bindingOperations = [...(patch.bindingOperations ?? []), ...(extra.bindingOperations ?? [])];
     patch.description = 'Demo install binding: the demo binding with the install\'s own extra bindings. Local file only, never committed.';
   }
@@ -175,12 +185,18 @@ export function buildFiles({ binding, rows, extraBinding, extraRows }, write) {
     world.rows = [...(world.rows ?? []), ...(extra.rows ?? [])];
   }
   const bindings = (patch.bindingOperations ?? []).filter(o => o.entity === 'role-group-binding');
-  const counts = { roles: new Set(bindings.map(b => b.values?.roleKey)).size, bindings: bindings.length, rows: (world.rows ?? []).length };
+  const counts = { roles: new Set(bindings.map(b => b.values?.roleKey)).size, bindings: bindings.length, own, rows: (world.rows ?? []).length };
   if (write) {
     writeFileSync(write.binding, JSON.stringify(patch, null, 2) + '\n');
     writeFileSync(write.rows, JSON.stringify(world, null, 2) + '\n');
   }
   return counts;
+}
+
+// "15 roles in 18 bindings (3 of them the install's own, from the --extra-binding file), and 912 rows".
+export function countsText(counts) {
+  const own = counts.own ? ' (' + counts.own + ' of them the install\'s own, from the --extra-binding file)' : '';
+  return counts.roles + ' roles in ' + counts.bindings + ' bindings' + own + ', and ' + counts.rows + ' rows';
 }
 
 function readValues(args, out, dryRun, runner) {
@@ -220,6 +236,9 @@ export async function sandbox(args, out, runner = { spawnSync, spawn }) {
     extraBinding: args.text('--extra-binding') ? resolve(args.text('--extra-binding')) : null,
     extraRows: args.text('--extra-rows') ? resolve(args.text('--extra-rows')) : null,
   };
+  // The estate's dates, moved to the demo day (--demo-day, default today; --fixed-dates keeps them as written).
+  const move = estateMove(args);
+  options.days = move.days;
   if (options.clientIp && !/^\d{1,3}(\.\d{1,3}){3}$/.test(options.clientIp)) throw new UsageError('--client-ip takes an IPv4 address.');
   const p = plan(options);
 
@@ -259,7 +278,8 @@ export async function sandbox(args, out, runner = { spawnSync, spawn }) {
         if (dryRun) {
           if (action.run === 'files') {
             const counts = buildFiles(options, null);
-            out.log('      would write ' + counts.roles + ' roles in ' + counts.bindings + ' bindings, and ' + counts.rows + ' rows');
+            out.log('      would write ' + countsText(counts));
+            out.log('      ' + estateMoveText(move));
           }
           if (action.run === 'local-start' && !server) {
             out.log('    $ ' + Object.entries(p.localServer.env).map(([k, v]) => k + '=' + quote(shown(v))).join(' ') + ' dotnet ' + p.localServer.args.join(' ') + '   (in the background; stopped by its PID after the last step that uses it)');
@@ -269,7 +289,8 @@ export async function sandbox(args, out, runner = { spawnSync, spawn }) {
         }
         if (action.run === 'files') {
           const counts = buildFiles(options, p.outFiles);
-          out.log('      wrote ' + counts.roles + ' roles in ' + counts.bindings + ' bindings, and ' + counts.rows + ' rows');
+          out.log('      wrote ' + countsText(counts));
+          out.log('      ' + estateMoveText(move));
         } else if (action.run === 'public-health') {
           await publicHealth(values, out);
         } else if (action.run === 'local-start' && !server) {
@@ -291,7 +312,7 @@ export async function sandbox(args, out, runner = { spawnSync, spawn }) {
     out.error('\ndemo: ' + (failed instanceof UsageError ? failed.message : redact(failed.message)));
     return 1;
   }
-  out.log('\n' + (dryRun ? 'Dry run done: nothing ran.' : 'Rebuild done. Before a demo, run "demo refresh" when it is days away.'));
+  out.log('\n' + (dryRun ? 'Dry run done: nothing ran.' : 'Rebuild done. Before a demo days away, run "demo refresh" for its expired requests. It moves no dates: rebuild with --demo-day when the estate must read as on the demo day.'));
   return 0;
 }
 

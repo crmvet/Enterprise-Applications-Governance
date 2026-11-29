@@ -18,6 +18,7 @@ import type {
   StampedBy,
 } from '../../data/contracts';
 import { fmtDateTime, forSomeoneElse } from '../../data/format';
+import { sentBackFirst, sentBackLine } from '../../data/sentBack';
 
 // ---------- time in words ----------
 
@@ -75,9 +76,11 @@ export const QUEUE_SECTIONS: { key: QueueSection; title: string; empty: string }
   { key: 'claims', title: 'Claims suggested to you', empty: 'The gap check suggests nothing to you.' },
 ];
 
-// True when an AI client made the row: the engine's flag, or its stamp.
+// True when an AI client created the row: the engine's flag, or the drafted by pair it keeps from the create. It follows
+// who created the row, as the AI mark does (wave 5): a person's own draft an AI client wrote to later stays
+// among the person's drafts.
 export function isAiMade(isAiCreated: boolean, performedBy: StampedBy | null | undefined): boolean {
-  return isAiCreated || performedBy?.actorKind === 'ai-client-for-person' || performedBy?.actorKind === 'agent-identity';
+  return isAiCreated || !!performedBy?.draftedBy;
 }
 
 // The section of My work a queue item goes in. Approvals are not here: My work reads them from list_approvals, which
@@ -99,13 +102,25 @@ export function sectionOf(item: QueueItem): QueueSection | null {
   }
 }
 
+// Each section keeps the server's order, except that a draft a rejection sent back comes first among the drafts (wave
+// 5), the newest rejection first: get_my_queue orders them so, and the page keeps it whichever way they arrive.
 export function groupQueue(items: QueueItem[]): Record<QueueSection, QueueItem[]> {
   const groups: Record<QueueSection, QueueItem[]> = { 'ai-drafts': [], drafts: [], reviews: [], documents: [], 'owner-gaps': [], claims: [] };
   for (const item of items) {
     const section = sectionOf(item);
     if (section) groups[section].push(item);
   }
+  groups['ai-drafts'] = sentBackFirst(groups['ai-drafts']);
+  groups.drafts = sentBackFirst(groups.drafts);
   return groups;
+}
+
+// Why a queue item is listed, as the row says it. A draft a rejection sent back says who rejected it and on which day,
+// as the Intake list does ("Sent back: Owen Achterberg rejected DEC-0204 on 28 Nov 2026. Change it and submit it
+// again."); get_my_queue's own line has no date (fix round 3 of wave 5). Every other item keeps the server's words.
+export function queueWhy(item: Pick<QueueItem, 'kind' | 'why' | 'sentBack'>): string {
+  if (item.kind === 'draft' && item.sentBack) return `Sent back: ${sentBackLine(item.sentBack)} Change it and submit it again.`;
+  return item.why;
 }
 
 // The records submit_record takes from My work. A draft application goes through its own page.
@@ -211,6 +226,51 @@ export function requestFacts(item: ApprovalItem, nowMs: number): string[] {
   return facts;
 }
 
+// ---------- requests that move (wave 5, P08) ----------
+
+export type MoveMark = 'moved' | 'asked-again' | 'nobody' | null;
+
+// How a request stands on a move, for its mark and its line. moved: nobody it asked could answer it, so it was canceled
+// and asked again of someone who can (movedTo names the new requests). asked-again: it replaced such a request
+// (movedFrom). nobody: it is pending, nobody it asked can answer it now, and nobody else could be asked. The words never
+// give the leave date or the cause (B24-14): only "can no longer answer".
+export function moveMark(r: { outcome: { meaning: string }; movedFrom?: string | null; movedTo?: readonly string[]; nobodyCanAnswer?: boolean }): MoveMark {
+  if (r.movedTo?.length) return 'moved';
+  if (r.outcome.meaning === 'pending' && r.nobodyCanAnswer) return 'nobody';
+  if (r.movedFrom) return 'asked-again';
+  return null;
+}
+
+export const MOVE_BADGE: Record<Exclude<MoveMark, null>, string> = {
+  moved: 'Moved',
+  'asked-again': 'Asked again',
+  nobody: 'Nobody can answer',
+};
+
+export const MOVE_LINE: Record<Exclude<MoveMark, null>, string> = {
+  moved: 'Moved: nobody it asked can answer it any more, so it was asked again of someone who can. Nothing was approved by this.',
+  'asked-again': 'Asked again: the person first asked can no longer answer.',
+  nobody: 'Nobody can answer this request now. Propose a successor.',
+};
+
+// Who a request asked, as the engine recorded it when it opened the request: "Asked of Mateo Brandt" for an owner role
+// whose holders or deputies were asked by name. Null for a request that names its person already, and for a product
+// role (Entra decides who holds it).
+export function askedPeopleText(r: { askedPrincipal: PrincipalRef | null; askedPeople?: readonly PrincipalRef[] }): string | null {
+  const people = (r.askedPeople ?? []).filter(p => !r.askedPrincipal || p.objectId.toLowerCase() !== r.askedPrincipal.objectId.toLowerCase());
+  if (!people.length) return null;
+  const names = people.map(p => p.displayLabel || p.objectId);
+  return `Asked of ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}`;
+}
+
+// The refusal a leaver reads on a request that asks them (approval.answer-cannot-act): the engine's own words, which
+// never give the date or the cause.
+export const CANNOT_ACT_CODE = 'approval.answer-cannot-act';
+
+export function cannotActOf(c: { code: string } | null | undefined): boolean {
+  return c?.code === CANNOT_ACT_CODE;
+}
+
 // ---------- answerable now, or asked and kept from answering (wave 4b verify round) ----------
 
 // The rows of view mine in two groups: the requests the person may answer now (nextTool answer_approval), and the ones
@@ -223,14 +283,43 @@ export function splitMine(items: readonly ApprovalItem[]): { answerable: Approva
   return { answerable, others };
 }
 
-// The requests the person may not answer, in two kinds (wave 4b review): the ones a separation rule keeps them from
-// (cannotAnswer.separationRule), which another person answers, and the ones that cannot be answered now for another
-// reason, such as a request whose time ran out before the daily check closed it. Each keeps the server's order.
-export function splitKept(items: readonly ApprovalItem[]): { separated: ApprovalItem[]; notNow: ApprovalItem[] } {
+// The requests the person may not answer, in three kinds (wave 4b review; wave 5): the ones a separation rule keeps
+// them from (cannotAnswer.separationRule), which another person answers; the ones they can no longer answer, because a
+// leave or account change is on record for them (approval.answer-cannot-act), which another person who is asked answers;
+// and the ones that cannot be answered now for another reason, such as a request whose time ran out before the daily
+// check closed it. Each keeps the server's order.
+export function splitKept(items: readonly ApprovalItem[]): { separated: ApprovalItem[]; cannotAct: ApprovalItem[]; notNow: ApprovalItem[] } {
   const separated: ApprovalItem[] = [];
+  const cannotAct: ApprovalItem[] = [];
   const notNow: ApprovalItem[] = [];
-  for (const item of items) (item.cannotAnswer?.separationRule ? separated : notNow).push(item);
-  return { separated, notNow };
+  for (const item of items) (item.cannotAnswer?.separationRule ? separated : cannotActOf(item.cannotAnswer) ? cannotAct : notNow).push(item);
+  return { separated, cannotAct, notNow };
+}
+
+// What a row says for a request that asks the person but that they may not answer: the separation rule that keeps them
+// out, the engine's own words for a person who can no longer answer (never the date or the cause), or the engine's
+// refusal in general words. Approvals, My work and the person page say the same.
+export function cannotAnswerText(c: ApprovalItem['cannotAnswer']): string {
+  if (c?.separationRule) return `The separation rule ${c.separationRule.label} keeps you from answering. Another person who is asked answers it.`;
+  if (c && cannotActOf(c)) return c.message;
+  return 'The engine would not take your answer on this request. Another person who is asked answers it.';
+}
+
+// The Approvals header's words for the requests that ask the person but that they may not answer (wave 5 verify round:
+// after a leave, the header named only a separation rule). kept is the server's count (keptFromAnswering); rows are the
+// rows read of Waiting for me, or null while they are not read. The cause is named only when every kept request is on
+// those rows and they share it; otherwise the words hold for any cause, and each row says its own.
+export function keptHeaderText(kept: number, rows: readonly ApprovalItem[] | null): string {
+  if (kept <= 0) return '';
+  const one = kept === 1;
+  const lead = `${kept} more ${one ? 'asks' : 'ask'} you`;
+  const others = rows ? splitMine(rows).others : [];
+  if (others.length === kept) {
+    const { separated, cannotAct } = splitKept(others);
+    if (separated.length === kept) return `${lead}, but a separation rule keeps you from answering.`;
+    if (cannotAct.length === kept) return `${lead}, but you can no longer answer ${one ? 'it' : 'them'}: a leave or account change is on record for you.`;
+  }
+  return `${lead}, but you cannot answer ${one ? 'it' : 'them'}. ${one ? 'The request says' : 'Each request says'} why.`;
 }
 
 // How many requests the person may answer now: list_approvals answerableCount (view mine). A server before wave 4b
@@ -336,13 +425,15 @@ export interface HistoryEvent {
   detail: string | null;
 }
 
-type CancelFacts = Pick<DecisionApprovalRecord, 'approvalRecordId' | 'askedOwnerRole' | 'askedPrincipal' | 'requestedOn' | 'isConsultation'>;
+type CancelFacts = Pick<DecisionApprovalRecord, 'approvalRecordId' | 'askedOwnerRole' | 'askedPrincipal' | 'requestedOn' | 'isConsultation' | 'movedTo'>;
 
 // Why the engine canceled a request, from the decision's status and the requests asked after it (wave 3 verification:
-// after a move re-asked the new data owner, the page said "the decision moved on or was withdrawn"). A settled or
-// withdrawn decision needs no more answers. A request on a decision still proposed was canceled because the decision was
-// asked again from the start: when its data owner changed, a later request asks the new one.
+// after a move re-asked the new data owner, the page said "the decision moved on or was withdrawn"). A request that
+// moved (wave 5, P08) says so first: nobody it asked could answer it any more. A settled or withdrawn decision needs no
+// more answers. A request on a decision still proposed was canceled because the decision was asked again from the
+// start: when its data owner changed, a later request asks the new one.
 export function cancelReasonText(r: CancelFacts, decisionMeaning: string | null | undefined, records: readonly CancelFacts[]): string {
+  if (r.movedTo?.length) return 'nobody it asked could answer it any more, so it was asked again of someone who can';
   if (decisionMeaning === 'withdrawn') return 'the decision was withdrawn';
   if (decisionMeaning === 'accepted' || decisionMeaning === 'rejected') return `the decision was ${decisionMeaning}, so this request was no longer needed`;
   const later = records.filter(o => o.approvalRecordId !== r.approvalRecordId && o.isConsultation === r.isConsultation

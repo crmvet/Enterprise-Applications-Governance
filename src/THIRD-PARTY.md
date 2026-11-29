@@ -6,11 +6,15 @@ exceptions:
 - lucide-react (ISC), the icons in the web app's page bundle, and three build-only packages of the web app:
   picocolors and graceful-fs (ISC) and lightningcss with its platform binaries (MPL-2.0). All four are still open for
   the product owner (see "Node: ui/harness only");
+- seven transitive ISC packages of the second MCP client check, test time only and never shipped, also open for the
+  product owner (see "Node: tests/mcp-clients only");
 - two transitive Microsoft packages of the Azure adapter under the Microsoft Software License Terms,
   Microsoft.Data.SqlClient.SNI.runtime and Microsoft.Identity.Client.NativeInterop. They are restored from NuGet
   under Microsoft's terms and are not part of this repository's MIT-licensed source (see ".NET: adapters/azure").
 
-Licenses were read from each package's own metadata on 2026-11-22, and for the Azure adapter on 2026-11-23.
+Licenses were read from each package's own metadata on 2026-11-22, and for the Azure adapter on 2026-11-23. The
+licenses of the second MCP client check's packages were checked against the license field of each entry in its lock
+file on 2026-11-28.
 
 ## Notices in shipped builds
 
@@ -37,7 +41,7 @@ never shipped.
 Where versions live:
 - .NET direct versions: `Directory.Packages.props`, plus `adapters/azure/Directory.Packages.props` for the Azure
   adapter (it imports the one in `src/` first). Transitive versions: each project's `packages.lock.json`.
-- Node versions: `tools/package.json` and `tools/package-lock.json`; for the page harness, `ui/harness/package.json` and `ui/harness/package-lock.json`.
+- Node versions: `tools/package.json` and `tools/package-lock.json`; for the page harness, `ui/harness/package.json` and `ui/harness/package-lock.json`; for the browser suite and the second MCP client check, the `package.json` and `package-lock.json` in `tests/e2e/` and `tests/mcp-clients/`.
 
 Add a row here for every new package, direct or transitive, in the same change.
 
@@ -598,3 +602,112 @@ check of `tools/ci.mjs`).
 | @playwright/test | 1.65.0 | Apache-2.0 | Direct | Test only. The test runner: specs, projects, fixtures, traces, the HTML report |
 | playwright | 1.65.0 | Apache-2.0 | Transitive (@playwright/test) | Test only. The browser automation library behind the runner |
 | playwright-core | 1.65.0 | Apache-2.0 | Transitive (playwright) | Test only. The protocol client that drives the installed Chrome; no browser is downloaded |
+
+## Node: tests/mcp-clients only
+
+The second MCP client check (`tests/mcp-clients/`): the official MCP TypeScript SDK client against a local server the
+check starts itself, over Streamable HTTP (tests/mcp-clients/README.md). Test time only: nothing of it is in the server,
+the web app or any build the product ships. Installed with `npm install --before=2026-11-13 --ignore-scripts` on
+2026-11-27, so every package was at least two weeks old that day (the SDK 1.32.2 was published on 2026-10-23); the lock
+file pins them with sha512 hashes. `node ui/harness/scripts/check-packages.mjs --package tests/mcp-clients` checks this
+table against the lock file (the `mcp-clients` check of `tools/ci.mjs`).
+
+The SDK brings the server side of the protocol with it (express, hono and their packages), which the check does not
+use. Seven of those packages are ISC: inherits, isexe, once, setprototypeof, which, wrappy and zod-to-json-schema. ISC
+is a short permissive license, close to MIT. They are test-time exceptions, like the web app's build-only ones, and,
+like them, open for the product owner.
+
+| Package | Version | License | Direct or transitive | Use |
+|---|---|---|---|---|
+| @hono/node-server | 2.1.8 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| @modelcontextprotocol/sdk | 1.32.2 | MIT | Direct | Test only. The official MCP TypeScript SDK: its client and Streamable HTTP transport are the client under test |
+| accepts | 2.0.0 | MIT | Transitive (express) | Test only |
+| ajv | 8.20.0 | MIT | Direct | Test only. Validates each structured content against its output schema, as JSON Schema 2020-12 |
+| ajv-formats | 3.0.1 | MIT | Direct | Test only. Format checks (date-time, uri and others) for ajv |
+| body-parser | 2.4.0 | MIT | Transitive (express) | Test only |
+| bytes | 3.1.2 | MIT | Transitive (body-parser, raw-body) | Test only |
+| call-bind-apply-helpers | 1.0.2 | MIT | Transitive (call-bound, dunder-proto, get-intrinsic) | Test only |
+| call-bound | 1.0.4 | MIT | Transitive (side-channel-map, side-channel-weakmap) | Test only |
+| content-disposition | 2.0.1 | MIT | Transitive (express) | Test only |
+| content-type | 1.0.5 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| content-type | 2.1.0 | MIT | Transitive (body-parser, express, negotiator) | Test only |
+| cookie | 0.7.2 | MIT | Transitive (express) | Test only |
+| cookie-signature | 1.2.2 | MIT | Transitive (express) | Test only |
+| cors | 2.8.6 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| cross-spawn | 7.0.6 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| debug | 4.4.3 | MIT | Transitive (body-parser, express, express-rate-limit) | Test only |
+| depd | 2.0.0 | MIT | Transitive (express, http-errors, router) | Test only |
+| dunder-proto | 1.0.1 | MIT | Transitive (get-proto) | Test only |
+| ee-first | 1.1.1 | MIT | Transitive (on-finished) | Test only |
+| encodeurl | 2.0.3 | MIT | Transitive (express, finalhandler, send) | Test only |
+| es-define-property | 1.0.1 | MIT | Transitive (get-intrinsic, qs) | Test only |
+| es-errors | 1.3.0 | MIT | Transitive (call-bind-apply-helpers, dunder-proto, es-object-atoms) | Test only |
+| es-object-atoms | 1.1.2 | MIT | Transitive (get-intrinsic, get-proto) | Test only |
+| escape-html | 1.0.3 | MIT | Transitive (express, finalhandler, send) | Test only |
+| etag | 1.8.1 | MIT | Transitive (express, send) | Test only |
+| eventsource | 3.0.7 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| eventsource-parser | 3.1.1 | MIT | Transitive (@modelcontextprotocol/sdk, eventsource) | Test only |
+| express | 5.3.0 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| express-rate-limit | 8.7.4 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| fast-deep-equal | 3.1.3 | MIT | Transitive (ajv) | Test only |
+| fast-uri | 3.1.9 | BSD-3-Clause | Transitive (ajv) | Test only |
+| finalhandler | 2.1.1 | MIT | Transitive (express) | Test only |
+| forwarded | 0.2.0 | MIT | Transitive (proxy-addr) | Test only |
+| fresh | 2.0.0 | MIT | Transitive (express, send) | Test only |
+| function-bind | 1.1.2 | MIT | Transitive (call-bind-apply-helpers, get-intrinsic, hasown) | Test only |
+| get-intrinsic | 1.3.0 | MIT | Transitive (call-bound, side-channel-map, side-channel-weakmap) | Test only |
+| get-proto | 1.0.1 | MIT | Transitive (get-intrinsic) | Test only |
+| gopd | 1.2.0 | MIT | Transitive (dunder-proto, get-intrinsic) | Test only |
+| has-symbols | 1.1.0 | MIT | Transitive (get-intrinsic) | Test only |
+| hasown | 2.0.4 | MIT | Transitive (get-intrinsic) | Test only |
+| hono | 4.13.18 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| http-errors | 2.0.1 | MIT | Transitive (body-parser, express, raw-body) | Test only |
+| iconv-lite | 0.7.3 | MIT | Transitive (body-parser, raw-body) | Test only |
+| inherits | 2.0.4 | ISC | Transitive (http-errors) | Test only. ISC, a test-time exception (above) |
+| ip-address | 10.7.6 | MIT | Transitive (express-rate-limit) | Test only |
+| ipaddr.js | 1.9.1 | MIT | Transitive (proxy-addr) | Test only |
+| is-promise | 4.0.0 | MIT | Transitive (router) | Test only |
+| isexe | 2.0.0 | ISC | Transitive (which) | Test only. ISC, a test-time exception (above) |
+| jose | 6.2.17 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| json-schema-traverse | 1.0.0 | MIT | Transitive (ajv) | Test only |
+| json-schema-typed | 8.0.2 | BSD-2-Clause | Transitive (@modelcontextprotocol/sdk) | Test only |
+| math-intrinsics | 1.1.0 | MIT | Transitive (get-intrinsic) | Test only |
+| media-typer | 1.1.1 | MIT | Transitive (type-is) | Test only |
+| merge-descriptors | 2.0.0 | MIT | Transitive (express) | Test only |
+| mime-db | 1.54.0 | MIT | Transitive (mime-types) | Test only |
+| mime-types | 3.0.2 | MIT | Transitive (accepts, express, send) | Test only |
+| ms | 2.1.3 | MIT | Transitive (debug, send) | Test only |
+| negotiator | 1.1.0 | MIT | Transitive (accepts) | Test only |
+| object-assign | 4.1.1 | MIT | Transitive (cors) | Test only |
+| object-inspect | 1.13.4 | MIT | Transitive (side-channel, side-channel-list, side-channel-map) | Test only |
+| on-finished | 2.4.2 | MIT | Transitive (body-parser, express, finalhandler) | Test only |
+| once | 1.4.0 | ISC | Transitive (express) | Test only. ISC, a test-time exception (above) |
+| parseurl | 1.3.3 | MIT | Transitive (express, finalhandler, router) | Test only |
+| path-key | 3.1.1 | MIT | Transitive (cross-spawn) | Test only |
+| path-to-regexp | 8.4.2 | MIT | Transitive (router) | Test only |
+| pkce-challenge | 5.0.1 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| proxy-addr | 2.0.8 | MIT | Transitive (express) | Test only |
+| qs | 6.17.1 | BSD-3-Clause | Transitive (body-parser, express) | Test only |
+| range-parser | 1.3.0 | MIT | Transitive (express, send) | Test only |
+| raw-body | 3.0.2 | MIT | Transitive (@modelcontextprotocol/sdk, body-parser) | Test only |
+| require-from-string | 2.0.2 | MIT | Transitive (ajv) | Test only |
+| router | 2.2.0 | MIT | Transitive (express) | Test only |
+| safer-buffer | 2.1.2 | MIT | Transitive (iconv-lite) | Test only |
+| send | 1.2.1 | MIT | Transitive (express, serve-static) | Test only |
+| serve-static | 2.2.1 | MIT | Transitive (express) | Test only |
+| setprototypeof | 1.2.0 | ISC | Transitive (http-errors) | Test only. ISC, a test-time exception (above) |
+| shebang-command | 2.0.0 | MIT | Transitive (cross-spawn) | Test only |
+| shebang-regex | 3.0.0 | MIT | Transitive (shebang-command) | Test only |
+| side-channel | 1.1.1 | MIT | Transitive (qs) | Test only |
+| side-channel-list | 1.0.1 | MIT | Transitive (side-channel) | Test only |
+| side-channel-map | 1.0.1 | MIT | Transitive (side-channel, side-channel-weakmap) | Test only |
+| side-channel-weakmap | 1.0.2 | MIT | Transitive (side-channel) | Test only |
+| statuses | 2.0.2 | MIT | Transitive (express, finalhandler, http-errors) | Test only |
+| toidentifier | 1.0.1 | MIT | Transitive (http-errors) | Test only |
+| type-is | 2.1.0 | MIT | Transitive (body-parser, express) | Test only |
+| unpipe | 1.0.0 | MIT | Transitive (raw-body) | Test only |
+| vary | 1.1.2 | MIT | Transitive (cors, express) | Test only |
+| which | 2.0.2 | ISC | Transitive (cross-spawn) | Test only. ISC, a test-time exception (above) |
+| wrappy | 1.0.2 | ISC | Transitive (once) | Test only. ISC, a test-time exception (above) |
+| zod | 4.6.7 | MIT | Transitive (@modelcontextprotocol/sdk) | Test only |
+| zod-to-json-schema | 3.25.2 | ISC | Transitive (@modelcontextprotocol/sdk) | Test only. ISC, a test-time exception (above) |

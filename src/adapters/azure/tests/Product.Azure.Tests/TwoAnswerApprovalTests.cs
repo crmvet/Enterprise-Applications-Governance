@@ -106,11 +106,13 @@ public sealed class TwoAnswerApprovalTests
         Assert.All(new[] { cards[0].ApprovalRecordId, cards[1].ApprovalRecordId, third, fourth }, id => Assert.Equal(ApprovalOutboxStates.Answered, outbox.Get(id)!.State));
     }
 
+    // A rejection on a card settles the decision, cancels the other open card, and sends the change back to Priya's draft
+    // (document 25, B25-26), all in the transaction of the answer, on the SQLite store.
     [Fact]
     public async Task ARejectionSettlesTheDecisionAndCancelsTheOtherCard()
     {
         await using ProductTestHost host = Start();
-        (_, string decisionId, string[] approvals) = await SubmitChange(host);
+        (string change, string decisionId, string[] approvals) = await SubmitChange(host);
         var runner = new FakeApprovalRunner(host);
         IReadOnlyList<RunnerItem> cards = await runner.Claim();
         Assert.Equal(2, cards.Count);
@@ -125,6 +127,14 @@ public sealed class TwoAnswerApprovalTests
         IRecordStore records = host.Get<IRecordStore>();
         Assert.Equal("cancelled", records.Get("approval-record", cards[1].ApprovalRecordId)!.Text("outcomeMeaning"));
         Assert.Equal(ApprovalOutboxStates.Cancelled, new ApprovalOutbox(host.Get<IProductStore>()).Get(cards[1].ApprovalRecordId)!.State);
+
+        // The rejection of the decision the submit opened sends the change back to Priya's draft: the engine's own write,
+        // still naming the rejected decision, with one Audit Entry for the return.
+        StoredRow back = records.Get("change-request", change)!;
+        Assert.Equal("draft", back.Text("statusMeaning"));
+        Assert.Equal(decisionId, back.Text("authorizationDecision"));
+        Assert.Equal("engine", back.Text("performedByActorKind"));
+        Assert.Single(records.Query(RowQuery.For("audit-entry").Where("operation", "subject-returned").Where("rowId", change)));
 
         // Ines answers the cancelled card anyway: the engine refuses it, and nothing changes.
         string before = Dump(host);

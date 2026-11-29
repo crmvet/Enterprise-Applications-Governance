@@ -238,6 +238,15 @@
   "expected": {
     "outcome": "resolved",
     "payload": {
+      "owners": [
+        {
+          "ownerRoleKey": "data-owner",
+          "actingPrincipalId": "fixture-person-rosa"
+        },
+        {
+          "ownerRoleKey": "data-steward"
+        }
+      ],
       "gaps": [
         "data.owner-inactive"
       ]

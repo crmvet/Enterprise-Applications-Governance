@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Textarea } from '../../components/ui/textarea';
 import type { LabelledKey } from '../../data/contracts';
 import { useLabels, useListValues, useOutcomes } from '../../data/labels';
+import { evidenceLinkKinds, startingLinkKind } from '../../data/meanings';
 import { readEngineAnswer } from '../../data/writes';
 import { SubmitFollowUp, useFollowUp } from '../data/sheetParts';
 import { buildCompletion, buildEvidence, buildOutcome, isProblem, withArticle } from './model';
@@ -190,14 +191,18 @@ export function ProposeOutcomeSheet(props: {
 
 export function AddEvidenceSheet(props: { reviewId: string; subject: string; trigger: ReactElement }) {
   const linkKinds = useLabels('link-kind');
-  const kinds = linkKinds.keys().filter(k => linkKinds.field(k, 'linkCategory') === 'evidence');
+  const kinds = evidenceLinkKinds(linkKinds);
   const levels = useListValues('evidence-level').options;
   const [kind, setKind] = useState('');
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
   const [level, setLevel] = useState('');
+  // The sheet starts on the general kind (any https address); a Purview Audit record or a Defender finding is chosen.
   // The shipped evidence link kind when the configuration cannot be read; the engine checks the key either way.
-  const chosenKind = kind || kinds[0] || 'evidence-url';
+  const chosenKind = kind || startingLinkKind(kinds, linkKinds) || kinds[0] || 'evidence-url';
+  // The kind's configured description says what its link holds (a Purview audit record has no page of its own: the link
+  // holds the audit search, and the label the record's ID).
+  const kindHint = linkKinds.field<string>(chosenKind, 'description');
   const reset = () => {
     setKind('');
     setUrl('');
@@ -220,7 +225,7 @@ export function AddEvidenceSheet(props: { reviewId: string; subject: string; tri
       preview
     >
       {kinds.length > 1 && (
-        <Field label="Kind of link" name="linkKindKey" required>
+        <Field label="Kind of link" name="linkKindKey" required hint={kindHint || undefined}>
           {p => (
             <Select value={chosenKind} onValueChange={setKind}>
               <SelectTrigger {...triggerProps(p)} className="w-full"><SelectValue /></SelectTrigger>

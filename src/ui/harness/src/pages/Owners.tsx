@@ -32,17 +32,22 @@ import { useHost } from '../harness';
 import { useAllPages, useQueryParam, useWhoAmI, withParams } from './owners-reviews/hooks';
 import {
   approvalsText,
+  canConfirmLeave,
   canProposeOwnerChange,
   canRecordLeave,
   deputyOf,
   namedSuccessorOf,
   groupByPerson,
   holdsRole,
+  leaveBegunShown,
+  leaveMoveText,
   leaveReason,
   mayCall,
   ownedApplicationIds,
+  personLeaveNote,
   personOptions,
   proposalsByApplication,
+  roleApprovalsCaption,
   sameId,
   sortPeople,
   type PersonGroup,
@@ -57,6 +62,7 @@ import { LeadIcon } from './ai-audit/parts';
 import { TeamLink } from './teams/links';
 import { roleTeamText, teamsByOwnerRole } from './teams/logic';
 import { KindBadges, teamSectionHref } from './teams/TeamsList';
+import { cannotAnswerText } from './work-approvals/logic';
 
 const KEY = /^[a-z][a-z0-9-]{0,63}$/;
 
@@ -193,20 +199,22 @@ export function Owners({ route }: { route: RouteOf<'owners'> }) {
           className="narrow:col-span-full"
           label="Applications"
           value={scopeData?.applicationsInScope ?? null}
+          failed={readFailed(scope)}
           caption={route.applicationId ? 'The one application chosen' : route.portfolioId ? 'Registered, in this portfolio' : 'Registered, all portfolios'}
           onClick={() => (route.applicationId
             ? goTo({ page: 'app', id: route.applicationId })
             : goTo({ page: 'applications', filter: route.portfolioId ? { portfolioIds: [route.portfolioId] } : {} }))}
         />
-        <KpiTile label="People with an owner role" value={scopeData ? people.length : null} caption="Holders and deputies now" onClick={() => go({ view: undefined }, undefined)} />
-        <KpiTile label="Owner gaps" value={gapCount} caption="No holder, no deputy, or a holder whose account is off" attention={!!gapCount} onClick={() => go({ view: 'gaps' }, undefined)} />
+        <KpiTile label="People with an owner role" value={scopeData ? people.length : null} failed={readFailed(scope)} caption="Holders and deputies now" onClick={() => go({ view: undefined }, undefined)} />
+        <KpiTile label="Owner gaps" value={gapCount} failed={readFailed(gaps, route.applicationId ? scope : null)} caption="No holder, no deputy, or a holder whose account is off" attention={!!gapCount} onClick={() => go({ view: 'gaps' }, undefined)} />
         {isAdmin && (
           <>
-            <KpiTile label="Leaving or disabled" value={dataOf(leavers) ? leaverPeople.length : null} caption="Leave date, or account off in Entra" attention={leaverPeople.length > 0} onClick={() => go({ view: 'leavers' }, undefined)} />
+            <KpiTile label="Leaving or disabled" value={dataOf(leavers) ? leaverPeople.length : null} failed={readFailed(leavers)} caption="Leave date, or account off in Entra" attention={leaverPeople.length > 0} onClick={() => go({ view: 'leavers' }, undefined)} />
             <KpiTile
               label="Approvals on leavers' roles"
               value={dataOf(leavers) ? leaverPeople.reduce((n, p) => n + p.pendingApprovals, 0) : null}
-              caption="Pending, would need to move"
+              failed={readFailed(leavers)}
+              caption="Pending; they move once the leave counts"
               onClick={() => go({ view: 'leavers' }, undefined)}
             />
           </>
@@ -404,7 +412,7 @@ function PersonBadges({ person, today }: { person: PersonGroup; today: string })
   return (
     <>
       {person.principal.principalKind === 'group' && <Badge variant="subtle"><UsersRound aria-hidden />Group</Badge>}
-      <LeaveBadge holder={{ directoryState: person.directoryState, leavesOn: person.leavesOn }} today={today} />
+      <LeaveBadge holder={{ directoryState: person.directoryState, leavesOn: person.leavesOn, leaveConfirmed: person.leaveConfirmed }} today={today} />
     </>
   );
 }
@@ -730,9 +738,12 @@ function Leavers(props: {
           ))}
           <MoreRowsNote skipToken={d.skipToken} what="leavers' owner assignments" />
           <Muted>
-            Directory states come from the last owner check, which the platform admin runs with Check the owners. Open
-            approvals do not move to a deputy by themselves yet: a successor is asked once the ownership decision is
-            accepted.
+            Directory states come from the last owner check, which the platform admin runs with Check the owners. Once a
+            leave counts and its day has come, or an account is off, the open approvals that wait only on the person move
+            to the deputy or another holder who can answer; nothing is approved by this. A consent and a product role
+            request never move, and a request nobody else can answer stays open. A leave reported by someone other
+            than the leaving person or a platform admin moves nothing until one of them confirms it. Owner roles still
+            need a successor, through an ownership decision.
           </Muted>
         </>
       )}
@@ -755,21 +766,32 @@ function LeaverBlock(props: {
   const p = props.person;
   const appIds = p.assignments.map(a => a.businessApplicationId);
   const allowedLeave = canRecordLeave(props.me, p.principal.objectId, appIds, props.mine);
+  // Wave 5: a leave reported, not confirmed, is confirmed by the leaving person or a platform admin.
+  const toConfirm = !!p.leavesOn && p.leaveConfirmed === false && canConfirmLeave(props.me, p.principal.objectId);
+  const moveLine = leaveMoveText(p, props.today);
   return (
     <div className={props.first ? 'flex flex-col gap-2' : 'flex flex-col gap-2 border-t border-line-strong pt-4'}>
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <PersonAvatar principal={p.principal} />
         <div className="flex min-w-[220px] flex-1 flex-col gap-1">
           <h3 className="m-0 text-sm font-semibold text-navy"><PersonLink principal={p.principal} /></h3>
-          <div className="flex flex-wrap gap-1"><LeaveBadge holder={{ directoryState: p.directoryState, leavesOn: p.leavesOn }} today={props.today} /></div>
+          <div className="flex flex-wrap gap-1"><LeaveBadge holder={{ directoryState: p.directoryState, leavesOn: p.leavesOn, leaveConfirmed: p.leaveConfirmed }} today={props.today} /></div>
           <Muted>
             {/* Two counts of roles, then the applications they sit on (QA walk: "on 12 applications, deputy on 7" read as
                 two counts of applications). */}
             Holds {plural(p.holds, 'owner role', 'owner roles')}{p.deputyFor ? ` and ${plural(p.deputyFor, 'deputy role', 'deputy roles')}` : ''} on {plural(p.applications, 'application', 'applications')}.
             {p.pendingApprovals ? ` ${plural(p.pendingApprovals, 'pending approval asks', 'pending approvals ask')} the roles they hold.` : ''}
           </Muted>
+          {moveLine && <Muted>{moveLine}</Muted>}
         </div>
-        {allowedLeave && (
+        {toConfirm ? (
+          <RecordLeaveSheet
+            person={p.principal}
+            currentLeavesOn={p.leavesOn}
+            confirm
+            trigger={<Button size="sm" aria-label={`Confirm the leave of ${p.principal.displayLabel}`}>Confirm the leave</Button>}
+          />
+        ) : allowedLeave && (
           <RecordLeaveSheet
             person={p.principal}
             currentLeavesOn={p.leavesOn}
@@ -946,11 +968,16 @@ export function PersonPage({ objectId }: { objectId: string }) {
           <>
             {isGroup && <TextLink href={hrefTo({ page: 'team', id: objectId.toLowerCase() })} className="text-sm">Open its team page</TextLink>}
             {allowedLeave && principal && (
-              <RecordLeaveSheet
-                person={principal}
-                currentLeavesOn={holder?.leavesOn ?? null}
-                trigger={<Button variant="outline">{holder?.leavesOn ? 'Change the leave date' : 'Record a leave'}</Button>}
-              />
+              // Wave 5: a leave reported, not confirmed, is confirmed here by the person or a platform admin.
+              holder?.leavesOn && holder.leaveConfirmed === false && canConfirmLeave(me, objectId)
+                ? <RecordLeaveSheet person={principal} currentLeavesOn={holder.leavesOn} confirm trigger={<Button>Confirm the leave</Button>} />
+                : (
+                  <RecordLeaveSheet
+                    person={principal}
+                    currentLeavesOn={holder?.leavesOn ?? null}
+                    trigger={<Button variant="outline">{holder?.leavesOn ? 'Change the leave date' : 'Record a leave'}</Button>}
+                  />
+                )
             )}
           </>
         ) : undefined}
@@ -966,10 +993,10 @@ export function PersonPage({ objectId }: { objectId: string }) {
       <ProposalBanner key={proposal?.decisionId ?? 'none'} proposal={proposal} onDismiss={() => setProposal(null)} />
 
       <div className={kpiRowClass} role="group" aria-label="Key figures">
-        <KpiTile label="Owner roles now" value={data ? holds : null} caption={`On ${plural(appIds.length, 'application', 'applications')}`} onClick={() => scrollToPanel('person-owns')} />
-        <KpiTile label="Deputy roles" value={data ? deputyFor : null} caption="Stands in for a holder" onClick={() => scrollToPanel('person-owns')} />
-        <KpiTile label={self ? 'Gaps on your applications' : 'Gaps on their applications'} value={holdsAny ? (dataOf(gaps) ? gapRows.length : null) : data ? 0 : null} caption="No holder or no deputy" attention={gapRows.length > 0} onClick={() => scrollToPanel('person-gaps')} />
-        <KpiTile label={self ? 'Approvals on your roles' : 'Approvals on their roles'} value={data ? pending : null} caption={self ? 'Pending, would move if you leave' : 'Pending, would move if they leave'} onClick={() => scrollToPanel('person-owns')} />
+        <KpiTile label="Owner roles now" value={data ? holds : null} failed={readFailed(all)} caption={`On ${plural(appIds.length, 'application', 'applications')}`} onClick={() => scrollToPanel('person-owns')} />
+        <KpiTile label="Deputy roles" value={data ? deputyFor : null} failed={readFailed(all)} caption="Stands in for a holder" onClick={() => scrollToPanel('person-owns')} />
+        <KpiTile label={self ? 'Gaps on your applications' : 'Gaps on their applications'} value={holdsAny ? (dataOf(gaps) ? gapRows.length : null) : data ? 0 : null} failed={holdsAny ? readFailed(gaps) : readFailed(all)} caption="No holder or no deputy" attention={gapRows.length > 0} onClick={() => scrollToPanel('person-gaps')} />
+        <KpiTile label={self ? 'Approvals on your roles' : 'Approvals on their roles'} value={data ? pending : null} failed={readFailed(all)} caption={roleApprovalsCaption(self, leaveBegunShown(holder, today, readsLeave))} onClick={() => scrollToPanel('person-owns')} />
         <KpiTile label="Data domains" value={dataOf(domains) ? dataOf(domains)!.items.length : null} failed={readFailed(domains)} caption={self ? 'You own, or stand in for' : 'Owned, or stood in for'} onClick={() => scrollToPanel('person-data')} />
       </div>
 
@@ -1027,12 +1054,8 @@ export function PersonPage({ objectId }: { objectId: string }) {
                     {holder?.directoryStateOn ? <Muted className="block">As of {fmtDate(holder.directoryStateOn)}</Muted> : null}
                   </Fact>
                 </dl>
-                {reason && (
-                  <Muted>
-                    Each owner role {self ? 'you hold' : 'they hold'} needs a successor through an ownership decision. Open
-                    approvals do not move by themselves yet.
-                  </Muted>
-                )}
+                {/* A role not shown the leave date reads the same note on every person's page (wave 5 verify round). */}
+                {reason ? <Muted>{personLeaveNote(self)}</Muted> : !readsLeave && principal && !isGroup ? <Muted>{personLeaveNote(self, false)}</Muted> : null}
               </>
             )}
           </Panel>
@@ -1110,8 +1133,9 @@ export function PersonPage({ objectId }: { objectId: string }) {
                     key={item.approvalRecordId}
                     primary={<TextLink href={hrefTo({ page: 'decision', id: item.decision.decisionId.toLowerCase() })}>{item.decision.statement}</TextLink>}
                     secondary={`${item.decision.decisionType.label}: ${item.subject.label}${item.requestedOn ? `. Asked ${fmtDate(item.requestedOn)}` : ''}${item.expiresOn ? `. Expires ${fmtDate(item.expiresOn)}` : ''}.`}
-                    // Wave 4b verify round: a request a separation rule keeps the person from answering says so, as on Approvals.
-                    tertiary={item.nextTool !== 'answer_approval' && item.cannotAnswer ? 'A separation rule keeps you from answering. Another person who is asked answers it.' : undefined}
+                    // Wave 4b verify round: a request the person may not answer says why, in the words of Approvals (wave 5:
+                    // a separation rule, or the engine's own words for a person who can no longer answer).
+                    tertiary={item.nextTool !== 'answer_approval' && item.cannotAnswer ? cannotAnswerText(item.cannotAnswer) : undefined}
                     end={<StatusBadge status={item.outcome} />}
                   />
                 ))}

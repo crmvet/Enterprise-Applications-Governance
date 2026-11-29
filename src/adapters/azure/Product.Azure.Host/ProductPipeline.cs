@@ -80,6 +80,7 @@ public static class ProductPipeline
     /// <item><c>GET /health/live</c>, <c>GET /health/ready</c>: probes, anonymous, status only.</item>
     /// <item><c>GET /api/me</c>, <c>GET /api/info</c>: the web app's session and service facts (delegated, <c>api.access</c>).</item>
     /// <item><c>POST /api/deployments</c>, <c>POST /api/deployments/corrections</c>: the record endpoint (app-only, <c>Deployment.Record</c>).</item>
+    /// <item><c>POST /api/change-authorizations</c>: the record endpoint for the change tool's step (app-only, <c>ChangeAuthorization.Record</c>).</item>
     /// <item><c>POST /engine/v1/approval-records/{id}/outcome</c>: the approval runner's write (app-only, <c>Approval.Write</c>).</item>
     /// <item>Every registered <see cref="IProductEndpointModule"/>, such as the approval runner's routes (app-only, <c>Approval.Write</c>).</item>
     /// <item><c>GET /app</c>, <c>/app/config.json</c>, <c>/app/{**path}</c>: the product's web app and its runtime configuration, anonymous (the page signs in itself); 404 unless <c>Product:WebApp:Enabled</c>.</item>
@@ -114,6 +115,7 @@ public static class ProductPipeline
         endpoints.MapGet("/api/info", Delegate(ApiEndpoints.HandleInfo)).RequireAuthorization(ProductPolicies.ApiCaller);
         endpoints.MapPost("/api/deployments", Delegate(RecordEndpoints.HandleDeployment)).RequireAuthorization(ProductPolicies.RecordWriter);
         endpoints.MapPost("/api/deployments/corrections", Delegate(RecordEndpoints.HandleCorrection)).RequireAuthorization(ProductPolicies.RecordWriter);
+        endpoints.MapPost("/api/change-authorizations", Delegate(RecordEndpoints.HandleChangeAuthorization)).RequireAuthorization(ProductPolicies.ChangeAuthorizationWriter);
         endpoints.MapPost("/engine/v1/approval-records/{id}/outcome", Delegate(ApprovalOutcomeEndpoint.Handle)).RequireAuthorization(ProductPolicies.ApprovalWriter);
         endpoints.MapProductModules();
         endpoints.MapProductWebApp();

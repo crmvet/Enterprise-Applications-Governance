@@ -26,11 +26,15 @@ internal static class DemoSeed
     public const string Preset = "balanced";
 
     private static readonly Lazy<PresetCatalog> LazyCatalog = new(() => PresetCatalog.Load(new[] { SourceRoot.PresetsFolder(TestPaths.Source) }));
+    private static readonly Lazy<PresetCatalog> LazyFixtureCatalog = new(() => PresetCatalog.Load(new[] { SourceRoot.PresetsFolder(TestPaths.Source), SourceRoot.FixturePresetsFolder(TestPaths.Source) }));
     private static readonly Lazy<JsonTreeNode> LazyBinding = new(() => ProductSeeding.ReadJson(TestPaths.DemoBinding));
     private static readonly Lazy<JsonTreeNode> LazyRows = new(() => ProductSeeding.ReadJson(TestPaths.WalkthroughWorld));
     private static readonly Lazy<CompiledSnapshot> LazyVersion = new(() => ProductSeeding.CompileVersion(Catalog, Preset, null, Binding, ProductSeeding.PrincipalKinds(Rows), ValidatedOn));
 
     public static PresetCatalog Catalog => LazyCatalog.Value;
+
+    // The shipped presets and the fixture presets (src/fixtures/presets), such as the four-tier overlay. Never shipped.
+    public static PresetCatalog FixtureCatalog => LazyFixtureCatalog.Value;
 
     public static JsonTreeNode Binding => LazyBinding.Value;
 
@@ -41,16 +45,19 @@ internal static class DemoSeed
 
     // Seeds the demo into a row store (the HTTP host's SQLite file) through the seeding the local server's seed command
     // uses. moreOperations, a JSON array of client binding operations, goes after the demo binding's own; draftOperations,
-    // a JSON array of configuration operations (such as a data domain tree), goes in a draft patch after them.
-    public static SeedResult Into(IProductStore store, string? moreOperations = null, string? draftOperations = null)
+    // a JSON array of configuration operations (such as a data domain tree), goes in a draft patch after them, in place
+    // of the demo binding's own draft operations; addedDraftOperations go after the draft operations instead. overlays
+    // (such as the fixture four-tier overlay) go on Balanced, from the shipped and the fixture presets.
+    public static SeedResult Into(IProductStore store, string? moreOperations = null, string? draftOperations = null, string[]? overlays = null, string? addedDraftOperations = null)
     {
-        return ProductSeeding.SeedDemo(store, Catalog, Preset, null, BindingWith(moreOperations, draftOperations), Rows, ValidatedOn);
+        PresetCatalog catalog = overlays == null || overlays.Length == 0 ? Catalog : FixtureCatalog;
+        return ProductSeeding.SeedDemo(store, catalog, Preset, overlays, BindingWith(moreOperations, draftOperations, addedDraftOperations), Rows, ValidatedOn);
     }
 
     // The demo binding with more operations after its own.
-    public static JsonTreeNode BindingWith(string? moreOperations, string? draftOperations = null)
+    public static JsonTreeNode BindingWith(string? moreOperations, string? draftOperations = null, string? addedDraftOperations = null)
     {
-        if (string.IsNullOrEmpty(moreOperations) && string.IsNullOrEmpty(draftOperations))
+        if (string.IsNullOrEmpty(moreOperations) && string.IsNullOrEmpty(draftOperations) && string.IsNullOrEmpty(addedDraftOperations))
         {
             return Binding;
         }
@@ -65,6 +72,21 @@ internal static class DemoSeed
         if (!string.IsNullOrEmpty(draftOperations))
         {
             binding["draftOperations"] = JsonNode.Parse(draftOperations)!.AsArray();
+        }
+
+        if (!string.IsNullOrEmpty(addedDraftOperations))
+        {
+            JsonArray? draft = binding["draftOperations"]?.AsArray();
+            if (draft == null)
+            {
+                draft = new JsonArray();
+                binding["draftOperations"] = draft;
+            }
+
+            foreach (JsonNode? operation in JsonNode.Parse(addedDraftOperations)!.AsArray())
+            {
+                draft.Add(operation!.DeepClone());
+            }
         }
 
         return CanonicalJson.Parse(binding.ToJsonString());

@@ -133,6 +133,48 @@ public sealed class EntraSignInTests
         Assert.Equal(403, (await host.Send(HttpMethod.Post, "/api/deployments", null, "{}", Bearer(ownerAssignedTheRole))).Status);
     }
 
+    // The change tool's step on the production sign-in path (the app role on a tenant's app registration waits for a
+    // tenant; the test token issuer proves the route): an app-only token with ChangeAuthorization.Record reaches
+    // POST /api/change-authorizations and records the fact, because the configuration holds its Workload Grant. The
+    // same token reaches no other route, and a token with another workload app role, or a person's token that holds the
+    // app role through a user assignment, is refused at the door.
+    [Fact]
+    public async Task TheChangeToolsTokenReachesOnlyItsOwnRoute()
+    {
+        HostSettings settings = Production();
+        settings.BindingOperations = LinkedChanges.BindingOperations;
+        settings.AddedDraftOperations = LinkedChanges.DraftOperations;
+        await using ProductTestHost host = ProductTestHost.Start(settings);
+        LinkedChanges.Seed(host);
+        string priyaWeb = Token(With(Delegated(Personas.PriyaId, Personas.RequesterGroup, Personas.MakerGroup), ("azp", Personas.WebApp), ("scp", "api.access")));
+        HttpCall draft = await host.Send(HttpMethod.Post, "/api/save_change_request_draft", null, LinkedChanges.ChangeArguments(), Bearer(priyaWeb));
+        Assert.True(draft.Status == 200, draft + "\n" + host.Logs);
+        string change = draft.Json!["data"]!["recordId"]!.GetValue<string>();
+        Assert.Equal(200, (await host.Send(HttpMethod.Post, "/api/submit_record", null, "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}", Bearer(priyaWeb))).Status);
+        string report = LinkedChanges.Report(change, "chg0042-authorized-entra");
+
+        string step = Token(AppOnly(Personas.ChangeToolId, Personas.ChangeToolClientId, "ChangeAuthorization.Record"));
+        foreach ((string path, string body) in new[] { ("/api/deployments", "{}"), ("/engine/v1/approval-runner/claims", "{}"), ("/api/find_applications", "{}") })
+        {
+            Assert.Equal(403, (await host.Send(HttpMethod.Post, path, null, body, Bearer(step))).Status);
+        }
+
+        string pipeline = Token(AppOnly(Personas.PipelineId, "00000000-0000-4000-8000-000000000312", "Deployment.Record"));
+        string ownerAssignedTheRole = Token(With(Delegated(Personas.OwenId, Personas.PlatformAdminGroup), ("roles", new[] { "ChangeAuthorization.Record" })));
+        foreach (string refused in new[] { pipeline, ownerAssignedTheRole })
+        {
+            HttpCall call = await host.Send(HttpMethod.Post, RecordEndpoints.ChangeAuthorizationPath, null, report, Bearer(refused));
+            Assert.True(call.Status == 403, call.ToString());
+            Assert.Equal("not_authorized", call.Json!["error"]!["code"]!.GetValue<string>());
+        }
+
+        HttpCall reported = await host.Send(HttpMethod.Post, RecordEndpoints.ChangeAuthorizationPath, null, report, Bearer(step));
+        Assert.True(reported.Status == 201, reported + "\n" + host.Logs);
+        Assert.Equal("itsm-step", reported.Json!["data"]!["sourceKind"]!.GetValue<string>());
+        Assert.Equal("pipeline", reported.Json["data"]!["performedBy"]!["actorKind"]!.GetValue<string>());
+        Assert.Equal(1, LinkedChanges.Facts(host, change));
+    }
+
     // Microsoft Entra Agent ID marks its tokens with facet claims (https://learn.microsoft.com/entra/agent-id/agent-token-claims):
     // xms_sub_fct names what the subject is and xms_act_fct what the client is, 11 for an agent identity and 13 for an
     // agent's user account. The token says so even when no Principal Reference records the principal: an agent holds

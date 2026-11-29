@@ -1,8 +1,8 @@
 {
   "$comment": [
-    "Fifteen human roles and the two adopted workload roles: the fourteen agreed in document 28, issue 7, and the data governance lead the data taxonomy adds (D-41, question 4: it appoints the owners of top-level data domains in Balanced and Regulated; the platform admin does it in Starter).",
-    "WORKING DEFAULT (open design question 12): deployment-recorder and approval-writer are workload roles, held only through a Workload Grant (C42), never through a group.",
-    "Proposal, not adopted yet: authorization-reporter and consistency-checker are two more workload roles. They also rest on WORKING DEFAULT (open design question 12)."
+    "Fifteen human roles and the three adopted workload roles: the fourteen agreed in document 28, issue 7, and the data governance lead the data taxonomy adds (D-41, question 4: it appoints the owners of top-level data domains in Balanced and Regulated; the platform admin does it in Starter).",
+    "WORKING DEFAULT (open design question 12): deployment-recorder, approval-writer and authorization-reporter are workload roles, held only through a Workload Grant (C42), never through a group. authorization-reporter is adopted with linked change mode (document 25, B25-26): the change tool's step holds it to report a linked change's authorization.",
+    "Proposal, not adopted yet: consistency-checker is one more workload role. It also rests on WORKING DEFAULT (open design question 12)."
   ],
   "entity": "role",
   "rows": [
@@ -107,9 +107,8 @@
       "key": "authorization-reporter",
       "label": "Authorization reporter",
       "partyKey": "it",
-      "duties": "Held by the client-built ITSM step through a workload grant. Writes authorization facts and evidence links only.",
-      "isWorkloadRole": true,
-      "description": "Proposal, not adopted yet."
+      "duties": "Held by the change tool's step through a workload grant. Writes the authorization facts of changes in linked mode only.",
+      "isWorkloadRole": true
     },
     {
       "key": "consistency-checker",

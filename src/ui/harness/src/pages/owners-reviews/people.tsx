@@ -64,13 +64,17 @@ export function leaveText(reason: LeaveReason, leavesOn: IsoDate | null, today: 
 }
 
 // The leave or directory state of a holder, as a badge with an icon and words. Nothing for a holder who is staying.
-export function LeaveBadge({ holder, today }: { holder: { directoryState: DirectoryState | null; leavesOn: IsoDate | null }; today: IsoDate }) {
+// Wave 5: a leave someone other than the leaving person or a platform admin recorded reads "Leave reported,
+// not confirmed": it moves nothing until it is confirmed.
+export function LeaveBadge({ holder, today }: { holder: { directoryState: DirectoryState | null; leavesOn: IsoDate | null; leaveConfirmed?: boolean | null }; today: IsoDate }) {
   const reason = leaveReason(holder);
   if (!reason) return null;
+  const unconfirmed = !!holder.leavesOn && holder.leaveConfirmed === false;
   return (
     <>
       <ToneBadge tone={reason === 'leaves' ? 'warning' : 'danger'}>{leaveText(reason, holder.leavesOn, today)}</ToneBadge>
       {reason !== 'leaves' && holder.leavesOn && <ToneBadge tone="warning">{leaveText('leaves', holder.leavesOn, today)}</ToneBadge>}
+      {unconfirmed && <ToneBadge tone="subtle">Leave reported, not confirmed</ToneBadge>}
     </>
   );
 }

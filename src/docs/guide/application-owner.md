@@ -13,7 +13,19 @@ application.
   for the owner's applications: change authorizations, risk acceptances, go-live, acceptance after testing, ownership
   changes, retirement and data uses where they are the data owner. Each opens on the **decision page**, which shows
   the statement, who else is asked, the rule and any separation rule. Approve or Reject, with a reason where the rule
-  asks for one; the page then says whether the answer counts and what the engine did.
+  asks for one; the page then says whether the answer counts and what the engine did. Rejecting the decision a request's
+  submit opened sends the request back to whoever submitted it, as a draft, with the reason.
+- **Acts as deputy, and answers what moved.** A deputy holds the owner role all along and may answer its requests. When
+  the main holder can no longer act (their confirmed leave date has come, or their account is disabled or deleted), each
+  open request that asks only them, by name or through an owner role, is asked again of the deputy or another holder who
+  can act. A request also asked of someone who can still act stays where it is, and a consent and a product role request
+  never move. **My work** says why the request is theirs now, for example "Hugo Brandvold can no longer answer, and you
+  are the deputy business owner.", and the decision page marks the earlier request Moved. Nothing is approved by the
+  move: the deputy still decides. An owner who can no longer act reads "You can no longer answer this request." and
+  their answer is not recorded. The page never shows the leave date or its cause.
+- **Records a leave.** An owner may record their own leave, or a fellow owner's (`record_owner_leave`). A leave the
+  leaving person records counts; one a fellow owner records shows as "Leave reported, not confirmed" and moves nothing
+  until a platform admin confirms it.
 - **Looks after the application.** **Application 360** (`/app/records/business-application/<id>`) shows the
   lifecycle stepper with each gate and what it still needs, the tier, the owners, the documents, the components, the
   data uses, the approvals and the evidence. The owner confirms a document is still true there, which can turn a gate
@@ -22,7 +34,11 @@ application.
   (`propose_owner_change`), as an ownership decision the rules send for approval. **Owners**, Gaps
   (`/app/owners?view=gaps`) lists roles with no holder or no deputy.
 - **Plans and closes changes.** A change request (`save_change_request_draft`), its result (`record_change_result`),
-  and closing it once authorized (`complete_change`, a person's act in the web app).
+  and closing it once authorized (`complete_change`, a person's act in the web app). A change sent back by a
+  rejection reads Draft and "Sent back" with who rejected it and why; its creator edits it (moves the window, or drops
+  an affected application) and submits it again. In a portfolio that keeps its own change tool, the business owner
+  may attest a linked change's authorization on the change page (`record_change_authorization`), as the change
+  manager may.
 - **Keeps the facts current.** Components (`link_component`), dependencies (`save_dependency`), pipelines for its
   targets (`map_pipeline`, as technical owner), document links, and the data the application uses (`save_data_use`).
 - **Asks for reviews.** Architecture (`request_architecture_review`) and security (`request_security_review`)
@@ -52,7 +68,7 @@ Nadia Ferreira plays the application owner. She is business owner of Inspection 
 - **Demo persona:** Nadia Ferreira (`nadia`).
 - **Reads:** 57 of the 61 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
 
-The shipped Tool Policy lets this role call 28 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
+The shipped Tool Policy lets this role call 29 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 
 | No. | Tool | What it does | Who exactly | Served |
 |---|---|---|---|---|
@@ -84,4 +100,5 @@ The shipped Tool Policy lets this role call 28 write tools. The engine then chec
 | 84 | `save_data_mapping` | This domain's data sits here, or it left | The location's technical owner, the domain's effective owner or steward, platform-admin, data-governance-lead | Web app and AI clients |
 | 94 | `request_security_review` | Please review the security of this agent or app | Owner of the app, ai-lead, security-reviewer, architect, platform-admin | Web app and AI clients |
 | 100 | `renew_approval_request` | Ask an expired approval request again | The proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 103 | `record_change_authorization` | This linked change is authorized, as I attest | A holder of an attester role for the change: the accountable holder of change authorization in its scope (the business owner in Balanced, who holds application-owner only through the change-attester relation) or the change manager (the engine checks the role) | Web app only |
 <!-- end generated: role-tools -->

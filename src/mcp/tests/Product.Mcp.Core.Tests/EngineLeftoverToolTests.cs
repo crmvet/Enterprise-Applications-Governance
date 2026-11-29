@@ -115,11 +115,16 @@ public sealed class EngineLeftoverToolTests
         Assert.Equal("person", audit.Text("actorKind"));
         Assert.Equal(McpHarness.Owner, audit.Text("actor"));
 
-        // Again: asked again already, nothing changes.
-        JsonTreeNode again = McpHarness.Data(web.Ok(McpHarness.TokenOwnerWeb, "renew_approval_request", "{\"approvalRecordId\":\"" + record + "\"}"));
-        Assert.Equal("false", McpHarness.Text(again, "renewed"));
-        Assert.Equal(fresh, McpHarness.Text(again, "request.approvalRecordId"));
+        // Again, on the older request: it was asked again already, so the call is refused, names the newer request and
+        // writes nothing but the record of the refused call.
+        string before = h.Store.DumpWithout("audit-entry");
+        JsonTreeNode again = web.Fails(McpHarness.TokenOwnerWeb, "renew_approval_request", "{\"approvalRecordId\":\"" + record + "\"}", McpErrorCodes.RuleViolation);
+        Assert.Contains("was asked again already, as request " + fresh + ".", McpHarness.Text(again, "error.message"));
+        Assert.Contains("Nothing changed.", McpHarness.Text(again, "error.message"));
+        Assert.Equal(before, h.Store.DumpWithout("audit-entry"));
         Assert.Single(h.Store.Query(RowQuery.For("approval-record").Where("decision", decision).Where("outcomeMeaning", "pending")));
+        StoredRow refusal = h.Store.Query(RowQuery.For("audit-entry").Where("operation", "call-refused")).Single(e => e.Text("entityName") == "renew_approval_request");
+        Assert.Equal("approval.already-renewed", Js.Text(refusal.Column("changedValuesJson"), "reasonCode"));
     }
 
     [Fact]

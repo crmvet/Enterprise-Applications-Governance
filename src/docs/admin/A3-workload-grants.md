@@ -1,13 +1,13 @@
 # Guide A3. Workload grants: grant, check, renew and retire
 
-- **Status:** 0.2 draft, 2026-11-23. Nothing here was run against a tenant.
+- **Status:** 0.3 draft, 2026-11-27 (the change tool's step). Nothing here was run against a tenant.
 - **Guide set:** setup guides S1 to S7 and admin guides A1 to A4. Index: [README](../README.md).
 - **See also:** [admin.md](../admin.md#roles-and-access), [install.md](../install.md#3-pipelines-and-the-approval-runner); `config/schema/client-binding-patch.schema.json`.
 - **Open design questions that touch this guide:** 4 and 12 (markers below).
 
 ## Purpose
 
-People get product roles only through Entra groups, never by a direct assignment. Pipelines and the approval runner are not people, and Entra puts no app role into a service principal's token through a group, so each of them holds its workload role directly: an app role assignment on the product's API, recorded in the configuration as a **Workload Grant** with a reason, the decision that allowed it and an expiry. The engine checks the grant on every app-only call; the app role only lets the token through the door. WORKING DEFAULT (open design question 12)
+People get product roles only through Entra groups, never by a direct assignment. Pipelines, the approval runner and the change tool's step of a portfolio in linked change mode are not people, and Entra puts no app role into a service principal's token through a group, so each of them holds its workload role directly: an app role assignment on the product's API, recorded in the configuration as a **Workload Grant** with a reason, the decision that allowed it and an expiry. The engine checks the grant on every app-only call; the app role only lets the token through the door. WORKING DEFAULT (open design question 12)
 
 This guide keeps the grants true over time: how one is granted, how to read the check, how to renew before a grant lapses, and how to retire one. Cutting a workload off now is in guide [A2](A2-urgent-revoke-and-break-glass.md), part A.
 
@@ -15,7 +15,7 @@ This guide keeps the grants true over time: how one is granted, how to read the 
 
 | Rule | Where it holds |
 |---|---|
-| One grant names one non-human principal and one workload role: `deployment-recorder` or `approval-writer` | The configuration schema; the engine resolves only a role with Is Workload Role = Yes |
+| One grant names one non-human principal and one workload role: `deployment-recorder`, `approval-writer` or `authorization-reporter` (the change tool's step of a portfolio in linked change mode) | The configuration schema; the engine resolves only a role with Is Workload Role = Yes |
 | Agent identities and agent users never hold a grant | The engine refuses to resolve them as a workload; `check_role_bindings` reports a grant that names one |
 | Expires On is required and at most `workload-grant-max-days` (default 365) after the day the change is validated | V28, at validation and again at activation |
 | From Expires On the grant admits no app-only token | The engine, on every call |
@@ -35,13 +35,13 @@ This guide keeps the grants true over time: how one is granted, how to read the 
 
 ## Part A. Grant
 
-1. **Make the app role assignment.** The Entra admin assigns `Deployment.Record` (a pipeline) or `Approval.Write` (the approval runner) of the product's API directly to the workload's service principal, never through a group (guide [S6](../setup/S6-connect-pipeline-record-steps.md), step 2, or [S5](../setup/S5-connect-the-approval-runner.md), step 3). Note the assignment's ID.
+1. **Make the app role assignment.** The Entra admin assigns `Deployment.Record` (a pipeline), `Approval.Write` (the approval runner) or `ChangeAuthorization.Record` (the change tool's step) of the product's API directly to the workload's service principal, never through a group (guide [S6](../setup/S6-connect-pipeline-record-steps.md), step 2, or [S5](../setup/S5-connect-the-approval-runner.md), step 3). Note the assignment's ID.
 2. **Instruct the change.** The configuration admin, through Claude Code: `propose_configuration_change` with `validateOnly` first, to see the diff, then without it to store the draft, then `submit_record` with subject kind configuration draft. The draft upserts one `workload-grant` row: `principalObjectId`, `workloadRoleKey`, `reason`, `usesFederatedCredential`, `bindingDetail` (the assignment ID) and `expiresOn`.
 3. **Accept on the decision page.** A configuration admin accepts the engine's diff. In Balanced, Starter and the CoE baseline the instructing admin may accept their own AI's draft; Regulated and `strict-separation` need a second configuration admin. WORKING DEFAULT (open design question 4)
 4. **Activation.** The accepted decision activates a new version; the engine stamps the deciding decision on the grant (`grantedByDecisionId`).
 5. **Check.** Run `check_role_bindings`: the grant shows `assignmentFound` true and `isExpired` false.
 
-At install the first grants arrive in the client binding patch with the role bindings (guide [S1](../setup/S1-pick-presets-and-overlays.md), step 8, not built yet).
+At install the first grants arrive in the client binding patch with the role bindings (guide [S1](../setup/S1-pick-presets-and-overlays.md), step 8). The local server's `bootstrap` command passes the patch to the engine's bootstrap ([install.md](../install.md#install-from-version-1)).
 
 ## Part B. Check
 
@@ -87,9 +87,9 @@ For an urgent cut, reverse the order: stop the identity in Entra first, then ret
 
 1. **The designed grant check lists every grant by Expires On, soonest first.** `check_role_bindings` lists them by key and flags only expired ones. Proposal: order the grants by Expires On and add a finding for each grant that expires within a set number of days.
 2. **Credential-bearing grants are not flagged.** The schema says `usesFederatedCredential` false is flagged, and the approval runner's template grant is false (it signs in with a certificate). Neither `check_role_bindings` nor `get_configuration_health` reads the column yet. Proposal: a `check_role_bindings` finding for each such grant.
-3. **No reminder before a grant lapses.** The daily due-state refresh is built since this draft, but it has no item for workload grants, so part C relies on people and on the check above.
+3. **No reminder before a grant lapses.** The daily due-state refresh is built, but it has no item for workload grants, so part C relies on people and on the check above.
 4. **Principal References for workloads.** Outside the local seed, the product writes no Principal Reference row for a grant's principal, so the principal's kind comes from the token alone. Proposal: write one when a grant activates.
-5. **Two more workload roles are proposed:** `authorization-reporter` and `consistency-checker`, marked as proposals in the Balanced preset's `role.json`. No route uses them yet.
+5. **One more workload role is proposed:** `consistency-checker`, marked as a proposal in the Balanced preset's `role.json`. No route uses it yet. `authorization-reporter` is adopted (2026-11-27): `POST /api/change-authorizations` checks it ([the REST API](../api.md#the-other-routes)). The `ChangeAuthorization.Record` app role has not been assigned on a real app registration yet; the tests sign the change tool's step in with a test token issuer.
 
 ## Microsoft facts used
 

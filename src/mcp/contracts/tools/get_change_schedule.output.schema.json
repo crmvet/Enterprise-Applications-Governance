@@ -132,7 +132,7 @@
               },
               "authorized": {
                 "type": "boolean",
-                "description": "True when the change is authorized."
+                "description": "True when the change is authorized: its authorization decision is accepted, or in linked mode a counted fact says authorized."
               },
               "authorizationStatus": {
                 "description": "The authorization decision's status by meaning: proposed while people answer, accepted, rejected or withdrawn. Null when the change has no authorization decision yet.",
@@ -144,6 +144,21 @@
                     "type": "null"
                   }
                 ]
+              },
+              "mode": {
+                "$ref": "../common.schema.json#/$defs/changeManagementMode",
+                "description": "The change management mode the change was created with: linked when the change tool authorizes it."
+              },
+              "linkedSource": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/authorizationBasis"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Linked mode only: why the change counts as authorized now (itsm-step, attestation, or none). Null in built-in mode."
               }
             },
             "additionalProperties": false

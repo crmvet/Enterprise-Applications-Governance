@@ -153,17 +153,22 @@ public sealed class DataOwnerFact
     }
 }
 
-// The directory state of one principal (O05 Directory State and Leaves On), as the owner check reads it.
+// The directory state of one principal (O05 Directory State and Leaves On), as the owner check reads it. Whether the
+// person can act is the shared rule of PrincipalFacts (document 25, B25-26), so OP-15 judges a data owner exactly as the
+// approval answer check and the move of open approvals judge an application owner. leaveConfirmed is false only for a
+// leave another owner or an AI client reported and nobody with the right confirmed; absent reads as confirmed.
 public sealed class DataPrincipalFact
 {
-    internal static readonly string[] Members = { "principalId", "directoryState", "leavesOn", "isErased" };
+    internal static readonly string[] Members = { "principalId", "directoryState", "leavesOn", "isErased", "leaveConfirmed" };
 
-    public DataPrincipalFact(string principalId, string? directoryState, string? leavesOn, bool isErased)
+    public DataPrincipalFact(string principalId, string? directoryState, string? leavesOn, bool isErased, bool leaveConfirmed = true)
     {
         PrincipalId = principalId;
         DirectoryState = directoryState;
         LeavesOn = leavesOn;
         IsErased = isErased;
+        LeaveConfirmed = leaveConfirmed;
+        Facts = new PrincipalFacts(principalId, directoryState, leavesOn, isErased, leaveConfirmed);
     }
 
     public string PrincipalId { get; }
@@ -175,14 +180,20 @@ public sealed class DataPrincipalFact
 
     public bool IsErased { get; }
 
-    // Disabled, deleted, erased or past Leaves On: the deputy acts (P08, step 2).
+    // The leave date counts (document 25, B25-26).
+    public bool LeaveConfirmed { get; }
+
+    // The shared "can act" rule.
+    public PrincipalFacts Facts { get; }
+
+    // Disabled, deleted, erased or past a confirmed Leaves On: the deputy acts (P08, step 2).
     public bool CannotAct(string day)
     {
-        return IsErased || DirectoryState == "disabled" || DirectoryState == "deleted" || (LeavesOn != null && string.CompareOrdinal(DataTree.Day(LeavesOn), day) <= 0);
+        return Facts.CannotAct(day);
     }
 
     // Disabled, deleted, erased or with a leave date: DC-04 shows it.
-    public bool IsInactiveOrLeaving => IsErased || DirectoryState == "disabled" || DirectoryState == "deleted" || LeavesOn != null;
+    public bool IsInactiveOrLeaving => Facts.IsInactiveOrLeaving;
 
     internal static DataPrincipalFact FromWire(WireObject wire)
     {
@@ -192,7 +203,7 @@ public sealed class DataPrincipalFact
             throw OperationStop.Input(ReasonCodes.InputContractValueUnknown, wire.Where + ".directoryState is \"" + state + "\", which is not one of enabled, disabled, deleted, unknown.");
         }
 
-        return new DataPrincipalFact(wire.RequiredString("principalId"), state, wire.OptionalString("leavesOn"), wire.Bool("isErased", false));
+        return new DataPrincipalFact(wire.RequiredString("principalId"), state, wire.OptionalString("leavesOn"), wire.Bool("isErased", false), wire.Bool("leaveConfirmed", true));
     }
 }
 

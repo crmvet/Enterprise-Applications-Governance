@@ -4,6 +4,7 @@
 import type { ConfigurationChanges, ConfigurationDiffEntry, ConfigurationRows, DataDomainItem, DraftStateKey, GateLevel, PresetList } from '../../data/contracts';
 import { fmtDate, humanizeKey } from '../../data/format';
 import type { Tone } from '../../data/meanings';
+import { plainEngineText } from '../../data/writes';
 import { entitySpec, FIELD_SPECS, fieldLabelOf, type EntitySpec, type FieldSpec } from './fieldSpecs';
 
 export type ConfigRow = ConfigurationRows['rows'][number];
@@ -553,4 +554,79 @@ export function draftSearchFields(d: DraftLike): string[] {
     `version ${d.baseVersion}`,
     ...d.changeSummary,
   ];
+}
+
+// ---------- wave 5: what a new tier still needs ----------
+
+// What a tier still needs before the rules can run it, from the engine's check of a draft (propose_configuration_change
+// with validateOnly; demo step S-10.7). Tiers are rows, so their number is configuration, but a tier added alone
+// borrows nothing from the others:
+//   gatePolicies   rule errors V23: tier, change type and target stage combinations with no gate policy. The draft
+//                  cannot be accepted until each one has a row or a wildcard row covers it.
+//   reviewTypeKeys warnings cadence.coverage (V29): review types with a cadence at other tiers but none at this one.
+//   rows           the warning tier.rows-missing: each kind of tier-scoped row a lower tier has and this one has none
+//                  of (approval rules, decision rights, documentation and gate requirements, separation rules, and an
+//                  answer that implies the tier), with the nearest lower tier that has them and how many.
+// The engine's words stay the source: the rule check lists each message in full; this only groups them by tier.
+export interface TierNeeds {
+  tierKey: string;
+  gatePolicies: number;
+  reviewTypeKeys: string[];
+  rows: { kind: string; lowerTierKey: string; count: number }[];
+}
+
+export interface CheckIssue {
+  ruleKey?: string | null;
+  code?: string | null;
+  ref?: string | null;
+  message: string;
+}
+
+// The rules check's title, counting what it lists (QA of wave 5): "The rules check found 9 problems and 5
+// warnings". A failed check with no line of its own still names one problem.
+export function ruleCheckTitle(errors: number, warnings: number): string {
+  const problems = `${errors || 1} ${(errors || 1) === 1 ? 'problem' : 'problems'}`;
+  return `The rules check found ${problems}${warnings ? ` and ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}` : ''}`;
+}
+
+// One line of the rules check in plain words: the engine's rule or check code in front ("V23: ", "tier.rows-missing: ")
+// is left out, as the line says what is wrong, and keys read as labels.
+export function issueText(message: string, labelOfAnyKey: (key: string) => string | null): string {
+  return plainEngineText(message.replace(/^(?:V\d{2}|[a-z][a-z-]*(?:\.[a-z][a-z-]*)+):\s+/, ''), labelOfAnyKey);
+}
+
+// The tiers to read: the ones the draft adds, then any other a tier.rows-missing warning names.
+export function tierNeeds(diff: readonly ConfigurationDiffEntry[], errors: readonly CheckIssue[], warnings: readonly CheckIssue[]): TierNeeds[] {
+  const named = (message: string, tierKey: string) => message.includes(`tier \`${tierKey}\``);
+  const keys = [
+    ...diff.filter(d => d.entity === 'tier' && d.op === 'added').map(d => d.key),
+    ...warnings.filter(w => w.code === 'tier.rows-missing' && w.ref).map(w => w.ref as string),
+  ].filter((k, i, all) => all.indexOf(k) === i);
+  return keys.map(tierKey => {
+    const gatePolicies = errors.filter(e => e.ruleKey === 'V23' && named(e.message, tierKey)).length;
+    const reviewTypeKeys = warnings
+      .filter(w => w.code === 'cadence.coverage' && w.ref && /but not at tier (.+?), so /.exec(w.message)?.[1].includes(`\`${tierKey}\``))
+      .map(w => w.ref as string);
+    const missing = warnings.find(w => w.code === 'tier.rows-missing' && w.ref === tierKey);
+    const rows = missing
+      ? [...missing.message.matchAll(/([a-z][a-z ]*?) \(tier `([^`]+)` has (\d+)\)/g)].map(m => ({ kind: m[1], lowerTierKey: m[2], count: Number(m[3]) }))
+      : [];
+    return { tierKey, gatePolicies, reviewTypeKeys, rows };
+  }).filter(t => t.gatePolicies > 0 || t.reviewTypeKeys.length > 0 || t.rows.length > 0);
+}
+
+// One line per thing a tier still needs, in words, with labels: "Gate policies: 9 combinations of change type and
+// target stage have none", "Review cadences: Access check, Benefit review", "Approval rules: Tier 3 has 8".
+export function tierNeedsLines(needs: TierNeeds, label: (entity: string, key: string) => string): string[] {
+  const lines: string[] = [];
+  if (needs.gatePolicies) {
+    lines.push(`Gate policies: ${needs.gatePolicies === 1 ? '1 combination' : `${needs.gatePolicies} combinations`} of change type and target stage ${needs.gatePolicies === 1 ? 'has' : 'have'} none. The draft cannot be accepted until each one is covered.`);
+  }
+  if (needs.reviewTypeKeys.length) {
+    lines.push(`Review cadences: ${needs.reviewTypeKeys.map(k => label('review-type', k)).join(', ')}. Without one, applications at this tier are never reviewed on a cadence.`);
+  }
+  for (const r of needs.rows) {
+    lines.push(`${r.kind.charAt(0).toUpperCase()}${r.kind.slice(1)}: ${label('tier', r.lowerTierKey)} has ${r.count}.`);
+  }
+  return lines;
 }

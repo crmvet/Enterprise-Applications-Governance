@@ -51,6 +51,41 @@ and what the change touches.
 3. When the counted answers meet the rule, the engine accepts the decision and activates the draft as the next
    version. Balanced lets a configuration admin accept a change they proposed; Regulated and the strict separation
    overlay need a second admin.
+4. When an approver rejects the decision instead, the engine discards the submitted draft in the same transaction
+   (Discard Reason "rejected"), and no version is made. A discarded draft is final. On its page, "Revise as a new
+   draft" opens the draft builder with the same operations, on the version in force, and a rationale that starts
+   "Revises" and the draft's number. A withdrawn draft is discarded the same way, with the reason "withdrawn"; the
+   typed reason goes on the withdrawn decision.
+
+**Add or remove a tier.** Tiers are rows (Tier, with a rank), so the number of tiers is configuration; the tests run two, three and four tiers. A tier added
+alone borrows nothing from the others, so "Check the change" on the draft lists what it still needs: the gate policies it
+lacks (rule errors, V23), its review cadences (warnings, V29), and the approval rules, decision rights, documentation
+and gate requirements and separation rules a lower tier has, and an answer to a tier question that implies it (one
+warning, `tier.rows-missing`). Add those rows in the same draft. To remove a tier, retire it and move or retire every
+row that names it. The MCP tool tests run a four-tier and a two-tier configuration from intake to go-live (the fixture presets
+in `fixtures/presets/`, which do not ship); the shipped presets keep three tiers, and the demo uses Balanced.
+
+**Linked change mode for one portfolio.** The `linked-change-management` overlay sets linked mode for the whole
+install. To keep it for one part of the organization only, add a setting row that narrows `change-management-mode` to
+`linked` for that portfolio (`narrowsSettingKey` and `portfolioId`). A change takes the most specific row on its
+application's portfolio path when it is created, and keeps that mode. In linked mode a change records the change
+tool's number and link, and asks nobody. Its authorization comes from the change tool's step
+(`POST /api/change-authorizations`, [the REST API](api.md#the-other-routes)), which needs a Workload Grant for the
+`authorization-reporter` role ([guide A3](admin/A3-workload-grants.md)), or from a person who holds an attester role and
+attests on the change page: the business owner or the change manager in Balanced. A recorded number alone never
+counts.
+
+**Upgrade the configuration.** A product release never changes the configuration in force by itself. The local
+server's command `upgrade-configuration [--dry-run]` finds the version in force and the seed it came from (the server
+keeps each version's seed bundle in the host table `SeedBundle`), and compares it with the seed this build's presets
+give for the same selection. It answers that there is nothing to upgrade when the two seeds match, and returns an
+upgrade draft that is still open. When they differ, the engine plans the upgrade and proposes it as one upgrade draft:
+shipped rows the organization did not change are proposed as updates, rows it changed are kept and listed as
+conflicts, new rows are additions unless the organization retired them, rows the release no longer ships are listed
+and never retired, and the organization's own rows are untouched. With `--dry-run` it plans and validates, and writes
+nothing. The draft is the engine's: any configuration admin submits or withdraws it, and nobody edits its change, so a
+change of one's own is a new draft. The admin who submits it counts as the admin who instructed it, so where the
+separation rules ask for a second admin (Regulated, strict separation), another configuration admin accepts it.
 
 `export_configuration` gives the configuration as files (configuration admin, platform admin and auditor), and
 `get_configuration_health` says which versions exist, which drafts wait and whether the configuration in force loads.

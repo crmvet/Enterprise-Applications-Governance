@@ -18,10 +18,12 @@ namespace Product.Mcp.Core.Backend.InProcess;
 // a security review request; tools 95 and 96 are the teams and committees, B24-20, in TeamTools.cs; tools 97 and 98 are the
 // data uses and mappings across domains, B24-21, in DataReadTools.cs; tool 99 is the data taxonomy import, in ImportTools.cs,
 // and tools 100 to 102 keep approval requests alive, B24-22, in ApprovalUpkeepTools.cs: "Ask again" and the outbox retry are
-// served only on the person entry, and the demo's freshness read only on a demo install). Read tools run as
-// read-only composed calls; write tools as write calls (validateOnly a dry run, clientRequestId the idempotency key). The
-// record step tools use the Deployment Record's own idempotency key instead. check_change_approval is Later (D-03) and has
-// no handler.
+// served only on the person entry, and the demo's freshness read only on a demo install; tool 103,
+// record_change_authorization, is a person's attestation of a linked change's authorization, served only on the person
+// entry like answer_approval: AI never attests, and the change tool's step reports through the record endpoint). Read
+// tools run as read-only composed calls; write tools as write calls (validateOnly a dry run, clientRequestId the
+// idempotency key). The record step tools and record_change_authorization use their report's own idempotency key
+// instead. check_change_approval is Later (D-03) and has no handler.
 internal static partial class ToolHandlers
 {
     public static readonly IReadOnlyDictionary<string, ToolHandler> All = new Dictionary<string, ToolHandler>(StringComparer.Ordinal)
@@ -90,6 +92,7 @@ internal static partial class ToolHandlers
         ["get_change_schedule"] = Read(GetChangeSchedule),
         ["record_change_result"] = Write(RecordChangeResult),
         ["complete_change"] = Write(CompleteChange),
+        ["record_change_authorization"] = new ToolHandler(false, RecordChangeAuthorization, usesClientRequestId: false),
 
         // Deployment
         ["record_deployment"] = new ToolHandler(false, RecordDeployment, usesClientRequestId: false),

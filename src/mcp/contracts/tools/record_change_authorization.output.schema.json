@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "record_change_authorization output",
+  "description": "The response envelope. On success, data is the write result for the authorization fact (an Evidence Link, O20), stamped as the person's own attestation, with what it says and the change's authorization as the engine reads it now. created is false when a retry matched the idempotency key.",
+  "x-tool": "record_change_authorization",
+  "x-ai-write-states": [
+    "person-only"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "$ref": "#/$defs/factResult"
+    },
+    "factResult": {
+      "$ref": "../envelope.schema.json#/$defs/writeResult",
+      "description": "The write result for the authorization fact (O20). An Evidence Link has no status, so status is null.",
+      "properties": {
+        "status": {
+          "type": "null"
+        },
+        "evidenceLinkId": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/id",
+              "x-entity": "O20 Evidence Link"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null only when validateOnly was true and the key is new."
+        },
+        "changeRequestId": {
+          "$ref": "../common.schema.json#/$defs/id",
+          "x-entity": "O11 Change Request"
+        },
+        "sourceKind": {
+          "$ref": "../common.schema.json#/$defs/authorizationSourceKind",
+          "description": "Set by the engine from the caller, never by the caller: attestation for a person, itsm-step for the change tool's step."
+        },
+        "state": {
+          "$ref": "../common.schema.json#/$defs/authorizationState"
+        },
+        "reportedOn": {
+          "$ref": "../common.schema.json#/$defs/dateTime"
+        },
+        "authorization": {
+          "type": "object",
+          "required": [
+            "authorized",
+            "basis",
+            "decidingFactId"
+          ],
+          "properties": {
+            "authorized": {
+              "type": "boolean"
+            },
+            "basis": {
+              "$ref": "../common.schema.json#/$defs/authorizationBasis"
+            },
+            "decidingFactId": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/id",
+                  "x-entity": "O20 Evidence Link"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The fact the authorization reads from now. Null when no fact counts."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The change's authorization as the engine reads it after the write (OP-14), the new fact included."
+        }
+      },
+      "required": [
+        "evidenceLinkId",
+        "changeRequestId",
+        "sourceKind",
+        "state",
+        "reportedOn",
+        "authorization"
+      ],
+      "unevaluatedProperties": false
+    }
+  },
+  "examples": [
+    {
+      "ok": true,
+      "summary": "The attestation is recorded. Authorized: attested by Change manager (sample).",
+      "data": {
+        "recordId": "d5000000-0000-4000-8000-000000000011",
+        "status": null,
+        "performedBy": {
+          "actorKind": "person",
+          "principal": {
+            "objectId": "20000000-0000-4000-8000-000000000004",
+            "displayLabel": "Change manager (sample)"
+          },
+          "onBehalfOf": null,
+          "clientApp": null
+        },
+        "isAiCreated": false,
+        "engineStamp": {
+          "engineVersion": "0.1.0",
+          "engineCheckedOn": "2026-11-27T09:00:00Z"
+        },
+        "created": true,
+        "evidenceLinkId": "d5000000-0000-4000-8000-000000000011",
+        "changeRequestId": "d0000000-0000-4000-8000-000000000007",
+        "sourceKind": "attestation",
+        "state": "authorized",
+        "reportedOn": "2026-11-27T09:00:00Z",
+        "authorization": {
+          "authorized": true,
+          "basis": "attestation",
+          "decidingFactId": "d5000000-0000-4000-8000-000000000011"
+        }
+      },
+      "links": {
+        "recordUrl": "https://product.example.org/records/change-request/d0000000-0000-4000-8000-000000000007"
+      },
+      "asOf": "2026-11-27T09:00:00Z",
+      "configurationSetVersion": 3,
+      "couldNotRead": [],
+      "warnings": [],
+      "untrustedFields": [],
+      "correlationId": "corr-0001",
+      "nextSteps": []
+    }
+  ]
+}

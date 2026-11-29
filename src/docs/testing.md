@@ -32,8 +32,9 @@ maintainers run outside the repository).
 | `model` | The logical model validates and its cross-checks hold |
 | `content` | The playbook and guidelines: citations, indexes, links, images, no internal markers |
 | `ui` | The web app's packages: exact versions, registry sources, licenses, and `THIRD-PARTY.md` against its lock file |
-| `samples` | The pipeline record step samples against a local stub that validates every request |
+| `samples` | The pipeline record step samples and the change tool's step samples (`samples/itsm-steps`) against a local stub that validates every request. The change tool's bash sample runs where bash and curl are; its PowerShell sample runs where `pwsh` or Windows PowerShell is, and is reported as skipped elsewhere |
 | `kit` | The demo kit's own tests (`node --test demo/kit/test/kit.test.mjs`), offline, against a fake server on 127.0.0.1 |
+| `mcp-clients` | The second MCP client check ([its README](../tests/mcp-clients/README.md)): its packages by the `ui` check's rules (`check-packages.mjs --package tests/mcp-clients`), then the official MCP TypeScript SDK client against a local server the check starts itself on 127.0.0.1, over a fresh SQLite store seeded with the fictional demo estate. With the SDK's default protocol version and with 2025-06-18: the handshake, the tool list an AI client sees (no `answer_approval`, no `record_change_authorization`), `whoami`, a read, a draft stamped as an AI client's, a made-up approve tool refused, and a resource read, with every structured content validated against its output schema. Runs after `azure`, which builds the server |
 | `e2e` | The end-to-end suite without a browser: its packages by the `ui` check's rules (`check-packages.mjs --package tests/e2e`), its specs against the presenter scripts (`tests/e2e/tools/check-suite.mjs`: one test per step, same IDs, titles and order), the counts the scripts' proofs name (`tests/e2e/tools/check-scripts.mjs`: each one checked by its step's test), and every side sheet of the web app (`tests/e2e/tools/check-actions.mjs`: each sheet, keyed by its file and component, is performed by a step's test and listed in the catalog's table of side sheets; each write tool in `WRITE_TOOLS` has a sheet) |
 | `docs` | `node tools/docs-gen.mjs --check`: the generated parts of these pages match the contracts, and every link in `docs/` resolves inside `src/` |
 | `generated` | Two runs of the model generators give the same bytes, and `model/generated/` matches a fresh run |
@@ -69,7 +70,7 @@ a build can miss a file that changed.
 
 | What | How |
 |---|---|
-| The Azure SQL store tests | Set `PRODUCT_TEST_SQLSERVER` to a connection string of an empty test database; without it they skip |
+| The Azure SQL store tests | Set `PRODUCT_TEST_SQLSERVER` to a connection string of a new, empty test database; without it they skip. They apply every migration from empty, run one case at a time, and carry the trait `Store=SqlServer`, so `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServer` (from `src/adapters/azure`) runs them alone. Use a new database for each run: ledger rows can never be deleted |
 | The read speed timings | `PRODUCT_TIME_READS=1` runs `ReadSpeedTests` in the host tests, which times the heaviest reads on the demo estate and on a generated estate |
 | The Azure SQL scripts in `adapters/azure/sql` | Generated from the logical model. `PRODUCT_WRITE_SQL=1` on the store tests writes them instead of failing on a difference |
 | The walkthrough transcript | `WALKTHROUGH_WRITE=1 dotnet test --project mcp/tests/Product.Mcp.Core.Tests -c Release --no-build` writes `demo/walkthrough/transcript.json`; then `node demo/walkthrough/render-page.mjs`. Needed when a tool list changes size ([the walkthrough README](../demo/walkthrough/README.md)) |
@@ -154,6 +155,11 @@ last: together they perform every side sheet the web app offers.
 - `--clock-days <n>` moves the page's own clock n days ahead (the server's stays), so a sheet that shows only near an
   expiry can be checked on a fresh demo: "Ask again" offers itself in a request's last 48 hours, so
   `--clock-days 4 --pages work-ask-again` shows it to the requester. Nothing is written.
+- `--api-per-minute <n>` (default 240) paces the check. The server answers 429 for the rest of a minute once one caller
+  passes 300 REST API requests a minute (`Product:Limits:ApiPerMinute`), and each persona is one caller. Before each
+  page the check waits until the persona's requests of the last minute, plus the most one page has made, fit under n.
+  `0` turns the pace off, for a server run with the limit off. A figure whose read is refused says "Not read" and is not
+  marked as loading.
 - **What it checks:** the page language and title, one main landmark, one level 1 heading and no skipped level, a name
   for every image, control, link and tab, no duplicate IDs, ARIA references that resolve, no positive tabindex, text
   contrast (4.5 to 1, or 3 to 1 for large text), no sideways scrolling at 390 px, and a walk with the Tab key with no

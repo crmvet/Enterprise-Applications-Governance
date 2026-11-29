@@ -114,21 +114,23 @@ public sealed class IntakeAndRecordNumberTests
     }
 
     // The named person declines the role: their consent is a required approval, so the intake decision is rejected, no
-    // application is registered and nobody becomes its owner (B25-18).
+    // application is registered and nobody becomes its owner (B25-18). The decision was the one the request's submit
+    // opened, so the request goes back to the requester's draft and keeps the business owner it names, for the requester
+    // to change (document 25, B25-26).
     [Fact]
     public void TheBusinessOwnerAnIntakeNamesDeclinesAndTheDecisionIsRejected()
     {
         Harness h = Harness.Create();
-        string decision = h.IntakeDecision(tierTwo: true, linkApplication: false, businessOwner: Harness.Person3);
-        string intake = Harness.Text(h.Row("decision", decision), "subjectIntakeRequest");
-        Harness.Ok(h.Runtime.Write(Harness.PersonOne, WriteCommand.Update("decision", decision, "{\"outcome\":\"accept\"}")));
-        var requested = Harness.Ok(h.Runtime.RequestApprovals(Harness.AiClientOf1, decision)).Payload;
+        (string intake, string decision, JsonTreeNode? requested) = ReturnToDraftTests.SubmittedIntake(h, businessOwner: Harness.Person3);
         Harness.Ok(h.Answer(h.CountingRecord(requested), "approval-approved", Harness.Person2));
 
         Harness.Ok(h.Answer(h.ConsentRecord(requested), "approval-rejected", Harness.Person3, typedReason: "I do not own this process."));
 
         Assert.Equal("rejected", Harness.Text(h.Row("decision", decision), "statusMeaning"));
-        Assert.Null(h.Row("intake-request", intake).Text("businessApplication"));
+        StoredRow back = h.Row("intake-request", intake);
+        Assert.Null(back.Text("businessApplication"));
+        Assert.Equal("draft", Harness.Text(back, "statusMeaning"));
+        Assert.Equal(Harness.Person3, Harness.Text(back, "businessOwner"));
         Assert.DoesNotContain(h.Store.Rows("owner-assignment"), o => Harness.Text(o, "principal") == Harness.Person3);
     }
 

@@ -44,6 +44,7 @@ public sealed class AuthAndIdentityTests
             await host.Post("/api/find_applications", null, "{}"),
             await host.Post("/api/deployments", null, "{}"),
             await host.Post("/api/deployments/corrections", null, "{}"),
+            await host.Post("/api/change-authorizations", null, "{}"),
             await host.Post("/engine/v1/approval-records/00000000-0000-4000-9000-000000000001/outcome", null, "{}"),
         })
         {

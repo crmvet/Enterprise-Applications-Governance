@@ -1,8 +1,9 @@
-# D-41 The data taxonomy details, and a "never" rule cannot be broken
+# D-41 The data taxonomy details, and a "never" rule refuses the save
 
 - **Status:** Accepted. Answers the details D-37 left open.
 - **Date:** 2026-11-24
 - **Decided by:** the product owner
+- **Title reworded:** 2026-11-27. The title was: The data taxonomy details, and a "never" rule cannot be broken. The tests show the refusal when a use is saved, and a use saved before a rule tightened stays on the register (see Consequences). The decision text below is kept as decided, and the file name stays.
 
 ## Context
 

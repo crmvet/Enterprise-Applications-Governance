@@ -1,5 +1,5 @@
 {
-  "description": "Who holds the API's app roles: the platform admins group, the approval runner, the release pipeline, an agent identity with no Workload Grant, a person assigned maker directly, and a default access assignment. Fictional.",
+  "description": "Who holds the API's app roles: the platform admins group, the approval runner, the release pipeline, the change tool of the linked portfolio, an agent identity with no Workload Grant, a person assigned maker directly, and a default access assignment. Fictional.",
   "request": {
     "method": "GET",
     "url": "https://graph.microsoft.com/v1.0/servicePrincipals/00000000-0000-4000-8000-0000000000b1/appRoleAssignedTo"
@@ -32,6 +32,14 @@
             "principalId": "00000000-0000-4000-8000-000000000302",
             "principalType": "ServicePrincipal",
             "principalDisplayName": "Field ops release pipeline",
+            "resourceId": "00000000-0000-4000-8000-0000000000b1"
+          },
+          {
+            "id": "fictional-assignment-7",
+            "appRoleId": "00000000-0000-4000-8000-0000000000c5",
+            "principalId": "00000000-0000-4000-8000-000000000304",
+            "principalType": "ServicePrincipal",
+            "principalDisplayName": "Customer services change tool",
             "resourceId": "00000000-0000-4000-8000-0000000000b1"
           },
           {

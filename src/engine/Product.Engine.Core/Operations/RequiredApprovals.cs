@@ -701,6 +701,32 @@ public static class RequiredApprovalsOperation
         return subject;
     }
 
+    // The holder of the accountable letter for a decision type in a scope, resolved as rule 7 resolves it (C31), whatever
+    // the approval rules say. Null when no Decision Right group matches the scope, or when the winning group is broken
+    // (rule 7 reports that where it applies). Linked change mode reads it for the roles allowed to attest (document 25,
+    // OP-14, attesterRoleKeys: the runtime passes the accountable result, and OP-14 does not resolve C31 itself).
+    public static RequiredApproval? AccountableHolder(ConfigurationSnapshot snapshot, ApprovalScopeRequest request)
+    {
+        if (snapshot == null)
+        {
+            throw new ArgumentNullException(nameof(snapshot));
+        }
+
+        if (request == null)
+        {
+            throw new ArgumentNullException(nameof(request));
+        }
+
+        try
+        {
+            return Accountable(snapshot, request, ScopeColumns(request), new List<RuleTrace>());
+        }
+        catch (OperationStop)
+        {
+            return null;
+        }
+    }
+
     // Rule 7. The accountable holder's card is answered first to respond, by one person (Minimum Count 1).
     private static RequiredApproval Accountable(ConfigurationSnapshot snapshot, ApprovalScopeRequest request, Dictionary<string, string?> scope, List<RuleTrace> trace)
     {

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-reserved-link-kind-refused",
+  "description": "A person adds a plain evidence link of kind itsm-authorization to a change, without the Authorization columns. The kind belongs to authorization facts, which only the change authorization step writes, so the write is refused.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-7",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "change-manager"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Attestation: authorized",
+      "evidenceLevel": "checked",
+      "capturedOn": "2026-11-27T09:00:00Z"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "engine.effect-only",
+        "severity": "error",
+        "ref": "itsm-authorization"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

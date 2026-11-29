@@ -247,6 +247,41 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(Personas.OwenId, Records(host).Get("approval-record", approvalId)!.Text("approver"));
     }
 
+    // Keys are per caller (fix round 4 of wave 5). The runner's own Audit Entry under its key holds the runner's principal
+    // and the approval runner's actor kind, and only that entry makes an answer a replay. An entry another caller wrote
+    // under the key the runner sends next is never this answer's first result: another person's answer with the same
+    // outcome, to a record that already holds its final outcome, is still the route's conflict (409), as it is without a
+    // key, and nothing is recorded. The entry is seeded here as a person's keyed write would leave it. The runner's key
+    // (<record ID>:<approver>:<responded on>) is about 98 characters, so no clientRequestId (at most 64) can hold it, and
+    // record_deployment writes no Audit Entry Request Key; a person's change authorization key (at most 200) can.
+    [Fact]
+    public async Task AnotherCallersEntryUnderTheRunnersKeyIsNoReplayForASecondResponder()
+    {
+        await using ProductTestHost host = RunnerHost.Start();
+        (string approvalId, _) = await SubmitIntake(host);
+        var runner = new FakeApprovalRunner(host);
+        RunnerItem item = Assert.Single(await runner.Claim());
+        DateTime respondedOn = host.Clock.UtcNow.AddMinutes(20);
+        Assert.Equal(200, (await runner.Answer(item, Personas.OwenId, approve: true, respondedOn)).Status);
+
+        string own = approvalId + ":" + Personas.OwenId + ":" + respondedOn.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
+        StoredRow entry = Assert.Single(Records(host).Query(RowQuery.For("audit-entry").Where("requestKey", own)));
+        Assert.Equal(Personas.RunnerId, entry.Text("actor"), ignoreCase: true);
+        Assert.Equal("approval-runner", entry.Text("actorKind"));
+
+        DateTime second = respondedOn.AddMinutes(6);
+        string taken = approvalId + ":" + Personas.AllRolesId + ":" + second.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
+        host.Get<IStoreSeeder>().Seed("audit-entry", CanonicalJson.Parse("{\"operation\":\"request-recorded\",\"requestKey\":\"" + taken + "\",\"actor\":\"" + Personas.PriyaId + "\",\"actorKind\":\"person\"}"));
+        string before = Dump(host);
+
+        HttpCall same = await runner.Answer(item, Personas.AllRolesId, approve: true, second);
+        Assert.True(same.Status == 409, same.ToString());
+        Assert.Equal("conflict", same.Json!["error"]!["code"]!.GetValue<string>());
+        Assert.Contains("already holds the final outcome approved", same.Json["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(before, Dump(host));
+        Assert.Equal(Personas.OwenId, Records(host).Get("approval-record", approvalId)!.Text("approver"));
+    }
+
     [Fact]
     public async Task AnAiOrAgentAsApproverNeverCounts()
     {
@@ -544,7 +579,232 @@ public sealed class ApprovalRunnerTests
         Assert.Equal("One line and another", ApprovalRequestCards.Plain("One line\r\n\tand   another\u0007"));
     }
 
+    // ---- When the person asked can no longer answer (document 23, P08; document 25, B25-26) ----
+
+    // Nadia's card went out. The platform admin records her leave for today, as a person: the engine cancels her request
+    // and asks it again of the deputy business owner, in one commit. The old request's outbox row is canceled, so the
+    // runner never sends it again, and the next claim offers only the new request, whose card asks the deputy and says, in
+    // fixed words, why it is asked again. The deputy's answer counts, and the decision is accepted. Nothing is approved by
+    // the move itself.
+    [Fact]
+    public async Task AMovedRequestsRowIsCanceledAndTheDeputyGetsTheNextCard()
+    {
+        await using ProductTestHost host = RunnerHost.Start();
+        (string change, string decisionId, string first) = await SubmitChangeWithADeputy(host);
+        var runner = new FakeApprovalRunner(host);
+        RunnerItem card = Assert.Single(await runner.Claim());
+        Assert.Equal(first, card.ApprovalRecordId);
+        Assert.Equal(new[] { Personas.NadiaId }, card.AskedPrincipals);
+        Assert.DoesNotContain("asked again", card.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(200, (await runner.Sent(card)).Status);
+
+        HttpCall leave = await RecordLeave(host, Personas.NadiaId, Day(host.Clock.UtcNow));
+        Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
+        Assert.True(leave.Json!["data"]!["leaveConfirmed"]!.GetValue<bool>(), leave.Body);
+        JsonNode moved = Assert.Single(leave.Json["data"]!["movedApprovals"]!.AsArray())!;
+        Assert.Equal(first, moved["approvalRecordId"]!.GetValue<string>());
+        string second = Assert.Single(moved["newApprovalRecordIds"]!.AsArray())!.GetValue<string>();
+
+        // One commit: the old request canceled and its row settled, though its card went out; the new request pending,
+        // naming the old one, with a row of its own. A move never settles the decision.
+        Assert.Equal("cancelled", Records(host).Get("approval-record", first)!.Text("outcomeMeaning"));
+        Assert.Equal(ApprovalOutboxStates.Cancelled, Outbox(host).Get(first)!.State);
+        StoredRow opened = Records(host).Get("approval-record", second)!;
+        Assert.Equal("pending", opened.Text("outcomeMeaning"));
+        Assert.Equal(first, opened.Text("movedFrom"));
+        Assert.Equal(ApprovalOutboxStates.Pending, Outbox(host).Get(second)!.State);
+        Assert.Equal("proposed", Records(host).Get("decision", decisionId)!.Text("statusMeaning"));
+
+        // The next claim offers only the new request: its card asks the deputy and says why, with no date and no cause.
+        RunnerItem next = Assert.Single(await runner.Claim());
+        Assert.Equal(second, next.ApprovalRecordId);
+        Assert.Equal("owner-role", next.AskKind);
+        Assert.Equal(new[] { Personas.MateoId }, next.AskedPrincipals);
+        string details = next.Json["detailsMarkdown"]!.GetValue<string>();
+        Assert.Contains("This request is asked again, because the person first asked can no longer answer it.", details, StringComparison.Ordinal);
+        Assert.DoesNotContain("leave", details, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("disabled", details, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(200, (await runner.Sent(next)).Status);
+
+        // The deputy answers: it counts, and the engine accepts the decision. The change is scheduled.
+        HttpCall answer = await runner.Answer(next, Personas.MateoId, approve: true, host.Clock.UtcNow.AddMinutes(30));
+        Assert.True(answer.Status == 200, answer + "\n" + host.Logs);
+        Assert.True(answer.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), answer.Body);
+        Assert.True(answer.Json["data"]!["decisionAccepted"]!.GetValue<bool>(), answer.Body);
+        Assert.Equal(ApprovalOutboxStates.Answered, Outbox(host).Get(second)!.State);
+        Assert.Equal(ApprovalOutboxStates.Cancelled, Outbox(host).Get(first)!.State);
+        Assert.Equal("in-progress", Records(host).Get("change-request", change)!.Text("statusMeaning"));
+        Assert.Empty(await runner.Claim());
+    }
+
+    // A leave the platform admin confirms for a later day moves nothing until that day. On the day nobody needs to call:
+    // the runner's claim has the engine move the request before it leases anything, so no card ever goes to the person
+    // who can no longer act, and the claim's refresh counts the move. The engine's Audit Entry holds IDs and keys only.
+    [Fact]
+    public async Task TheClaimMovesARequestWhoseAskedPeopleCannotActBeforeAnyCard()
+    {
+        await using ProductTestHost host = RunnerHost.Start();
+        (_, string decisionId, string first) = await SubmitChangeWithADeputy(host);
+        DateTime start = host.Clock.UtcNow;
+        string leavesOn = Day(start.AddDays(2));
+        HttpCall leave = await RecordLeave(host, Personas.NadiaId, leavesOn);
+        Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
+        Assert.True(leave.Json!["data"]!["leaveConfirmed"]!.GetValue<bool>(), leave.Body);
+        Assert.Equal(leavesOn, leave.Json["data"]!["approvalsMoveOn"]!.GetValue<string>());
+        Assert.Empty(leave.Json["data"]!["movedApprovals"]!.AsArray());
+        Assert.Equal("pending", Records(host).Get("approval-record", first)!.Text("outcomeMeaning"));
+
+        // Two days on, the leave date has come. The claim brings the approvals up to date first.
+        host.Clock.UtcNow = start.AddDays(2);
+        var runner = new FakeApprovalRunner(host);
+        HttpCall claim = await runner.ClaimCall();
+        Assert.True(claim.Status == 200, claim + "\n" + host.Logs);
+        JsonNode refresh = claim.Json!["data"]!["refresh"]!;
+        Assert.Equal(1, refresh["decisions"]!.GetValue<int>());
+        Assert.Equal(1, refresh["movedRecords"]!.GetValue<int>());
+        Assert.Equal(1, refresh["cancelledRecords"]!.GetValue<int>());
+        Assert.Equal(1, refresh["openedRecords"]!.GetValue<int>());
+        Assert.Equal(0, refresh["expiredRecords"]!.GetValue<int>());
+        RunnerItem item = new(Assert.Single(claim.Json["data"]!["items"]!.AsArray())!);
+        Assert.NotEqual(first, item.ApprovalRecordId);
+        Assert.Equal(decisionId, item.DecisionId);
+        Assert.Equal(new[] { Personas.MateoId }, item.AskedPrincipals);
+        Assert.Contains("asked again", item.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(first, Records(host).Get("approval-record", item.ApprovalRecordId)!.Text("movedFrom"));
+
+        // The first request never had a card: its row settled as canceled with no card reference.
+        Assert.Equal("cancelled", Records(host).Get("approval-record", first)!.Text("outcomeMeaning"));
+        ApprovalOutboxItem settled = Outbox(host).Get(first)!;
+        Assert.Equal(ApprovalOutboxStates.Cancelled, settled.State);
+        Assert.Null(settled.CardRef);
+        Assert.Equal("proposed", Records(host).Get("decision", decisionId)!.Text("statusMeaning"));
+
+        // One Audit Entry for the move, with its trigger, and never the leave date.
+        StoredRow entry = Assert.Single(Records(host).Query(RowQuery.For("audit-entry").Where("operation", "approval-moved")));
+        Assert.Equal("approval-moved|" + first, entry.Text("requestKey"));
+        string changed = CanonicalJson.Write(entry.Column("changedValuesJson")!, CanonicalProfile.Request);
+        Assert.Contains("\"trigger\":\"runner-claim\"", changed, StringComparison.Ordinal);
+        Assert.Contains(item.ApprovalRecordId, changed, StringComparison.Ordinal);
+        Assert.DoesNotContain(leavesOn, changed, StringComparison.Ordinal);
+
+        // The next claim has nothing more to move.
+        HttpCall quiet = await runner.ClaimCall();
+        Assert.Equal(0, quiet.Json!["data"]!["refresh"]!["movedRecords"]!.GetValue<int>());
+        Assert.Empty(quiet.Json["data"]!["items"]!.AsArray());
+        Assert.Single(Records(host).Query(RowQuery.For("audit-entry").Where("operation", "approval-moved")));
+    }
+
+    // The Approvals connector has no cancel, so the first card can still be answered after the move. An answer to it is
+    // refused with a 409 that names the request opened in its place, and nothing is written. The words say only that the
+    // person first asked can no longer answer, never the date or the cause.
+    [Fact]
+    public async Task ALateAnswerToAMovedRequestIsAConflictThatNamesTheNewRequest()
+    {
+        await using ProductTestHost host = RunnerHost.Start();
+        (_, string decisionId, string first) = await SubmitChangeWithADeputy(host);
+        var runner = new FakeApprovalRunner(host);
+        RunnerItem card = Assert.Single(await runner.Claim());
+        Assert.Equal(200, (await runner.Sent(card)).Status);
+        string today = Day(host.Clock.UtcNow);
+        HttpCall leave = await RecordLeave(host, Personas.NadiaId, today);
+        Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
+        string second = Assert.Single(Assert.Single(leave.Json!["data"]!["movedApprovals"]!.AsArray())!["newApprovalRecordIds"]!.AsArray())!.GetValue<string>();
+
+        string before = Dump(host);
+        HttpCall late = await runner.Answer(card, Personas.NadiaId, approve: true, host.Clock.UtcNow.AddMinutes(5));
+        Assert.Equal(409, late.Status);
+        Assert.Equal("conflict", late.Json!["error"]!["code"]!.GetValue<string>());
+        string message = late.Json["error"]!["message"]!.GetValue<string>();
+        Assert.Contains("asked again as approval request " + second, message, StringComparison.Ordinal);
+        Assert.Contains("Answer approval request " + second + " instead.", message, StringComparison.Ordinal);
+        Assert.Contains("can no longer answer", message, StringComparison.Ordinal);
+        Assert.Contains("final outcome cancelled", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("leave", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(today, message, StringComparison.Ordinal);
+        Assert.Equal(before, Dump(host));
+
+        // The same for a rejection posted to the old card, by anyone: the old request holds its final outcome.
+        HttpCall rejected = await runner.Answer(card, Personas.MateoId, approve: false, host.Clock.UtcNow.AddMinutes(6), typedReason: "Not now");
+        Assert.Equal(409, rejected.Status);
+        Assert.Contains("approval request " + second, rejected.Json!["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(before, Dump(host));
+        Assert.Equal("proposed", Records(host).Get("decision", decisionId)!.Text("statusMeaning"));
+        Assert.Equal("pending", Records(host).Get("approval-record", second)!.Text("outcomeMeaning"));
+    }
+
+    // Nadia's card went out before her leave date, which the platform admin confirmed. On that date, before any claim
+    // brings the approvals up to date, the runner relays her answer to the card. She can no longer act, so the product
+    // records her as not holding the role, whatever the runner saw: the answer is kept, never counts, and the engine asks
+    // again of the deputy in the same transaction.
+    [Fact]
+    public async Task AnOwnerRoleAnswerRelayedFromALeaverNeverCounts()
+    {
+        await using ProductTestHost host = RunnerHost.Start();
+        (_, string decisionId, string first) = await SubmitChangeWithADeputy(host);
+        var runner = new FakeApprovalRunner(host);
+        RunnerItem card = Assert.Single(await runner.Claim());
+        Assert.Equal(200, (await runner.Sent(card)).Status);
+        DateTime start = host.Clock.UtcNow;
+        HttpCall leave = await RecordLeave(host, Personas.NadiaId, Day(start.AddDays(1)));
+        Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
+        Assert.Empty(leave.Json!["data"]!["movedApprovals"]!.AsArray());
+
+        host.Clock.UtcNow = start.AddDays(1);
+        HttpCall relayed = await runner.Answer(card, Personas.NadiaId, approve: true, host.Clock.UtcNow);
+        Assert.True(relayed.Status == 200, relayed + "\n" + host.Logs);
+        Assert.False(relayed.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), relayed.Body);
+        Assert.False(relayed.Json["data"]!["decisionAccepted"]!.GetValue<bool>());
+        Assert.Equal("proposed", relayed.Json["data"]!["decisionStatus"]!.GetValue<string>());
+        StoredRow answered = Records(host).Get("approval-record", first)!;
+        Assert.Equal("approved", answered.Text("outcomeMeaning"));
+        Assert.Equal(Personas.NadiaId, answered.Text("approver"));
+        Assert.False(answered.Flag("approverHoldsRequiredRole"));
+        Assert.False(answered.Flag("countsTowardRequirement"));
+        Assert.Equal(ApprovalOutboxStates.Answered, Outbox(host).Get(first)!.State);
+
+        // The engine asked again, of the deputy: a new request for the requirement, not a move.
+        string reask = Assert.Single(relayed.Json["data"]!["openedApprovalRecordIds"]!.AsArray())!.GetValue<string>();
+        Assert.Null(Records(host).Get("approval-record", reask)!.Text("movedFrom"));
+        RunnerItem next = Assert.Single(await runner.Claim());
+        Assert.Equal(reask, next.ApprovalRecordId);
+        Assert.Equal(new[] { Personas.MateoId }, next.AskedPrincipals);
+        Assert.DoesNotContain("asked again", next.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("proposed", Records(host).Get("decision", decisionId)!.Text("statusMeaning"));
+    }
+
     // ---- Helpers ----
+
+    // Mateo Brandt, a fictional persona, is Inspection Scheduler's deputy business owner (test setup). Priya, through
+    // Claude Code, drafts and submits a change to it: one request, which asks the business owner, Nadia. Its window is
+    // after the rule's timeout, so the decision can still be accepted after a move.
+    private static async Task<(string Change, string DecisionId, string ApprovalId)> SubmitChangeWithADeputy(ProductTestHost host)
+    {
+        host.Get<IStoreSeeder>().Seed("owner-assignment", CanonicalJson.Parse(
+            "{\"businessApplication\":\"" + Personas.InspectionScheduler + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Personas.MateoId + "\",\"isDeputy\":true,\"startOn\":\"2025-01-06\"}"));
+        JsonNode draft = await host.Call(Personas.Priya, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
+            + "\"description\":\"Release 3.2 of Inspection Scheduler to production.\",\"plannedTargetId\":\"" + Personas.FieldOpsProd + "\",\"title\":\"Inspection Scheduler 3.2\","
+            + "\"windowStart\":\"2026-12-10T06:00:00Z\",\"windowEnd\":\"2026-12-10T08:00:00Z\"}");
+        Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
+        string change = draft["data"]!["recordId"]!.GetValue<string>();
+        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}");
+        Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
+        JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray())!;
+        Assert.Equal("business-owner", card["requiredOwnerRoleKey"]!.GetValue<string>());
+        string approval = card["approvalRecordId"]!.GetValue<string>();
+        Assert.Equal("[\"" + Personas.NadiaId + "\"]", CanonicalJson.Write(Records(host).Get("approval-record", approval)!.Column("askedPrincipalsJson")!, CanonicalProfile.Request));
+        return (change, submitted["data"]!["decisionId"]!.GetValue<string>(), approval);
+    }
+
+    // Owen, the platform admin, records a leave on the web app as a person, so it counts at once.
+    private static Task<HttpCall> RecordLeave(ProductTestHost host, string principal, string leavesOn)
+    {
+        return host.Post("/api/record_owner_leave", Personas.OwenWeb, "{\"principalObjectId\":\"" + principal + "\",\"leavesOn\":\"" + leavesOn + "\",\"kind\":\"leave\",\"note\":\"Leaves the organization.\"}");
+    }
+
+    private static string Day(DateTime utc)
+    {
+        return utc.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     // The triage rule of the demo configuration names no Timeout Days, so the engine opens its record with no Expires
     // On. The test gives the record one, as a rule with a timeout would (seeding stands in for that configuration).

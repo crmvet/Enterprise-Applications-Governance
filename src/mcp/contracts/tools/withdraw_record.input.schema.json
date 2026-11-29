@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "withdraw_record input",
-  "description": "Takes back a record the caller created and that is not final. Cancels its pending approval requests. Accepted decisions are never withdrawn; a new decision supersedes them. Withdrawing a submitted configuration draft also withdraws its Proposed decision. Nothing is deleted.",
+  "description": "Takes back a record the caller created and that is not final. Cancels its pending approval requests. Accepted decisions are never withdrawn; a new decision supersedes them. Withdrawing a submitted configuration draft also withdraws its Proposed decision. Nothing is deleted. The typed reason goes on the withdrawn decision. Only the requester or creator, or their AI client, withdraws; the approver who rejected a request never does.",
   "x-tool": "withdraw_record",
   "type": "object",
   "required": [

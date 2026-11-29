@@ -371,6 +371,7 @@ internal static partial class ToolHandlers
         string mainEntity = entity;
         string mainId = id;
         bool decisionSubject = false;
+        bool linkedChange = false;
 
         // A check (validateOnly) reports the record as it stays: a draft is still a draft (product review, fix round 1).
         JsonTreeNode statusBefore = kind == "configuration-draft"
@@ -387,9 +388,10 @@ internal static partial class ToolHandlers
                     throw s.Refused(McpErrorCodes.RuleViolation, "Only a draft is submitted; this record is " + subject.Text("statusMeaning") + ".");
                 }
 
+                WarnIfUnchangedSinceRejection(s, kind, subject);
                 s.Update(entity, id, Js.Obj(("status", JsonTreeNode.FromString(s.StatusFor(entity, "submitted")))));
-                bool linked = kind == "change-request" && subject.Text("mode") == "linked";
-                if (!linked)
+                linkedChange = kind == "change-request" && subject.Text("mode") == "linked";
+                if (!linkedChange)
                 {
                     decisionId = SubjectDecision(s, kind, subject);
                     s.Update(entity, id, Js.Obj((kind == "intake-request" ? "triageDecision" : "authorizationDecision", JsonTreeNode.FromString(decisionId))));
@@ -398,7 +400,9 @@ internal static partial class ToolHandlers
                 }
                 else
                 {
-                    s.Call.Warn("change.linked-mode", "In linked mode the client's ITSM tool authorizes the change, so nobody is asked here. A recorded number alone never counts as authorization.", "Change Request", id);
+                    // A linked change has no authorization decision (D-08; document 25, B25-26): the change tool authorizes
+                    // it, and its step or an attester reports that as a fact (record_change_authorization).
+                    s.Call.Warn("change.linked-mode", "In linked mode the change tool authorizes the change, so nobody is asked here. A recorded number alone never counts as authorization.", "Change Request", id);
                 }
 
                 break;
@@ -422,7 +426,7 @@ internal static partial class ToolHandlers
                 requested = s.Call.RequestApprovals(decisionId);
                 break;
             default:
-                RequireCreator(s, subject, "instructedBy");
+                RequireDraftOwner(s, subject);
                 requested = s.Call.SubmitConfigurationDraft(id);
                 decisionId = Js.Text(requested, "decisionId");
                 break;
@@ -469,6 +473,10 @@ internal static partial class ToolHandlers
         // A check lists the requests the submit would open, with no ID (nothing was stored), so the sheet and an AI client
         // read who would be asked from the same answer that says how many (product review, fix round 1).
         IEnumerable<JsonTreeNode> requestsShown = dryRun ? approvals.Select(a => Js.With(a, ("approvalRecordId", JsonTreeNode.Null))) : approvals;
+
+        // An engine acceptance under the locked list that fixes an application's tier answers opens the reviews they name
+        // (document 23, P04 step 1; the open-review effect).
+        IReadOnlyList<string> openedReviews = dryRun ? Array.Empty<string>() : s.Call.OpenedReviewIds;
         JsonTreeNode data = ToolScope.Merge(
             result,
             ("subjectKind", JsonTreeNode.FromString(kind)),
@@ -476,10 +484,15 @@ internal static partial class ToolHandlers
             ("decisionId", Js.Str(decisionId == null || (dryRun && decisionId != id) ? null : decisionId)),
             ("approvalsRequested", Arr(requestsShown)),
             ("standardChangeApplied", standardApplied ?? JsonTreeNode.Null),
-            ("engineAccepted", engineAccepted ?? JsonTreeNode.Null));
+            ("engineAccepted", engineAccepted ?? JsonTreeNode.Null),
+            ("openedReviewIds", Ids(openedReviews)));
         int asked = approvals.Count(a => Js.Flag(a, "isConsultation") != true);
         int consulted = approvals.Count(a => Js.Flag(a, "isConsultation") == true);
-        string summary = dryRun
+        string summary = linkedChange
+            ? (dryRun
+                ? "Would be submitted. Nobody would be asked here: the change tool authorizes this change. Nothing was stored (validateOnly)."
+                : "Submitted. Nobody is asked here: the change tool authorizes this change.")
+            : dryRun
             ? (engineAccepted != null
                 ? "Would be submitted, and the engine would accept the decision under the locked list, with nobody to ask."
                 : waitingForConsent
@@ -494,6 +507,7 @@ internal static partial class ToolHandlers
             : "Submitted. " + Count(asked, "approval is asked", "approvals are asked")
                 + (consulted > 0 ? ", and " + Count(consulted, "person is consulted", "people are consulted") : string.Empty)
                 + ". Only people answer, on the decision page.";
+        summary += OpenedReviewWords(s, openedReviews);
         bool viaDecision = kind == "configuration-draft" || kind == "data-use" || kind == "data-mapping";
         return s.Answer(data, summary, s.RecordUrl(mainEntity, mainId), ToolScope.Next("get_approval_status", ("subjectKind", JsonTreeNode.FromString(viaDecision ? "decision" : kind)), ("subjectId", JsonTreeNode.FromString(viaDecision ? decisionId ?? id : id))));
     }
@@ -579,28 +593,85 @@ internal static partial class ToolHandlers
         return decisionId ?? throw s.Refused(McpErrorCodes.NotAuthorized, "You may not propose the decision about this " + kind.Replace('-', ' ') + ": the decision rights let the application's business owner, its technical owner or the platform admin propose it.");
     }
 
-    // The record's requester or creator (document 24, tools 18 and 19).
+    // A request sent back by a rejection and submitted again with nobody's edit since the return (document 25, B25-26): the
+    // last write on the row is still the engine's return, which its subject-returned Audit Entry names. The submit goes
+    // ahead; the warning tells a person, and an AI client that loops, that the approvers see the same request again.
+    private static void WarnIfUnchangedSinceRejection(ToolScope s, string kind, StoredRow subject)
+    {
+        if (SentBack(s, subject).Kind == JsonTreeKind.Null || subject.Text("performedByActorKind") != "engine")
+        {
+            return;
+        }
+
+        StoredRow? returnEntry = s.Query("audit-entry", ("rowId", subject.Id)).Where(e => e.Text("operation") == "subject-returned")
+            .OrderByDescending(e => e.Text("occurredOn") ?? string.Empty, StringComparer.Ordinal).FirstOrDefault();
+        DateTime? returnedOn = Js.ParseMoment(returnEntry?.Text("occurredOn"));
+        DateTime? lastWrite = Js.ParseMoment(subject.Text("engineCheckedOn"));
+        if (returnedOn.HasValue && (!lastWrite.HasValue || lastWrite.Value <= returnedOn.Value))
+        {
+            s.Call.Warn(
+                Product.Engine.Core.Reasons.ReasonCodes.SubmitUnchangedSinceRejection,
+                "Nobody changed this " + (kind == "intake-request" ? "request" : "change") + " since a rejection sent it back, so the approvers see the same " + (kind == "intake-request" ? "request" : "change") + " again. It is submitted anyway.",
+                kind == "intake-request" ? "Intake Request" : "Change Request",
+                subject.Id);
+        }
+    }
+
+    // The record's requester or creator (document 24, tools 18 and 19): the column the kind names (Requester, Instructed By),
+    // Created By Principal, or Drafted For Principal, the person an AI client drafted the row for. Never On Behalf Of: the
+    // engine's own writes stamp the caller there, so after a rejection sends a request back, the approver who rejected it
+    // is On Behalf Of and must not resubmit or withdraw the requester's draft (document 25, B25-26).
     private static void RequireCreator(ToolScope s, StoredRow row, string column)
     {
-        if (!Same(row.Text(column), s.PersonId) && !Same(row.Text("createdByPrincipal"), s.PersonId) && !Same(row.Text("onBehalfOf"), s.PersonId))
+        if (!Same(row.Text(column), s.PersonId) && !Same(row.Text("createdByPrincipal"), s.PersonId) && !Same(row.Text("draftedForPrincipal"), s.PersonId))
         {
             throw s.Refused(McpErrorCodes.NotAuthorized, "Only the record's requester or creator submits or withdraws it.");
         }
     }
 
-    // The proposed intake or change authorization decision of a record, created when it has none.
+    // Who submits or withdraws a Configuration Draft: the admin who instructed it. The upgrade draft the engine proposed for
+    // a product release has no person behind it (Instructed By is the engine's own identity), so any person who holds a
+    // role with Can Change Configuration submits or withdraws it; the write guard checks that role (G-16). The admin who
+    // submits it counts as its instructing admin for the separation rules, so in Regulated and strict separation a second
+    // admin accepts it (security review of wave 5; document 26, B26-23).
+    private static void RequireDraftOwner(ToolScope s, StoredRow draft)
+    {
+        if (Same(draft.Text("instructedBy"), EngineKeys.EnginePrincipalId))
+        {
+            return;
+        }
+
+        RequireCreator(s, draft, "instructedBy");
+    }
+
+    // The intake or change authorization decision a submit sends: a proposed decision of the submit's own type and outcome
+    // (accept for an intake, authorize for a change), opened by the same requester or creator, with no approval request
+    // yet; else a new one (document 25, B25-26). Any other proposed decision about the record stays as it is: a PMO's
+    // decline proposal, or a decision a rejection already settled, is never what the requester's submit sends.
     private static string SubjectDecision(ToolScope s, string kind, StoredRow subject)
     {
-        string column = kind == "intake-request" ? "triageDecision" : "authorizationDecision";
-        string? existing = subject.Text(column);
-        if (existing != null && s.Rows.Get("decision", existing)?.Text("statusMeaning") == "proposed")
+        string type = kind == "intake-request" ? EngineKeys.IntakeDecisionType : EngineKeys.ChangeAuthorizationDecisionType;
+        string subjectColumn = kind == "intake-request" ? "subjectIntakeRequest" : "subjectChangeRequest";
+        string outcome = kind == "intake-request" ? EngineKeys.IntakeAcceptOutcome : EngineKeys.ChangeAuthorizeOutcome;
+        string? submitter = kind == "intake-request" ? subject.Text("requester") ?? subject.Text("draftedForPrincipal") ?? subject.Text("createdByPrincipal")
+            : subject.Text("draftedForPrincipal") ?? subject.Text("createdByPrincipal");
+        bool Reusable(StoredRow? d) => d != null
+            && d.Text("statusMeaning") == "proposed"
+            && d.Text("decisionType") == type
+            && Same(d.Text(subjectColumn), subject.Id)
+            && (d.Text("outcome") == null || d.Text("outcome") == outcome)
+            && (submitter == null || d.Text("createdByPrincipal") == null || Same(d.Text("draftedForPrincipal"), submitter) || Same(d.Text("createdByPrincipal"), submitter))
+            && s.Query("approval-record", ("decision", d.Id)).Count == 0;
+
+        string? existing = subject.Text(kind == "intake-request" ? "triageDecision" : "authorizationDecision");
+        if (existing != null && Reusable(s.Rows.Get("decision", existing)))
         {
             return existing;
         }
 
-        string type = kind == "intake-request" ? EngineKeys.IntakeDecisionType : EngineKeys.ChangeAuthorizationDecisionType;
-        string subjectColumn = kind == "intake-request" ? "subjectIntakeRequest" : "subjectChangeRequest";
-        StoredRow? proposed = s.Query("decision", (subjectColumn, subject.Id), ("decisionType", type), ("statusMeaning", "proposed")).FirstOrDefault();
+        StoredRow? proposed = s.Query("decision", (subjectColumn, subject.Id), ("decisionType", type), ("statusMeaning", "proposed"))
+            .OrderBy(d => d.Id, StringComparer.Ordinal)
+            .FirstOrDefault(Reusable);
         if (proposed != null)
         {
             return proposed.Id;
@@ -609,14 +680,19 @@ internal static partial class ToolHandlers
         // The decision the engine opens proposes the outcome its statement says (accept, authorize), so its acceptance
         // registers the application or schedules the change (the update-subject effect, document 25, B25-8). People who
         // want another outcome reject it and propose that one.
-        string outcome = kind == "intake-request" ? EngineKeys.IntakeAcceptOutcome : EngineKeys.ChangeAuthorizeOutcome;
+        // Its Context is the request's own words (the change's description, the intake's need), and its Reason the
+        // submit's note when one is given, so the decision page shows the approvers why the request was made: the maker
+        // holds no proposal right on the decision and cannot add them later.
         bool outcomeActive = s.ConfigRow("decision-outcome", type + "/" + outcome) is SnapshotRow outcomeRow && outcomeRow.IsActive;
+        string? context = subject.Text(kind == "intake-request" ? "need" : "description");
         return s.Create("decision", Js.Obj(
             ("decisionType", JsonTreeNode.FromString(type)),
             ("subjectKind", JsonTreeNode.FromString(kind)),
             (subjectColumn, JsonTreeNode.FromString(subject.Id)),
             ("subjectApplication", Js.OptStr(subject.Text("businessApplication"))),
             ("statement", JsonTreeNode.FromString((kind == "intake-request" ? "Accept the intake request: " : "Authorize the change: ") + (subject.Text("title") ?? subject.Id))),
+            ("context", string.IsNullOrWhiteSpace(context) ? null : JsonTreeNode.FromString(context!)),
+            ("reason", Js.OptStr(s.Text("note"))),
             ("outcome", Js.OptStr(outcomeActive ? outcome : null)),
             ("status", JsonTreeNode.FromString(s.StatusFor("decision", "proposed"))))).RowId;
     }
@@ -750,13 +826,15 @@ internal static partial class ToolHandlers
 
                 break;
             default:
-                RequireCreator(s, subject, "instructedBy");
+                RequireDraftOwner(s, subject);
                 string? changeDecision = subject.Text("changeDecision");
+                // The engine writes Discard Reason withdrawn (C46, a model value); the typed reason goes on the withdrawn
+                // change decision's Reason, as for an intake or change request (document 25, B25-26).
                 write = s.Call.DiscardConfigurationDraft(id, reason);
                 if (changeDecision != null && s.Rows.Get("decision", changeDecision)?.Text("statusMeaning") == "proposed")
                 {
                     cancelled.AddRange(s.Call.CancelPendingApprovals(changeDecision));
-                    s.Update("decision", changeDecision, Js.Obj(("status", JsonTreeNode.FromString(s.StatusFor("decision", "withdrawn")))));
+                    s.Update("decision", changeDecision, Js.Obj(("status", JsonTreeNode.FromString(s.StatusFor("decision", "withdrawn"))), ("reason", JsonTreeNode.FromString(reason))));
                     withdrawnDecision = changeDecision;
                 }
 
@@ -1105,21 +1183,33 @@ internal static partial class ToolHandlers
             ("countsTowardRequirement", JsonTreeNode.FromBoolean(counts)),
             ("decisionStatus", s.StatusValue(decision)),
             ("openedApprovalRecordIds", Ids(Js.Strings(result, "openedRecordIds").ToArray())),
-            ("cancelledApprovalRecordIds", Ids(Js.Strings(result, "cancelledRecordIds").ToArray())));
+            ("cancelledApprovalRecordIds", Ids(Js.Strings(result, "cancelledRecordIds").ToArray())),
+            ("subjectReturned", SubjectReturned(s, decision)),
+            // An acceptance that fixes an application's tier answers opens the reviews they name, in the same transaction
+            // (document 23, P04 step 1; the open-review effect).
+            ("openedReviewIds", Ids(s.Call.IsDryRun ? Array.Empty<string>() : s.Call.OpenedReviewIds)));
 
         // Every approval in and the gate not ready: the gate holds the decision, not other answers (wave 3 verification).
         bool gateHolds = status == "proposed" && s.Call.Reasons.Any(r => r.Code == Product.Engine.Core.Reasons.ReasonCodes.GateNotReady);
         bool othersPending = s.Query("approval-record", ("decision", decisionId), ("outcomeMeaning", "pending")).Any(r => !r.Flag("isConsultation"));
         string what = answer == "approve" ? "Your approval" : "Your rejection";
+        // A rejection sends the request or draft its submit opened back to whoever submitted it, in the same transaction
+        // (document 25, B25-26); any other rejected decision changes nothing but itself.
+        string returned = status == "rejected" ? ReturnedWords(Js.Member(data, "subjectReturned")) : string.Empty;
         string summary = s.Call.IsDryRun
             ? what + " would be recorded" + (status == "accepted" ? ", and the engine would accept the decision." : status == "rejected" ? ", and the engine would reject the decision." : gateHolds ? ". Every approval would be in, and the gate still holds the decision." : ".") + " Nothing was written (validateOnly)."
             : consultation ? what + " is recorded as a consultation answer. It is shown as a recommendation and never counts."
             : status == "accepted" ? what + " is recorded and counts. The engine accepted the decision."
-            : status == "rejected" ? what + " is recorded and counts. The engine rejected the decision."
+            : status == "rejected" ? what + " is recorded and counts. The engine rejected the decision" + returned
             : counts && gateHolds ? what + " is recorded and counts. Every approval the rules require is in, and the gate is not ready yet, so the decision stays proposed. The engine accepts it as soon as the gate is ready; the warnings say what the gate still needs."
             : counts && othersPending ? what + " is recorded and counts. The decision still waits for other answers."
             : counts ? what + " is recorded and counts. The decision is not accepted yet; the warnings say why."
             : what + " is recorded but does not count yet; the warnings say why.";
+        if (!s.Call.IsDryRun)
+        {
+            summary += OpenedReviewWords(s, s.Call.OpenedReviewIds);
+        }
+
         return s.Answer(data, summary, s.RecordUrl("decision", decisionId),
             ToolScope.Next("get_approval_status", ("subjectKind", JsonTreeNode.FromString("decision")), ("subjectId", JsonTreeNode.FromString(decisionId))));
     }
@@ -1344,12 +1434,32 @@ internal static partial class ToolHandlers
             throw s.Invalid("windowEnd", "The window ends at or before it starts.");
         }
 
-        // The change management mode in force (C04 change-management-mode; D-08). Judgment call: the setting in force
-        // applies; per-portfolio rows are not built.
-        string mode = s.Setting("change-management-mode") ?? "built-in";
-        if (mode == "linked" && (s.Text("externalChangeNumber") == null || s.Text("externalChangeUrl") == null))
+        // The change management mode (C04 change-management-mode; D-08; 28 Q2): a new change takes the most specific mode
+        // row on its application's portfolio path, so one portfolio can keep its own change tool while the others stay
+        // built in. The change keeps that mode (OP-08 refuses a later change of Mode, change.mode-fixed), so an edit keeps
+        // the draft's own. In linked mode the change tool's number and link are required.
+        string? changeId = s.Text("changeRequestId");
+        StoredRow? draft = changeId == null ? null : s.RequireRow("change-request", changeId, "changeRequestId");
+        string mode = draft?.Text("mode") ?? s.Call.ChangeManagementMode(app.Id);
+
+        // A draft never moves to an application whose portfolio uses the other mode (security review of wave 5): a
+        // linked change asks nobody, so a linked draft moved to a built-in application would skip its approvals. The write
+        // guard refuses it too (change.mode-fixed); this says it first, in words.
+        if (draft != null && !Same(draft.Text("businessApplication"), app.Id))
         {
-            throw s.Invalid("externalChangeNumber", "In linked mode the ITSM change number and URL are required.");
+            string appMode = s.Call.ChangeManagementMode(app.Id);
+            if (appMode != mode)
+            {
+                throw s.Refused(
+                    McpErrorCodes.RuleViolation,
+                    "This draft is in " + mode.Replace('-', ' ') + " mode, and the portfolio of " + AppName(app) + " uses " + appMode.Replace('-', ' ') + " mode, so the draft cannot move to it. Start a new change for this application.");
+            }
+        }
+
+        bool linked = mode == "linked";
+        if (linked && (s.Text("externalChangeNumber") == null || s.Text("externalChangeUrl") == null))
+        {
+            throw s.Invalid(s.Text("externalChangeNumber") == null ? "externalChangeNumber" : "externalChangeUrl", "The portfolio of " + AppName(app) + " keeps its own change tool (linked mode), so the change tool's number and link are required. The change tool authorizes the change; the product records the number and the link and asks nobody.");
         }
 
         var affected = s.Items("affected").ToList();
@@ -1374,22 +1484,52 @@ internal static partial class ToolHandlers
         };
 
         ComposedWrite write;
-        string? changeId = s.Text("changeRequestId");
+        IReadOnlyList<string> remove = s.Strings("removeAffected");
         if (changeId == null)
         {
+            if (remove.Count > 0)
+            {
+                throw s.Invalid("removeAffected", "removeAffected edits an existing draft: name its changeRequestId.");
+            }
+
             columns.Add(("mode", JsonTreeNode.FromString(mode)));
             columns.Add(("status", JsonTreeNode.FromString(s.StatusFor("change-request", "draft"))));
             write = s.Create("change-request", Js.Obj(columns.ToArray()));
         }
         else
         {
-            StoredRow change = s.RequireRow("change-request", changeId, "changeRequestId");
-            if (change.Text("statusMeaning") != "draft" || !Same(change.Text("createdByPrincipal"), s.PersonId))
+            StoredRow change = draft!;
+            if (change.Text("statusMeaning") != "draft" || (!Same(change.Text("createdByPrincipal"), s.PersonId) && !Same(change.Text("draftedForPrincipal"), s.PersonId)))
             {
                 throw s.Refused(McpErrorCodes.RuleViolation, "Only a draft change request you created is edited.");
             }
 
             write = s.Update("change-request", changeId, Js.Obj(columns.ToArray()));
+        }
+
+        // A draft change can drop an affected application (document 25, B25-26): a change sent back for being too broad is
+        // narrowed. The write guard judges each delete (the change a draft, its creator or their AI client); an application
+        // the change does not list is a validation error, and one also listed in affected is kept.
+        var removedIds = new List<string>();
+        foreach (string other in remove.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (affected.Any(item => Same(Js.Text(item, "businessApplicationId"), other)))
+            {
+                throw s.Invalid("removeAffected", "Business Application " + other + " is both added and removed in the same call.");
+            }
+
+            IReadOnlyList<StoredRow> rows = s.Query("affected-application", ("changeRequest", write.RowId), ("businessApplication", other));
+            if (rows.Count == 0)
+            {
+                throw s.Invalid("removeAffected", "The change request does not list Business Application " + other + " as affected.");
+            }
+
+            foreach (StoredRow row in rows)
+            {
+                s.Delete("affected-application", row.Id);
+            }
+
+            removedIds.Add(other);
         }
 
         var affectedIds = new List<string>();
@@ -1415,7 +1555,8 @@ internal static partial class ToolHandlers
             ("applicationKindKey", Js.OptStr(app.Text("applicationKind"))),
             ("targetStageKey", Js.OptStr(targetStage)),
             ("portfolioPath", Js.Strs(PortfolioPath(s, app.Text("portfolio"))))));
-        if (required.Outcome == "required")
+        // In linked mode the change tool authorizes the change, so the built-in approvals are not asked (D-08).
+        if (required.Outcome == "required" && !linked)
         {
             approvals.AddRange(Js.Items(required.Payload, "requirements").Select(r => ApprovalNeeded(s, EngineKeys.ChangeAuthorizationDecisionType, r)).Where(r => r != null).Select(r => r!));
         }
@@ -1424,6 +1565,7 @@ internal static partial class ToolHandlers
             s.WriteResult("change-request", write),
             ("mode", JsonTreeNode.FromString(s.Rows.Get("change-request", write.RowId)?.Text("mode") ?? mode)),
             ("affectedApplicationIds", Ids(affectedIds)),
+            ("removedAffectedApplicationIds", Ids(removedIds)),
             ("requirementsPreview", Js.Obj(
                 ("tierKey", Js.Str(tier)),
                 ("targetStageKey", Js.Str(targetStage)),
@@ -1431,7 +1573,10 @@ internal static partial class ToolHandlers
                 ("gateLevel", Js.Str(policy == null ? null : Js.Text(policy.Columns, "gateLevel"))),
                 ("approvals", Arr(approvals)))));
         string? id = Js.Text(data, "recordId");
-        return s.Answer(data, "The change request is saved as a draft (" + mode + " mode).", id == null ? null : s.RecordUrl("change-request", id),
+        string saved = linked
+            ? "The change request is saved as a draft in linked mode. The change tool authorizes it; the product records its number and link and asks nobody."
+            : "The change request is saved as a draft (" + mode + " mode).";
+        return s.Answer(data, saved, id == null ? null : s.RecordUrl("change-request", id),
             id == null ? Array.Empty<NextStep>() : new[] { ToolScope.Next("check_standard_change", ("changeRequestId", JsonTreeNode.FromString(id))), ToolScope.Next("submit_record", ("subjectKind", JsonTreeNode.FromString("change-request")), ("subjectId", JsonTreeNode.FromString(id))) });
     }
 
@@ -1487,12 +1632,11 @@ internal static partial class ToolHandlers
         string? decisionId = change.Text("authorizationDecision");
         StoredRow? decision = decisionId == null ? null : s.Rows.Get("decision", decisionId);
         string mode = change.Text("mode") ?? "built-in";
-        string? linkedSource = null;
-        if (mode == "linked")
-        {
-            // Linked-mode facts come from Evidence Links (OP-14); the record step does not read them yet.
-            linkedSource = "none";
-        }
+
+        // In linked mode the change's authorization reads from the facts stored on it (OP-14): what the change tool's step
+        // reported, or what a person who holds an attester role attested. A recorded number alone never counts.
+        JsonTreeNode linked = LinkedAuthorization(s, change);
+        string? linkedSource = linked.Kind == JsonTreeKind.Object ? Js.Text(linked, "basis") ?? "none" : null;
 
         var deployments = s.Query("deployment-record", ("changeRequest", change.Id)).OrderBy(d => d.Text("finishedOn"), StringComparer.Ordinal).Select(d =>
         {
@@ -1537,7 +1681,9 @@ internal static partial class ToolHandlers
                 ("status", decision == null ? JsonTreeNode.Null : s.StatusValue(decision)),
                 ("approvalsSummary", ApprovalsSummary(s, decisionId)),
                 ("settledBy", Js.Str(decision == null ? null : SettledBy(decision, s.Query("approval-record", ("decision", decision.Id)).Count))),
-                ("linkedSource", Js.Str(linkedSource)))),
+                ("linkedSource", Js.Str(linkedSource)),
+                ("linked", linked))),
+            ("sentBack", SentBack(s, change)),
             ("affected", Arr(s.Query("affected-application", ("changeRequest", change.Id)).Select(a => Js.Obj(
                 ("businessApplicationId", JsonTreeNode.FromString(a.Text("businessApplication") ?? string.Empty)),
                 ("name", JsonTreeNode.FromString(s.Rows.Get("business-application", a.Text("businessApplication") ?? string.Empty) is StoredRow other ? AppName(other) : string.Empty)),
@@ -1551,7 +1697,12 @@ internal static partial class ToolHandlers
                 ("dueOn", ToolScope.DateOrNull(r.Text("dueOn"))),
                 ("doneOn", ToolScope.DateOrNull(r.Text("doneOn"))))))),
             ("links", Arr(links)));
-        return s.Answer(data, "The change " + (change.Text("title") ?? change.Id) + " is " + (change.Text("statusMeaning") ?? "unknown") + ".", s.RecordUrl("change-request", change.Id));
+        JsonTreeNode? sentBack = Js.Member(data, "sentBack");
+        string summary = sentBack != null && sentBack.Kind == JsonTreeKind.Object
+            ? "The change " + (change.Text("title") ?? change.Id) + " was sent back to its draft: " + RejectedWords(sentBack) + ". Change it and submit it again."
+            : "The change " + (change.Text("title") ?? change.Id) + " is " + (change.Text("statusMeaning") ?? "unknown") + "."
+                + (linked.Kind == JsonTreeKind.Object ? " It is in linked mode: the change tool authorizes it. " + Js.Text(linked, "words") : string.Empty);
+        return s.Answer(data, summary, s.RecordUrl("change-request", change.Id));
     }
 
     private static JsonTreeNode Flags(StoredRow deployment)
@@ -1606,6 +1757,11 @@ internal static partial class ToolHandlers
             StoredRow? application = s.Rows.Get("business-application", c.Text("businessApplication") ?? string.Empty);
             string? decision = c.Text("authorizationDecision");
             StoredRow? authorization = decision == null ? null : s.Rows.Get("decision", decision);
+
+            // A linked change has no authorization decision: it is authorized when a counted fact says so (OP-14).
+            bool linked = c.Text("mode") == "linked";
+            JsonTreeNode? facts = linked ? s.Call.LinkedAuthorization(c.Id)?.Payload : null;
+            bool authorized = linked ? Js.Flag(facts, "authorized") == true : authorization?.Text("statusMeaning") == "accepted";
             return Js.Obj(
                 ("changeRequestId", JsonTreeNode.FromString(c.Id)),
                 ("title", JsonTreeNode.FromString(c.Text("title") ?? string.Empty)),
@@ -1616,8 +1772,10 @@ internal static partial class ToolHandlers
                 ("windowEnd", ToolScope.MomentOrNull(c.Text("windowEnd"))),
                 ("changeType", s.LabelledKey("change-type", c.Text("changeType") ?? "unknown")),
                 ("status", s.StatusValue(c)),
-                ("authorized", JsonTreeNode.FromBoolean(authorization?.Text("statusMeaning") == "accepted")),
-                ("authorizationStatus", authorization == null ? JsonTreeNode.Null : s.StatusValue(authorization)));
+                ("authorized", JsonTreeNode.FromBoolean(authorized)),
+                ("authorizationStatus", authorization == null ? JsonTreeNode.Null : s.StatusValue(authorization)),
+                ("mode", JsonTreeNode.FromString(linked ? "linked" : "built-in")),
+                ("linkedSource", linked ? JsonTreeNode.FromString(authorized ? Js.Text(facts, "basis") ?? "none" : "none") : JsonTreeNode.Null));
         }));
         return s.Answer(Js.Obj(("items", items), ("skipToken", Js.OptStr(next))), rows.Count + " planned changes in the window. The schedule is read only: no booking and no freeze.");
     }
@@ -1658,9 +1816,10 @@ internal static partial class ToolHandlers
 
     // P03 step 8 (document 23, B23-10): the change owner closes a scheduled change with its result. Closing is a person's
     // act (OP-08, G-08: an AI actor never sets completed), so the tool is served only on the person entry, as
-    // answer_approval is. Only a change in progress (Balanced: Scheduled), that is, authorized, closes, and a submitted
-    // change whose type Allows Authorization After (C20, an emergency: document 22, O11 Authorization Decision); a change
-    // still waiting for its authorization, rejected, withdrawn or closed does not. The result is the one given, or the one
+    // answer_approval is. Only a change in progress (Balanced: Scheduled), that is, authorized, closes, a submitted change
+    // whose type Allows Authorization After (C20, an emergency: document 22, O11 Authorization Decision), and a submitted
+    // change in linked mode, where the change tool owns the workflow (D-08); a change still waiting for its authorization,
+    // rejected, withdrawn or closed does not. The result is the one given, or the one
     // already recorded with record_change_result. A failed, rolled back or partly succeeded result, or any result of a
     // change type that Requires Review After (C20), opens the post-change review once (P03 step 9).
     private static JsonTreeNode CompleteChange(ToolScope s)
@@ -1729,12 +1888,15 @@ internal static partial class ToolHandlers
         return s.Rows.Get("review", reviewId);
     }
 
-    // True when complete_change would close the change: it is in progress (authorized and scheduled), or submitted with
-    // a change type that Allows Authorization After (C20).
+    // True when complete_change would close the change: it is in progress (authorized and scheduled), submitted with a
+    // change type that Allows Authorization After (C20), or submitted in linked mode, where the change tool owns the
+    // workflow and the change has no authorization decision to wait for (D-08; document 25, B25-26: draft to submitted
+    // at submit, and completed only through complete_change).
     private static bool IsClosable(ToolScope s, StoredRow change)
     {
         string meaning = change.Text("statusMeaning") ?? "draft";
         return meaning == "in-progress"
+            || (meaning == "submitted" && change.Text("mode") == "linked")
             || (meaning == "submitted" && Js.Flag(s.ConfigRow("change-type", change.Text("changeType"))?.Columns, "allowsAuthorizationAfter") == true);
     }
 
@@ -1754,6 +1916,125 @@ internal static partial class ToolHandlers
             : s.Query("review", ("businessApplication", app), ("reviewType", "post-change"))
                 .Where(r => (r.Text("description") ?? string.Empty).IndexOf(reference, StringComparison.Ordinal) >= 0)
                 .OrderBy(r => r.Text("dueOn") ?? "~", StringComparer.Ordinal);
+    }
+
+    // ---- Linked change mode (document 23, P03 linked mode; document 25, OP-14) ----
+
+    // A linked change's authorization as the engine reads it now over every fact stored on the change (common.schema.json
+    // linkedAuthorization): whether it counts and why, the deciding fact, every fact with its standing (newest report
+    // first), the roles that may attest it, and whether the caller may attest it now (never an AI client: AI never
+    // attests). JSON null in built-in mode.
+    private static JsonTreeNode LinkedAuthorization(ToolScope s, StoredRow change)
+    {
+        if (change.Text("mode") != "linked")
+        {
+            return JsonTreeNode.Null;
+        }
+
+        JsonTreeNode? payload = s.Call.LinkedAuthorization(change.Id)?.Payload;
+        bool authorized = Js.Flag(payload, "authorized") == true;
+        string basis = authorized ? Js.Text(payload, "basis") ?? "none" : "none";
+        string? decidingId = Js.Text(payload, "decidingFactId");
+        var notCounted = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (JsonTreeNode ignored in Js.Items(payload, "ignoredFacts"))
+        {
+            if (Js.Text(ignored, "factId") is string factId && Js.Text(ignored, "code") is string code && !notCounted.ContainsKey(factId))
+            {
+                notCounted.Add(factId, code);
+            }
+        }
+
+        var facts = s.Query("evidence-link", ("subjectChangeRequest", change.Id))
+            .Where(l => l.Text("authorizationSourceKind") is "itsm-step" or "attestation"
+                && l.Text("authorizationState") is "authorized" or "not-authorized" or "cancelled"
+                && Js.ParseMoment(l.Text("reportedOn")).HasValue)
+            .OrderByDescending(l => Js.ParseMoment(l.Text("reportedOn"))!.Value)
+            .ThenByDescending(l => l.Id, StringComparer.Ordinal)
+            .ToList();
+        StoredRow? deciding = decidingId == null ? null : facts.FirstOrDefault(l => l.Id == decidingId);
+        JsonTreeNode Fact(StoredRow l)
+        {
+            string? code = notCounted.TryGetValue(l.Id, out string? c) ? c : null;
+            string? url = l.Text("url");
+            return Js.Obj(
+                ("evidenceLinkId", JsonTreeNode.FromString(l.Id)),
+                ("sourceKind", JsonTreeNode.FromString(l.Text("authorizationSourceKind")!)),
+                ("state", JsonTreeNode.FromString(l.Text("authorizationState")!)),
+                ("reportedOn", Js.Utc(Js.ParseMoment(l.Text("reportedOn"))!.Value)),
+                ("recordedOn", ToolScope.MomentOrNull(l.Text("capturedOn"))),
+                ("url", url != null && url.StartsWith("https://", StringComparison.Ordinal) ? JsonTreeNode.FromString(url) : JsonTreeNode.Null),
+                ("label", JsonTreeNode.FromString(l.Text("label") ?? string.Empty)),
+                ("note", Js.Str(l.Text("description"))),
+                ("reportedBy", Stamp(s, l)),
+                ("standing", JsonTreeNode.FromString(l.Id == decidingId ? "deciding" : code != null ? "not-counted" : "earlier")),
+                ("notCountedCode", Js.Str(code)),
+                ("notCountedWhy", Js.Str(code == null ? null : NotCountedWhy(code))));
+        }
+
+        IReadOnlyList<string> roles = s.Call.AttesterRoleKeys(change.Id);
+        return Js.Obj(
+            ("authorized", JsonTreeNode.FromBoolean(authorized)),
+            ("basis", JsonTreeNode.FromString(basis)),
+            ("words", JsonTreeNode.FromString(LinkedWords(s, authorized, basis, deciding))),
+            ("decidingFact", deciding == null ? JsonTreeNode.Null : Fact(deciding)),
+            ("facts", Arr(facts.Select(Fact))),
+            ("attesterRoles", Arr(roles.Select(r => s.LabelledKey(s.ConfigRow("role", r) != null ? "role" : "owner-role", r)))),
+            ("canAttest", JsonTreeNode.FromBoolean(!s.IsAiCaller && s.Call.CanAttest(change.Id))));
+    }
+
+    // The line people read about a linked change's authorization (document 23, P03 linked mode): who reported it, or that
+    // nothing counts yet. deciding is the fact the authorization reads from, or null.
+    private static string LinkedWords(ToolScope s, bool authorized, string basis, StoredRow? deciding)
+    {
+        string? person = deciding?.Text("createdByPrincipal") ?? deciding?.Text("performedByPrincipal");
+        string who = person == null ? "a person" : s.DisplayLabel(person);
+        if (authorized)
+        {
+            return basis == "itsm-step" ? "Authorized: reported by the change tool." : "Authorized: attested by " + who + ".";
+        }
+
+        if (deciding == null)
+        {
+            return "Not authorized. A recorded number alone never counts.";
+        }
+
+        bool cancelled = deciding.Text("authorizationState") == "cancelled";
+        return deciding.Text("authorizationSourceKind") == "itsm-step"
+            ? "Not authorized: the change tool reported the change " + (cancelled ? "canceled." : "not authorized.")
+            : "Not authorized: " + who + " attested that the change is " + (cancelled ? "canceled." : "not authorized.");
+    }
+
+    // Why a stored authorization fact does not count, by the engine's reason code (OP-14).
+    private static string NotCountedWhy(string code)
+    {
+        return code switch
+        {
+            Product.Engine.Core.Reasons.ReasonCodes.AuthorizationAiNotCounted => "An AI client or an agent recorded it, and AI never authorizes a change.",
+            Product.Engine.Core.Reasons.ReasonCodes.AuthorizationNoEvidence => "It has no HTTPS link to the change tool's record.",
+            Product.Engine.Core.Reasons.ReasonCodes.AuthorizationWrongSource => "It came neither from the change tool's step nor from a person's own attestation in the web app.",
+            Product.Engine.Core.Reasons.ReasonCodes.AuthorizationNotAttester => "The person who attested it holds no attester role for this change.",
+            Product.Engine.Core.Reasons.ReasonCodes.AuthorizationReportedLater => "It is dated later than now, so it cannot authorize the change yet.",
+            Product.Engine.Core.Reasons.ReasonCodes.AuthorizationStepReports => "The change tool has reported on this change, so its report decides and an attestation does not authorize it.",
+            _ => "It does not count under the rules in force.",
+        };
+    }
+
+    // " The rules opened the architecture review of <application>." for the reviews the configured trigger opened in this
+    // call (document 23, P04 step 1), or nothing.
+    private static string OpenedReviewWords(ToolScope s, IReadOnlyList<string> reviewIds)
+    {
+        var named = reviewIds.Select(id => s.Rows.Get("review", id)).Where(r => r != null).Select(r =>
+        {
+            StoredRow? app = r!.Text("businessApplication") is string appId ? s.Rows.Get("business-application", appId) : null;
+            return LowerFirst(s.Label("review-type", r.Text("reviewType"))) + (app == null ? string.Empty : " of " + AppName(app));
+        }).ToList();
+        if (named.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        string list = named.Count == 1 ? named[0] : string.Join(", ", named.Take(named.Count - 1)) + " and " + named[named.Count - 1];
+        return " The rules opened the " + list + ": the tier answers name " + (named.Count == 1 ? "it" : "them") + ".";
     }
 
     // Days counted as the working-days setting says (Monday to Friday as shipped), as OP-04 counts an emergency follow-up.

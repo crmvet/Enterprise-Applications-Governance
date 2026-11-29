@@ -18,6 +18,7 @@ import {
   guidelineShown,
   isUnbound,
   lowerFirst,
+  measureRowsNote,
   measureValueText,
   noticesOf,
   policyMatches,
@@ -333,4 +334,17 @@ test('what one run of the daily check changed', () => {
   const lines = refreshLines(counts).filter(l => l.count > 0);
   assert.deepEqual(lines.map(l => l.text), ['Reviews opened for their next due day', 'Document turned stale', 'Reminders sent', 'Escalation sent', 'Item failed, the rest were kept']);
   assert.equal(refreshTotal(counts), 7);
+});
+
+test('a measure with a value never says it has no rows behind it yet, wave 5', () => {
+  // Decisions on time at 100%, 2 of 2: no late answer, so no row to open.
+  const onTime = measure({ key: 'decisions-on-time', unit: 'percent', value: 100, numerator: 2, denominator: 2, trend: [point(0, null), point(5, 100)] });
+  assert.equal(measureRowsNote(onTime), 'No record counts against it in these six windows, so there is no row to open.');
+  assert.equal(measureRowsNote({ ...onTime, kind: 'coverage' }), 'No record counts against it now, so there is no row to open.');
+  // A value only in an earlier window still counts as a value.
+  assert.equal(measureRowsNote(measure({ value: null, trend: [point(2, 4), point(5, null)] })), 'No record counts against it in these six windows, so there is no row to open.');
+  // No value anywhere: nothing behind it yet.
+  assert.equal(measureRowsNote(measure({ trend: [point(5, null)] })), 'No rows behind it yet.');
+  // Rows to open: the card offers them instead.
+  assert.equal(measureRowsNote({ ...onTime, rowCount: 3 }), null);
 });

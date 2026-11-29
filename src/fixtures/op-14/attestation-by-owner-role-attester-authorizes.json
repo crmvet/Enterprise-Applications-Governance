@@ -27,7 +27,7 @@
         "actorKind": "person",
         "principalKind": "user",
         "attesterHoldsRole": true,
-        "answeredOnConfirmationCard": true
+        "attestedByThePerson": true
       }
     ],
     "attesterRoleKeys": [

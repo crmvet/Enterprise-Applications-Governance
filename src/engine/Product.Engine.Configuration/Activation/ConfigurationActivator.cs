@@ -119,11 +119,18 @@ public sealed class BootstrapRequest
         bool hasInstallRights,
         IEnumerable<KeyValuePair<string, PrincipalKind>>? principalKinds = null,
         int? snapshotCharacterLimit = null,
-        string? configurationSetKey = null)
+        string? configurationSetKey = null,
+        ConfigurationPatch? clientBinding = null,
+        string? installOperator = null)
     {
         if (!ConfigurationKey.IsValid(presetKey))
         {
             throw new ArgumentException("A preset key uses the configuration key format.", nameof(presetKey));
+        }
+
+        if (clientBinding != null && clientBinding.Kind != PatchKind.ClientBinding)
+        {
+            throw new ArgumentException("The bootstrap takes a client binding patch only, never a draft.", nameof(clientBinding));
         }
 
         PresetKey = presetKey;
@@ -133,6 +140,8 @@ public sealed class BootstrapRequest
         PrincipalKinds = principalKinds?.ToList() ?? new List<KeyValuePair<string, PrincipalKind>>();
         SnapshotCharacterLimit = snapshotCharacterLimit;
         ConfigurationSetKey = configurationSetKey;
+        ClientBinding = clientBinding;
+        InstallOperator = string.IsNullOrWhiteSpace(installOperator) ? null : installOperator!.Trim();
     }
 
     public string PresetKey { get; }
@@ -152,6 +161,18 @@ public sealed class BootstrapRequest
     public int? SnapshotCharacterLimit { get; }
 
     public string? ConfigurationSetKey { get; }
+
+    // The client binding patch, applied after the presets (document 21, section 6.8; B21-5 and B21-12): version 1
+    // binds the product roles to the client's groups, so a person holds Can Change Configuration for the second change.
+    // Null leaves version 1 with no role bound. Its rows are the client's own (origin local).
+    public ConfigurationPatch? ClientBinding { get; }
+
+    // Who ran the install, as the platform knows them, when an install command runs the bootstrap for a decider it names
+    // (document 21, section 4.8: the person as decider, the command as performer; security review of wave 5). The decider
+    // is named on the command line, not signed in, so the bootstrap's Audit Entry records this operator (the operating
+    // system account that ran the command, for one) beside the decider, and says the decider was named. The engine never
+    // checks it: it is what the host reports. Null when a signed-in person bootstraps.
+    public string? InstallOperator { get; }
 }
 
 // One live configuration row that activation writes, as an engine-nested write (document 21, section 4.4). A row is
@@ -505,8 +526,14 @@ public sealed class ConfigurationActivator
         }
 
         var facts = new ValidationFacts(validatedOn: context.AsOfUtc, principalKinds: request.PrincipalKinds, snapshotCharacterLimit: request.SnapshotCharacterLimit);
+        ContentSource source = ContentSource.Preset(request.PresetKey, request.Overlays);
+        if (request.ClientBinding != null)
+        {
+            source = source.WithPatch(request.ClientBinding);
+        }
+
         ValidationOutcome validation = _validator.Validate(new ValidationRequest(
-            ContentSource.Preset(request.PresetKey, request.Overlays),
+            source,
             ValidationMode.Activation,
             null,
             null,
@@ -571,11 +598,23 @@ public sealed class ConfigurationActivator
                 ("decisionType", JsonTreeNode.FromString(EngineKeys.ConfigurationChangeDecisionType)),
                 ("status", JsonTreeNode.FromString(acceptedStatus)),
                 ("decider", JsonTreeNode.FromString(decider)),
-                ("statement", JsonTreeNode.FromString("Decided: version 1 of the working set, from preset " + request.PresetKey + (request.Overlays.Count == 0 ? string.Empty : " with " + string.Join(", ", request.Overlays)) + ".")))));
-        effects.Add(Audit(context, "configuration-activated", "Configuration Set Version", null, Columns(
-            ("versionNumber", JsonTreeNode.FromInt64(1)),
-            ("contentHash", JsonTreeNode.FromString(snapshot.ContentHash)),
-            ("bootstrap", JsonTreeNode.True))));
+                ("statement", JsonTreeNode.FromString("Decided: version 1 of the working set, from preset " + request.PresetKey + (request.Overlays.Count == 0 ? string.Empty : " with " + string.Join(", ", request.Overlays))
+                    + (request.ClientBinding == null ? string.Empty : ", and the client binding patch") + ".")))));
+        // An install command names its decider and its operator: the entry then says who ran it, and that the decider
+        // was named, not signed in. A signed-in person's bootstrap keeps the three columns it always had.
+        JsonTreeNode audited = request.InstallOperator == null
+            ? Columns(
+                ("versionNumber", JsonTreeNode.FromInt64(1)),
+                ("contentHash", JsonTreeNode.FromString(snapshot.ContentHash)),
+                ("bootstrap", JsonTreeNode.True))
+            : Columns(
+                ("versionNumber", JsonTreeNode.FromInt64(1)),
+                ("contentHash", JsonTreeNode.FromString(snapshot.ContentHash)),
+                ("bootstrap", JsonTreeNode.True),
+                ("decider", JsonTreeNode.FromString(decider)),
+                ("deciderNamedNotSignedIn", JsonTreeNode.True),
+                ("installOperator", JsonTreeNode.FromString(request.InstallOperator)));
+        effects.Add(Audit(context, "configuration-activated", "Configuration Set Version", null, audited));
 
         return new ActivationOutcome(
             ActivationOutcome.Bootstrapped,
@@ -683,6 +722,11 @@ public sealed class ConfigurationActivator
         {
             "Version 1 from preset `" + request.PresetKey + "`" + (request.Overlays.Count == 0 ? string.Empty : " with overlays " + string.Join(", ", request.Overlays.Select(o => "`" + o + "`"))) + ", accepted under the bootstrap rule.",
         };
+        if (request.ClientBinding != null)
+        {
+            lines.Add("With the client binding patch: " + request.ClientBinding.Operations.Count + " operation(s), the client's own rows.");
+        }
+
         foreach (IGrouping<string, ContentRow> group in composed.Content.Rows.GroupBy(r => r.Entity).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
             lines.Add("Added " + group.Count() + " " + ConfigurationEntities.LogicalNameOf(group.Key) + " row(s).");

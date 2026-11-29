@@ -3,11 +3,15 @@
 // its proof on screen, so every side sheet the web app offers is played in a presenter step and tested here (wave
 // 4b; tools/check-actions.mjs holds the list). Claude Code's drafts come from S-23.1 on a local run; on a demo install
 // those steps skip, as S-02's do. In read-only mode each step opens its page and checks the control; the write is
-// skipped.
-import { apiAll, apiData, appId, day, decisionByStatement, intakeByTitle, mcpCall, portfolioId } from '../lib/api';
+// skipped. A step that stands on a record an earlier step writes finds it first: when it is not on the store,
+// demo.missing() skips the step on a read-only run and fails it on a local writing run (wave 5). S-23.32 to S-23.35 play
+// work sent back by a rejection (a change goes back to its draft, a configuration draft is discarded and revised),
+// S-23.36 evidence links to a Defender finding and a Purview audit record, and S-23.37, the last step of the suite, a
+// leave that moves the open approvals that wait only on the person who leaves.
+import { apiAll, apiData, appId, day, decisionByStatement, hasApp, intakeByTitle, mcpCall, portfolioId } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 import { kitLocal, kitReady } from '../lib/kit';
-import { CREW, STATEMENT } from '../lib/story';
+import { CREW, STATEMENT, waitingFor } from '../lib/story';
 
 // What Claude Code drafts in S-23.1. All fictional.
 const TIER_LAKE = 'Confirm tier 2 for Warehouse Stock Count: it posts the stock counts that the stores order from.';
@@ -23,6 +27,17 @@ const NEW_REQUEST = 'Canteen pre-orders';
 const IMPORT_RATIONALE = 'Desk Booking keeps its desk bookings on the parent Workplace domain; they belong to their own subdomain.';
 const ROUTE_PURPOSE = 'Plans the routes of the day from the inspections due at each site.';
 const EVIDENCE_LABEL = 'Invoice Matching audit sample, November';
+const LAKE_STATEMENT = `Authorize the change: ${LAKE_CHANGE}`;
+const LAKE_REJECTION = 'Too broad: Asset Register does not need this refresh, and the window falls in the month-end close. Take Asset Register off and move it to the week after.';
+const IMPORT_REJECTION = 'Agree the mapping plan with the data owner of Workplace first, then import the subdomain.';
+// The director's go-live proposal on Field Knowledge MCP Server, whose business owner is Hugo Brandvold (deputy Mateo Brandt).
+const FKMS_GO_LIVE = 'Go live with the read-only tools for the field service desk.';
+// S-23.36: evidence in Microsoft's own tools (wave 5). The hosts are the two Microsoft portals the link kinds' URL
+// patterns name; the paths, the IDs and the labels are fictional.
+const MICROSOFT_EVIDENCE = [
+  { kind: 'Defender finding', url: 'https://security.microsoft.com/alerts/da638000000000000001_-1987654321', label: "Defender alert: the bot's connector signed in from a new country" },
+  { kind: 'Purview Audit record', url: 'https://purview.microsoft.com/audit/auditsearch', label: "Purview audit record 7d3c1a2e: the bot's connector changed its settings" },
+];
 
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -56,6 +71,27 @@ async function newestDraftOf(persona: 'yusuf'): Promise<string> {
   const mine = (data.drafts ?? []).filter((d: any) => ['draft', 'submitted'].includes(d.state?.key)).sort((a: any, b: any) => String(b.createdOn ?? b.performedBy?.stampedOn ?? '').localeCompare(String(a.createdOn ?? a.performedBy?.stampedOn ?? '')));
   if (!mine.length) throw new Error('no open configuration draft');
   return `records/configuration-draft/${String(mine[0].configurationDraftId).toLowerCase()}`;
+}
+
+// The newest configuration draft of the Desk bookings import (S-23.20, revised in S-23.35): the one whose rationale holds
+// the import's reason, newest number first.
+async function importDraft(): Promise<any | null> {
+  const data = await apiData<any>('yusuf', 'list_configuration_changes', { view: 'drafts', top: 50 });
+  const drafts = [...(data.drafts ?? [])].sort((a: any, b: any) => String(b.recordNumber ?? '').localeCompare(String(a.recordNumber ?? '')));
+  for (const d of drafts) {
+    const detail = await apiData<any>('yusuf', 'get_configuration_draft', { configurationDraftId: d.configurationDraftId }).catch(() => null);
+    if (String(detail?.proposalRationale ?? '').includes(IMPORT_RATIONALE)) return d;
+  }
+  return null;
+}
+
+// The approval request of the import's configuration change that asks the persona, by its decision's statement.
+async function importDecision(persona: 'jonah'): Promise<{ statement: string } | null> {
+  const draft = await importDraft();
+  const id = String(draft?.decision?.decisionId ?? '').toLowerCase();
+  if (!id) return null;
+  const asked = (await apiAll<any>(persona, 'list_approvals', { view: 'mine' })).find(a => String(a.decision?.decisionId ?? '').toLowerCase() === id);
+  return asked ? { statement: String(asked.decision.statement) } : null;
 }
 
 // Types into the field of the open sheet whose label starts with the words (a label that names the chosen outcome).
@@ -105,6 +141,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         title: LAKE_CHANGE, businessApplicationId: await appId('Field Data Lake'), changeTypeKey: 'normal',
         description: 'Refreshes the fleet table every hour instead of every night, so the depot boards show the vans out now.',
         windowStart: `${day(10)}T09:00:00Z`, windowEnd: `${day(10)}T10:00:00Z`,
+        // Asset Register reads the fleet table, so Claude Code marks it as affected: S-23.32 sends the change back as too
+        // broad, and S-23.33 takes it off the list.
+        affected: [{ businessApplicationId: await appId('Asset Register'), impactRoleKey: 'depends-on-change' }],
       });
       demo.check(change.ok, `Claude Code drafts the change "${LAKE_CHANGE}"`, String(change.summary ?? JSON.stringify(change.error)));
       for (const [domainKey, purpose] of [['personnel-records', "Reads each claimant's cost center from the personnel records, to book the mileage."], ['client-orders', 'Shows customers the orders of their own account.']] as const) {
@@ -122,7 +161,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       }
     });
     await demo.open('ai-activity?view=waiting', 'priya');
-    if (demo.seeded('Claude Code drafted the rest')) await demo.see(TIER_LAKE);
+    if (demo.readOnly) demo.note('Read only: Claude Code drafts nothing here, so its tier decision for Warehouse Stock Count is not waiting.');
+    else if (demo.seeded('Claude Code drafted the rest')) await demo.see(TIER_LAKE);
   });
 
   step('S-23.2 Edit the AI draft and accept it', async ({ demo }) => {
@@ -326,8 +366,14 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       await demo.answer('I cannot take the deputy role this quarter.', {
         answer: 'reject',
         preview: true,
-        answerShows: [/Your answer counts toward the approval\./, /The decision is now rejected\./],
+        // The engine's summary says that the answer counts; the answer does not say it again (fix round 3 of wave 5).
+        answerShows: [/Your rejection is recorded and counts\./, /The decision is now rejected\./],
       });
+      // The decision page says what the rejection did: the owners stay as they are, and a new proposal starts from the
+      // application.
+      await demo.open(`records/decision/${String(handOver.decision.decisionId).toLowerCase()}`);
+      await demo.see('Rejected: nothing else changed', { scope: 'main' });
+      await demo.see('Open Inspection Scheduler to propose again.', { scope: 'main' });
     });
   });
 
@@ -343,15 +389,20 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       await demo.openCard(`Accept the intake request: ${CREW}`);
       await demo.answer('Build it in the existing Crew Roster environment, beside the shift data it reads.', {
         preview: true,
-        answerShows: [/Your answer is recorded as advice\. A consultation never counts toward the approval\./],
+        answerShows: [/Your approval is recorded as a consultation answer\. It is shown as a recommendation and never counts\./],
       });
     });
   });
 
   step('S-23.10 Supersede a decision and add evidence', async ({ demo }) => {
-    const id = await decisionId('nadia', STATEMENT.photosRisk);
-    if (!id) throw new Error('no risk acceptance about inspection photos (S-04.4)');
+    const risk = await decisionByStatement('nadia', STATEMENT.photosRisk);
+    if (!risk) throw new Error('no risk acceptance about inspection photos (the director makes it)');
+    const id = String(risk.decision.decisionId).toLowerCase();
     await demo.open(`records/decision/${id}`, 'nadia');
+    if (risk.decision.status?.meaning !== 'accepted') {
+      demo.missing('the risk acceptance about inspection photos is not accepted on this store (S-04.4)');
+      return;
+    }
     await demo.see('Supersede');
     await demo.act('Nadia proposes a stricter risk acceptance that supersedes hers and links the evidence', async () => {
       demo.writes('save_decision_proposal@pages/work-approvals/decisionSheets#SupersedeSheet', 'save_link@pages/work-approvals/decisionSheets#EvidenceSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
@@ -440,6 +491,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.13 Propose the design decision', async ({ demo }) => {
+    if (!(await hasApp('Weather alerts for outdoor jobs'))) {
+      demo.missing('Weather alerts for outdoor jobs is not registered on this store (S-04.5)');
+      await demo.open('intake?view=triage', 'elif');
+      return;
+    }
     await demo.open(`records/business-application/${await appId('Weather alerts for outdoor jobs')}?tab=lifecycle`, 'elif');
     await demo.act('Elif proposes the design decision of the weather alerts application', async () => {
       demo.writes('save_decision_proposal@pages/app360/sheets#ProposeDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
@@ -517,8 +573,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         sendShows: ['Submitted. 2 approvals are asked, and 1 person is consulted.'],
       });
       await demo.open('data/gaps');
-      if (!(await demo.has({ text: 'Propose a retention decision', scope: 'main' }))) throw new Error('DC-13 offers no retention decision on Data gaps');
-      {
+      if (!(await demo.has({ text: 'Propose a retention decision', scope: 'main' }))) demo.missing('DC-13 offers no retention decision on Data gaps on this store (S-09.9)');
+      else {
         await demo.proposeAndSubmit({
           open: { text: 'Propose a retention decision', scope: 'main' },
           fill: async () => {
@@ -566,7 +622,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
 
   step('S-23.18 Change and end a data use; confirm a stale location', async ({ demo }) => {
     const use = (await apiAll<any>('owen', 'list_data_uses', {})).find(u => /Route Planner/.test(JSON.stringify(u)) && /Inspections/.test(JSON.stringify(u)) && !u.endedOn);
-    if (!use) throw new Error('no use of Route Planner on Field operations / Inspections (S-07.11)');
+    if (!use) {
+      demo.missing('no use of Route Planner on Field operations / Inspections on this store (S-07.11)');
+      await demo.open('data/uses', 'owen');
+      return;
+    }
     await demo.open(`records/data-use/${String(use.dataUseId).toLowerCase()}`, 'owen');
     await demo.act('Owen changes the purpose of the Route Planner use and ends it; Hana confirms TIMESQL01 seen', async () => {
       demo.writes('save_data_location@pages/data/sheets#DataLocationSheet', 'save_data_use@pages/data/sheets#DataUseSheet');
@@ -669,7 +729,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         what: 'Withdraw the configuration draft',
         answerShows: ['Withdrawn. No approval was waiting.'],
       });
-      await demo.see('The contractor group waits for the new quarter. It changed nothing.', { scope: 'main', what: 'the draft says why it ended, with one full stop' });
+      // Wave 5: a withdrawal records the model value withdrawn as the draft's discard reason; the typed reason stays on the
+      // withdrawal's own record. The page says how it ended, with one full stop.
+      await demo.see(/Ended on .{6,24}: withdrawn by its admin\. It changed nothing\./, { scope: 'main', what: 'the draft says how it ended, with one full stop' });
     });
   });
 
@@ -707,7 +769,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   step('S-23.23 Reviews: propose the outcome and add evidence', async ({ demo }) => {
     const reviews = await apiAll<any>('elif', 'list_reviews', { businessApplicationId: await appId('Contractor Portal') });
     const review = reviews.find(r => r.reviewType?.key === 'architecture' && r.status?.meaning === 'due');
-    if (!review) throw new Error('no architecture review of Contractor Portal is due (S-22.3)');
+    if (!review) {
+      demo.missing('no architecture review of Contractor Portal is due on this store (S-22.3)');
+      await demo.open('reviews?state=due&type=architecture', 'elif');
+      return;
+    }
     await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`, 'elif');
     await demo.act('Elif proposes the outcome of the Contractor Portal review and adds evidence', async () => {
       demo.writes('save_decision_proposal@pages/owners-reviews/ReviewSheets#ProposeOutcomeSheet', 'save_link@pages/owners-reviews/ReviewSheets#AddEvidenceSheet', 'submit_record@pages/owners-reviews/OwnerSheets#SubmitDecisionSheet');
@@ -830,7 +896,10 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         sendShows: ['Submitted. 1 approval is asked.'],
       });
       const firstAid = await appId('Depot first-aid kit checks').catch(() => null);
-      if (!firstAid) throw new Error('Depot first-aid kit checks is not registered on this store (S-20.5)');
+      if (!firstAid) {
+        demo.missing('Depot first-aid kit checks is not registered on this store (S-20.5)');
+        return;
+      }
       await demo.open(`retirement/${firstAid}`);
       await demo.proposeAndSubmit({
         open: { text: 'Propose a portfolio decision', scope: 'main' },
@@ -991,6 +1060,208 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       });
       await demo.open(`evidence/business-application/${await appId('Invoice Matching')}`);
       await demo.see(EVIDENCE_LABEL, { scope: 'main', what: 'the evidence pack lists the new link' });
+    });
+  });
+
+  step('S-23.32 The change manager sends a change back', async ({ demo }) => {
+    await demo.open('approvals?view=mine', 'hugo');
+    if (!(await waitingFor('hugo')).includes(LAKE_STATEMENT)) {
+      demo.missing(`no authorization of "${LAKE_CHANGE}" asks Hugo on this store (S-23.5)`);
+      return;
+    }
+    await demo.act(`Hugo rejects the authorization of "${LAKE_CHANGE}", which sends the change back to Priya`, async () => {
+      demo.writes('answer_approval@components/actions#AnswerSheet');
+      await demo.openCard(LAKE_STATEMENT);
+      await demo.answer(LAKE_REJECTION, {
+        answer: 'reject',
+        preview: true,
+        answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the change goes back to Priya Castell as a draft\./],
+      });
+      await demo.api(`"${LAKE_CHANGE}" is a draft again`, async () => {
+        const change = await changeByTitle(LAKE_CHANGE);
+        demo.check(change?.status?.meaning === 'draft', 'get_change_schedule: the change is a draft again', JSON.stringify(change?.status ?? null));
+      });
+    });
+  });
+
+  step('S-23.33 Revise the sent-back change and submit it again', async ({ demo }) => {
+    const change = await changeByTitle(LAKE_CHANGE);
+    if (!change || change.status?.meaning !== 'draft') {
+      demo.missing(`"${LAKE_CHANGE}" is not sent back to Priya on this store (S-23.32)`);
+      await demo.open('changes', 'priya');
+      return;
+    }
+    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'priya');
+    await demo.see('Sent back to its draft', { scope: 'main' });
+    await demo.see(LAKE_REJECTION, { scope: 'main', what: 'the alert gives the reason Hugo typed' });
+    await demo.see('Drafted by Claude Code for Priya Castell', { scope: 'main' });
+    await demo.see(/Affected applications\s*1\b.{0,200}Asset Register/, { scope: 'main', what: 'the change lists Asset Register as affected' });
+    await demo.act(`Priya takes Asset Register off "${LAKE_CHANGE}", moves its window a week later and submits it again`, async () => {
+      demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
+      await demo.sheet({
+        open: { text: 'Edit the draft', scope: 'main' },
+        fill: async () => {
+          await demo.unchoose('Asset Register', 'dialog');
+          await demo.see('Taken off the list when you save', { scope: 'dialog' });
+          await demo.setValue('Window starts', `${day(17)}T09:00`, 'dialog');
+          await demo.setValue('Window ends', `${day(17)}T10:00`, 'dialog');
+        },
+        submit: 'Save draft',
+        what: 'Narrow the sent-back change and move its window',
+        answerShows: ['The change request is saved as a draft (built-in mode).', '1 application was taken off the affected list.'],
+      });
+      await demo.see(/Affected applications\s*0\b/, { scope: 'main', what: 'Affected applications reads 0' });
+      await demo.see('No other application is marked as affected.', { scope: 'main' });
+      await demo.sheet({
+        open: { text: (await demo.has({ text: 'Accept and submit', scope: 'main' })) ? 'Accept and submit' : 'Submit', scope: 'main' },
+        submit: 'Submit',
+        confirm: 'Submit',
+        what: 'Submit the change again',
+        answerShows: ['Submitted. 1 approval is asked.'],
+      });
+    });
+  });
+
+  step('S-23.34 A configuration admin rejects the import', async ({ demo }) => {
+    await demo.open('approvals?view=mine', 'jonah');
+    const asked = await importDecision('jonah');
+    if (!asked) {
+      demo.missing('no configuration change of the Desk bookings import asks Jonah on this store (S-23.20)');
+      return;
+    }
+    await demo.act('Jonah rejects the Desk bookings import, which discards the draft', async () => {
+      demo.writes('answer_approval@components/actions#AnswerSheet');
+      await demo.openCard(asked.statement);
+      await demo.answer(IMPORT_REJECTION, {
+        answer: 'reject',
+        preview: true,
+        answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the configuration draft is discarded\. Yusuf Brennan can revise it as a new draft\./],
+      });
+      const draft = await importDraft();
+      if (!draft) throw new Error('no configuration draft of the Desk bookings import');
+      await demo.open(`records/configuration-draft/${String(draft.configurationDraftId).toLowerCase()}`);
+      await demo.see('Withdrawn or discarded', { scope: 'main', what: 'the draft reads "Withdrawn or discarded"' });
+      await demo.see('Rejected, so the draft is discarded', { scope: 'main' });
+    });
+  });
+
+  step('S-23.35 Revise the discarded draft as a new draft', async ({ demo }) => {
+    const draft = await importDraft();
+    if (!draft || draft.state?.key !== 'discarded') {
+      demo.missing('no discarded draft of the Desk bookings import on this store (S-23.34)');
+      await demo.open('configuration?view=drafts', 'yusuf');
+      return;
+    }
+    await demo.open(`records/configuration-draft/${String(draft.configurationDraftId).toLowerCase()}`, 'yusuf');
+    await demo.see('Revise as a new draft', { scope: 'main' });
+    await demo.act('Yusuf revises the discarded import as a new draft', async () => {
+      demo.writes('propose_configuration_change@pages/configuration/sheets#DraftBuilderSheet');
+      const revises = `Revises ${draft.recordNumber}.`;
+      await demo.sheet({
+        open: { text: 'Revise as a new draft', scope: 'main' },
+        fill: async () => {
+          const field = demo.page.getByRole('dialog').last().getByLabel('Why the change is wanted', { exact: false }).first();
+          const start = await field.inputValue();
+          demo.check(start.startsWith(revises), `the builder starts from "${revises}"`, start);
+          await field.fill(`${start.trimEnd()} The mapping plan is agreed with the data owner of Workplace.`);
+        },
+        submit: 'Save the draft',
+        what: 'Save the revision as a new draft',
+        closes: true,
+      });
+      const revision = await importDraft();
+      demo.check(!!revision && revision.configurationDraftId !== draft.configurationDraftId && revision.state?.key === 'draft', 'a new configuration draft, state Draft', JSON.stringify({ recordNumber: revision?.recordNumber, state: revision?.state?.key }));
+      if (revision) await demo.open(`records/configuration-draft/${String(revision.configurationDraftId).toLowerCase()}`);
+      await demo.see(revises, { scope: 'main', what: `the new draft says "${revises}"` });
+      await demo.see('Desk bookings', { scope: 'main', what: 'the new draft adds the subdomain Desk bookings' });
+    });
+  });
+
+  step('S-23.36 Link a Defender finding and a Purview audit record', async ({ demo }) => {
+    // The security review of Customer Feedback Bot that the AI lead asked for (the director; S-08.6 shows it).
+    const review = (await apiAll<any>('noor', 'list_reviews', { state: 'due', reviewTypeKeys: ['security-review'], businessApplicationId: await appId('Customer Feedback Bot') }))[0];
+    if (!review) {
+      demo.missing('no security review of Customer Feedback Bot is due on this store (S-08.6)');
+      await demo.open('reviews?state=due&type=security-review', 'noor');
+      return;
+    }
+    await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`, 'noor');
+    await demo.see('Security review: Customer Feedback Bot', { scope: 'main' });
+    await demo.see('Add evidence', { scope: 'main', what: 'Noor may add evidence to the review' });
+    await demo.act('Noor links a Defender finding and a Purview audit record to the security review', async () => {
+      demo.writes('save_link@pages/owners-reviews/ReviewSheets#AddEvidenceSheet');
+      for (const link of MICROSOFT_EVIDENCE) {
+        await demo.sheet({
+          open: { text: 'Add evidence', scope: 'main' },
+          fill: async () => {
+            await pickIn(demo, 'Kind of link', link.kind);
+            await demo.fill('Link', link.url, 'dialog');
+            await demo.fill('Label', link.label, 'dialog');
+          },
+          preview: 'Check first',
+          submit: 'Add the link',
+          what: `Link the ${link.kind}`,
+          answerShows: ['The evidence link is saved. It stores an ID, a URL and a label, never a copy.'],
+        });
+      }
+      await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`);
+      for (const link of MICROSOFT_EVIDENCE) {
+        await demo.see(new RegExp(`${escaped(link.label)}.{0,200}${escaped(link.kind)}`), { scope: 'main', what: `the review's evidence lists the link as a ${link.kind}` });
+      }
+    });
+  });
+
+  step('S-23.37 A leave today moves the approvals that wait only on the leaver', async ({ demo }) => {
+    await demo.open('owners', 'mateo');
+    const goLive = await decisionByStatement('mateo', FKMS_GO_LIVE);
+    if (!goLive || goLive.decision?.status?.meaning !== 'proposed') {
+      demo.missing('the go-live decision of Field Knowledge MCP Server is not waiting on this store (the director proposes it)');
+      return;
+    }
+    await demo.act('Mateo reports that Hugo leaves today; Owen confirms the leave, and the open approvals that waited only on Hugo move', async () => {
+      demo.writes('record_owner_leave@pages/owners-reviews/OwnerSheets#RecordLeaveSheet');
+      await demo.sheet({
+        open: { text: 'Record a leave', scope: 'main' },
+        fill: async () => {
+          await demo.click({ text: 'Choose the person', role: 'combobox', prefix: true, scope: 'dialog' });
+          await demo.click({ text: 'Hugo Brandvold', role: 'option', prefix: true });
+          await demo.setValue('Leave date', day(0), 'dialog');
+          await demo.fill('Note', 'Hugo leaves the company today. His last day was agreed with his manager.', 'dialog');
+        },
+        submit: 'Record the leave',
+        confirm: 'Record the leave',
+        what: 'Mateo reports the leave',
+        // The engine's summary says it once (QA of wave 5: the page said it a second time).
+        answerShows: ['The leave is reported, not confirmed: nothing moves until Hugo Brandvold or a platform admin confirms it.'],
+      });
+      await demo.open('owners?view=leavers', 'owen');
+      await demo.see(/Hugo Brandvold.{0,200}Leave reported, not confirmed/, { scope: 'main', what: 'Owners, Leavers: Hugo\'s leave is reported, not confirmed' });
+      // What the confirmation would move, as the engine checks it (validateOnly): the write must move the same requests.
+      const hugo = String((await apiData<any>('hugo', 'whoami', {})).principal?.objectId ?? '');
+      const check = await apiData<any>('owen', 'record_owner_leave', { principalObjectId: hugo, leavesOn: day(0), kind: 'leave', validateOnly: true });
+      const wouldMove = (check.movedApprovals ?? []).length;
+      const answer = await demo.sheet({
+        open: { text: 'Confirm the leave', near: 'Hugo Brandvold', scope: 'main' },
+        preview: 'Check first',
+        previewShows: [/open approvals? would move to someone who can answer/],
+        submit: 'Confirm the leave',
+        confirm: 'Confirm the leave',
+        what: 'Owen confirms the leave',
+        answerShows: [/open approvals? moved to someone who can answer (it|them)\./, 'Nothing is approved by this: the people asked now still decide.'],
+      });
+      const moved = Number(/(\d+) open approvals? moved/.exec(answer.text)?.[1] ?? 0);
+      // N moved: the open approvals that waited only on Hugo (4 on a fresh store, after every earlier scenario).
+      demo.check(moved >= 1 && moved === wouldMove, `Owen's answer: ${wouldMove} open approvals moved, as the check said`, answer.text);
+      demo.note(`${moved} open approvals moved from Hugo Brandvold to someone who can answer them.`);
+      await demo.open('work', 'mateo');
+      await demo.see('Hugo Brandvold can no longer answer, and you are the deputy business owner.', { scope: 'main' });
+      await demo.open(`records/decision/${String(goLive.decision.decisionId).toLowerCase()}`);
+      await demo.see('Moved', { scope: 'main', what: 'the go-live request reads Moved' });
+      await demo.open(`records/decision/${String(goLive.decision.decisionId).toLowerCase()}`, 'hugo');
+      await demo.see('You can no longer answer this request', { scope: 'main' });
+      // The auditor reads the move on the audit trail of the go-live decision (one entry per moved request).
+      await demo.open(`audit?record=${String(goLive.decision.decisionId).toLowerCase()}`, 'bianca');
+      await demo.see('Approval moved', { scope: 'main', what: 'the audit trail of the go-live decision lists "Approval moved"' });
     });
   });
 });

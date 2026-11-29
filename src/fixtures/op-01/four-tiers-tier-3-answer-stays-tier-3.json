@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-01",
+  "case": "four-tiers-tier-3-answer-stays-tier-3",
+  "description": "With four tiers, answers that imply at most Tier 3 compute Tier 3: a fourth tier changes nothing for an application that does not reach it.",
+  "tags": [
+    "tiers"
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "applicationKindKey": "power-platform-app",
+    "answers": [
+      {
+        "questionKey": "data-change",
+        "answerKey": "own-identity"
+      },
+      {
+        "questionKey": "sensitivity",
+        "answerKey": "internal"
+      },
+      {
+        "questionKey": "reach",
+        "answerKey": "department"
+      },
+      {
+        "questionKey": "failure-impact",
+        "answerKey": "little"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "computed",
+    "payload": {
+      "computedTierKey": "tier-3",
+      "computedTierRank": 3
+    }
+  }
+}

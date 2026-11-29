@@ -6,7 +6,7 @@
 
 This process is designed to turn plain answers into a tier that a person decides. From that tier it is designed to work out everything the application now needs: who approves each kind of decision, what each gate requires, which documents are required, how often reviews come due, and how strongly deployments are checked.
 
-The product is designed to ship three tiers by default. An organization can set any number. Each tier is a configuration record, and the engine never branches on a tier number.
+The product is designed to ship three tiers by default. An organization is designed to be able to set any number; the tests run two, three and four. Each tier is a configuration record, and the engine never branches on a tier number. The MCP tool tests run a four-tier and a two-tier configuration from intake to go-live. The engine's test cases check the tier-scoped steps on them (OP-01, OP-02, OP-03, OP-07, OP-09 and OP-12 with four tiers; OP-01, OP-02 and OP-09 with two). A host test serves a four-tier configuration to the web app's reads, and the web app's unit tests read four and two tiers. The demo keeps three.
 
 ![Intake, triage and the tier, drawn before D-38 moved the default answer to the decision page: the tier is a stored value, set by a decision on a card, never a formula. The bottom band shows what the tier sets.](../img/s2-process-2-intake-tier.png)
 

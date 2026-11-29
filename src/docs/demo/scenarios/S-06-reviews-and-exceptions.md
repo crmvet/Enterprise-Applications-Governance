@@ -4,14 +4,16 @@
 |---|---|
 | Personas | Elif Dunmore, architect; Marcus Oyelaran, architect and change board (S-06.3) |
 | Use cases | P04, UC-03, UC-04, A-LIFECYCLE, A-EXCEPTIONS |
-| Screens | Reviews (Due, Done), the review record, the Decision page, Decisions (Exceptions) |
-| Time | 45 seconds in the 15-minute run, 3 minutes in full |
+| Screens | Reviews (Due, Done), the review record, the Decision page, Decisions (Exceptions), My work |
+| Time | 45 seconds in the 15-minute run, 4 minutes in full |
 | End-to-end spec | `src/tests/e2e/specs/S-06-reviews-and-exceptions.spec.ts` |
 | Story section | W3 People answer every approval |
 | Ready check | `demo check --base <url> --scenario S-06` |
 
 **Before it starts.** Act as Elif Dunmore ("Elif Dunmore, architect"). S-04.6 has run, so every data use of Claims
-Triage Agent is decided.
+Triage Agent is decided. Before the demo, the demo director raised Contract Clause Finder to tier 3: its builder, the AI
+lead, answered its tier questions (the supplier contracts it reads are restricted data), and the platform admin and the
+security reviewer accepted the tier decision, so the rules opened its architecture review (S-06.7).
 
 **Reset.** A fresh store: the design decision is approved and the review completed here.
 
@@ -21,9 +23,10 @@ Triage Agent is decided.
 
 - **Persona:** Elif Dunmore, architect.
 - **Page and clicks:** Reviews, Due, with the Review type "Architecture review" (`/app/reviews?state=due&type=architecture`).
-- **Say:** "The architect's queue: reviews a person asked for, each with its due date."
-- **Proof on screen:** "Due reviews" with the count 1: Architecture review, "Asked for by a person", Claims Triage
-  Agent, Customer services, Technical owner Marcus Oyelaran, "Due", "Yours".
+- **Say:** "The architect's queue: reviews a person asked for, and one the rules opened, each with its due date."
+- **Proof on screen:** "Due reviews" with the count 2: Architecture review, "Asked for by a person", Claims Triage
+  Agent, Customer services, Technical owner Marcus Oyelaran, "Due", "Yours"; and Contract Clause Finder's, which the
+  rules opened (S-06.7).
 - **Reset:** nothing.
 
 ### S-06.2 What completing the review needs
@@ -73,4 +76,19 @@ Triage Agent is decided.
 - **Proof on screen:** "Exceptions register" with the count 4: the Desk Booking calendar connector update (Proposed),
   the 1.12.1 hotfix whose code only an AI reviewer approved (Proposed), the Contractor Portal sign-in fix (Accepted,
   "Review in" some days) and the Travel Requests daily allowance rates (Accepted, "Review overdue").
+- **Reset:** nothing.
+
+### S-06.7 A review the rules opened
+
+- **Persona:** Elif Dunmore.
+- **Page and clicks:** Reviews, Due, with the Review type "Architecture review"
+  (`/app/reviews?state=due&type=architecture`), then "Architecture review" on the Contract Clause Finder row. Then My
+  work.
+- **Say:** "Nobody had to remember to ask. The tier answer named the review, and the engine opened it when the tier was
+  decided."
+- **Proof on screen:** the queue's Contract Clause Finder row reads "Opened by the rules: Sensitive data: Restricted".
+  The review reads "Architecture review: Contract Clause Finder", "Why it opened: Opened by the rules: Sensitive data:
+  Restricted." and "The engine opened it when DEC-nnnn was accepted." (the tier decision that raised its tier). My work
+  lists "Architecture review: Contract Clause Finder" with "Opened by the rules: Sensitive data: Restricted. This review
+  is due, and you may propose the design decision it records."
 - **Reset:** nothing.

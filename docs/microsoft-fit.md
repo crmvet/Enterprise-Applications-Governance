@@ -6,7 +6,7 @@
 
 If a Microsoft tool can hold, enforce or show a thing, the product keeps no copy of it and never rebuilds it. Instead it does one of three things:
 
-1. **Link to the tool.** The product stores the tool's ID, a link, a label and the date the item was last seen. Examples: a Power Platform environment, an agent, a pipeline, a work item, a wiki page.
+1. **Link to the tool.** The product stores the tool's ID, a link, a label and the date the item was last seen. Examples: a Power Platform environment, an agent, a pipeline, a work item, a wiki page. Evidence works the same way: the default configuration has a link kind for a Microsoft Defender finding (a link on `security.microsoft.com`, or `mto.security.microsoft.com` for the multitenant view) and one for a Microsoft Purview Audit record (the audit search or export link on `purview.microsoft.com`, with the record's ID in the label, because an audit record has no page of its own). The product never reads Defender or Purview; the person, or their AI client as reported, names the evidence level when the link is saved ([Learn: audit search](https://learn.microsoft.com/purview/audit-search), [Learn: multitenant Defender](https://learn.microsoft.com/defender-xdr/mto-incidents-alerts), both checked 2026-11-27).
 2. **Listen for facts your own tools send.** Example: a step at the end of your own pipeline records a deployment. The product never builds, hosts or runs the pipeline.
 3. **Read the tool live, when an admin asks.** Example: the gap check asks Microsoft's inventory "what is running that nobody registered?" as the admin who asks, at that moment, and keeps no copy of the inventory.
 
@@ -40,4 +40,4 @@ The product is not a Microsoft product and is not endorsed by Microsoft. It is d
 
 ---
 
-Microsoft, Azure, Dataverse, Entra, Fabric, Power Platform and Purview are trademarks of the Microsoft group of companies. Other names are trademarks of their owners.
+Microsoft, Azure, Dataverse, Defender, Entra, Fabric, Power Platform and Purview are trademarks of the Microsoft group of companies. Other names are trademarks of their owners.

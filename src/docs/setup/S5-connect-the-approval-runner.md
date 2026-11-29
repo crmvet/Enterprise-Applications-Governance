@@ -32,7 +32,7 @@ Every runner route takes only an app-only token with the `Approval.Write` app ro
 
 ## Prerequisites
 
-- The product is deployed (guide [S4](S4-prepare-entra-and-deploy.md)), and version 1 with the client binding patch is in force (guide [S1](S1-pick-presets-and-overlays.md), steps 7 and 8, which are not built yet).
+- The product is deployed (guide [S4](S4-prepare-entra-and-deploy.md)), and version 1 with the client binding patch is in force (guide [S1](S1-pick-presets-and-overlays.md), steps 7 and 8, built and tested on the SQLite store and not yet run against a real install).
 - Every role a rule asks has a bound group with at least one user member, and every application whose rules ask an owner role has a current owner.
 - A Power Platform environment with Dataverse for the runner only (the approvals environment), and an Azure Key Vault.
 - A Power Automate Process license for a flow group that holds both flows. That is the product's working default; the licensing rules are Microsoft's, quoted under "Microsoft facts used" below and in `flows/README.md`, "Licenses: what Microsoft says". Prices are not given here; Microsoft publishes them. Microsoft lets an approver answer from Outlook, Teams or the action center "if they have a Power Automate license or an Office 365 or a Dynamics 365 license with built-in Power Automate capabilities"; a guest approver needs a Power Automate license (both quoted below).

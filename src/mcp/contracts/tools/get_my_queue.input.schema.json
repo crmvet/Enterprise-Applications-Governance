@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "get_my_queue input",
-  "description": "What needs me? Approvals the person may answer now, reviews that are theirs to do (on apps they own, or whose outcome decision they may propose), documents missing, stale or waiting for their confirmation, claims suggested to them, their drafts and unsubmitted proposals, and owner roles with no holder or deputy on their apps. Writes nothing.",
+  "description": "What needs me? Approvals the person may answer now, reviews that are theirs to do (on apps they own, or whose outcome decision they may propose), documents missing, stale or waiting for their confirmation, claims suggested to them, their drafts and unsubmitted proposals, and owner roles with no holder or deputy on their apps. Writes nothing. A draft a rejection sent back comes first among the drafts and says who rejected it.",
   "x-tool": "get_my_queue",
   "type": "object",
   "properties": {

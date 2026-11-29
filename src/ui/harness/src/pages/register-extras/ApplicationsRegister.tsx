@@ -28,7 +28,7 @@
 import { ChevronDown, FilePlus2, FolderInput, ListFilter, Search, TriangleAlert, UserRound, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ApplicationCard, ApplicationSummary, PrincipalRef } from '../../data/contracts';
-import { useLabels, useListValues, type Labels } from '../../data/labels';
+import { inConfiguredOrder, useLabels, useListValues, type Labels } from '../../data/labels';
 import { humanizeKey, plural } from '../../data/format';
 import { useSession } from '../../data/session';
 import { dataOf, useTool, type ToolState } from '../../data/toolClient';
@@ -290,8 +290,9 @@ export function ApplicationsList({ filter }: { filter: ApplicationFilter }) {
   };
   const options = (facet: Facet) => {
     const buckets = (dataOf(facetCounts[facet])?.buckets ?? []).filter(b => b.key !== null) as { key: string; label: string; count: number }[];
-    if (facet === 'stage') return [...buckets].sort((a, b) => stages.rank(a.key) - stages.rank(b.key));
-    if (facet === 'tier') return [...buckets].sort((a, b) => tiers.rank(a.key) - tiers.rank(b.key));
+    if (facet === 'stage') return inConfiguredOrder(buckets, stages);
+    // Tiers in rank order, never by key (wave 5: more or fewer tiers than three).
+    if (facet === 'tier') return inConfiguredOrder(buckets, tiers);
     return [...buckets].sort((a, b) => a.label.localeCompare(b.label));
   };
   const labelOf = (facet: Facet, key: string) => options(facet).find(o => o.key === key)?.label ?? humanizeKey(key);

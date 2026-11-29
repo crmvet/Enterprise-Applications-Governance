@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-attestation-by-creator-at-tier-1-allowed",
+  "description": "The business owner attests a tier 1 linked change they created. Balanced refuses self-approval only at tier 3, so, as in built-in mode, the attestation is allowed.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Attestation: authorized",
+      "evidenceLevel": "checked",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "attestation",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "business-owner",
+        "change-manager"
+      ],
+      "attesterHoldsRole": true,
+      "proposerPrincipalIds": [
+        "fixture-person-1"
+      ],
+      "tierKey": "tier-1",
+      "targetStageKey": "production"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "performedByActorKind": "person",
+        "isAiCreated": false
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

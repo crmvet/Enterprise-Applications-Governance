@@ -62,10 +62,13 @@ pipelines, locations, mappings, withdrawals and portfolio edits. Dates in the an
 - **Persona:** switch to Owen Achterberg, platform admin.
 - **Page and clicks:** Owners, "Record a leave". The person "Ines Varga", the leave date 30 days from today, What
   happens "Leaves the organization", a note. Check first, Record the leave, and confirm.
-- **Say:** "A leave is recorded as reported. Owner checks open on everything the person owns, and their pending
-  approvals move to the deputy. Nobody changes owner by this alone."
-- **Proof on screen:** "7 owner roles are affected, and 1 owner role on data (Field operations); a successor needs an
-  accepted ownership decision." "12 owner check reviews cover this leave (9 new, 3 already open)."
+- **Say:** "The platform admin records the leave, so it counts. Owner checks open on everything the person owns, and on
+  the leave date the open approvals that wait only on her are asked again of someone who can answer. A consent and a
+  product role request never move. Nobody changes owner by this alone."
+- **Proof on screen:** the check says "Open approvals that wait only on Ines Varga would move on" the leave date
+  ", through the daily check." The answer: "7 owner roles are affected, and 1 owner role on data (Field operations); a
+  successor needs an accepted ownership decision." "12 owner check reviews cover this leave (9 new, 3 already open)."
+  "Open approvals that wait only on Ines Varga move on" the leave date ", through the daily check."
 - **Reset:** a fresh store.
 
 ### S-22.5 Record a deployment by hand
@@ -74,9 +77,9 @@ pipelines, locations, mappings, withdrawals and portfolio edits. Dates in the an
 - **Page and clicks:** Record a deployment for Inspection Scheduler, from the change "Rotate the reminder flow
   connection"
   (`/app/deployments/new?app=00000000-0000-4000-8000-000000000511&change=00000000-0000-4000-8000-000000004205`). "Record
-  the deployment": Target "Field Ops Prod", Artifact name "InspectionScheduler", Version "3.4.3", Finished at the local
-  time of 07:40 UTC on 25 Nov 2026 (the form is in the presenter's own time zone: 02:40 in New York), inside the
-  change's window. Check first, then Record it.
+  the deployment": Target "Field Ops Prod", Artifact name "InspectionScheduler", Version "3.4.3", Finished forty
+  minutes into the change's window, which opens at 07:00 UTC three days before the store was made (the form is in the
+  presenter's own time zone: 02:40 in New York). Check first, then Record it.
 - **Say:** "Some work never goes through a pipeline. A person records it, and the engine works out the flags: this
   target expects its pipeline."
 - **Proof on screen:** "The deployment is recorded as reported. The engine set the route and the flags. The engine
@@ -173,9 +176,9 @@ pipelines, locations, mappings, withdrawals and portfolio edits. Dates in the an
   a context and a reason. Propose, then "Send for approval". Then Approvals, Waiting for me.
 - **Say:** "In S-04.4 Nadia answered her own risk acceptance: Balanced allows it on a tier 2 application. Contractor
   Portal is tier 3, and Balanced's separation rule says a different person answers there."
-- **Proof on screen:** "Submitted. 1 approval is asked." On Approvals, Waiting for me counts only what she may answer
-  now: the card for "Accept that contractor accounts stay active for 30 days after a contract ends." sits apart, under
-  "Asked of you, but another person answers", with "The separation rule No self-approval at tier 3 keeps you from
+- **Proof on screen:** the proposal's answer says "You are the decider.", then "Submitted. 1 approval is asked." On
+  Approvals, Waiting for me counts only what she may answer now: the card for "Accept that contractor accounts stay
+  active for 30 days after a contract ends." sits apart, under "Asked of you, but another person answers", with "The separation rule No self-approval at tier 3 keeps you from
   answering.", and the header adds "1 more asks you, but a separation rule keeps you from answering." The decision waits
   for another business owner of Contractor Portal; the demo has none, so it stays proposed.
 - **Reset:** a fresh store.

@@ -9,11 +9,13 @@ import {
   askedOfText,
   askedUnderText,
   cancelReasonText,
+  cannotAnswerText,
   countExplained,
   decisionHistory,
   expiryText,
   groupQueue,
   keptFromAnswering,
+  keptHeaderText,
   matchesText,
   notSubmitted,
   optionsWeighed,
@@ -163,9 +165,13 @@ test('ages and expiries read in plain words, and an unreadable time gives nothin
   assert.equal(expiryText(null, NOW), null);
 });
 
-test('the queue splits AI drafts from the person\'s own drafts, by the engine\'s flag or its stamp', () => {
+test('the queue splits AI drafts from the person\'s own drafts by who created the row, wave 5', () => {
+  const draftedBy = { clientAppLabel: 'Claude Code', forPrincipal: priya };
   const groups = groupQueue([
     queueItem({ isAiCreated: true, performedBy: byAi }),
+    // The drafted by pair stands for the engine's flag, even after a person edited the draft.
+    queueItem({ isAiCreated: false, performedBy: { ...byPerson, draftedBy }, subjectId: '10000000-0000-4000-8000-000000000004' }),
+    // A person's own draft an AI client wrote to later stays the person's.
     queueItem({ isAiCreated: false, performedBy: byAi, subjectId: '10000000-0000-4000-8000-000000000002' }),
     queueItem({ performedBy: byPerson, subjectId: '10000000-0000-4000-8000-000000000003' }),
     queueItem({ kind: 'review', subjectKind: 'review', nextTool: 'save_decision_proposal' }),
@@ -173,7 +179,7 @@ test('the queue splits AI drafts from the person\'s own drafts, by the engine\'s
     queueItem({ kind: 'approval', subjectKind: 'decision', nextTool: 'answer_approval' }),
   ]);
   assert.equal(groups['ai-drafts'].length, 2);
-  assert.equal(groups.drafts.length, 1);
+  assert.equal(groups.drafts.length, 2);
   assert.equal(groups.reviews.length, 1);
   assert.equal(groups['owner-gaps'].length, 1);
   assert.equal(groups.documents.length + groups.claims.length, 0);
@@ -240,7 +246,42 @@ test('waiting for me splits the requests the person may answer now from the ones
   const expired = approvalItem({ approvalRecordId: '20000000-0000-4000-8000-000000000014', nextTool: null, canAnswer: false, cannotAnswer: { code: 'rule_violation', message: 'This approval request expired before it was answered.', separationRule: null } });
   const kept = splitKept([ownTier3, expired, notNow]);
   assert.deepEqual(kept.separated.map(i => i.approvalRecordId), [ownTier3.approvalRecordId]);
+  assert.deepEqual(kept.cannotAct, []);
   assert.deepEqual(kept.notNow.map(i => i.approvalRecordId), [expired.approvalRecordId, notNow.approvalRecordId]);
+});
+
+test('after a leave, the kept requests say the person can no longer answer, and the header names the cause only when all share it (wave 5 verify round)', () => {
+  const message = 'You can no longer answer this request: a leave or account change is on record for you.';
+  const leaver = (n: number) => approvalItem({
+    approvalRecordId: `20000000-0000-4000-8000-00000000002${n}`,
+    nextTool: null,
+    canAnswer: false,
+    cannotAnswer: { code: 'approval.answer-cannot-act', message, separationRule: null },
+  });
+  const ruled = approvalItem({
+    approvalRecordId: '20000000-0000-4000-8000-000000000031',
+    nextTool: null,
+    canAnswer: false,
+    cannotAnswer: { code: 'rule_violation', message: 'The separation rule No self-approval at tier 3 refuses the answer.', separationRule: { key: 'no-self-approval-tier-3', label: 'No self-approval at tier 3' } },
+  });
+  const mayAnswer = approvalItem({ approvalRecordId: '20000000-0000-4000-8000-000000000032' });
+  const split = splitKept([leaver(1), ruled, leaver(2)]);
+  assert.deepEqual(split.cannotAct.map(i => i.approvalRecordId), [leaver(1).approvalRecordId, leaver(2).approvalRecordId]);
+  assert.deepEqual(split.separated.map(i => i.approvalRecordId), [ruled.approvalRecordId]);
+  assert.deepEqual(split.notNow, []);
+  // The row's words: the engine's own for a leaver, never a separation rule.
+  assert.equal(cannotAnswerText(leaver(1).cannotAnswer), message);
+  assert.equal(cannotAnswerText(ruled.cannotAnswer), 'The separation rule No self-approval at tier 3 keeps you from answering. Another person who is asked answers it.');
+  assert.equal(cannotAnswerText({ code: 'rule_violation', message: 'Expired.', separationRule: null }), 'The engine would not take your answer on this request. Another person who is asked answers it.');
+  // The header: one cause named when every kept request is read and shares it.
+  assert.equal(keptHeaderText(2, [mayAnswer, leaver(1), leaver(2)]), '2 more ask you, but you can no longer answer them: a leave or account change is on record for you.');
+  assert.equal(keptHeaderText(1, [mayAnswer, ruled]), '1 more asks you, but a separation rule keeps you from answering.');
+  // Mixed causes, rows not read yet, or kept rows on a later page: words that hold for any cause.
+  assert.equal(keptHeaderText(3, [leaver(1), ruled, leaver(2)]), '3 more ask you, but you cannot answer them. Each request says why.');
+  assert.equal(keptHeaderText(1, null), '1 more asks you, but you cannot answer it. The request says why.');
+  assert.equal(keptHeaderText(5, [mayAnswer, leaver(1), leaver(2)]), '5 more ask you, but you cannot answer them. Each request says why.');
+  assert.ok(!keptHeaderText(5, [leaver(1)]).includes('separation rule'));
+  assert.equal(keptHeaderText(0, [leaver(1)]), '');
 });
 
 test('the count waiting for the person is answerableCount; a server without it gives the total (V1)', () => {

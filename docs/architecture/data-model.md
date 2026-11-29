@@ -10,7 +10,7 @@
 4. **Five history classes.** Every entity has one: append-only, freeze on final, effective-dated, mutable with history, or configuration versioned.
 5. **Decisions are append-only in effect.** A decision can change only while it is proposed. A change after that is a new decision that supersedes the old one.
 6. **Approval records are immutable once answered.** The answer is written once: the person's own answer on the decision page, or, where an organization keeps cards, the approval runner's for a card. Only an approved answer from a person who holds the required role counts.
-7. **Deployment records are written once.** A retry with the same key returns the existing record. A correction is a new record that names the one it corrects.
+7. **Deployment records are written once.** A retry with the same key from the same sender returns the existing record; the same key from another caller is a conflict, and nothing of the record is returned. A correction is a new record that names the one it corrects.
 8. **Every row says who performed it,** as what kind of actor, through which client, on behalf of whom, and under which configuration version.
 9. **Links, not copies.** For anything another tool owns, the model holds the tool's ID, a link, a label as last seen and a "last seen" date.
 10. **Small volumes.** For a 5,000-person organization, the planning estimate is about 43,000 operational rows in year 1 and about 172,000 by year 5, under about 2.5 GB of data.
@@ -25,13 +25,13 @@
 | Business application | The register's central record: one thing the business runs and answers for | Portfolio, application kind, tier, lifecycle stage, status | Mutable with history |
 | Technical component | One part of an application inside a tool, held as the tool's ID, a link and a "last seen" date | Business application, component kind, link kind, optional deployment target | Effective-dated |
 | Dependency | A typed, directed link: this application needs that application or component | From one application; to exactly one application or component; dependency type | Effective-dated |
-| Principal reference | A minimal reference to a directory object: a user, a group, an agent identity, a service principal or a managed identity | Referenced by every "who" column | Mutable with history |
+| Principal reference | A minimal reference to a directory object: a user, a group, an agent identity, a service principal or a managed identity. For a person, also the leave date and who reported and confirmed it | Referenced by every "who" column | Mutable with history |
 | Owner assignment | One person holding one owner role for one subject (an application, a data domain or a data location), with a deputy and start and end dates | One subject, owner role, principal | Effective-dated |
 | Intake request | One request through the front door: a new idea, or an app already built that needs registering | Requester, optional business application, status | Mutable with history |
 | Tier assessment | One set of tier answers and the tier they suggest | Intake request or business application; the tier decision | Freeze on final |
 | Decision | One entry in the append-only decision log: what was decided, about what, by whom, when and why | Decision type, outcome, status, decider, one subject, optional supersedes and amends | Freeze on final |
-| Approval record | One required approval for one decision: who was asked, who answered, the answer, the typed reason | Decision, approval rule, approver | Freeze on final |
-| Change request | One planned change, with type, window, authorization and result | Main business application, change type, optional standard change model, authorization decision | Mutable with history |
+| Approval record | One required approval for one decision: who was asked (the people the engine asked, recorded once), who answered, the answer, the typed reason, and the request it was asked again from when nobody first asked could answer | Decision, approval rule, approver | Freeze on final |
+| Change request | One planned change, with type, window, authorization and result, and its mode (built in or linked), fixed when it is created | Main business application, change type, optional standard change model, authorization decision | Mutable with history |
 | Affected application | A further application a change touches | Change request, business application | Mutable with history |
 | Artifact version | One version of one deployable artifact: a solution, a package, an image or a commit | Business application | Freeze on final |
 | Deployment record | One artifact version reaching one target: what, where, when, by which pipeline, by which route, with which result and flags | Business application, artifact version, deployment target, route, optional change request and pipeline | Freeze on final (final at insert) |
@@ -40,7 +40,7 @@
 | Pipeline map entry | This pipeline deploys this application to this target | Business application, pipeline reference, deployment target | Mutable with history |
 | Delivery link | A link from an application, change or intake to work in another tool, such as an Azure Boards work item | One subject, link kind | Mutable with history |
 | Document link | One recorded document for one application: link, status, owner, last updated and last checked | Business application, document type, optional documentation requirement | Mutable with history |
-| Evidence link | A link from a record to proof held elsewhere, such as a test result | One subject, link kind | Append-only |
+| Evidence link | A link from a record to proof held elsewhere, such as a test result, a Defender finding or a Purview Audit record. For a change in linked mode, also an authorization fact: its source (the change tool's step or a person's attestation), its state and when it held | One subject, link kind | Append-only |
 | Review | One periodic or event check on an application, such as an owner check. It ends with a decision | Business application, review type, reviewer, outcome decision | Mutable with history |
 | Gap check run | One run of the gap check: who ran it, with which admin role, over which estates, and what it found | The admin who ran it | Freeze on final |
 | Claim | One item on the claim list: an unregistered item the gap check found, or a registered component it no longer sees | Gap check run, component kind, optional resulting component | Mutable with history |
@@ -160,7 +160,7 @@ An answer counts only when the approver's actor kind is person and the approver 
 ### Deployment records
 
 1. **One write.** A pipeline step, the owner's AI tool or a person sends a complete record after the deploy. There is no "in progress" record.
-2. **Safe retry.** A second write with the same idempotency key returns the existing record. If its content differs, the engine refuses it and writes an audit entry.
+2. **Safe retry.** A second write with the same idempotency key from the same sender returns the existing record. The record endpoint refuses the same key with different content as a conflict. A key answers only the sender that recorded it: a report from another caller under that key is refused as a conflict, and nothing of the first record is returned.
 3. **Correction.** A wrong record is never edited. A new record points to the one it corrects.
 4. **Flags are facts at write time.** Outside window, other path and missing approval are worked out from the change request, the target's change path and the gate policy in force when the record arrives. They are never worked out again later.
 5. **Never fail the deployment.** A pipeline step that cannot write warns and lets the deployment finish. A missed write later shows up as a deployment the product never heard of.

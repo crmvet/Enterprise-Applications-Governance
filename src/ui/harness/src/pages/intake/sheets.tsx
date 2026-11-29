@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import type { LinkCategory, TierAnswersResult } from '../../data/contracts';
 import { externalHref } from '../../data/format';
+import { isPickableLinkKind } from '../../data/meanings';
 import { dataOf, useTool } from '../../data/toolClient';
 import { ActionSheet, Field } from '../../components/actions';
 import { Empty, PanelFailure } from '../../components/blocks';
@@ -274,7 +275,7 @@ export function LinkSheet({ intakeRequestId }: { intakeRequestId: string }) {
 
 function LinkKindField({ category, value, onChange }: { category: LinkCategory; value: string; onChange: (key: string) => void }) {
   const state = useTool('get_configuration', { entity: 'link-kind' });
-  const kinds = (dataOf(state)?.rows ?? []).filter(r => r.isActive && r.fields.linkCategory === category);
+  const kinds = (dataOf(state)?.rows ?? []).filter(r => r.isActive && r.fields.linkCategory === category && isPickableLinkKind(r.key));
   return (
     <Field label="Kind of link" name="linkKindKey" required hint={state.status === 'done' && !state.envelope.ok ? 'The link kinds could not be read. Refresh to try again.' : undefined}>
       {p => (

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "delete-draft-change-named-by-decision-refused",
+  "description": "The creator deletes a change request that is a draft again after a rejection. Its Authorization Decision names a decision, so the delete is refused.",
+  "tags": [
+    "return-subject",
+    "delete-policy"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "delete",
+    "rowId": "fixture-change-3"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "draft",
+      "authorizationDecision": "fixture-decision-32",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "record.delete-not-allowed",
+        "severity": "error",
+        "ref": "fixture-change-3"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

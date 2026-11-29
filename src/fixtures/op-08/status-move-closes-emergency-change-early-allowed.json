@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-closes-emergency-change-early-allowed",
+  "description": "The change owner closes a submitted emergency change (complete_change): its change type Allows Authorization After, so a submitted change may move to completed. The trace names the change type.",
+  "tags": [
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "update",
+    "rowId": "fixture-change-6",
+    "after": {
+      "status": "change-completed",
+      "result": "succeeded"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "submitted",
+      "changeType": "emergency",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "statusMeaning": "completed"
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact",
+    "trace": [
+      {
+        "entity": "Change Type",
+        "key": "emergency",
+        "role": "matched"
+      }
+    ]
+  }
+}

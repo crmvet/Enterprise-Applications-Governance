@@ -224,8 +224,10 @@ test('the page filters by status, by AI-made and by review window, and counts ev
   assert.deepEqual(filterDecisions(all, { aiOnly: true, today: TODAY }), [ai]);
   assert.deepEqual(filterDecisions(all, { statusMeanings: ['rejected', 'accepted'], today: TODAY }), [accepted, rejected]);
   assert.deepEqual(countByStatus(all), { proposed: 2, accepted: 1, rejected: 1, superseded: 0, withdrawn: 0 });
-  // An AI stamp alone marks the row, as the AI mark does.
-  assert.deepEqual(filterDecisions([decision({ performedBy: aiStamp })], { aiOnly: true, today: TODAY }).length, 1);
+  // The AI mark follows who created the row, wave 5: an AI client's later write to a person's decision does not make
+  // it AI-made; the drafted by pair from the create does.
+  assert.deepEqual(filterDecisions([decision({ performedBy: aiStamp })], { aiOnly: true, today: TODAY }).length, 0);
+  assert.deepEqual(filterDecisions([decision({ performedBy: { ...aiStamp, draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: PRIYA } } })], { aiOnly: true, today: TODAY }).length, 1);
 });
 
 test('an exception stands while accepted and not superseded, and its review is overdue, soon or later', () => {

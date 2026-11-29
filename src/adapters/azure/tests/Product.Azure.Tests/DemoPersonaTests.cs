@@ -425,8 +425,9 @@ public sealed class DemoPersonaTests
             }
         }
 
-        // The seed version compiles with every binding.
-        Assert.Equal(humanRoles.Length + 2, Bindings(DemoSeed.Binding));
+        // The seed version compiles with every binding: one per human role, and three workload grants (the approval runner,
+        // the build pipeline and the change tool's step of the linked portfolio).
+        Assert.Equal(humanRoles.Length + 3, Bindings(DemoSeed.Binding));
     }
 
     // ---- The Teams page on the demo estate (document 24, B24-20) ----

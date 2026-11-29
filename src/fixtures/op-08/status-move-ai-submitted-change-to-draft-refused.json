@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-ai-submitted-change-to-draft-refused",
+  "description": "An AI client writes a submitted change request back to draft for its person. Refused, as for the person: only the engine's update-subject effect moves a request back to draft.",
+  "tags": [
+    "return-subject",
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "ai-client-for-person",
+      "onBehalfOfPrincipalId": "fixture-person-1",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "update",
+    "rowId": "fixture-change-3",
+    "after": {
+      "status": "change-draft"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "submitted",
+      "authorizationDecision": "fixture-decision-32",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "engine.effect-only",
+        "severity": "error",
+        "ref": "fixture-change-3"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

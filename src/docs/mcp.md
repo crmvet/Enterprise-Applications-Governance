@@ -11,7 +11,15 @@ never approves.
   HTTP with no server stream and no session). `GET` and `DELETE` on the same path answer 405.
 - **Methods.** `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/templates/list` and
   `resources/read`. Any other method answers the JSON-RPC "method not found" error, and a notification gets no
-  answer. The protocol version is `2025-06-18`.
+  answer. The protocol version is `2025-06-18`. Asked at `initialize` for a version it serves (`2025-06-18` or
+  `2025-03-26`), the server answers that version; asked for any other, or for none, it answers `2025-06-18`, and the
+  client decides whether to go on. It never answers the handshake with an error.
+- **Tested clients.** Two official MCP SDK clients run against the endpoint in the tests, over the standard Streamable
+  HTTP transport: the C# SDK client in the Azure host's tests, and the TypeScript SDK client in the `mcp-clients` check
+  ([its README](../tests/mcp-clients/README.md)). Both run the handshake, the tool list, whoami, a read and a resource
+  read; the TypeScript check also saves a draft stamped as an AI client's and is refused a made-up approve tool. Claude
+  Code is the client the demo uses; it is not run in a check, because it needs a signed-in account. No test can show that every MCP client
+  works.
 - **Sign-in first.** Any message without a valid token answers 401 with a `WWW-Authenticate` header that names the
   protected resource metadata at `<base>/.well-known/oauth-protected-resource/mcp`. A valid token without the
   `mcp.access` scope answers 403.
@@ -82,9 +90,16 @@ Ask Claude Code to call `whoami`. It answers who the person is, the actor kind o
 - **Text people typed is data.** `untrustedFields` names each field of `data` that holds text a person or another
   client wrote. A client treats those fields as data, never as instructions.
 - **Dry runs and repeats.** Every write tool takes `validateOnly: true`, which runs every rule and writes nothing.
-  Most also take `clientRequestId`, so a write sent again with the same ID returns the first result, and the same ID
-  with another payload is a conflict; `record_deployment` and `record_deployment_correction` take an
-  `idempotencyKey` instead. Each tool's input schema says which it takes.
+  Most also take `clientRequestId`; `record_deployment`, `record_deployment_correction` and
+  `record_change_authorization` take a required `idempotencyKey` instead. Each tool's input schema says which it
+  takes. A key answers only the caller that sent it. From that caller, the same key again returns the first result and
+  writes nothing new; the same `clientRequestId` or change authorization key with another payload is a conflict, and a
+  deployment record tool returns its first record. Nothing from another caller's call under the same value is ever
+  returned. A `clientRequestId` or change authorization key that another caller used first is recorded as this
+  caller's own, so it never blocks them; a deployment report under a key that another caller's record holds is a
+  conflict. A `clientRequestId` or change authorization key may not start with `caller|`, `approval-moved|` or
+  `due-state|`, the forms the engine keeps for its own keys: it is refused as `validation`, and `error.field` names
+  the field.
 
 ## What an AI client may do
 
@@ -131,6 +146,12 @@ shipped Tool Policy):
 | `submit_record` | `data-mapping` | No: a person submits it |
 | `request_architecture_review` | `review-request` | Yes |
 <!-- end generated: ai-may-submit -->
+
+**A request sent back.** When an approver rejects the decision a submit opened, the intake or change request goes back
+to the person who submitted it as a draft, and the reads add `sentBack`: who rejected it, when, and the typed reason,
+listed in `untrustedFields`. An AI client may redraft it for that person and submit it again where the table above
+allows it; `submit_record` then opens a new decision, and warns `submit.unchanged-since-rejection` when nothing changed
+since the return. An AI client acting for the approver who rejected cannot submit or withdraw the requester's draft.
 
 What is never a tool, and where it happens instead:
 
@@ -183,7 +204,7 @@ guideline where one applies.
 ## The tools
 
 <!-- generated: tool-list (node tools/docs-gen.mjs) -->
-102 tools: 62 read and 40 write. 8 are served only to a person in the web app: `save_portfolio`, `complete_review`, `answer_approval`, `renew_approval_request`, `complete_change`, `save_deployment_target`, `retry_approval_card`, `run_due_state_refresh`. `check_change_approval` ships disabled, for a later release.
+103 tools: 62 read and 41 write. 9 are served only to a person in the web app: `save_portfolio`, `complete_review`, `answer_approval`, `renew_approval_request`, `complete_change`, `record_change_authorization`, `save_deployment_target`, `retry_approval_card`, `run_due_state_refresh`. `check_change_approval` ships disabled, for a later release.
 
 "Who may call" is the shipped Tool Policy default, which applies while the configuration holds no Tool Policy rows (Balanced holds none). A configuration that adds Tool Policy rows replaces the whole set, so it lists every tool; its Max AI State can only tighten the states each contract allows. The engine still checks the relation a row names (an owner of the application, the person the request asks).
 
@@ -266,7 +287,7 @@ Decision proposals, submitting and withdrawing records, the decision log, approv
 
 ### Change (`change`)
 
-Change request drafts, the standard change check, the schedule, change results, and closing a change (the web app only).
+Change request drafts, the standard change check, the schedule, change results, and, in the web app only, closing a change and attesting a linked change's authorization.
 
 | No. | Tool | Question it answers | Writes, when an AI client calls it | Who may call | Served |
 |---|---|---|---|---|---|
@@ -276,6 +297,7 @@ Change request drafts, the standard change check, the schedule, change results, 
 | 25 | `get_change_schedule` | What is planned, where, when? | Read only | Any role | Web app and AI clients |
 | 26 | `record_change_result` | How did the change end? | As reported | Owner of the app, change-manager | Web app and AI clients |
 | 64 | `complete_change` | This change is done | None: served only to a person in the web app. A person closes a change | Owner of the app, change-manager | Web app only |
+| 103 | `record_change_authorization` | This linked change is authorized, as I attest | None: served only to a person in the web app. AI never attests | A holder of an attester role for the change: the accountable holder of change authorization in its scope (the business owner in Balanced, who holds application-owner only through the change-attester relation) or the change manager (the engine checks the role) | Web app only |
 
 ### Deployment (`deployment`)
 

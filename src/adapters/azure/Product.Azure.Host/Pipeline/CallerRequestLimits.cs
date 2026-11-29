@@ -39,7 +39,10 @@ public sealed class ProductLimitsOptions
     /// <summary>Requests a minute one caller may send to the REST API for the web app (<c>/api/...</c>). 0 sets no limit.</summary>
     public int ApiPerMinute { get; set; } = 300;
 
-    /// <summary>Requests a minute one workload may send to the record endpoint (<c>/api/deployments...</c>). 0 sets no limit.</summary>
+    /// <summary>
+    /// Requests a minute one workload may send to the record endpoint (<c>/api/deployments...</c> and
+    /// <c>/api/change-authorizations</c>). 0 sets no limit.
+    /// </summary>
     public int RecordPerMinute { get; set; } = 60;
 
     /// <summary>
@@ -89,7 +92,10 @@ public enum RequestLimitGroup
     /// <summary>The REST API for the web app: <c>/api/me</c>, <c>/api/info</c> and <c>/api/{tool}</c>.</summary>
     Api,
 
-    /// <summary>The record endpoint for pipelines: <c>/api/deployments</c> and <c>/api/deployments/corrections</c>.</summary>
+    /// <summary>
+    /// The record endpoint for pipelines and the change tool's step: <c>/api/deployments</c>,
+    /// <c>/api/deployments/corrections</c> and <c>/api/change-authorizations</c>.
+    /// </summary>
     Record,
 
     /// <summary>The approval runner's routes and the approval outcome endpoint: everything under <c>/engine/v1/</c>.</summary>
@@ -210,7 +216,7 @@ public sealed class CallerRequestLimitMiddleware
             return RequestLimitGroup.Mcp;
         }
 
-        if (Under(value, "/api/deployments"))
+        if (Under(value, "/api/deployments") || Under(value, "/api/change-authorizations"))
         {
             return RequestLimitGroup.Record;
         }

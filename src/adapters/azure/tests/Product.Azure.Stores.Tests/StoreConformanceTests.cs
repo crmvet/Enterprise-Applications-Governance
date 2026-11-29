@@ -632,7 +632,10 @@ public abstract class StoreConformanceTests
     // ---- The data taxonomy (D-37; document 22, B22-14) ----
 
     // Every new entity is created, read by ID, queried by a column and changed, on every store. The configuration rows
-    // are live rows named by their key path; the operational rows carry their links by ID and their domain by key.
+    // are live rows named by their key path; the operational rows carry their links by ID and their domain by key. A
+    // live configuration row changes only inside an activation, a transaction that also inserts a Configuration Set
+    // Version, as the engine's bootstrap and activation do. On Azure SQL the block predicate fn_ConfigWriter refuses a
+    // plain write of one.
     [Theory]
     [InlineData("data-classification", "restricted-", "{\"label\":\"Highly Confidential\",\"rank\":RANK,\"defaultUseRule\":\"decision\",\"defaultAiUseRule\":\"decision\",\"defaultCopyToTestRule\":\"never\"}")]
     [InlineData("data-domain-level", "subdomain-", "{\"label\":\"Subdomain\",\"rank\":RANK,\"ownerRequired\":false,\"declarable\":true}")]
@@ -650,7 +653,28 @@ public abstract class StoreConformanceTests
         string? key = keyPrefix == null ? null : keyPrefix + marker;
         string rank = (Kind == StoreKind.SqlServer ? 1000 + (Math.Abs(Guid.NewGuid().GetHashCode()) % 1_000_000) : 7).ToString(System.Globalization.CultureInfo.InvariantCulture);
         JsonTreeNode columns = J(json.Replace("MARK", marker).Replace("RANK", rank).TrimEnd('}') + ",\"marker\":\"" + marker + "\"}");
-        Commit(store, tx => tx.Create(entity, id, key, columns));
+        bool live = key != null;
+        int version = 0;
+        void Activation(IStoreTransaction tx)
+        {
+            if (live)
+            {
+                version++;
+                tx.Create("configuration-set-version", Id(), null, J("{\"configurationSet\":\"fixture-taxonomy-" + marker + "\",\"versionNumber\":" + version + ",\"contentHash\":\"" + marker + "-" + version + "\"}"));
+            }
+        }
+
+        if (live && Kind == StoreKind.SqlServer)
+        {
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => Commit(store, tx => tx.Create(entity, Id(), key + "-plain", columns)));
+            Assert.Contains("block predicate (operation write", refused.Message);
+        }
+
+        Commit(store, tx =>
+        {
+            Activation(tx);
+            tx.Create(entity, id, key, columns);
+        });
 
         StoredRow row = store.Records.Get(entity, id)!;
         Assert.Equal(columns, row.Columns);
@@ -662,7 +686,11 @@ public abstract class StoreConformanceTests
         }
 
         Assert.Equal(id, Assert.Single(store.Records.Query(RowQuery.For(entity).Where("marker", marker))).Id);
-        Commit(store, tx => tx.Update(entity, id, J("{\"description\":\"Changed\"}")));
+        Commit(store, tx =>
+        {
+            Activation(tx);
+            tx.Update(entity, id, J("{\"description\":\"Changed\"}"));
+        });
         Assert.Equal("Changed", store.Records.Get(entity, id)!.Text("description"));
     }
 
@@ -1155,11 +1183,15 @@ public sealed class SqliteConformanceTests : StoreConformanceTests
 
 // Skipped unless PRODUCT_TEST_SQLSERVER is set. One collection, so the cases run one after another on the database.
 [Collection(SqlServerCollection.Name)]
+[Trait("Store", "SqlServer")]
 public sealed class SqlServerConformanceTests : StoreConformanceTests
 {
     protected override StoreKind Kind => StoreKind.SqlServer;
 }
 
+// Every class with Azure SQL cases belongs to this collection: the cases share one database, and a version one case
+// seeds moves the version in force that another case's engine calls read, so no two of them may run at once. Each
+// class is marked Store=SqlServer as well, so a run can pick the Azure SQL cases alone (--filter-trait Store=SqlServer).
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class SqlServerCollection
 {

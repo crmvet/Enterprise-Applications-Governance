@@ -119,6 +119,17 @@ public sealed class EngineContractTests
         AssertRoundTrip(EngineContract.EffectKinds);
     }
 
+    // The effects OP-08 plans, in the contract's order. Wave 5 adds open-review: the review a counted tier answer names,
+    // opened when the decision that fixes the answers is accepted (document 25, B25-26). A new effect is a contract
+    // addition, so this list changes only with a build note.
+    [Fact]
+    public void TheEffectKindsAreTheContractsSeven()
+    {
+        Assert.Equal(
+            new[] { "update-subject", "supersede-decision", "accept-decision", "activate-configuration", "recompute-approvals", "write-audit-entry", "open-review" },
+            EngineContract.EffectKinds.WireValues.ToArray());
+    }
+
     // Wire values copied from the examples in document 21 (sections 8.2, 8.3 and 12) and document 25.
     [Theory]
     [InlineData("decision-status-meaning", "superseded")]
@@ -168,6 +179,8 @@ public sealed class EngineContractTests
     [InlineData("window-state", "no-window")]
     [InlineData("code-approval-kind", "ai-only")]
     [InlineData("effect-kind", "activate-configuration")]
+    [InlineData("effect-kind", "open-review")]
+    [InlineData("authorization-state", "cancelled")]
     [InlineData("impact-direction", "dependants")]
     public void DesignWireValuesParse(string listName, string wire)
     {

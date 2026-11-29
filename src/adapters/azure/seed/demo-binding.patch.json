@@ -1,5 +1,5 @@
 {
-  "description": "Fictional demo client binding for local runs, tests and demo installs. Every ID is a patterned placeholder. All fifteen human product roles bound to fictional role groups (the eight groups of the MCP test harness, 101 to 108, and seven more, 110 to 116, for the data owner, change board, PMO, AI lead, security reviewer, auditor and data governance lead), so each demo persona of seed/demo-personas.json holds its role. Two workload identities hold their workload roles through Workload Grants (the approval runner and the build pipeline), and Claude Code is on the Known Client list with the harness client ID. The draftOperations add the Known Client, the measure targets the demo sponsor agreed (playbook chapter 19; document 24, B24-22) and the demo configuration patch of the data taxonomy (D-37): the 25-row business data domain tree of docs/architecture/data-taxonomy.md, and People's match to the Fabric domain \"HR\". seed/demo-estate.gen.mjs writes the data domain and vocabulary mapping operations; edit them there. Compiled with the balanced preset as version 1 by the local server's seed command.",
+  "description": "Fictional demo client binding for local runs, tests and demo installs. Every ID is a patterned placeholder. All fifteen human product roles bound to fictional role groups (the eight groups of the MCP test harness, 101 to 108, and seven more, 110 to 116, for the data owner, change board, PMO, AI lead, security reviewer, auditor and data governance lead), so each demo persona of seed/demo-personas.json holds its role. Three workload identities hold their workload roles through Workload Grants (the approval runner, the build pipeline and the change tool's step of the linked portfolio), and Claude Code is on the Known Client list with the harness client ID. The draftOperations add the Known Client, the measure targets the demo sponsor agreed (playbook chapter 19; document 24, B24-22), one row that narrows the change management mode to linked for the portfolio Customer services, which keeps its own change tool (D-08; document 28, Q2), and the demo configuration patch of the data taxonomy (D-37): the 25-row business data domain tree of docs/architecture/data-taxonomy.md, and People's match to the Fabric domain \"HR\". seed/demo-estate.gen.mjs writes the data domain and vocabulary mapping operations; edit them there. Compiled with the balanced preset as version 1 by the local server's seed command.",
   "bindingOperations": [
     {
       "op": "upsert",
@@ -189,7 +189,7 @@
         "label": "approval-runner",
         "principalObjectId": "00000000-0000-4000-8000-000000000301",
         "workloadRoleKey": "approval-writer",
-        "reason": "Fixture workload approval-runner",
+        "reason": "The approval runner writes the answer a person gives on an approval card. It never decides.",
         "usesFederatedCredential": true,
         "bindingDetail": "App role assignment approval-runner",
         "expiresOn": "2027-06-30"
@@ -203,9 +203,23 @@
         "label": "build-pipeline",
         "principalObjectId": "00000000-0000-4000-8000-000000000302",
         "workloadRoleKey": "deployment-recorder",
-        "reason": "Fixture workload build-pipeline",
+        "reason": "The release pipeline writes a deployment record for each deployment it makes.",
         "usesFederatedCredential": true,
         "bindingDetail": "App role assignment build-pipeline",
+        "expiresOn": "2027-06-30"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "workload-grant",
+      "key": "change-tool",
+      "values": {
+        "label": "change-tool",
+        "principalObjectId": "00000000-0000-4000-8000-000000000304",
+        "workloadRoleKey": "authorization-reporter",
+        "reason": "The change tool reports when a change in linked mode is authorized there, naming the change's own number. It never decides.",
+        "usesFederatedCredential": true,
+        "bindingDetail": "App role assignment change-tool",
         "expiresOn": "2027-06-30"
       }
     }
@@ -238,6 +252,18 @@
           "ai-work-accepted": 100,
           "slide-back-signals": 0
         }
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "setting",
+      "key": "change-management-mode-customer-services",
+      "values": {
+        "label": "Customer services keeps its own change tool",
+        "valueType": "contract:change-management-mode",
+        "value": "linked",
+        "narrowsSettingKey": "change-management-mode",
+        "portfolioId": "00000000-0000-4000-8000-000000001203"
       }
     },
     {

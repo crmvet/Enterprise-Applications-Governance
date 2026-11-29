@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-draft-no-longer-submitted-skipped",
+  "description": "The configuration draft was discarded while its decision was still open, so the rejection finds it no longer submitted: the engine warns and the rejection is still written.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-44",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "configuration-change",
+      "subjectKind": "configuration-draft",
+      "subjectConfigurationDraft": "fixture-draft-6"
+    },
+    "subject": {
+      "configurationDraft": {
+        "id": "fixture-draft-6",
+        "draftStatus": "discarded",
+        "changeDecision": "fixture-decision-44",
+        "instructedBy": "fixture-person-1"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": []
+    },
+    "reasons": [
+      {
+        "code": "subject.change-skipped",
+        "severity": "warning",
+        "ref": "fixture-draft-6"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "$comment": "Fictional overlay for fixtures and tests only. Never shipped (the number of tiers is the client's choice). Written by fixtures/tier-presets.gen.mjs from Balanced's tier 3 rows.",
+  "schemaVersion": "1.0",
+  "presetKey": "fixture-four-tiers",
+  "label": "Fixture four tiers",
+  "description": "Adds Tier 4 at rank 4 to Balanced, with every row tier 3 has: approval rules, decision rights, documentation and gate requirements, gate policies, review cadences and the separation rule, and two answers that imply it.",
+  "presetKind": "overlay",
+  "extends": null,
+  "conflictsWith": [],
+  "areas": [
+    "taxonomy",
+    "rules",
+    "gates"
+  ],
+  "productRelease": "0.1.0",
+  "contentVersion": "1.0.0",
+  "setupNotes": []
+}

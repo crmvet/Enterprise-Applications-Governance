@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "operation": "OP-14",
   "case": "attestation-written-by-ai-client-never-counts",
-  "description": "An attestation written by an AI client never counts, even when it says the person held the role and answered on a card: AI never attests.",
+  "description": "An attestation written by an AI client never counts, even when it says the person held the role and attested it themselves: AI never attests.",
   "tags": [
     "invariant"
   ],
@@ -30,7 +30,7 @@
         "actorKind": "ai-client-for-person",
         "principalKind": "user",
         "attesterHoldsRole": true,
-        "answeredOnConfirmationCard": true
+        "attestedByThePerson": true
       }
     ],
     "attesterRoleKeys": [

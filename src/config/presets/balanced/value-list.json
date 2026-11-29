@@ -29,6 +29,8 @@
         { "key": "azure", "label": "Azure" },
         { "key": "itsm", "label": "ITSM tool" },
         { "key": "fabric", "label": "Microsoft Fabric" },
+        { "key": "purview", "label": "Microsoft Purview" },
+        { "key": "defender", "label": "Microsoft Defender" },
         { "key": "other", "label": "Other" }
       ]
     },

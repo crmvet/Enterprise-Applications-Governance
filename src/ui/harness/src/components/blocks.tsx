@@ -1,12 +1,13 @@
 // Shared building blocks for the four pages: panel, status badge, KPI tile, bar list, page header, links and text
 // helpers. Built from the shadcn/ui primitives in ./ui and Tailwind classes on the theme tokens (styles/globals.css).
 import { CircleAlert, CircleCheck, Clock, EyeOff, Info, TriangleAlert } from 'lucide-react';
-import { useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useId, useSyncExternalStore, type ComponentProps, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import type { CouldNotReadItem, Envelope, Failure, StatusValue, Success, Warning } from '../data/contracts';
 import { fmtDateTime, humanizeKey } from '../data/format';
 import { toneOfMeaning, type Tone } from '../data/meanings';
 import type { ToolState } from '../data/toolClient';
 import { cn } from '../lib/utils';
+import { keepIds, keepIdsIn } from './keepIds';
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 import { Badge } from './ui/badge';
 import { Skeleton } from './ui/skeleton';
@@ -35,17 +36,20 @@ export function useNarrow(): boolean {
 export const linkClass =
   'rounded-sm font-medium text-primary underline-offset-4 hover:text-brand-dark hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
-export function TextLink({ className, ...props }: ComponentProps<'a'>) {
-  return <a className={cn(linkClass, className)} {...props} />;
+// A record number in the link text never breaks at its hyphen (keepIds.tsx).
+export function TextLink({ className, children, ...props }: ComponentProps<'a'>) {
+  return <a className={cn(linkClass, className)} {...props}>{keepIdsIn(children)}</a>;
 }
 
-export function LinkButton({ className, type, ...props }: ComponentProps<'button'>) {
+export function LinkButton({ className, type, children, ...props }: ComponentProps<'button'>) {
   return (
     <button
       type={type ?? 'button'}
       className={cn(linkClass, 'cursor-pointer border-0 bg-transparent p-0 text-left text-[length:inherit] leading-[inherit]', className)}
       {...props}
-    />
+    >
+      {keepIdsIn(children)}
+    </button>
   );
 }
 
@@ -129,7 +133,7 @@ export function Panel<T>(props: PanelProps<T>) {
     >
       <div className="flex min-h-7 flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <h2 className="m-0 text-base leading-6 font-semibold text-navy" id={headingId}>
-          {props.title}
+          {keepIdsIn(props.title)}
           {props.count !== undefined && (
             <span className="ml-2 inline-block rounded-full bg-muted px-2 py-px align-[1px] text-xs leading-[18px] font-semibold text-navy-3">
               {props.count}
@@ -138,7 +142,7 @@ export function Panel<T>(props: PanelProps<T>) {
         </h2>
         {props.actions && <div className="ml-auto flex items-center gap-2">{props.actions}</div>}
       </div>
-      {props.subtitle && <div className="-mt-2 text-xs leading-4 text-navy-3">{props.subtitle}</div>}
+      {props.subtitle && <div className="-mt-2 text-xs leading-4 text-navy-3">{keepIdsIn(props.subtitle)}</div>}
       {body}
       {notes}
     </section>
@@ -197,14 +201,15 @@ export function EnvelopeNotes({ couldNotRead, warnings }: { couldNotRead: CouldN
 // status sits beside the heading, outside the h1, so the heading reads as the record's name alone ("Invoice Matching
 // 1.12.1", never "Invoice Matching 1.12.1Succeeded").
 export function PageHeader(props: { eyebrow?: string; title: ReactNode; status?: ReactNode; subtitle?: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
-  const heading = <h1 className="m-0 text-[28px] leading-9 font-semibold tracking-tight text-navy narrow:text-2xl narrow:leading-[30px]">{props.title}</h1>;
+  // Record numbers and step IDs in the header's text never break at their hyphen (keepIds.tsx).
+  const heading = <h1 className="m-0 text-[28px] leading-9 font-semibold tracking-tight text-navy narrow:text-2xl narrow:leading-[30px]">{keepIdsIn(props.title)}</h1>;
   return (
     <header className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 narrow:mb-3.5">
       <div className="flex min-w-0 flex-col gap-1">
-        {props.eyebrow && <span className="text-xs font-semibold tracking-[0.04em] text-brand-dark uppercase">{props.eyebrow}</span>}
+        {props.eyebrow && <span className="text-xs font-semibold tracking-[0.04em] text-brand-dark uppercase">{keepIdsIn(props.eyebrow)}</span>}
         {props.status ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">{heading}{props.status}</div> : heading}
-        {props.subtitle && <div className="max-w-[760px] text-sm text-navy-2">{props.subtitle}</div>}
-        {props.meta && <div className="text-xs text-navy-3">{props.meta}</div>}
+        {props.subtitle && <div className="max-w-[760px] text-sm text-navy-2">{keepIdsIn(props.subtitle)}</div>}
+        {props.meta && <div className="text-xs text-navy-3">{keepIdsIn(props.meta)}</div>}
       </div>
       {props.actions && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
     </header>
@@ -221,10 +226,16 @@ export function DataStamp({ envelope }: { envelope: Envelope<unknown> | undefine
 
 // value is null while the figure is still being read: the tile shows a placeholder, never a number the server did not
 // send. failed is true when the read answered with an error: the tile says "Not read" and is no longer busy, so a screen
-// reader never hears "loading" for good (WCAG 4.1.3; a11y review). Opening the list reads it again.
+// reader never hears "loading" for good (WCAG 4.1.3; a11y review). Opening the list reads it again. Every tile whose
+// figure comes from a read passes failed (readFailed of the reads it needs), unless the page puts the read's failure in
+// place of the tiles or draws the tile only from data already read: a refused or limited read (429) otherwise left the
+// tile busy for good (wave 5 verify round).
+// The tile's name is its visible words, in their order (WCAG 2.5.3, QA of wave 5): the label, the figure and the
+// caption. "Opens the list" is its description, and a placeholder says it is loading there.
 export function KpiTile(props: { label: string; value: number | null; caption: string; attention?: boolean; failed?: boolean; onClick?: () => void; className?: string }) {
   const failed = props.value === null && !!props.failed;
   const loading = props.value === null && !failed;
+  const hint = useId();
   return (
     <button
       type="button"
@@ -235,7 +246,7 @@ export function KpiTile(props: { label: string; value: number | null; caption: s
         props.className,
       )}
       onClick={props.onClick}
-      aria-label={`${props.label}: ${failed ? 'not read' : loading ? 'loading' : props.value}. ${props.caption}. Opens the list.`}
+      aria-describedby={hint}
       aria-busy={loading || undefined}
     >
       <span className="flex items-center gap-1.5 text-sm font-semibold text-navy-2">
@@ -254,6 +265,7 @@ export function KpiTile(props: { label: string; value: number | null; caption: s
         </span>
       )}
       <span className="text-xs leading-4 text-navy-3">{props.caption}</span>
+      <span id={hint} hidden>{loading ? 'Loading. Opens the list.' : 'Opens the list.'}</span>
     </button>
   );
 }
@@ -301,7 +313,8 @@ export function BarList(props: { items: BarItem[]; noun: [string, string]; onDri
                   className="grid min-h-[30px] w-full cursor-pointer grid-cols-[var(--bar-label,190px)_minmax(0,1fr)] items-center gap-x-3 rounded-md border-0 bg-transparent px-1.5 text-left text-[length:inherit] text-inherit hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring narrow:grid-cols-[minmax(0,44%)_minmax(0,1fr)] narrow:gap-x-2"
                   onClick={() => props.onDrill?.(item)}
                 >
-                  <span className="truncate text-sm text-navy narrow:py-[3px] narrow:leading-[18px] narrow:whitespace-normal">{item.label}</span>
+                  {/* The whole label at every width (wave 5): a long name wraps onto a second line, never an ellipsis. */}
+                  <span className="py-[3px] text-sm leading-[18px] [overflow-wrap:break-word] text-navy">{keepIds(item.label)}</span>
                   <span className="flex h-[22px] min-w-0 items-center gap-2 border-l border-line-strong">
                     <span
                       className={cn('h-3.5 min-w-[3px] shrink-0 rounded-r', item.muted ? 'bg-bar-muted' : 'bg-primary')}

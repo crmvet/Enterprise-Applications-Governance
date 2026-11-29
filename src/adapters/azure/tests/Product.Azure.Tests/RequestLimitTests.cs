@@ -212,6 +212,8 @@ public sealed class RequestLimitTests
     [InlineData("/api/deployments", "/mcp", RequestLimitGroup.Record)]
     [InlineData("/API/Deployments/Corrections/", "/mcp", RequestLimitGroup.Record)]
     [InlineData("/api/deploymentsx", "/mcp", RequestLimitGroup.Api)]
+    [InlineData("/api/change-authorizations", "/mcp", RequestLimitGroup.Record)]
+    [InlineData("/api/change_authorizations", "/mcp", RequestLimitGroup.Api)]
     [InlineData("/api/me", "/mcp", RequestLimitGroup.Api)]
     [InlineData("/api/find_applications", "/mcp", RequestLimitGroup.Api)]
     [InlineData("/engine/v1/approval-runner/claims", "/mcp", RequestLimitGroup.Approval)]

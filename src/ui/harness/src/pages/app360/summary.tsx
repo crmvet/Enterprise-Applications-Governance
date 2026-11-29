@@ -6,6 +6,7 @@ import type { MouseEvent } from 'react';
 import { recordHref } from '../../app/links';
 import { navigate } from '../../app/navigation';
 import { LinkButton } from '../../components/blocks';
+import { SentBackAlert } from '../../components/sentBack';
 import { AiMark } from '../../components/stamps';
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
@@ -87,6 +88,9 @@ function DraftBannerBody() {
   const ownership = ctx.appDecisions.find(d => d.decisionType.key === 'ownership' && d.status.meaning === 'proposed') ?? null;
   const href = ownership ? recordHref(ownership.recordUrl) : null;
   return (
+    <>
+    {/* Wave 5: the last ownership decision was rejected; the draft stays a draft, and its creator proposes the owners again. */}
+    {!ownership && <SentBackAlert sentBack={app.sentBack} kind="application-draft" className="mb-4 narrow:mb-3" />}
     <Alert variant="info" className="mb-4 narrow:mb-3">
       <FilePen aria-hidden />
       <AlertTitle>A draft application</AlertTitle>
@@ -104,6 +108,7 @@ function DraftBannerBody() {
         </div>
       </AlertDescription>
     </Alert>
+    </>
   );
 }
 

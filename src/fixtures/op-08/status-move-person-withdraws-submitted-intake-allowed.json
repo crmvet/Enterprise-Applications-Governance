@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-person-withdraws-submitted-intake-allowed",
+  "description": "The requester withdraws a submitted intake request (withdraw_record). A caller may move a submitted or in-progress request to withdrawn.",
+  "tags": [
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "intake-request",
+    "operation": "update",
+    "rowId": "fixture-intake-5",
+    "after": {
+      "status": "intake-withdrawn"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "submitted",
+      "requester": "fixture-person-1",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "statusMeaning": "withdrawn"
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

@@ -5,7 +5,8 @@
 // The checks that decide whether an action shows are the page's best reading of the Tool Policy and the engine's
 // guards. They only hide what the engine would refuse anyway; the engine still checks every write.
 import type { CompleteReviewInput, DecisionLogItem, DirectoryState, EvidenceInput, IsoDate, OwnerAssignmentItem, PrincipalRef, ProposeOwnerChangeInput, RecordOwnerLeaveInput, ReviewItem, SaveDecisionProposalInput, SaveLinkInput, SubmitRecordInput } from '../../data/contracts';
-import { daysBetween, externalHref } from '../../data/format';
+import { daysBetween, externalHref, fmtDate } from '../../data/format';
+import { NEVER_MOVES } from '../../data/meanings';
 
 // ---------- who the signed-in person is (whoami) ----------
 
@@ -59,6 +60,62 @@ export function canRecordLeave(me: WhoAmI | null, personObjectId: string, person
   return false;
 }
 
+// Wave 5: a leave counts only when the leaving person or a platform admin recorded or confirmed it, as a
+// person. Either of them confirms a leave someone else reported with the same Record a leave sheet; an AI client never
+// does (the engine records an AI client's leave as reported).
+export function canConfirmLeave(me: WhoAmI | null, personObjectId: string): boolean {
+  if (!me || !mayCall(me, 'record_owner_leave') || me.actorKind !== 'person') return false;
+  return sameId(me.principal.objectId, personObjectId) || holdsRole(me, 'platform-admin');
+}
+
+// What a recorded leave does to the open approvals that wait only on the person, in words (P08). Never shown on a
+// decision or a card: there the words are "can no longer answer", never the date. Each says what never moves, as P08
+// step 3 and the engine's own answer do (NEVER_MOVES, in data/meanings.ts).
+export function leaveMoveText(holder: { leavesOn: IsoDate | null; leaveConfirmed?: boolean | null; directoryState?: DirectoryState | null }, today: IsoDate): string | null {
+  if (holder.directoryState === 'disabled' || holder.directoryState === 'deleted') {
+    return `The account is off, so open approvals that wait only on them move to someone who can answer when the owner check or the daily check runs. ${NEVER_MOVES}`;
+  }
+  if (!holder.leavesOn) return null;
+  if (holder.leaveConfirmed === false) return 'The leave is reported, not confirmed: nothing moves and nobody is refused until the leaving person or a platform admin confirms it.';
+  return holder.leavesOn <= today
+    ? `The leave has begun, so open approvals that wait only on them move to the deputy or another holder who can answer. ${NEVER_MOVES} Nothing is approved by this.`
+    : `Open approvals that wait only on them move on ${fmtDate(holder.leavesOn)}, to the deputy or another holder who can answer. ${NEVER_MOVES}`;
+}
+
+// The person page's Leave and account note (QA of wave 5): what a leave does to the open approvals, in the
+// words of the leavers list (P08). Never the date or the cause. dateShown false: the viewer is not shown a leave date
+// (wave 5 verify round), so the note is the same on every person's page and says nothing about this person; it names
+// who is shown the date first.
+export function personLeaveNote(self: boolean, dateShown = true): string {
+  return (dateShown ? '' : 'A leave date is shown only to the person and to platform admins. ')
+    + `From the leave date, open approvals that wait only on ${self ? 'you' : 'them'} are asked again of the deputy or another holder who can answer. ${NEVER_MOVES} `
+    + `A leave someone else reports counts once ${self ? 'you' : 'the person'} or a platform admin ${self ? 'confirm' : 'confirms'} it. `
+    + 'Each owner role still needs a successor, through an ownership decision.';
+}
+
+// True when the person can no longer act: their confirmed leave date has come, or the account is disabled or deleted.
+export function leaveHasBegun(holder: { leavesOn: IsoDate | null; leaveConfirmed?: boolean | null; directoryState?: DirectoryState | null } | null, today: IsoDate): boolean {
+  if (!holder) return false;
+  if (holder.directoryState === 'disabled' || holder.directoryState === 'deleted') return true;
+  return !!holder.leavesOn && holder.leaveConfirmed !== false && holder.leavesOn <= today;
+}
+
+// Whether the person can no longer act, as far as the viewer is shown (wave 5 verify round). The server sends a leave
+// date only to the person and to a platform admin (dateShown), so for anyone else a leave that has begun looks like no
+// leave: the answer is null, unknown, unless the account is off, which every reader is shown.
+export function leaveBegunShown(holder: Parameters<typeof leaveHasBegun>[0], today: IsoDate, dateShown: boolean): boolean | null {
+  if (leaveHasBegun(holder, today)) return true;
+  return dateShown ? false : null;
+}
+
+// The caption of the person page's approvals figure: what would happen before a leave counts, what happens once it has
+// begun. begun null (leaveBegunShown): the viewer is not shown whether a leave has begun, so the caption says only what
+// holds either way: the requests ask the person's roles.
+export function roleApprovalsCaption(self: boolean, begun: boolean | null): string {
+  if (begun !== false) return self ? 'Pending, asking your roles' : 'Pending, asking their roles';
+  return self ? 'Pending, would move if you leave' : 'Pending, would move if they leave';
+}
+
 // ---------- owner assignments by person ----------
 
 export type LeaveReason = 'leaves' | 'disabled' | 'deleted';
@@ -83,6 +140,8 @@ export interface PersonGroup {
   roleKeys: string[];
   directoryState: DirectoryState | null;
   leavesOn: IsoDate | null;
+  // Wave 5: false for a leave reported, not confirmed; null when no leave is shown or the server does not say.
+  leaveConfirmed: boolean | null;
   leaveReason: LeaveReason | null;
   // The pending approvals that ask the owner roles the person holds (would move if they leave).
   pendingApprovals: number;
@@ -103,6 +162,7 @@ export function groupByPerson(items: OwnerAssignmentItem[]): PersonGroup[] {
         roleKeys: [],
         directoryState: a.holder.directoryState,
         leavesOn: a.holder.leavesOn,
+        leaveConfirmed: a.holder.leaveConfirmed ?? null,
         leaveReason: leaveReason(a.holder),
         pendingApprovals: 0,
         apps: new Set<string>(),
@@ -234,6 +294,25 @@ export function triggerText(trigger: ReviewItem['trigger']): string {
     default:
       return 'Not recorded';
   }
+}
+
+// Why a review opened, as one sentence with no final period, so a line can add its own: for a review the configured
+// trigger opened (wave 5, document 23 P04 step 1), the engine's words with the question and the answer ("Opened by the
+// rules: Sensitive data: Restricted"); else the trigger in words. A server before wave 5 sends no openedBy, and the
+// trigger alone is shown.
+export function openedText(review: Pick<ReviewItem, 'trigger' | 'openedBy'>): string {
+  const words = review.trigger === 'tier-answer-trigger' ? review.openedBy?.words?.trim() : undefined;
+  return words ? words.replace(/\.+$/, '') : triggerText(review.trigger);
+}
+
+// The review's own description, unless it only repeats the words of the trigger that opened it: the engine writes
+// "Opened by the rules: <question>: <answer>." as the Description of a review it opens, and the page shows those words
+// once, under "Why it opened".
+export function descriptionToShow(review: Pick<ReviewItem, 'trigger' | 'openedBy'> & { description: string | null }): string | null {
+  const text = review.description?.trim();
+  if (!text) return null;
+  const words = review.trigger === 'tier-answer-trigger' ? review.openedBy?.words?.trim() : undefined;
+  return words && text === words ? null : text;
 }
 
 export interface Count {

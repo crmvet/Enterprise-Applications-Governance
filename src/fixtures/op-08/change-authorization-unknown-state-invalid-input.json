@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-unknown-state-invalid-input",
+  "description": "The step reports the state approved, which is not one of authorized, not-authorized and cancelled, so the write is invalid input.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-change-tool-1",
+      "principalKind": "service-principal",
+      "actorKind": "pipeline",
+      "roleKeys": [
+        "authorization-reporter"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Change tool report: authorized",
+      "evidenceLevel": "as-reported",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "itsm-step",
+      "authorizationState": "approved",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "change-manager"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "invalid-input",
+    "reasons": [
+      {
+        "code": "input.contract-value-unknown",
+        "severity": "error",
+        "ref": "authorizationState"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

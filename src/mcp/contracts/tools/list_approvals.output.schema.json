@@ -412,6 +412,18 @@
                     "type": "null"
                   }
                 ]
+              },
+              "askedPeople": {
+                "$ref": "../common.schema.json#/$defs/askedPeople"
+              },
+              "movedFrom": {
+                "$ref": "../common.schema.json#/$defs/movedFrom"
+              },
+              "movedTo": {
+                "$ref": "../common.schema.json#/$defs/movedTo"
+              },
+              "nobodyCanAnswer": {
+                "$ref": "../common.schema.json#/$defs/nobodyCanAnswer"
               }
             },
             "additionalProperties": false

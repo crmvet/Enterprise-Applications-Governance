@@ -99,6 +99,30 @@ public sealed class DueStateRefreshTests
         Assert.Contains(h.Store.Rows("audit-entry"), a => a.Text("operation") == EngineRuntime.DueStateRefreshedOperation && a.Text("rowId") == decision);
     }
 
+    // P08 step 2: only people who can act are told. The business owner's confirmed leave has begun, so the request asks the
+    // deputy business owner, and its reminder goes to the deputy, never to the owner who left.
+    [Fact]
+    public void RemindersForAHolderWhoCannotActGoToTheDeputy()
+    {
+        Harness h = Harness.Create();
+        h.Store.Seed("owner-assignment", "{\"businessApplication\":\"" + h.ApplicationId + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Harness.Person3 + "\",\"isDeputy\":true,\"startOn\":\"2026-01-05\"}");
+        StoredRow leaver = h.Store.Rows("principal-reference").Single(r => Harness.Text(r, "entraObjectId") == Harness.Person1);
+        h.Store.Tamper("principal-reference", leaver.Id, JsonTreeNode.CreateObject(leaver.Columns.Members
+            .Where(m => m.Key != "leavesOn" && m.Key != "leaveReportedBy" && m.Key != "leaveConfirmedBy")
+            .Concat(CanonicalJson.Parse("{\"leavesOn\":\"2026-11-22\",\"leaveReportedBy\":\"" + Harness.Person2 + "\",\"leaveConfirmedBy\":\"" + Harness.Person2 + "\"}").Members)));
+        string decision = Harness.Ok(h.Runtime.Write(Harness.PersonTwo, WriteCommand.Create("decision",
+            "{\"decisionType\":\"risk-acceptance\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Accept the fixture risk\",\"status\":\"decision-proposed\"}"))).RowId!;
+        string record = Assert.Single(RuntimeJsonTestHelpers.Strings(Harness.Ok(h.Runtime.RequestApprovals(Harness.PersonTwo, decision)).Payload, "approvalRecordIds"));
+
+        h.Clock.Advance(TimeSpan.FromDays(2));
+        RuntimeOutcome day2 = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+        JsonTreeNode remind = Assert.Single(Notices(day2));
+        Assert.Equal(record, RuntimeJsonTestHelpers.Text(remind, "rowId"));
+        Assert.Equal(new[] { Harness.Person3 }, RuntimeJsonTestHelpers.Strings(Member(remind, "to"), "principalIds"));
+        Assert.True(RuntimeJsonTestHelpers.Flag(Member(remind, "to"), "toDeputies"));
+        Assert.Equal("pending", h.Row("approval-record", record).Text("outcomeMeaning"));
+    }
+
     [Fact]
     public void ACurrentDocumentPastItsStaleOnBecomesStaleAndAFlagTellsTheOwnersOnce()
     {
@@ -124,6 +148,55 @@ public sealed class DueStateRefreshTests
         Assert.Equal(0, Count(again, "documentsStale"));
     }
 
+    // The refresh's keys are the engine's own (settle 3 of fix round 3): "due-state|" and the item. A caller who sends one
+    // first, as an AI client's clientRequestId, as a table write's key, or as the key of an engine API call, is refused as
+    // malformed input and nothing is written. The run then still opens the next review and sends the flag notice, each
+    // under its own key. Reason: a caller who took the overdue notice's key first meant that notice was never sent, and
+    // one who took the opened review's key stopped that cadence review on every run.
+    [Fact]
+    public void AKeyInTheRefreshsOwnFormIsRefusedAndTheRunStillOpensAndSends()
+    {
+        Harness h = Harness.Create();
+        string done = h.Store.Seed("review", "{\"businessApplication\":\"" + h.ApplicationId + "\",\"reviewType\":\"owner-check\",\"status\":\"review-done\",\"statusMeaning\":\"done\","
+            + "\"trigger\":\"cadence\",\"dueOn\":\"2025-11-20\",\"doneOn\":\"2025-11-22\",\"reviewer\":\"" + Harness.Person1 + "\",\"nextDueOn\":\"2026-11-22\",\"recordNumber\":\"REV-0001\"}");
+        string deployment = h.Store.Seed("deployment-record", "{\"businessApplication\":\"" + h.ApplicationId + "\",\"deploymentTarget\":\"" + h.TargetId + "\",\"finishedOn\":\"2026-11-21T10:00:00Z\","
+            + "\"gateLevelApplied\":\"flag\",\"isOutsideWindow\":true,\"isOtherPath\":false,\"isMissingApproval\":false,\"isAiOnlyCodeApproval\":false}");
+        string openKey = EngineRuntime.DueStateKeyPrefix + "open-review|" + done + "|2026-11-22";
+        string flagKey = EngineRuntime.DueStateKeyPrefix + "flag|deployment-record|" + deployment;
+        string overdueKey = EngineRuntime.DueStateKeyPrefix + "overdue|review|" + done;
+        const string draft = "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Squat\",\"need\":\"Squat need\"}";
+        string decision = h.IntakeDecision(tierTwo: true);
+        string dump = h.Store.Dump();
+
+        RuntimeOutcome composed = h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("save_intake_draft", CanonicalJson.Parse("{\"title\":\"Squat\"}")) { IdempotencyKey = openKey }, call =>
+            RuntimeJsonTestHelpers.Object(("recordId", JsonTreeNode.FromString(call.Write(WriteCommand.Create("intake-request", draft)).RowId))));
+        RuntimeOutcome write = h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", draft, flagKey));
+        RuntimeOutcome api = h.Runtime.RequestApprovals(Harness.PersonOne, decision, overdueKey);
+        foreach (RuntimeOutcome refused in new[] { composed, write, api })
+        {
+            Assert.Equal(Core.Operations.OperationOutcomes.InvalidInput, refused.Outcome);
+            Assert.True(refused.HasReason(ReasonCodes.InputMalformed), refused.ToString());
+        }
+
+        // Each refusal names the field that carried the key: a composed call's clientRequestId, the idempotencyKey of a
+        // table write and of an engine API call.
+        Assert.Equal(EngineRuntime.ClientRequestIdField, Assert.Single(composed.Reasons, r => r.Code == ReasonCodes.InputMalformed).Ref);
+        Assert.Equal(EngineRuntime.IdempotencyKeyField, Assert.Single(write.Reasons, r => r.Code == ReasonCodes.InputMalformed).Ref);
+        Assert.Equal(EngineRuntime.IdempotencyKeyField, Assert.Single(api.Reasons, r => r.Code == ReasonCodes.InputMalformed).Ref);
+
+        Assert.Equal(dump, h.Store.Dump());
+
+        RuntimeOutcome run = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+
+        Assert.Equal(1, Count(run, "reviewsOpened"));
+        Assert.Contains(Notices(run), n => RuntimeJsonTestHelpers.Text(n, "notice") == "flag" && RuntimeJsonTestHelpers.Text(n, "rowId") == deployment);
+        foreach (string key in new[] { openKey, flagKey })
+        {
+            StoredRow entry = Assert.Single(h.Store.Rows("audit-entry"), a => a.Text("requestKey") == key);
+            Assert.Equal("engine", entry.Text("actorKind"));
+        }
+    }
+
     [Fact]
     public void OnlyTheEngineOrAPlatformAdminRunsItAndADryRunWritesNothing()
     {
@@ -147,6 +220,52 @@ public sealed class DueStateRefreshTests
         Assert.Equal(Harness.Person2, opened.Text("onBehalfOf"));
         StoredRow runEntry = h.Store.Rows("audit-entry").Single(a => a.Text("operation") == EngineRuntime.DueStateRunOperation);
         Assert.Equal(Harness.Person2, runEntry.Text("actor"));
+    }
+
+    // A store from an earlier build holds requests left submitted under their rejected submit decision, with nothing
+    // sent back. The refresh, running as the engine, sends each back with the planner the rejection uses: the intake and
+    // the change go back to draft, the configuration draft is discarded with the reason rejected, one subject-returned
+    // Audit Entry each. A request whose decision is still proposed is never touched, and a second run writes nothing
+    // (document 25, B25-26).
+    [Fact]
+    public void TheRefreshSendsBackRecordsAnEarlierBuildLeftUnderARejectedDecision()
+    {
+        Harness h = Harness.Create();
+        string intakeDecision = h.Store.Seed("decision", "{\"decisionType\":\"intake\",\"subjectKind\":\"intake-request\",\"subjectIntakeRequest\":\"fixture-intake-old\",\"outcome\":\"accept\","
+            + "\"status\":\"decision-rejected\",\"statusMeaning\":\"rejected\",\"decidedOn\":\"2026-11-20T09:00:00Z\",\"configurationSetVersion\":1}");
+        h.Store.Seed("intake-request", "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Old intake\",\"need\":\"Old need\",\"status\":\"intake-submitted\",\"statusMeaning\":\"submitted\","
+            + "\"triageDecision\":\"" + intakeDecision + "\",\"configurationSetVersion\":1}", "fixture-intake-old");
+        string changeDecision = h.Store.Seed("decision", "{\"decisionType\":\"change-authorization\",\"subjectKind\":\"change-request\",\"subjectChangeRequest\":\"fixture-change-old\",\"subjectApplication\":\"" + h.ApplicationId + "\","
+            + "\"outcome\":\"authorize\",\"status\":\"decision-rejected\",\"statusMeaning\":\"rejected\",\"decidedOn\":\"2026-11-20T09:00:00Z\",\"configurationSetVersion\":1}");
+        h.Store.Seed("change-request", "{\"title\":\"Old change\",\"businessApplication\":\"" + h.ApplicationId + "\",\"changeType\":\"normal\",\"status\":\"change-submitted\",\"statusMeaning\":\"submitted\","
+            + "\"authorizationDecision\":\"" + changeDecision + "\",\"createdByPrincipal\":\"" + Harness.Person1 + "\",\"configurationSetVersion\":1}", "fixture-change-old");
+        string draftDecision = h.Store.Seed("decision", "{\"decisionType\":\"configuration-change\",\"subjectKind\":\"configuration-draft\",\"subjectConfigurationDraft\":\"fixture-draft-old\","
+            + "\"status\":\"decision-rejected\",\"statusMeaning\":\"rejected\",\"decidedOn\":\"2026-11-20T09:00:00Z\",\"configurationSetVersion\":1}");
+        h.Store.Seed("configuration-draft", "{\"draftStatus\":\"submitted\",\"changeDecision\":\"" + draftDecision + "\",\"instructedBy\":\"" + Harness.Person1 + "\",\"baseVersionNumber\":1}", "fixture-draft-old");
+        string proposed = h.Store.Seed("decision", "{\"decisionType\":\"intake\",\"subjectKind\":\"intake-request\",\"subjectIntakeRequest\":\"fixture-intake-open\",\"outcome\":\"accept\","
+            + "\"status\":\"decision-proposed\",\"statusMeaning\":\"proposed\",\"configurationSetVersion\":1}");
+        h.Store.Seed("intake-request", "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Open intake\",\"need\":\"Open need\",\"status\":\"intake-submitted\",\"statusMeaning\":\"submitted\","
+            + "\"triageDecision\":\"" + proposed + "\",\"configurationSetVersion\":1}", "fixture-intake-open");
+
+        RuntimeOutcome run = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+
+        Assert.Equal("draft", Harness.Text(h.Row("intake-request", "fixture-intake-old"), "statusMeaning"));
+        Assert.Equal("engine", Harness.Text(h.Row("intake-request", "fixture-intake-old"), "performedByActorKind"));
+        Assert.Equal("draft", Harness.Text(h.Row("change-request", "fixture-change-old"), "statusMeaning"));
+        StoredRow draft = h.Row("configuration-draft", "fixture-draft-old");
+        Assert.Equal("discarded", Harness.Text(draft, "draftStatus"));
+        Assert.Equal("rejected", Harness.Text(draft, "discardReason"));
+        Assert.Equal("submitted", Harness.Text(h.Row("intake-request", "fixture-intake-open"), "statusMeaning"));
+        Assert.Equal(3, h.Store.Rows("audit-entry").Count(a => Harness.Text(a, "operation") == "subject-returned"));
+        JsonTreeNode? returned = RuntimeJsonTestHelpers.Member(run.Payload, "subjectsReturned");
+        Assert.Equal(new[] { changeDecision, draftDecision, intakeDecision }.OrderBy(d => d, StringComparer.Ordinal), returned!.Items.Select(r => RuntimeJsonTestHelpers.Text(r, "decisionId")!).OrderBy(d => d, StringComparer.Ordinal));
+        Assert.Contains(h.Store.Rows("audit-entry"), a => a.Text("operation") == EngineRuntime.DueStateRunOperation);
+
+        // A second run finds nothing left to send back and writes nothing.
+        int audits = h.Store.Rows("audit-entry").Count;
+        RuntimeOutcome again = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+        Assert.Empty(RuntimeJsonTestHelpers.Member(again.Payload, "subjectsReturned")!.Items);
+        Assert.Equal(audits, h.Store.Rows("audit-entry").Count);
     }
 
     private static int Count(RuntimeOutcome outcome, string name)

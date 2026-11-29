@@ -72,8 +72,10 @@ export function Portfolios() {
   const totals = dataOf(list) ? portfolioTotals(items.filter(i => i.isActive)) : null;
   // The register-wide owner gap count is the server's one count (document 24, B24-17), the number the Overview shows for
   // all portfolios and the Owners page lists: it also holds the applications in no portfolio, which no row adds up.
+  // The tile shows that count only. When its read fails the tile says "Not read": the portfolio totals leave out the
+  // applications in no portfolio, so they never stand in under a caption that says "across the register" (fix round 3).
   const summary = useTool('get_portfolio_summary', { groupBy: 'portfolio' });
-  const allGaps = dataOf(summary)?.ownerGaps ?? totals?.ownerGaps ?? null;
+  const allGaps = dataOf(summary)?.ownerGaps ?? null;
   const isAdmin = session.hasRole('platform-admin');
   const canCreate = session.can('save_portfolio') && isAdmin;
   const all = drills();
@@ -90,7 +92,7 @@ export function Portfolios() {
 
       <div className={kpiRowClass4} role="group" aria-label="Key figures">
         <KpiTile label="Applications" value={totals?.applications ?? null} failed={readFailed(list)} caption="Registered and draft, in every portfolio" onClick={() => navigate(all.applications)} />
-        <KpiTile label="Owner gaps" value={allGaps} failed={readFailed(summary) && readFailed(list)} caption="Owner roles with no holder, no deputy, or a holder whose account is off, across the register" attention={!!allGaps} onClick={() => navigate(all.gaps)} />
+        <KpiTile label="Owner gaps" value={allGaps} failed={readFailed(summary)} caption="Owner roles with no holder, no deputy, or a holder whose account is off, across the register" attention={!!allGaps} onClick={() => navigate(all.gaps)} />
         <KpiTile label="Reviews overdue" value={totals?.reviewsOverdue ?? null} failed={readFailed(list)} caption="Due, past the due date" attention={!!totals?.reviewsOverdue} onClick={() => navigate(all.overdue)} />
         <KpiTile label="Open decisions" value={totals?.openDecisions ?? null} failed={readFailed(list)} caption="Proposed, not decided yet" onClick={() => navigate(all.decisions)} />
       </div>

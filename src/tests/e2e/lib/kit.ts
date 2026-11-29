@@ -1,6 +1,7 @@
 // The demo kit's rehearsal aids, for the steps that need a state a live demo cannot reach in its order: a failed
-// approval card ("demo local fail-card"). A local run only, with the kit's folder of the server (E2E_KIT_FOLDER, or
-// run.mjs --kit-folder). The kit edits that folder's SQLite store directly and refuses any other install
+// approval card ("demo local fail-card"), and the change tool's report of a change in linked mode ("demo local
+// itsm-report", which posts through the record endpoint as the change tool's workload). A local run only, with the
+// kit's folder of the server (E2E_KIT_FOLDER, or run.mjs --kit-folder). The kit refuses any other install
 // (src/demo/kit/lib/rehearse.mjs). From Windows the kit runs itself in WSL, where the store is.
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';

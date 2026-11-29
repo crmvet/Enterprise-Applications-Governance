@@ -17,7 +17,8 @@
     "The data taxonomy (D-37, settled by D-41, question 4) adds the human role data-governance-lead: it appoints the owners of top-level data domains, keeps data locations and mappings, and sees every data gap. It reads what any role reads; it may propose an owner change (the engine still checks the owner relation for an application, and the data domain subject comes with the data tools); and, like the data owner, it may propose, submit and withdraw a decision and save a link. The data tools of docs/architecture/data-taxonomy.md, numbered 76 to 86, bring their own rows.",
     "Tools 87 to 94 (document 24, B24-18): list-configuration-changes, get-configuration-draft, get-role-access and list-guidelines are reads of configuration rows, which all roles read; get-measures and list-agents are reads for any role; get-admin-status is for the platform admin, the configuration admin and the auditor; request-security-review writes a review request as request-architecture-review does (WORKING DEFAULT, open design question 9: aiMaySubmit is yes for review requests).",
     "Tools 97 and 98 (document 24, B24-21): list-data-uses and list-data-mappings are reads of the data rows across domains, for any role, Max AI State read-only, like get-data-domain.",
-    "Tools 99 to 102 (document 24, B24-22): import-data-taxonomy writes a configuration draft like propose-configuration-change (configuration-admin, Max AI State candidate); renew-approval-request and retry-approval-card are served only to a person, so their maxAiState is read-only, and the engine checks the proposer or platform admin for the first; get-demo-freshness is a read for any role, served only on a demo install."
+    "Tools 99 to 102 (document 24, B24-22): import-data-taxonomy writes a configuration draft like propose-configuration-change (configuration-admin, Max AI State candidate); renew-approval-request and retry-approval-card are served only to a person, so their maxAiState is read-only, and the engine checks the proposer or platform admin for the first; get-demo-freshness is a read for any role, served only on a demo install.",
+    "Tool 103 (document 23, P03 linked mode; document 25, OP-14): record-change-authorization is served only to a person, so its maxAiState is read-only: AI never attests. Its relation, change-attester, gives application-owner and change-manager: the accountable holder of change authorization (the business owner in Balanced) or the change manager. The engine checks that the person holds an attester role for the change now. The change tool's step reports through the record endpoint under a Workload Grant (C42), never through MCP."
   ],
   "entity": "tool-policy",
   "rows": [
@@ -822,6 +823,22 @@
       "description": "This change is done. Default roles: Owner of the app, change-manager. A caller without the role change-manager must also be an owner of the subject application. Served only to a person in the product's web app, never to an AI client. Only an authorized change closes, with its result.",
       "sortOrder": 64,
       "toolKey": "complete_change",
+      "toolsetKey": "change",
+      "isEnabled": true,
+      "allowedRoleKeys": [
+        "application-owner",
+        "change-manager"
+      ],
+      "requiresOwnerRole": false,
+      "maxAiState": "read-only",
+      "release": "r1"
+    },
+    {
+      "key": "record-change-authorization",
+      "label": "Record change authorization",
+      "description": "This linked change is authorized, as I attest. Default roles: A holder of an attester role for the change, change-manager. Served only to a person in the product's web app, never to an AI client: AI never attests. The engine checks that the change is in linked mode and that the person holds an attester role for it now: the accountable holder of change authorization in its scope or the change manager.",
+      "sortOrder": 103,
+      "toolKey": "record_change_authorization",
       "toolsetKey": "change",
       "isEnabled": true,
       "allowedRoleKeys": [

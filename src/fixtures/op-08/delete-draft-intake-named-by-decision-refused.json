@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "delete-draft-intake-named-by-decision-refused",
+  "description": "The requester deletes an intake request that is a draft again after a rejection sent it back. A decision names it as its Triage Decision, so it is never deleted: withdraw it instead, and the rejected decision keeps pointing at it.",
+  "tags": [
+    "return-subject",
+    "delete-policy"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "intake-request",
+    "operation": "delete",
+    "rowId": "fixture-intake-5"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "draft",
+      "triageDecision": "fixture-decision-40",
+      "requester": "fixture-person-1",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "record.delete-not-allowed",
+        "severity": "error",
+        "ref": "fixture-intake-5"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

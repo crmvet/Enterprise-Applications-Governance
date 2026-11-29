@@ -126,7 +126,13 @@ public sealed partial class EngineRuntime
             : null;
         string? reviewApp = reviewOutcome == null ? null : RuntimeJson.Text(spec.After, "businessApplication") ?? before?.Text("businessApplication");
         string? reviewType = reviewOutcome == null ? null : RuntimeJson.Text(spec.After, "reviewType") ?? before?.Text("reviewType");
-        FactSet facts = FactSet.Run(tx, f => WriteFactsPlan(f, spec, snapshot, configurationRow, bindingGroup, approver, reviewOutcome, reviewApp, reviewType));
+
+        // A delete of an Affected Application: its change request, whose draft state and creator the guard reads (O12;
+        // document 25, B25-26).
+        string? parentId = spec.Entity == "affected-application" && spec.Operation == WriteOperation.Delete ? before?.Text("changeRequest") : null;
+        // A caller's keyed write: the key as sent and the caller's own form of it (G-15 per caller, OwnPriorRequest).
+        string? callerKey = spec.IdempotencyKey == null || spec.Nested ? null : CallerKey(call.Actor, spec.IdempotencyKey);
+        FactSet facts = FactSet.Run(tx, f => WriteFactsPlan(f, spec, snapshot, configurationRow, bindingGroup, approver, reviewOutcome, reviewApp, reviewType, parentId, callerKey));
         call.FactRounds += facts.Rounds;
 
         ConfigurationSetKind? setKind = null;
@@ -142,7 +148,16 @@ public sealed partial class EngineRuntime
         }
 
         PrincipalKind? bindingKind = EngineContract.PrincipalKinds.TryParse(facts.One("binding-principal")?.Text("principalKind"), out PrincipalKind kind) ? kind : null;
-        StoredRow? prior = facts.One("prior-request");
+        // G-15 per caller (security review of wave 5; fix round 3): only this caller's own prior request is replayed, and a
+        // key another caller holds is recorded under this caller's own form of it (recordKey), so it never blocks them.
+        string? recordKey = null;
+        StoredRow? prior = null;
+        if (callerKey != null)
+        {
+            prior = OwnPriorRequest(call, facts, spec.IdempotencyKey!, callerKey, IdempotencyKeyField, out string resolved);
+            recordKey = resolved;
+        }
+
         PrincipalReferenceFact? approverReference = approver == null ? null : ApproverReference(facts, approver);
         StoredRow? outcomeRow = facts.One("review-outcome");
         // Security review 2026-11-24 (document 25, B25-15): another done review that names the same decision, and the start
@@ -182,7 +197,11 @@ public sealed partial class EngineRuntime
             spec.Nested ? null : spec.ApprovalAnswer,
             spec.Subject,
             reviewOutcomeFact,
-            spec.Nested && spec.Entity != "decision" ? null : DataWriteFactsOf(call, spec, before));
+            spec.Nested && spec.Entity != "decision" ? null : DataWriteFactsOf(call, spec, before),
+            RowFact(facts.One("parent")),
+            spec.Nested ? null : spec.ChangeAuthorization,
+            spec.Nested ? spec.DraftReason : null,
+            ApplicationModeOf(call, snapshot, spec));
 
         EvaluationContext context = call.Context(snapshot, spec.Nested);
         EvaluationResult<WritePlan?> result = WriteGuardOperation.Evaluate(snapshot.Snapshot, context, request);
@@ -209,8 +228,9 @@ public sealed partial class EngineRuntime
         }
         else
         {
-            // A change the accepted decision proposed and the engine skipped is the caller's to see (document 25, B25-8).
-            call.AddReasons(result.Reasons.Where(r => r.Code == ReasonCodes.SubjectChangeSkipped));
+            // A change the accepted decision proposed and the engine skipped is the caller's to see (document 25, B25-8), and
+            // so is a review type a tier answer names that the configured trigger could not open (B25-26).
+            call.AddReasons(result.Reasons.Where(r => r.Code == ReasonCodes.SubjectChangeSkipped || r.Code == ReasonCodes.ReviewTriggerSkipped));
         }
 
         WritePlan plan = result.Payload!;
@@ -270,7 +290,9 @@ public sealed partial class EngineRuntime
             PlannedEffect planned = effect;
             if (!requestRecorded && spec.IdempotencyKey != null && !spec.Nested && effect.Kind == EffectKind.WriteAuditEntry)
             {
-                planned = new PlannedEffect(effect.Kind, effect.Entity, effect.Operation, effect.RowId, effect.Key, RuntimeJson.With(effect.Columns, "requestHash", JsonTreeNode.FromString(plan.RequestHash)));
+                // The Audit Entry records the key this caller holds: the key as sent, or their own form of it (recordKey).
+                JsonTreeNode recorded = RuntimeJson.With(RuntimeJson.With(effect.Columns, "requestHash", JsonTreeNode.FromString(plan.RequestHash)), "requestKey", JsonTreeNode.FromString(recordKey ?? spec.IdempotencyKey));
+                planned = new PlannedEffect(effect.Kind, effect.Entity, effect.Operation, effect.RowId, effect.Key, recorded);
                 requestRecorded = true;
             }
 
@@ -279,19 +301,22 @@ public sealed partial class EngineRuntime
 
         if (!requestRecorded && spec.IdempotencyKey != null && !spec.Nested)
         {
-            WriteAudit(call, snapshot, SnapshotReadName(spec.Entity), rowId, "request-recorded", RuntimeJson.Empty, spec.IdempotencyKey, plan.RequestHash);
+            WriteAudit(call, snapshot, SnapshotReadName(spec.Entity), rowId, "request-recorded", RuntimeJson.Empty, recordKey ?? spec.IdempotencyKey, plan.RequestHash);
         }
 
         return new WriteStep(rowId, spec.Operation == WriteOperation.Create, false, false, plan);
     }
 
-    private static IEnumerable<FactPlan> WriteFactsPlan(FactSet facts, WriteSpec spec, CompiledSnapshot snapshot, bool configurationRow, string? bindingGroup, string? approver, string? reviewOutcome, string? reviewApp, string? reviewType)
+    private static IEnumerable<FactPlan> WriteFactsPlan(FactSet facts, WriteSpec spec, CompiledSnapshot snapshot, bool configurationRow, string? bindingGroup, string? approver, string? reviewOutcome, string? reviewApp, string? reviewType, string? parentId, string? callerKey)
     {
         bool needsSet = (configurationRow && spec.Entity != "configuration-set") || spec.Entity == "configuration-set-version";
+        FactQuery[]? priorRequests = callerKey == null ? null : PriorRequestQueries(spec.IdempotencyKey!, callerKey);
         yield return FactPlan.Of(
+            parentId == null ? null : FactQuery.ById("parent", "change-request", parentId),
             needsSet ? FactQuery.ByKey("set", "configuration-set", snapshot.ConfigurationSetKey) : null,
             bindingGroup == null ? null : FactQuery.Where("binding-principal", RowQuery.For("principal-reference").Where("entraObjectId", bindingGroup)),
-            spec.IdempotencyKey == null || spec.Nested ? null : FactQuery.Where("prior-request", RowQuery.For("audit-entry").Where("requestKey", spec.IdempotencyKey)),
+            priorRequests?[0],
+            priorRequests?[1],
             approver == null ? null : FactQuery.Where(ApproverFacts[0], RowQuery.For("principal-reference").Where("entraObjectId", approver)),
             reviewOutcome == null ? null : FactQuery.ById("review-outcome", "decision", reviewOutcome),
             reviewOutcome == null ? null : FactQuery.Where("review-outcome-users", RowQuery.For("review").Where("outcomeDecision", reviewOutcome).Where("statusMeaning", "done")),

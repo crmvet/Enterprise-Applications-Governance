@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-gate-policy-change-discards-draft-allowed",
+  "description": "A gate policy change decision is the submit decision of its configuration draft too: rejected, it discards the draft with the reason rejected.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-43",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "gate-policy-change",
+      "subjectKind": "configuration-draft",
+      "subjectConfigurationDraft": "fixture-draft-5"
+    },
+    "subject": {
+      "configurationDraft": {
+        "id": "fixture-draft-5",
+        "draftStatus": "submitted",
+        "changeDecision": "fixture-decision-43",
+        "instructedBy": "fixture-person-1"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "update-subject",
+          "entity": "Configuration Draft",
+          "operation": "update",
+          "rowId": "fixture-draft-5",
+          "columns": {
+            "draftStatus": "discarded",
+            "discardedOn": "2026-11-22T09:00:00Z",
+            "discardReason": "rejected"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-returned",
+            "entityName": "Configuration Draft",
+            "rowId": "fixture-draft-5",
+            "changedValuesJson": {
+              "basisDecision": "fixture-decision-43",
+              "changes": [
+                {
+                  "entity": "Configuration Draft",
+                  "operation": "update",
+                  "rowId": "fixture-draft-5",
+                  "columns": {
+                    "draftStatus": "discarded",
+                    "discardedOn": "2026-11-22T09:00:00Z",
+                    "discardReason": "rejected"
+                  }
+                }
+              ],
+              "returnedTo": "fixture-person-1"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

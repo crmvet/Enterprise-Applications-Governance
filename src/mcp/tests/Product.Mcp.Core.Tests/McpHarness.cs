@@ -114,6 +114,10 @@ internal sealed class McpHarness
     private static readonly Lazy<string> LazyRoot = new(FindRoot);
     private static readonly Lazy<PresetCatalog> LazyCatalog = new(() => PresetCatalog.Load(new[] { Path.Combine(Root, "config", "presets") }));
 
+    // The shipped presets plus the fictional fixture presets (fixtures/presets), such as the four-tier overlay and the
+    // two-tier preset (document 21, B21-12). Only a harness built on a fixture preset loads it; it never ships.
+    private static readonly Lazy<PresetCatalog> LazyFixtureCatalog = new(() => PresetCatalog.Load(new[] { Path.Combine(Root, "config", "presets"), Path.Combine(Root, "fixtures", "presets") }));
+
     private McpHarness(InMemoryStore store, GuidIdRecordStore records, ManualClock clock, EngineRuntime runtime, InProcessBackend backend, McpServerCore server, RecordingTelemetry telemetry, FakeDirectory directory, FakeInventory inventory, FakeOutbox outbox)
     {
         Outbox = outbox;
@@ -131,6 +135,14 @@ internal sealed class McpHarness
     public static string Root => LazyRoot.Value;
 
     public static PresetCatalog Catalog => LazyCatalog.Value;
+
+    public static PresetCatalog FixtureCatalog => LazyFixtureCatalog.Value;
+
+    // The shipped catalog for Balanced alone, and the catalog with the fixture presets for any other preset or overlay.
+    public static PresetCatalog CatalogFor(string preset, IReadOnlyCollection<string>? overlays)
+    {
+        return preset == "balanced" && (overlays == null || overlays.Count == 0) ? Catalog : FixtureCatalog;
+    }
 
     public InMemoryStore Store { get; }
 
@@ -158,21 +170,24 @@ internal sealed class McpHarness
 
     // withData adds the data world (DataWorld): a small data domain tree in version 1, the data governance lead's
     // binding, and data locations, mappings, a use and domain owners in the store (data taxonomy slice 3).
-    public static McpHarness Create(string? extraOperationsJson = null, bool withPorts = true, bool seedVersion = true, bool withData = false)
+    // preset and overlays pick the version's preset set: Balanced by default, or a fixture preset such as the four-tier
+    // overlay (overlays: fixture-four-tiers) or the two-tier preset (preset: fixture-two-tiers).
+    public static McpHarness Create(string? extraOperationsJson = null, bool withPorts = true, bool seedVersion = true, bool withData = false, string preset = "balanced", string[]? overlays = null)
     {
         var store = new InMemoryStore("mcp-fixture-store");
         var records = new GuidIdRecordStore(store);
         var clock = new ManualClock(AsOf);
+        PresetCatalog catalog = CatalogFor(preset, overlays);
         if (seedVersion)
         {
-            store.SeedVersion(Compile(1, extraOperationsJson, withData));
+            store.SeedVersion(Compile(1, extraOperationsJson, withData, preset, overlays));
         }
 
-        var runtime = new EngineRuntime(records, store, Catalog, clock: clock);
+        var runtime = new EngineRuntime(records, store, catalog, clock: clock);
         var directory = new FakeDirectory();
         var inventory = new FakeInventory();
         var outbox = new FakeOutbox();
-        var backend = new InProcessBackend(runtime, records, store, Catalog, new InMemoryRateLimitStore(), ContractSet.Embedded, new InProcessBackendOptions
+        var backend = new InProcessBackend(runtime, records, store, catalog, new InMemoryRateLimitStore(), ContractSet.Embedded, new InProcessBackendOptions
         {
             RecordUrlBase = "https://product.example.org/records",
             Directory = withPorts ? directory : null,
@@ -255,12 +270,12 @@ internal sealed class McpHarness
             .Add(TokenArchitectWeb, new MockToken(Architect, Audience, Tenant, WebApp, expires) { GroupObjectIds = new[] { ArchitectGroup } });
     }
 
-    // Balanced plus the client binding patch (and any extra draft operations), validated in activation mode on the
-    // harness date and compiled: the version activation would leave in force.
-    public static CompiledSnapshot Compile(int versionNumber, string? extraOperationsJson = null, bool withData = false)
+    // Balanced (or the preset and overlays given) plus the client binding patch (and any extra draft operations),
+    // validated in activation mode on the harness date and compiled: the version activation would leave in force.
+    public static CompiledSnapshot Compile(int versionNumber, string? extraOperationsJson = null, bool withData = false, string preset = "balanced", string[]? overlays = null)
     {
         string binding = ClientBindingOperations + (withData ? "," + Binding("data-governance-lead", DataLeadGroup) : string.Empty);
-        ContentSource source = ContentSource.Preset("balanced").WithPatch(ConfigurationPatch.FromOperations(CanonicalJson.Parse("[" + binding + "]"), PatchKind.ClientBinding, "client binding patch"));
+        ContentSource source = ContentSource.Preset(preset, overlays).WithPatch(ConfigurationPatch.FromOperations(CanonicalJson.Parse("[" + binding + "]"), PatchKind.ClientBinding, "client binding patch"));
         if (withData)
         {
             source = source.WithPatch(ConfigurationPatch.FromOperations(CanonicalJson.Parse(DataWorld.ConfigurationOperations), PatchKind.Draft, "data world"));
@@ -271,7 +286,7 @@ internal sealed class McpHarness
             source = source.WithPatch(ConfigurationPatch.FromOperations(CanonicalJson.Parse(extraOperationsJson), PatchKind.Draft, "test operations"));
         }
 
-        ValidationOutcome outcome = new ConfigurationValidator(Catalog).Validate(new ValidationRequest(
+        ValidationOutcome outcome = new ConfigurationValidator(CatalogFor(preset, overlays)).Validate(new ValidationRequest(
             source,
             ValidationMode.Activation,
             versionNumber: versionNumber,

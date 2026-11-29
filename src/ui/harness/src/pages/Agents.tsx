@@ -35,7 +35,7 @@ import { useLabels, useListValues } from '../data/labels';
 import { useConfigRows, usePagedRead, useRead } from '../data/reads';
 import { useSession } from '../data/session';
 import { filterByText } from '../data/textSearch';
-import { dataOf, type ToolState } from '../data/toolClient';
+import { dataOf, readFailed, type ToolState } from '../data/toolClient';
 import { AgentDecisionSheet, ProposeAutonomySheet, SecurityReviewSheet, type AgentRef } from './ai-audit/agentSheets';
 import {
   agentGaps,
@@ -139,8 +139,14 @@ export function Agents({ route }: { route: RouteOf<'agents'> }) {
   });
 
   const settled = list.status === 'done';
-  const countNeed = (n: AgentNeed) => (settled ? rows.filter(r => r.needs.includes(n)).length : null);
-  const autonomyWaiting = log.status === 'done' ? logItems.filter(d => d.decisionType.key === AUTONOMY_TYPE && d.status.meaning === 'proposed').length : null;
+  // A need that is worked out from the configured stages (retired, before go-live) or the go-live gate's stage is not
+  // known when that configuration read fails: its tile says "Not read", never a count of agents with no stage known
+  // (fix round 3 of wave 5: the Go-live gate tile showed 0 instead of 6).
+  const stagesFailed = stages.failed;
+  const goLiveFailed = stages.failed || gates.failed;
+  const countNeed = (n: AgentNeed, failed = false) => (settled && !failed ? rows.filter(r => r.needs.includes(n)).length : null);
+  // A failed read of the decision log says "Not read" on its tile, never 0 (wave 5 verify round).
+  const autonomyWaiting = dataOf(log) ? logItems.filter(d => d.decisionType.key === AUTONOMY_TYPE && d.status.meaning === 'proposed').length : null;
   // The flagged view lists the agents that need attention and those with a flagged-agent decision.
   const flaggedCount = settled && log.status === 'done' ? rows.filter(r => r.needs.length > 0 || r.flagged.length > 0).length : null;
 
@@ -179,11 +185,11 @@ export function Agents({ route }: { route: RouteOf<'agents'> }) {
         <>
           <div className={kpiRowClass6} role="group" aria-label="Key figures">
             <KpiTile label="Agents" value={settled ? rows.length : null} caption={text ? 'Matching the search' : 'Registered or in draft'} onClick={() => go({ view: 'register', need: undefined })} />
-            <KpiTile label="No autonomy level" value={countNeed('autonomy')} caption="None agreed yet" attention={!!countNeed('autonomy')} onClick={() => go({ view: 'register', need: 'autonomy' })} />
-            <KpiTile label="Security review" value={countNeed('security')} caption="Missing where the gate needs one, or overdue" attention={!!countNeed('security')} onClick={() => go({ view: 'register', need: 'security' })} />
+            <KpiTile label="No autonomy level" value={countNeed('autonomy', stagesFailed)} failed={stagesFailed} caption="None agreed yet" attention={!!countNeed('autonomy', stagesFailed)} onClick={() => go({ view: 'register', need: 'autonomy' })} />
+            <KpiTile label="Security review" value={countNeed('security', stagesFailed)} failed={stagesFailed} caption="Missing where the gate needs one, or overdue" attention={!!countNeed('security', stagesFailed)} onClick={() => go({ view: 'register', need: 'security' })} />
             <KpiTile label="Owner gaps" value={countNeed('owner')} caption="No holder or no deputy" attention={!!countNeed('owner')} onClick={() => go({ view: 'register', need: 'owner' })} />
-            <KpiTile label="Go-live gate" value={countNeed('go-live')} caption="Not ready, before go-live" onClick={() => go({ view: 'register', need: 'go-live' })} />
-            <KpiTile label="Autonomy decisions" value={autonomyWaiting} caption="Waiting for people to agree" onClick={() => go({ view: 'autonomy' })} />
+            <KpiTile label="Go-live gate" value={countNeed('go-live', goLiveFailed)} failed={goLiveFailed} caption="Not ready, before go-live" onClick={() => go({ view: 'register', need: 'go-live' })} />
+            <KpiTile label="Autonomy decisions" value={autonomyWaiting} failed={readFailed(log)} caption="Waiting for people to agree" onClick={() => go({ view: 'autonomy' })} />
           </div>
 
           <div className="mb-4 flex flex-col gap-3">

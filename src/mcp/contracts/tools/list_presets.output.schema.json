@@ -94,7 +94,7 @@
                     "items": {
                       "$ref": "../common.schema.json#/$defs/labelledKey"
                     },
-                    "description": "The tiers. Empty for an overlay that keeps the tiers."
+                    "description": "The active tiers, in rank order (C08 Rank). A preset may have any number of tiers. Empty for an overlay that keeps the tiers."
                   },
                   "gateLevelsByTierAndStage": {
                     "type": "array",

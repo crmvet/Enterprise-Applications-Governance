@@ -18,7 +18,7 @@ import { ListSearch, useListText } from '../components/listSearch';
 import { filterByText } from '../data/textSearch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import type { DeploymentItem, ScheduledChange } from '../data/contracts';
-import { addDays, dayKey, dayStartMs, daysBetween, fmtDate, fmtDateTime, fmtDayMonth, fmtTime, fmtTimeRange, fmtWeekday, fmtWindow, inDays, inWindowDays, plural, utcDayRange, zoneLabel } from '../data/format';
+import { addDays, dayKey, daysBetween, dayStartMs, fmtDate, fmtDateTime, fmtDayMonth, fmtTimeRangeZoned, fmtTimeZoned, fmtWeekday, fmtWindow, inDays, inWindowDays, plural, utcDayRange, zoneLabel } from '../data/format';
 import { useLabels, type Labels } from '../data/labels';
 import { activeFlags, flagHelp, flagText } from '../data/meanings';
 import { dataOf, useTool } from '../data/toolClient';
@@ -515,7 +515,7 @@ function Agenda(props: { changes: ScheduledChange[]; deployments: DeploymentItem
           lead={<span className={cn(agendaIcon, 'bg-secondary text-brand-dark')} aria-hidden><CalendarDays className="size-4.5" aria-hidden /></span>}
           primary={<a className="text-navy underline-offset-2 hover:underline" href={recordHrefOf('change-request', c.changeRequestId) ?? '#'}>{c.title}</a>}
           secondary={`${c.applicationName} to ${c.target?.label ?? 'no target yet'}`}
-          tertiary={c.windowStart && c.windowEnd ? `${fmtTimeRange(c.windowStart, c.windowEnd)} ${zoneLabel()}. ${authorizationText(c)}.` : `${authorizationText(c)}.`}
+          tertiary={c.windowStart && c.windowEnd ? `${fmtTimeRangeZoned(c.windowStart, c.windowEnd)}. ${authorizationText(c)}.` : `${authorizationText(c)}.`}
           badges={<><ChangeTypeBadge type={c.changeType} /><StatusBadge status={c.status} /></>}
         />,
       );
@@ -526,7 +526,7 @@ function Agenda(props: { changes: ScheduledChange[]; deployments: DeploymentItem
           key={dep.deploymentRecordId}
           lead={<span className={cn(agendaIcon, 'bg-background text-navy-2')} aria-hidden><Rocket className="size-4.5" aria-hidden /></span>}
           primary={<a className="text-navy underline-offset-2 hover:underline" href={recordHrefOf('deployment-record', dep.deploymentRecordId) ?? '#'}>{`${dep.applicationName ?? 'Unknown application'} ${dep.artifactVersion}`}</a>}
-          secondary={`Deployed to ${dep.targetLabel ?? 'an unknown target'} at ${fmtTime(dep.finishedOn)} ${zoneLabel()}`}
+          secondary={`Deployed to ${dep.targetLabel ?? 'an unknown target'} at ${fmtTimeZoned(dep.finishedOn)}`}
           tertiary={`Recorded by: ${props.routes.label(dep.route.key)}`}
           badges={<><StatusBadge status={dep.result} /><FlagBadges deployment={dep} /></>}
         />,

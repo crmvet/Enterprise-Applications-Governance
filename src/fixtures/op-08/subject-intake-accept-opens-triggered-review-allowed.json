@@ -1,0 +1,172 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-intake-accept-opens-triggered-review-allowed",
+  "description": "An accepted intake creates a new registered application, and the intake's tier assessment answers Data change: Own identity, which names the architecture review. The review opens for the new application after the application and the request are written.",
+  "tags": [
+    "update-subject",
+    "review-trigger"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "after": {
+      "status": "decision-accepted"
+    },
+    "nestedEffect": "accept-decision",
+    "rowId": "fixture-decision-62"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "intake",
+      "subjectKind": "intake-request",
+      "subjectIntakeRequest": "fixture-intake-2",
+      "outcome": "accept"
+    },
+    "acceptance": {
+      "basis": "approvals-satisfied",
+      "approvalStatusOutcome": "satisfied"
+    },
+    "gateReadiness": {
+      "gateKey": "accept",
+      "ready": true,
+      "requirements": []
+    },
+    "subject": {
+      "intake": {
+        "id": "fixture-intake-2",
+        "statusMeaning": "submitted",
+        "title": "Visit planner",
+        "need": "Plan store visits on the phone",
+        "proposedKind": "power-platform-app",
+        "usesAi": false
+      },
+      "tierAssessment": {
+        "id": "fixture-assessment-2",
+        "intakeRequest": "fixture-intake-2",
+        "computedTier": "tier-3",
+        "answersJson": [
+          {
+            "questionKey": "data-change",
+            "answerKey": "own-identity"
+          },
+          {
+            "questionKey": "failure-impact",
+            "answerKey": "little"
+          },
+          {
+            "questionKey": "reach",
+            "answerKey": "small-team"
+          },
+          {
+            "questionKey": "sensitivity",
+            "answerKey": "none"
+          }
+        ]
+      },
+      "newRowIds": [
+        "fixture-app-9",
+        "fixture-review-3"
+      ],
+      "personDay": "2026-11-27"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "decision-accepted"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Business Application",
+          "operation": "create",
+          "rowId": "fixture-app-9",
+          "columns": {
+            "applicationKind": "power-platform-app",
+            "lifecycleStage": "prioritize-and-fund",
+            "name": "Visit planner",
+            "purpose": "Plan store visits on the phone",
+            "stageDecision": "fixture-decision-62",
+            "status": "app-registered",
+            "usesAi": false
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Intake Request",
+          "operation": "update",
+          "rowId": "fixture-intake-2",
+          "columns": {
+            "businessApplication": "fixture-app-9",
+            "status": "intake-completed",
+            "triageDecision": "fixture-decision-62"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-updated"
+          }
+        },
+        {
+          "kind": "open-review",
+          "entity": "Review",
+          "operation": "create",
+          "rowId": "fixture-review-3",
+          "columns": {
+            "businessApplication": "fixture-app-9",
+            "description": "Opened by the rules: Data change: Own identity.",
+            "dueOn": "2026-12-11",
+            "reviewType": "architecture",
+            "status": "review-due",
+            "trigger": "tier-answer-trigger"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "review-triggered",
+            "rowId": "fixture-review-3",
+            "entityName": "Review",
+            "changedValuesJson": {
+              "answers": [
+                "data-change/own-identity"
+              ],
+              "basisDecision": "fixture-decision-62",
+              "foundOpen": false,
+              "reviewType": "architecture"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

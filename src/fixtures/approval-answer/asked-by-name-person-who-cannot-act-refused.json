@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "approval-answer",
+  "case": "asked-by-name-person-who-cannot-act-refused",
+  "description": "The request asks the person by name, and their account is now disabled. A person who can no longer act answers no request asked by name either.",
+  "tags": [
+    "owner-leave"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-23T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "approvalRecordId": "fixture-approval-1",
+    "answer": "approve",
+    "hasReason": false
+  },
+  "facts": {
+    "record": {
+      "outcome": "pending",
+      "approvalRuleKey": "go-live-tier-3-owner",
+      "requiredOwnerRoleKey": "business-owner",
+      "askedPrincipalId": "fixture-person-1"
+    },
+    "decisionStatus": "proposed",
+    "scope": {
+      "decisionTypeKey": "go-live",
+      "tierKey": "tier-3"
+    },
+    "parties": {
+      "proposerPrincipalId": "fixture-person-9"
+    },
+    "responderCannotAct": true
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "approval.answer-cannot-act",
+        "severity": "error",
+        "ref": "fixture-approval-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

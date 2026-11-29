@@ -2,15 +2,16 @@
 // Check runner for src/. The same command runs on a developer machine and in the public repository's CI workflow
 // (.github/workflows/ci.yml runs "node tools/ci.mjs --no-scrub" from src/).
 // Checks, in order: tool packages, restore, build, offline tests, test, Azure adapter, preset build, fixtures, replay,
-// dash check, scrub gate, JSON check, model check, content check, UI harness packages, pipeline record step samples,
-// demo kit, end-to-end suite (packages and specs, no browser), product docs, model generators.
+// dash check, scrub gate, JSON check, model check, content check, UI harness packages, pipeline record step samples
+// and the change tool's step samples, demo kit, the second MCP client (the official TypeScript SDK against a local
+// server), end-to-end suite (packages and specs, no browser), product docs, model generators.
 // Every check runs. Then a summary prints, and the exit code is 1 if any check failed.
 //
 // Usage: node tools/ci.mjs [--configuration Release] [--skip <name,name>] [--no-scrub]
 //   --skip       skip checks by name: packages, restore, build, offline, test, azure, presets, fixtures, replay, dash,
-//                scrub, json, model, content, ui, samples, kit, e2e, docs, generated
+//                scrub, json, model, content, ui, samples, kit, mcp-clients, e2e, docs, generated
 //   --no-scrub   for a copy of src/ without the workspace scrub script, such as the public repository. The content
-//                check then also runs with --no-sources, because content/SOURCES.md is not published either
+//                check then also runs with --no-sources, since such a copy has no source pointers file either
 //
 // No sign-in and no tenant. Package restore uses the public nuget.org and npmjs feeds only.
 import fs from 'node:fs';
@@ -40,9 +41,9 @@ const env = {
 
 const results = [];
 
-function run(command, commandArgs, cwd, useShell = false) {
+function run(command, commandArgs, cwd, useShell = false, extraEnv = {}) {
   // Arguments are fixed in this file. A shell is used only for npm on Windows, where npm is a .cmd file.
-  const r = spawnSync(command, commandArgs, { cwd, env, stdio: 'inherit', shell: useShell });
+  const r = spawnSync(command, commandArgs, { cwd, env: { ...env, ...extraEnv }, stdio: 'inherit', shell: useShell });
   if (r.error) console.error(`  cannot start ${command}: ${r.error.message}`);
   return r.status === null ? 1 : r.status;
 }
@@ -189,15 +190,39 @@ check('content', 'Content check (playbook and guidelines)',
 // It reads files only. Building the harness and its screenshots stays a separate step (ui/README.md).
 check('ui', 'UI harness packages',
   () => ({ code: run(process.execPath, [path.join(SRC, 'ui', 'harness', 'scripts', 'check-packages.mjs')], SRC) }));
-// The pipeline record step samples: the record step script against a local stub that validates every
-// request against the record endpoint contract. It listens on 127.0.0.1 only. No sign-in, no tenant.
-check('samples', 'Pipeline record step samples',
-  () => ({ code: run(process.execPath, [path.join(SRC, 'samples', 'pipeline-steps', 'test', 'record-steps.test.mjs')], SRC) }),
-  ['packages']);
+// The pipeline record step samples and the change tool's step samples (samples/itsm-steps): each script against a local
+// stub that validates every request against the record endpoint contract. They listen on 127.0.0.1 only. No sign-in,
+// no tenant, no network beyond the loopback. The change tool's step test runs the bash sample where bash and curl are
+// (Linux, WSL, Git Bash) and the PowerShell sample where pwsh or Windows PowerShell is; a sample it cannot run here,
+// such as the PowerShell one on a Linux machine without pwsh, is reported as skipped, never as passed.
+check('samples', 'Pipeline and change tool step samples', () => {
+  const pipeline = run(process.execPath, [path.join(SRC, 'samples', 'pipeline-steps', 'test', 'record-steps.test.mjs')], SRC);
+  const itsm = run(process.execPath, [path.join(SRC, 'samples', 'itsm-steps', 'test', 'itsm-steps.test.mjs')], SRC);
+  return { code: pipeline || itsm, note: 'pipeline-steps and itsm-steps' + (pipeline ? ' (pipeline-steps failed)' : '') + (itsm ? ' (itsm-steps failed)' : '') };
+}, ['packages']);
 // The demo kit (demo/kit/README.md): its own tests, offline, against a small fake server on 127.0.0.1. No packages, no
 // product server, no WSL and no Azure: the sandbox rebuild runs only as a dry run there.
 check('kit', 'Demo kit tests',
   () => ({ code: run(process.execPath, ['--test', path.join('demo', 'kit', 'test', 'kit.test.mjs')], SRC) }));
+// The second MCP client (tests/mcp-clients/README.md): the official MCP TypeScript SDK client against a local server the
+// check starts itself (Development, a fresh SQLite store with the demo seed, a free loopback port, the development
+// identity), over Streamable HTTP, with the SDK's default protocol version and with 2025-06-18. First its packages by
+// the same rules as the web app's (exact versions, registry sources, licenses, THIRD-PARTY.md), then npm ci when the
+// lock file is newer than the install, then the check. It runs the server the azure check builds, and listens on
+// 127.0.0.1 only. No sign-in, no tenant.
+const MCP_CLIENTS = path.join(SRC, 'tests', 'mcp-clients');
+check('mcp-clients', 'Second MCP client (TypeScript SDK)', () => {
+  const packages = run(process.execPath, [path.join(SRC, 'ui', 'harness', 'scripts', 'check-packages.mjs'), '--package', 'tests/mcp-clients'], SRC);
+  if (packages !== 0) return { code: packages, note: 'package check failed' };
+  const lock = path.join(MCP_CLIENTS, 'package-lock.json');
+  const installed = path.join(MCP_CLIENTS, 'node_modules', '.package-lock.json');
+  if (!fs.existsSync(installed) || fs.statSync(installed).mtimeMs < fs.statSync(lock).mtimeMs) {
+    const code = run('npm', ['ci', '--no-audit', '--no-fund', '--ignore-scripts'], MCP_CLIENTS, process.platform === 'win32');
+    if (code !== 0) return { code, note: 'npm ci failed' };
+  }
+  const code = run(process.execPath, ['--test', 'check.mjs'], MCP_CLIENTS, false, { MCP_CLIENTS_CONFIGURATION: configuration });
+  return { code, note: 'the TypeScript SDK client, two protocol versions' };
+}, ['azure']);
 // The end-to-end suite (tests/e2e/README.md), without a browser or a server: its packages by the same rules as the web
 // app's (exact versions, registry sources, licenses, THIRD-PARTY.md), its specs against the presenter scripts (one
 // test per step, same IDs, titles and order), and every count a script's proof names checked by its step's test

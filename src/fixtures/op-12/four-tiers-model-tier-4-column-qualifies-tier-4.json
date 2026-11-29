@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-12",
+  "case": "four-tiers-model-tier-4-column-qualifies-tier-4",
+  "description": "With four tiers, a model whose Tier column is Tier 4 (the highest tier it applies to) qualifies a Tier 4 change that meets its stated condition.",
+  "tags": [
+    "tiers"
+  ],
+  "workingDefaults": [
+    8
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ],
+    "operations": [
+      {
+        "op": "retire",
+        "entity": "standard-change-model",
+        "key": "routine-maintenance"
+      },
+      {
+        "op": "upsert",
+        "entity": "standard-change-model",
+        "key": "up-to-tier-4",
+        "values": {
+          "label": "Model up-to-tier-4",
+          "changeTypeKey": "standard",
+          "conditions": [
+            {
+              "conditionKind": "stated",
+              "key": "labels-only",
+              "label": "Labels only"
+            }
+          ],
+          "approvedByDecisionId": "fixture-decision-model-1",
+          "tierKey": "tier-4"
+        }
+      }
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "changeTypeKey": "standard"
+  },
+  "facts": {
+    "change": {
+      "tierRank": 4,
+      "statedConditionKeys": [
+        "labels-only"
+      ]
+    },
+    "models": [
+      {
+        "modelKey": "up-to-tier-4",
+        "approvedByDecisionStatus": "accepted"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "qualifies",
+    "payload": {
+      "qualifies": true
+    }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-attestation-by-creator-in-regulated-refused",
+  "description": "Regulated refuses self-approval at every tier, so the person who drafted a tier 1 linked change does not attest it either.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "regulated"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-7",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "change-manager"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Attestation: authorized",
+      "evidenceLevel": "checked",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "attestation",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "change-manager"
+      ],
+      "attesterHoldsRole": true,
+      "proposerPrincipalIds": [
+        "fixture-person-2",
+        "fixture-person-7"
+      ],
+      "tierKey": "tier-1",
+      "targetStageKey": "production"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "change.attester-separation",
+        "severity": "error",
+        "ref": "fixture-change-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

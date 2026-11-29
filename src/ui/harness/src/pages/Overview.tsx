@@ -16,9 +16,9 @@ import type { ReactNode } from 'react';
 import { hrefTo, useQueryParam, withParams } from '../app/links';
 import { navigate } from '../app/navigation';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import type { Bucket, ScheduledChange } from '../data/contracts';
-import { addDays, dayOfMonth, fmtDate, fmtMonth, fmtTimeRange, fmtWeekday, fmtWeekdayOnly, inDays, inWindowDays, plural, utcDayRange, zoneLabel } from '../data/format';
-import { useLabels, type Labels } from '../data/labels';
+import type { ScheduledChange } from '../data/contracts';
+import { addDays, dayOfMonth, fmtDate, fmtMonth, fmtTimeRangeZoned, fmtWeekday, fmtWeekdayOnly, inDays, inWindowDays, plural, utcDayRange } from '../data/format';
+import { inConfiguredOrder, useLabels } from '../data/labels';
 import { activeFlags, flagHelp, flagText } from '../data/meanings';
 import { dataOf, readFailed, useTool, type ToolState } from '../data/toolClient';
 import { useHost } from '../harness';
@@ -61,8 +61,8 @@ export function Overview() {
   const ownerRoles = useLabels('owner-role');
   const stages = useLabels('lifecycle-stage');
   const tiers = useLabels('tier');
-  // Bars in configured order (stages by stage rank, tiers by rank, "not set" last); kinds by count, largest first.
-  const ordered = (buckets: Bucket[], labels: Labels) => [...buckets].sort((a, b) => (a.key === null ? 1 : 0) - (b.key === null ? 1 : 0) || labels.rank(a.key) - labels.rank(b.key));
+  // Bars in configured order (inConfiguredOrder: stages by stage rank, tiers by rank, "not set" last); kinds by count,
+  // largest first. More or fewer tiers than three: the order is the rank, never the key (wave 5).
 
   const summary = dataOf(byStage);
   const total = summary ? summary.buckets.reduce((n, b) => n + b.count, 0) : null;
@@ -213,7 +213,7 @@ export function Overview() {
               ariaLabel="Applications by lifecycle stage"
               noun={['application', 'applications']}
               labelWidth={210}
-              items={ordered(data.buckets, stages).map(b => ({ key: b.key, label: b.label, count: b.count }))}
+              items={inConfiguredOrder(data.buckets, stages).map(b => ({ key: b.key, label: b.label, count: b.count }))}
               onDrill={b => host.drill(`Applications in stage ${b.label}`, b.key ? { lifecycleStageKeys: [b.key] } : undefined)}
             />
           )}
@@ -225,7 +225,7 @@ export function Overview() {
                 ariaLabel="Applications by tier"
                 noun={['application', 'applications']}
                 labelWidth={120}
-                items={ordered(data.buckets, tiers).map(b => ({ key: b.key, label: b.key === null ? 'No tier yet' : b.label, count: b.count, muted: b.key === null }))}
+                items={inConfiguredOrder(data.buckets, tiers).map(b => ({ key: b.key, label: b.key === null ? 'No tier yet' : b.label, count: b.count, muted: b.key === null }))}
                 onDrill={b => host.drill(`Applications: ${b.label}`, b.key ? { tierKeys: [b.key] } : undefined)}
               />
             )}
@@ -290,7 +290,7 @@ function ComingChange({ change, first }: { change: ScheduledChange; first: boole
         <span className={itemNameClass}>{change.title}</span>
         <Muted>
           {change.applicationName} to {change.target?.label ?? 'no target yet'}
-          {start && change.windowEnd ? `, ${fmtTimeRange(start, change.windowEnd)} ${zoneLabel()}` : ''}
+          {start && change.windowEnd ? `, ${fmtTimeRangeZoned(start, change.windowEnd)}` : ''}
         </Muted>
         <div className={badgesClass}>
           <ChangeTypeBadge type={change.changeType} />

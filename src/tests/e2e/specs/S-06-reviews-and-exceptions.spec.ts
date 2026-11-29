@@ -1,7 +1,13 @@
-// S-06 Architect: reviews and exceptions (src/docs/demo/scenarios/S-06-reviews-and-exceptions.md).
-import { appId } from '../lib/api';
+// S-06 Architect: reviews and exceptions (src/docs/demo/scenarios/S-06-reviews-and-exceptions.md). S-06.7 reads the
+// review the configured trigger opened before the demo (wave 5): the demo director raised Contract Clause Finder to tier 3,
+// and its restricted-data answer names the architecture review.
+import { apiAll, appId } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 import { STATEMENT } from '../lib/story';
+
+// The review the rules opened, and the words that say so (configuration labels only).
+const TRIGGERED_APP = 'Contract Clause Finder';
+const OPENED_BY = 'Opened by the rules: Sensitive data: Restricted';
 
 async function openReview(demo: Demo, persona: 'elif' | 'marcus' = 'elif') {
   await demo.open('reviews?state=due&type=architecture', persona);
@@ -12,8 +18,10 @@ async function openReview(demo: Demo, persona: 'elif' | 'marcus' = 'elif') {
 scenario('S-06', 'Architect: reviews and exceptions', step => {
   step('S-06.1 The architecture queue', async ({ demo }) => {
     await demo.open('reviews?state=due&type=architecture', 'elif');
-    await demo.count('Due reviews', 1);
+    // Claims Triage Agent's review, which a person asked for, and Contract Clause Finder's, which the rules opened (S-06.7).
+    await demo.count('Due reviews', 2);
     await demo.see(/Architecture review.{0,200}Claims Triage Agent/, { what: 'the architecture review of Claims Triage Agent is due' });
+    await demo.see(TRIGGERED_APP, { scope: 'main', what: 'the review the rules opened is due beside it' });
     if (!demo.phone) {
       await demo.see('Asked for by a person');
       await demo.see('Customer services');
@@ -85,5 +93,26 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
     await demo.see('Review overdue');
     // The register's column heading; a phone shows each exception as a card.
     if (!demo.phone) await demo.see('Standard it sets aside', { what: 'each exception names the standard it sets aside' });
+  });
+
+  step('S-06.7 A review the rules opened', async ({ demo }) => {
+    await demo.open('reviews?state=due&type=architecture', 'elif');
+    const review = (await apiAll<any>('elif', 'list_reviews', { state: 'due', reviewTypeKeys: ['architecture'], businessApplicationId: await appId(TRIGGERED_APP) }))
+      .find(r => r.trigger === 'tier-answer-trigger');
+    if (!review) {
+      demo.missing(`no architecture review the rules opened on ${TRIGGERED_APP} on this store (the demo director raises its tier)`);
+      return;
+    }
+    await demo.see(OPENED_BY, { scope: 'main', what: 'the queue says the rules opened the review' });
+    await demo.click({ text: 'Architecture review', role: 'link', near: TRIGGERED_APP, scope: 'main' });
+    await demo.see(`Architecture review: ${TRIGGERED_APP}`);
+    // The page writes its fact labels in capitals ("WHY IT OPENED").
+    await demo.see(/Why it opened:? ?Opened by the rules: Sensitive data: Restricted\./i, { what: 'why it opened: the tier answer that names the review' });
+    const number = String(review.openedBy?.recordNumber ?? '');
+    demo.check(/^DEC-\d+$/.test(number), 'the review names the decision whose acceptance opened it', JSON.stringify(review.openedBy ?? null));
+    await demo.see(`The engine opened it when ${number} was accepted.`, { what: 'the engine opened it when the tier decision was accepted' });
+    await demo.open('work', 'elif');
+    await demo.see(`Architecture review: ${TRIGGERED_APP}`, { scope: 'main', what: 'My work lists the review' });
+    await demo.see(`${OPENED_BY}. This review is due, and you may propose the design decision it records.`, { scope: 'main', what: 'My work says the rules opened it' });
   });
 });

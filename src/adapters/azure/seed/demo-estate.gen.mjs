@@ -24,10 +24,12 @@
 // Everything in it is fictional: the people, the organization, the applications, the IDs (patterned placeholders in
 // the 00000000-0000-4000-8000-xxxxxxxxxxxx form) and the URLs (example.org hosts). No real person, company or tenant.
 //
-// The product reads with the real clock, so the story moves as real days pass: deployments leave the 14-day timeline
-// and the 30-day flagged list, change windows move into the past, and due reviews become overdue on their due dates.
-// The two draft intake requests are old drafts already. The summary this script prints shows the key figures on a few
-// days of the demo weeks.
+// The product reads with the real clock, so a store seeded with these dates moves as real days pass: deployments leave
+// the 14-day timeline and the 30-day flagged list, change windows move into the past, and due reviews become overdue
+// on their due dates. The demo kit therefore seeds a copy whose dates are moved to the day the store is made
+// (seed/estate-dates.mjs, the day the estate is told from), so a new store reads the same on any day; its
+// --fixed-dates option seeds this file as written. The two draft intake requests are old drafts already. The summary
+// this script prints shows the key figures on a few days of the demo weeks.
 //
 // Deliberate choices, where the seed differs from what the product's own writes would produce:
 // - Standard changes. The four routine standard changes (tier 1 and 2, one application, a window of four hours or less)
@@ -753,7 +755,9 @@ const OWNERS = [
   ['WSC', 'builder', P.PRIYA, null, '2026-07-06'],
   ['CCF', 'business-owner', P.CLARA, P.GRETA, '2026-08-24'],
   ['CCF', 'technical-owner', P.YUSUF, P.DMITRI, '2026-08-24'],
-  ['CCF', 'builder', P.YUSUF, null, '2026-08-24'],
+  // Wave 5 (S-06.7): the AI lead built it, so a persona who may propose its tier decision (the builder) is not the
+  // platform admin, who answers it at tier 3 (the demo director raises it, and the rules open its architecture review).
+  ['CCF', 'builder', P.DMITRI, null, '2026-08-24'],
   ['MCP', 'business-owner', P.HUGO, P.MATEO, '2026-09-07'],
   ['MCP', 'technical-owner', P.NOOR, P.OWEN, '2026-09-07'],
   ['OBA', 'business-owner', P.HANA, P.ROSA, '2026-08-31'],

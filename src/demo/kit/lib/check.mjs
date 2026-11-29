@@ -6,11 +6,15 @@
 //     warning that names "demo refresh";
 //   - pending: each persona's open work, as My work and Approvals count it;
 //   - scenarios: each scenario of scenarios.json with its preconditions, ready or not, with what is missing.
+// --extra-binding <file>: the install's own bindings, the same file "demo sandbox rebuild" took (wave 5). Their groups
+// are the install's real groups, not the demo's, so a precondition that names installOwnGroup leaves them out of its
+// count and names them as the install's own.
 // Exit code 1 when a global check fails or any scenario checked is not ready.
 import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { UsageError } from './args.mjs';
 import { Refused, at, connection, createClient, plain, readPersonas } from './client.mjs';
-import { SCENARIO_FILE } from './paths.mjs';
+import { SCENARIO_FILE, SEED } from './paths.mjs';
 import { count, table } from './print.mjs';
 
 export function readScenarios(file = SCENARIO_FILE) {
@@ -19,6 +23,36 @@ export function readScenarios(file = SCENARIO_FILE) {
   } catch (e) {
     throw new UsageError('Cannot read the scenario file ' + file + ': ' + e.message);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The install's own bindings
+// ---------------------------------------------------------------------------------------------------------------
+
+// What an --extra-binding file adds to the demo binding (wave 5): the groups it binds that the demo binding
+// does not (lower case), its role group bindings, the configuration rows it adds (an upsert of a key the demo binding
+// does not have) and the roles of its own groups. A demo install that binds its own admin groups this way counts 3
+// more bindings and rows, and its binding check finds 3 groups the demo directory does not know.
+export function readExtraBinding(file, demoBinding = join(SEED, 'demo-binding.patch.json')) {
+  const read = (path, what) => {
+    try {
+      return JSON.parse(readFileSync(path, 'utf8'));
+    } catch (e) {
+      throw new UsageError('Cannot read ' + what + ' ' + path + ': ' + e.message);
+    }
+  };
+  const demo = read(demoBinding, 'the demo binding');
+  const extra = read(file, 'the --extra-binding file');
+  const groupOf = o => String(o?.values?.entraGroupObjectId ?? '').toLowerCase();
+  const demoOps = demo.bindingOperations ?? [];
+  const demoGroups = new Set(demoOps.filter(o => o.entity === 'role-group-binding').map(groupOf).filter(Boolean));
+  const demoKeys = new Set(demoOps.map(o => o.entity + '/' + o.key));
+  const ops = extra.bindingOperations ?? [];
+  const bindings = ops.filter(o => o.entity === 'role-group-binding');
+  const groups = new Set(bindings.map(groupOf).filter(g => g && !demoGroups.has(g)));
+  const rows = new Set(ops.filter(o => (o.op ?? 'upsert') === 'upsert' && !demoKeys.has(o.entity + '/' + o.key)).map(o => o.entity + '/' + o.key)).size;
+  const roles = [...new Set(bindings.filter(o => groups.has(groupOf(o))).map(o => o.values?.roleKey).filter(Boolean))];
+  return { groups, bindings: bindings.length, rows, roles };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -99,20 +133,33 @@ function reader(client) {
   };
 }
 
-// Resolves {"$lookup": {...}} values in a precondition's input: a read whose matching item gives the value, such as
-// a portfolio's ID by its name.
-async function resolveInput(read, persona, input) {
-  if (Array.isArray(input)) return Promise.all(input.map(v => resolveInput(read, persona, v)));
+// A day counted from today (UTC), as YYYY-MM-DD: the value of {"$day": n}. now is for the tests.
+export function dayFrom(offset, now = Date.now()) {
+  if (!Number.isInteger(offset)) throw new UsageError('A {"$day": n} value needs a whole number of days, not ' + JSON.stringify(offset) + '.');
+  const today = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
+  return new Date(today + offset * 86400000).toISOString().slice(0, 10);
+}
+
+// Resolves the computed values in a precondition's input: {"$lookup": {...}}, a read whose matching item gives the
+// value, such as a portfolio's ID by its name; and {"$day": n}, the day n days from today (UTC), so a precondition on
+// what a page shows in the next days or the last days ages with the store as the page does. Both are resolved anywhere
+// in the input: in lists, and in a $lookup's own input too, before its read (fix round 3 of wave 5: a $day inside a
+// $lookup's input went to the server as written).
+export async function resolveInput(read, persona, input, now = Date.now()) {
+  if (Array.isArray(input)) return Promise.all(input.map(v => resolveInput(read, persona, v, now)));
   if (!input || typeof input !== 'object') return input;
+  if (Object.hasOwn(input, '$day')) return dayFrom(input.$day, now);
   if (input.$lookup) {
     const l = input.$lookup;
-    const items = await read.all(l.as ?? persona, l.tool, l.input ?? {}, l.list ?? 'data.items');
+    const as = l.as ?? persona;
+    const lookupInput = await resolveInput(read, as, l.input ?? {}, now);
+    const items = await read.all(as, l.tool, lookupInput, l.list ?? 'data.items');
     const found = items.find(i => matchesWhere(i, l.where));
     if (!found) throw new Error('no ' + l.tool + ' item matches ' + JSON.stringify(l.where));
     return at(found, l.pick);
   }
   const out = {};
-  for (const [k, v] of Object.entries(input)) out[k] = await resolveInput(read, persona, v);
+  for (const [k, v] of Object.entries(input)) out[k] = await resolveInput(read, persona, v, now);
   return out;
 }
 
@@ -123,7 +170,9 @@ export function aiClientWorks(mode, env, variable = 'PRODUCT_DEMO_MCP_TOKEN') {
 }
 
 // One precondition: { ok, detail }, or { ok: true, skipped: true } for one that needs what this run does not have.
-export async function evaluate(pre, { read, pending, aiClient = true }) {
+// installOwn: the groups of the --extra-binding file. A list precondition with installOwnGroup (the path of the group's
+// ID in each item) counts the items of the other groups only, and names the ones it left out by their role.
+export async function evaluate(pre, { read, pending, aiClient = true, installOwn = null }) {
   if (pre.needs === 'ai-client' && !aiClient) {
     return { ok: true, skipped: true, detail: 'skipped: the director did Claude Code\'s part only with the AI client entry (PRODUCT_DEMO_MCP_TOKEN); in the demo Claude Code works live' };
   }
@@ -146,9 +195,13 @@ export async function evaluate(pre, { read, pending, aiClient = true }) {
     const list = pre.list ?? 'data.items';
     const items = pre.page === false ? at(await read.call(pre.as, pre.tool, input), list) ?? [] : await read.all(pre.as, pre.tool, input, list);
     const matching = items.filter(i => matchesWhere(i, pre.where));
+    const own = pre.installOwnGroup && installOwn?.size ? matching.filter(i => installOwn.has(String(at(i, pre.installOwnGroup) ?? '').toLowerCase())) : [];
+    const counted = matching.filter(i => !own.includes(i));
     const bounds = pre.count ?? { min: 1 };
-    const ok = meets(matching.length, typeof bounds === 'object' ? bounds : { equals: bounds });
-    return { ok, detail: 'found ' + matching.length + (ok ? '' : ', expected ' + boundsText(bounds)) };
+    const ok = meets(counted.length, typeof bounds === 'object' ? bounds : { equals: bounds });
+    const roles = [...new Set(own.map(i => i.roleKey).filter(Boolean))];
+    const left = own.length ? '; ' + own.length + ' more ' + (own.length === 1 ? 'is' : 'are') + ' the install\'s own (the --extra-binding file), left out' + (roles.length ? ': ' + roles.join(', ') : '') : '';
+    return { ok, detail: 'found ' + counted.length + (ok ? '' : ', expected ' + boundsText(bounds)) + left, ...(own.length ? { installOwn: own.length } : {}) };
   } catch (e) {
     return { ok: false, detail: e instanceof Refused ? e.message : plain(e.message) };
   }
@@ -274,8 +327,10 @@ export async function check(args, out, { env = process.env, fetchImpl, scenarioF
   if (only && !scenarios.length) throw new UsageError('No scenario ' + only + ' in the scenario file.');
   const json = args.flag('--json');
   const admin = args.text('--as', 'owen');
+  const extra = args.text('--extra-binding') ? readExtraBinding(resolve(args.text('--extra-binding'))) : null;
 
   const result = { mode: c.mode, ready: false, checks: {}, pending: [], scenarios: [] };
+  if (extra) result.installOwn = { groups: extra.groups.size, bindings: extra.bindings, rows: extra.rows, roles: extra.roles };
   result.checks.health = await health(client);
   if (!result.checks.health.ok) {
     result.checks.health.detail += '. Is the server running at ' + c.base + '?';
@@ -293,7 +348,7 @@ export async function check(args, out, { env = process.env, fetchImpl, scenarioF
       for (const s of scenarios) {
         const checks = [];
         for (const pre of s.preconditions ?? []) {
-          const x = { label: pre.label, ...(await evaluate(pre, { read, pending: result.pending, aiClient })) };
+          const x = { label: pre.label, ...(await evaluate(pre, { read, pending: result.pending, aiClient, installOwn: extra?.groups ?? null })) };
           const story = storyRequestOf(pre, storyItems);
           if (story?.state === 'expired') {
             x.ok = false;
@@ -330,6 +385,11 @@ function print(out, result, c) {
   out.log(table(['Check', 'Result', 'Detail'], Object.entries(names).map(([k, label]) => [label, mark(result.checks[k]), result.checks[k]?.detail ?? ''] ), { max: 140 }));
   for (const p of result.checks.personas?.problems ?? []) out.log('    ' + p);
   for (const l of result.checks.freshness?.lines ?? []) out.log('    ' + l);
+  if (result.installOwn) {
+    const o = result.installOwn;
+    out.log('\nThe install\'s own bindings (--extra-binding): ' + count(o.bindings, 'binding', 'bindings') + ' to ' + count(o.groups, 'group', 'groups') + ' the demo does not have'
+      + (o.roles.length ? ' (' + o.roles.join(', ') + ')' : '') + ', and ' + count(o.rows, 'configuration row', 'configuration rows') + '. The checks that count bindings leave them out.');
+  }
 
   if (result.pending.length) {
     out.log('\nPending work by persona (My work and Approvals):');

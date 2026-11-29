@@ -23,7 +23,7 @@
 4. **Five history classes** (new): append-only, freeze on final, effective-dated, mutable with history, configuration versioned. Every entity has one.
 5. **Decisions are append-only in effect.** Content can change only while a decision is proposed. Accepted, rejected and withdrawn decisions are frozen. A change is a new decision that supersedes the old one [S1]. "Superseded" is derived from the later decision, so the frozen row is never touched.
 6. **Approval records are immutable once answered.** The engine writes the request. Only the approval writer writes the outcome, once. The approval writer is the workload identity of the approval runner (the approval flows), and it holds the approval writer role through a workload grant (28, issue 7). Only an approved outcome from a person who holds the required role counts. AI never approves (D-02, D-10).
-7. **Deployment records are written once.** A retry with the same idempotency key returns the existing record (I-189). A correction is a new record that names the one it corrects.
+7. **Deployment records are written once.** A retry with the same idempotency key from the same sender returns the existing record (I-189); the same key from another caller is a conflict, and nothing of the record is returned. A correction is a new record that names the one it corrects.
 8. **Every row says who performed it:** Created By Principal, Performed By Principal, Performed By Actor Kind, On Behalf Of, Client App and Client App Verified (three of these are new). Every row also carries the engine stamp, Engine Version and Engine Checked On, so a write outside the engine shows (28, issue 15 and Q16). Approval records add the approver kind (sweep proposal).
 9. **The gap check claim holds only a Microsoft ID, a link, a label as seen and a last-seen date** (D-15). One claim per Microsoft item and finding kind. No copy of Microsoft's inventory.
 10. **Deletes are restricted by default.** One owned child relationship cascades (Affected Application, while its change is a draft). Eight entities are never deleted.
@@ -888,7 +888,7 @@ Rules: exactly one of Required Owner Role and Required Role. Only the approval w
 | Is Other Path | bool | Y | | Yes when the route is not allowed by the target's change path (D-19) |
 | Is Missing Approval | bool | Y | | Yes when the change lacked the approvals its policy requires, at write time |
 | Is AI Only Code Approval (proposal) | bool | N | | Yes when the sender reported that the only code review approval came from an AI and the gate policy flags it (C33 AI Only Code Approval Handling). Computed by the engine at write time (B22-10) |
-| Idempotency Key | text(200) | Y | | The sender's run and stage identifier. Unique. A retry with the same key returns the existing record (I-189). Engine-generated for records entered by a person |
+| Idempotency Key | text(200) | Y | | The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns the existing record (I-189); the same key from another caller is a conflict. Engine-generated for records entered by a person |
 | Corrects Record (new) | ref(O14) | N | OPS | The earlier record this one corrects. The earlier record stays, and views show the latest correction |
 | Tested In | ref(O14) | N | OPS | Later: the test deployment this production deployment came from (I-180) |
 
@@ -1062,7 +1062,7 @@ A wrong evidence link is never removed. A new evidence link with Evidence Level 
 | Client App Verified (new) | bool | Y | | As in the common columns |
 | Occurred On | datetime | Y | | When it happened |
 | Correlation Id | text(64) | Y | | A value that ties together the events of one call or one multi-step tool |
-| Request Key (new) | text(200) | N | | The caller's idempotency key for a write call. Unique together with Operation when set. A replay with the same key and hash returns the first result (document 25) |
+| Request Key (new) | text(200) | N | | The caller's idempotency key for a write call. Unique together with Operation when set. A replay from the same caller with the same key and hash returns the first result; a key another caller recorded first is kept in this caller's own form (document 25) |
 | Request Hash (new) | hash | C | | A hash of the request payload. A reused key with a different hash is refused. Required when Request Key is set |
 
 ---
@@ -1291,7 +1291,7 @@ The approval runner is the set of approval flows that send the cards. The approv
 ### 8.3 Deployment records: written once
 
 1. **One write.** The record step, the owner's AI tool or a person sends a complete record after the deploy. There is no "in progress" record.
-2. **Idempotent retry.** A second write with the same Idempotency Key returns the existing record and writes nothing. If its content differs, the engine refuses it and writes an audit entry (I-189).
+2. **Idempotent retry.** A second write with the same Idempotency Key from the same sender returns the existing record and writes nothing, whatever its content, through MCP or the engine. The record endpoint refuses the same key with a different body as a conflict (409) before the engine runs, and writes nothing. The same key from another caller is refused as a conflict, and nothing of the record is returned (document 25, B25-26).
 3. **Correction.** A wrong record is never edited. A person or the record step writes a new record with Corrects Record pointing to the old one. Views show the latest correction. The old one stays.
 4. **Flags are facts at write time.** Is Outside Window, Is Other Path and Is Missing Approval are computed from the change request, the target's change path and the gate policy in force at write time, and never recomputed. If an emergency approval follows later, a view shows the flag as resolved by that later decision.
 5. **Record steps never fail the deployment.** A governance write warns and lets the deployment finish (I-189). A missed write later shows up as a deployment the product never heard of, through Flag.
@@ -1993,3 +1993,70 @@ retirement in the model does. Link Kind and External Id stay the business key, r
 target comes back into service rather than being registered twice. Both stores keep each row's columns as JSON, so
 SQLite, the in-memory store and Azure SQL need no change and no migration: the schema version stays 8. The generated
 drafts (`model/generated/`) carry the two columns.
+
+### B22-17 Wave 5: what the model gains, and what it does not (built 2026-11-27, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-26. Every new column
+is a proposal of the build in `model/logical-model.json`, with the generated drafts. Both stores keep each row's columns
+as JSON, so the new columns need no migration.
+
+- **A rejection that sends work back adds no column.** An intake or change request goes back to its draft status, and
+  its Triage Decision or Authorization Decision keeps naming the rejected decision until the next submit replaces it. A
+  rejected configuration draft takes Draft Status discarded, Discarded On and C46 Discard Reason `rejected`; a
+  withdrawn one `withdrawn`, with the typed reason on the withdrawn decision's Reason, because C46 holds text(20). No
+  column links a discarded draft to the one that revises it. Reason: the history stays readable from the rows that
+  exist, and the reads derive "sent back" (document 24, B24-26).
+- **O07 and O11 get one transition table and a delete rule.** `rejected`, `completed`, `withdrawn` and `cancelled` are final;
+  only the engine's return moves a submitted request back to draft; a request a decision names (Triage Decision,
+  Authorization Decision) is never deleted, not even as a draft sent back. **O12 Affected Application** keeps the delete
+  policy draft only, and the engine reads it against the parent: a row is deleted only while its change request is a
+  draft, by the change's creator. Reason: section 2.5's policies did not say who may move a request back, and a returned
+  draft would otherwise be deletable while its rejected decision points at it.
+- **O10 Approval Record** gains **Asked Principals Json** (Entra object IDs only: who the engine asked at create) and
+  **Moved From** (a reference to O10: the request this one was asked again from, because nobody it asked could act).
+  The engine writes both once, at create (G-06). O10 stays class F: a moved request is a new row, and the canceled one
+  stays. Reason: a move must know who got the card, and a restarted approval is a new row (section 2.3).
+- **O05 Principal Reference** gains **Leave Reported By** and **Leave Confirmed By** (references to O05, relationships
+  RX32 and RX33), written by the engine on record_owner_leave. Only a confirmed leave date stops a person from acting.
+  Empty on a row an earlier build or the seed wrote, which reads as confirmed. Reason: a leave another owner or an AI
+  client reports must wait for the leaving person or a platform admin (document 26, B26-23).
+- **O20 Evidence Link** gains **Authorization Source Kind**, **Authorization State** and **Reported On**, with two meaning
+  contracts, `authorization-fact-source-kind` (`itsm-step`, `attestation`) and `authorization-state` (`authorized`,
+  `not-authorized`, `cancelled`). A linked change's authorization fact is an Evidence Link of kind `itsm-authorization` with
+  these columns, written once by the engine's change authorization step and never edited (class A). Reason: OP-14 takes
+  its facts as evidence links, and class A keeps every fact.
+- **O11 Mode** is now the most specific `change-management-mode` row on the portfolio path when the change is created,
+  and never changes (`change.mode-fixed`). No new column.
+- **O21 Review** takes the Trigger meaning "tier answer trigger", which the model already listed; only the engine's
+  open-review effect writes it. No new column.
+- **Not in the model:** the host table `host.SeedBundle` (Azure SQL migration `0010-seed-bundle.sql`, and the same table
+  in SQLite), which keeps the seed each configuration version came from for the upgrade compare. The engine never reads
+  it, the entity catalog leaves it out, and engine dumps skip it. The host requires schema version 10.
+
+**Fix round 1 of wave 5** (2026-11-28, D-41): the model gains no column. The engine sets O11 Mode from a write
+guard fact (`facts.applicationChangeMode`, document 25, B25-26), and a confirmed leave stays through the O05 columns
+wave 5 added (Leave Reported By, Leave Confirmed By).
+
+**Fix round 3 of wave 5** (2026-11-28, D-41): the model gains no column. The bootstrap's named decider and its
+operator are values in the Changed Values Json of version 1's `configuration-activated` O24 Audit Entry; a refused
+revision of another admin's configuration draft is a `call-refused` O24 Audit Entry; and a recorded idempotency key (Request Key) is
+matched with the Actor and Actor Kind of the O24 Audit Entry that holds it, or with an O14 Deployment Record's Performed
+By Principal and Performed By Actor Kind (document 25, B25-26). Reason: each fact already has a row and a column to
+live in.
+
+**Fix round 4 of wave 5** (2026-11-28, D-41): the model gains no column. Two column descriptions say the per-caller
+rule of document 25, B25-26: O14 Idempotency Key ("a retry with the same key from the same caller returns the existing
+record; the same key from another caller is a conflict") and O24 Request Key ("a replay from the same caller with the
+same key and hash returns the first result; a key another caller recorded first is kept in this caller's own form").
+Principle 7 and Deployment Record step 2 say the same. The generated drafts were written again with
+`node model/generate.mjs write`, and `node model/check-generated.mjs` is clean. Reason: the descriptions said a replay
+returns the first result with no word on who sends it, and the engine answers only the caller that recorded the key.
+
+**Fix round 5 of wave 5** (2026-11-28, D-41): the model gains no column. Deployment Record step 2 (section 8.3) says
+what the code does: a second write with the same Idempotency Key from the same sender returns the existing record and
+writes nothing, whatever its content, through MCP or the engine; the record endpoint compares the body first and
+refuses another one as a conflict (409) before the engine runs, so it writes nothing either. Reason: the step said that
+the engine refuses other content and writes an audit entry. `RecordDeploymentIn` returns the existing record whenever
+the caller is the same, and the endpoint's `SameRun` check is the only refusal of another body
+(`FlowTests.ADeploymentReportUnderTheSameKeyFromTheSameCallerReturnsTheFirstRecordWhateverTheBody`,
+`RecordEndpointTests.ARetryWithTheSameKeyReturns200AndAnotherBodyIs409`).

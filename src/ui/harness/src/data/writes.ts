@@ -9,6 +9,7 @@ import type {
   ApprovalAsked,
   ApprovalCardState,
   ApprovalMode,
+  ApprovalMove,
   ApprovalNeeded,
   ApprovalRequestBrief,
   ApprovalRequested,
@@ -26,19 +27,21 @@ import type {
 } from './contracts';
 import { fmtDate, forSomeoneElse, humanizeDates } from './format';
 import { dataUseStateText, governingRuleText, needsAttention } from './dataTaxonomy';
-import { activeFlags, flagText } from './meanings';
+import { NEVER_MOVES, activeFlags, flagText } from './meanings';
 
 // The input a page builds: the tool's input without the fields the action sheet sets itself (the retry key and
 // validateOnly).
 export type WriteInput<N extends WriteToolName> = Omit<WriteToolInput[N], 'clientRequestId' | 'idempotencyKey' | 'validateOnly'>;
 
 // The input field each write tool takes its retry key in. The two deployment writes take the sender's idempotencyKey
-// (a pipeline sends its run ID there); run_due_state_refresh takes none (a rerun the same day changes nothing, so it
-// needs no key, and its schema allows none); every other write takes clientRequestId. The schemas allow no other
-// field, so the action sheet sends the key in the one each tool names.
+// (a pipeline sends its run ID there), and so does the change authorization (the change tool's step sends the same
+// contract); run_due_state_refresh takes none (a rerun the same day changes nothing, so it needs no key, and its schema
+// allows none); every other write takes clientRequestId. The schemas allow no other field, so the action sheet sends
+// the key in the one each tool names.
 export const RETRY_KEY_FIELD: Partial<Record<WriteToolName, 'idempotencyKey' | null>> = {
   record_deployment: 'idempotencyKey',
   record_deployment_correction: 'idempotencyKey',
+  record_change_authorization: 'idempotencyKey',
   run_due_state_refresh: null,
 };
 
@@ -288,6 +291,55 @@ export function moveOwnerChangeFacts(change: MoveOwnerChange, to: string, previe
   return lines;
 }
 
+// ---------- wave 5: work sent back, approvals that move ----------
+
+// What a rejection did to its subject, for a check of a reject answer (the write's own summary says it after the write):
+// "The request would go back to Lena Okoro as a draft." Null when it sends nothing back.
+export function returnedWouldText(r: { returned: boolean; subjectKind: string | null; returnedTo: { displayLabel: string } | null } | null | undefined): string | null {
+  if (!r || !r.returned || !r.subjectKind) return null;
+  const who = r.returnedTo?.displayLabel || 'the person who submitted it';
+  if (r.subjectKind === 'configuration-draft') return `The configuration draft would be discarded, and ${who} could revise it as a new draft.`;
+  return `The ${r.subjectKind === 'change-request' ? 'change' : 'request'} would go back to ${who} as a draft.`;
+}
+
+// The approval requests a leave, an owner check or the daily check moved, or would move, one line each with who is
+// asked now, then the ones nobody else can answer. Never the leave date or the cause (P08). At most five of each are
+// named; the rest are counted.
+// Who stands in for the owner roles a leave affects, in a sentence of its own: "Each of the 4 owner roles has a deputy.",
+// "1 of the 7 owner roles has no deputy.", "The owner role has no deputy."
+export function deputyFact(roles: number, withoutDeputy: number): string {
+  if (roles <= 1) return withoutDeputy ? 'The owner role has no deputy.' : 'The owner role has a deputy.';
+  if (withoutDeputy === 0) return `Each of the ${roles} owner roles has a deputy.`;
+  if (withoutDeputy >= roles) return `None of the ${roles} owner roles has a deputy.`;
+  return `${withoutDeputy} of the ${roles} owner roles ${withoutDeputy === 1 ? 'has' : 'have'} no deputy.`;
+}
+
+export function approvalMoveFacts(moved: readonly ApprovalMove[], stays: readonly ApprovalMove[], preview: boolean): string[] {
+  const facts: string[] = [];
+  const names = (people: readonly { displayLabel: string }[]) => people.map(p => p.displayLabel).filter(Boolean);
+  const list = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+  // A statement that ends with a full stop keeps one (QA of wave 5: "...field service desk.. Asked now of ..."), as RecordOn does.
+  const what = (m: ApprovalMove) => `${m.recordNumber ? `${m.recordNumber}: ` : ''}${m.statement.trim().replace(/[.]+$/, '')}`;
+  if (moved.length) {
+    // One sentence, so the write's own summary, which counts them, keeps it from being said twice (restatedInSummary).
+    facts.push(preview
+      ? `${plural(moved.length, 'open approval would move', 'open approvals would move')} to someone who can answer ${moved.length === 1 ? 'it' : 'them'}.`
+      : `${plural(moved.length, 'open approval moved', 'open approvals moved')} to someone who can answer ${moved.length === 1 ? 'it' : 'them'}.`);
+    facts.push('Nothing is approved by this: the people asked now still decide.');
+    for (const m of moved.slice(0, 5)) {
+      const asked = names(m.askedNow);
+      facts.push(`${what(m)}. ${preview ? 'It would be asked' : 'Asked now'}${asked.length ? ` of ${list(asked)}` : ' of the people who hold the role'}.`);
+    }
+    if (moved.length > 5) facts.push(`And ${plural(moved.length - 5, 'more request', 'more requests')}.`);
+  }
+  if (stays.length) {
+    facts.push(`${plural(stays.length, 'approval stays', 'approvals stay')} open, because nobody else can answer ${stays.length === 1 ? 'it' : 'them'} now.`);
+    facts.push('Propose a successor: the successor answers once their ownership decision is accepted.');
+    for (const m of stays.slice(0, 5)) facts.push(`${what(m)}. Nobody can answer it now.`);
+  }
+  return facts;
+}
+
 // ---------- wave 4: the import, "Ask again", "Send again" and a proposal's data uses ----------
 
 // The request "Ask again" opened: who it asks and until when.
@@ -374,17 +426,32 @@ export function restatedInSummary(summary: string, fact: string): boolean {
   return said.some((w, i) => w === count && said.slice(i + 1, i + 4).some(n => stem(n) === stem(noun)));
 }
 
+// Wave 5: an acceptance that fixes an application's tier answers opens the reviews the answers name (document 23, P04
+// step 1), and answer_approval and submit_record list them in openedReviewIds. The engine's summary names them ("The
+// rules opened the architecture review of Field Visit Planner: the tier answers name it."); the count is said only when
+// the summary does not say it. A check opens nothing, so its list is empty.
+export function openedReviewsFact(ids: readonly string[] | undefined, serverSummary: string): string | null {
+  if (!ids?.length || /the rules opened/i.test(serverSummary)) return null;
+  return `The rules opened ${plural(ids.length, 'review', 'reviews')}: the tier answers name ${ids.length === 1 ? 'it' : 'them'}.`;
+}
+
 // The facts and the approvals a tool's result carries. Each write tool says different things; anything a result does
 // not carry is left out, never guessed. A check (preview, validateOnly) wrote nothing, so its facts say what would
 // happen: "would count", never "counts". After a write, a fact the engine's summary already states is left out
 // (restatedInSummary).
-function readResult<N extends WriteToolName>(tool: N, raw: WriteToolData[N], preview: boolean, summary = ''): { askedNow: AskedNext[]; askedLater: AskedNext[]; facts: string[] } {
-  const read = readResultFacts(tool, raw, preview);
+// serverSummary is the engine's own summary, as sent, also for a check (the page shows its own words then): some facts
+// depend on what it already says, such as a linked change's submit that asks nobody.
+function readResult<N extends WriteToolName>(tool: N, raw: WriteToolData[N], preview: boolean, summary = '', serverSummary = summary): { askedNow: AskedNext[]; askedLater: AskedNext[]; facts: string[] } {
+  const read = readResultFacts(tool, raw, preview, serverSummary);
   if (preview || !summary) return read;
-  return { ...read, facts: read.facts.filter(f => !restatedInSummary(summary, f)) };
+  return { ...read, facts: read.facts.filter(f => DEPUTY_FACT.test(f) || !restatedInSummary(summary, f)) };
 }
 
-function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N], preview: boolean): { askedNow: AskedNext[]; askedLater: AskedNext[]; facts: string[] } {
+// The deputies fact of a leave counts the owner roles, as the summary does ("4 owner roles are affected"), but says
+// something else: who stands in. It is never left out as said already.
+const DEPUTY_FACT = /^(?:Each of the \d+ owner roles has a deputy|\d+ of the \d+ owner roles (?:has|have) no deputy|None of the \d+ owner roles has a deputy)\.$/;
+
+function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N], preview: boolean, serverSummary = ''): { askedNow: AskedNext[]; askedLater: AskedNext[]; facts: string[] } {
   const facts: string[] = [];
   let askedNow: AskedNext[] = [];
   let askedLater: AskedNext[] = [];
@@ -394,9 +461,15 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
   switch (tool) {
     case 'answer_approval': {
       const d = raw as WriteToolData['answer_approval'];
-      if (d.isConsultation) say('Your answer is recorded as advice. A consultation never counts toward the approval.', 'Your answer would be recorded as advice. A consultation never counts toward the approval.');
-      else if (d.countsTowardRequirement) say('Your answer counts toward the approval.', 'Your answer would count toward the approval.');
-      else say('Your answer is recorded, and it does not count toward the approval.', 'Your answer would be recorded, and it would not count toward the approval.');
+      // After a write the engine's summary already says whether the answer counts ("Your rejection is recorded and
+      // counts.", "... is recorded as a consultation answer ...", "... does not count yet ..."), so the answer says it
+      // once (fix round 3 of wave 5). A check, or a summary that does not say it, gets the line here.
+      const saysCount = !preview && /is recorded and counts|recorded as a consultation answer|does not count/i.test(serverSummary);
+      if (!saysCount) {
+        if (d.isConsultation) say('Your answer is recorded as advice. A consultation never counts toward the approval.', 'Your answer would be recorded as advice. A consultation never counts toward the approval.');
+        else if (d.countsTowardRequirement) say('Your answer counts toward the approval.', 'Your answer would count toward the approval.');
+        else say('Your answer is recorded, and it does not count toward the approval.', 'Your answer would be recorded, and it would not count toward the approval.');
+      }
       // An answer that does not settle the decision leaves it as it was: "stays proposed", never "is now proposed".
       if (d.decisionStatus) {
         const label = d.decisionStatus.label.toLowerCase();
@@ -412,6 +485,17 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
         const n = plural(d.cancelledApprovalRecordIds.length, 'request that is', 'requests that are');
         say(`${n} no longer needed ${one ? 'was' : 'were'} canceled.`, `${n} no longer needed would be canceled.`);
       }
+      // Wave 5: a rejection of the decision a submit opened sends the request back to whoever submitted it. After the
+      // write the engine's summary says so ("... and the request goes back to Lena Okoro as a draft."); a check says
+      // what would happen, and the summary's sentence is added only when the summary does not carry it.
+      if (preview) {
+        const would = returnedWouldText(d.subjectReturned);
+        if (would) facts.push(would);
+      } else if (d.subjectReturned?.text && !serverSummary.toLowerCase().includes(d.subjectReturned.text.toLowerCase().replace(/\.$/, ''))) {
+        facts.push(d.subjectReturned.text);
+      }
+      const openedA = openedReviewsFact(d.openedReviewIds, serverSummary);
+      if (openedA) facts.push(openedA);
       break;
     }
     case 'submit_record': {
@@ -422,8 +506,18 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
         else say('The engine accepted the decision: the lowest tier needs no approval.', 'The engine would accept the decision: the lowest tier needs no approval.');
       }
       if (d.standardChangeApplied) facts.push(`The standard change model ${d.standardChangeApplied.modelKey} applies.`);
-      if (!preview && !d.engineAccepted && !askedNow.length && d.status?.meaning === 'submitted') facts.push('Submitted. No approval request was opened.');
-      if (preview && !d.engineAccepted && !askedNow.length) facts.push('It would be submitted, and no approval request would open.');
+      // Wave 5, linked mode: the change tool authorizes the change, so nobody is asked here. The engine's summary says
+      // it after the write ("Submitted. Nobody is asked here: the change tool authorizes this change."); a check says it
+      // as a fact, since the page shows its own words in place of the summary.
+      const linked = /nobody (is|would be) asked here/i.test(serverSummary);
+      if (linked) {
+        if (preview) facts.push('Nobody would be asked here: the change tool authorizes this change. A recorded number alone never counts.');
+      } else {
+        if (!preview && !d.engineAccepted && !askedNow.length && d.status?.meaning === 'submitted') facts.push('Submitted. No approval request was opened.');
+        if (preview && !d.engineAccepted && !askedNow.length) facts.push('It would be submitted, and no approval request would open.');
+      }
+      const openedS = openedReviewsFact(d.openedReviewIds, serverSummary);
+      if (openedS) facts.push(openedS);
       break;
     }
     case 'save_decision_proposal': {
@@ -470,6 +564,11 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
         const n = d.affectedApplicationIds.length;
         say(`${plural(n, 'other application is', 'other applications are')} marked as affected.`, `${plural(n, 'other application would be', 'other applications would be')} marked as affected.`);
       }
+      // Wave 5: removeAffected, such as for a change sent back for being too broad.
+      if (d.removedAffectedApplicationIds?.length) {
+        const n = d.removedAffectedApplicationIds.length;
+        say(`${plural(n, 'application was', 'applications were')} taken off the affected list.`, `${plural(n, 'application would be', 'applications would be')} taken off the affected list.`);
+      }
       break;
     }
     case 'withdraw_record': {
@@ -485,14 +584,9 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
     case 'record_owner_leave': {
       const d = raw as WriteToolData['record_owner_leave'];
       if (d.affected?.length) {
-        const noDeputy = d.affected.filter(a => !a.hasDeputy).length;
-        const deputies = noDeputy === 0
-          ? (d.affected.length === 1 ? 'It has a deputy.' : 'Each has a deputy.')
-          : noDeputy === d.affected.length
-            ? (noDeputy === 1 ? 'It has no deputy.' : 'None of them has a deputy.')
-            : `${noDeputy} of them ${noDeputy === 1 ? 'has' : 'have'} no deputy.`;
-        // The engine's summary counts the roles affected; the fact says only who stands in (QA walk: it said the count twice).
-        facts.push(deputies);
+        // The fact stands alone (QA of wave 5): it follows the moved approvals' sentence, so "them" would read as the
+        // approvals, and a check has nothing before it. It names the owner roles it counts.
+        facts.push(deputyFact(d.affected.length, d.affected.filter(a => !a.hasDeputy).length));
       }
       const total = d.ownerCheckReviewIds?.length ?? 0;
       const reused = Math.min(total, d.reusedOwnerCheckReviewIds?.length ?? 0);
@@ -504,7 +598,24 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
           `${plural(total, 'owner check review would cover', 'owner check reviews would cover')} this leave${split}.`,
         );
       }
-      if (d.pendingApprovals) facts.push(`${plural(d.pendingApprovals, 'pending approval waits', 'pending approvals wait')} on this person.`);
+      // The requests that ask the person by name; when a move is listed below, its lines say more.
+      if (d.pendingApprovals && !d.movedApprovals?.length && !d.notMovedApprovals?.length) facts.push(`${plural(d.pendingApprovals, 'pending approval asks', 'pending approvals ask')} this person by name.`);
+      // Wave 5 (P08): whether the leave counts, and what moves. The engine's summary says it after the write; a check
+      // shows the page's own words in place of the summary, so it says it here.
+      // After the write the engine's summary already says the leave is reported, not confirmed (QA of wave 5: it was said
+      // twice), so only a check says it here.
+      if (d.leaveConfirmed === false) {
+        if (preview) facts.push('The leave would be reported, not confirmed. Nothing moves until the leaving person or a platform admin confirms it, by recording the same leave.');
+      } else if (d.approvalsMoveOn && preview) {
+        // One wording with the engine's summary (QA of wave 5): after the write the summary says "Open approvals
+        // that wait only on <person> move on <day>, through the daily check." and what never moves (NEVER_MOVES, the
+        // engine's NeverMoveWords), so only a check says it here, in the summary's own words when the check's summary
+        // carries them.
+        const on = fmtDate(d.approvalsMoveOn, d.approvalsMoveOn);
+        const engineWords = humanizeDates(serverSummary).match(/Open approvals that wait only on [^.]+? would move on [^.]+?, through the daily check\./)?.[0];
+        facts.push(`${engineWords ?? `Open approvals that wait only on this person would move on ${on}, through the daily check.`} ${NEVER_MOVES}`);
+      }
+      facts.push(...approvalMoveFacts(d.movedApprovals ?? [], d.notMovedApprovals ?? [], preview));
       break;
     }
     case 'answer_tier_questions': {
@@ -554,6 +665,9 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
       const d = raw as WriteToolData['run_owner_check'];
       if (typeof d.principalsChecked === 'number') facts.push(`${plural(d.principalsChecked, 'owner', 'owners')} checked.`);
       if (d.findings?.length) say(`${plural(d.findings.length, 'owner needs', 'owners need')} a successor or a check.`, `${plural(d.findings.length, 'owner would need', 'owners would need')} a successor or a check.`);
+      // Wave 5 (P08): an AI client's run only says what would move (approvalsMoved false, with moves listed).
+      const moved = d.movedApprovals ?? [];
+      facts.push(...approvalMoveFacts(moved, d.notMovedApprovals ?? [], preview || (moved.length > 0 && d.approvalsMoved === false)));
       if (d.more) facts.push('The check has more pages. Run it again to continue.');
       break;
     }
@@ -668,7 +782,13 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
           c.approvalsExpired ? plural(c.approvalsExpired, 'approval request expired', 'approval requests expired') : null,
           c.flagNotices ? plural(c.flagNotices, 'flag notice', 'flag notices') : null,
         ].filter(Boolean);
-        facts.push(done.length ? `${preview ? 'It would do' : 'Done'}: ${done.join(', ')}.` : 'Nothing was due. A rerun today changes nothing.');
+        const moved = d.approvals?.moved?.length ?? 0;
+        const returned = d.subjectsReturned?.length ?? 0;
+        facts.push(done.length ? `${preview ? 'It would do' : 'Done'}: ${done.join(', ')}.` : moved || returned ? 'Nothing else was due.' : 'Nothing was due. A rerun today changes nothing.');
+        // Wave 5: approvals asked again of someone who can answer them (P08), and records an earlier build left submitted
+        // under a rejected decision, sent back to their drafts. The engine's summary counts both after the write.
+        if (moved) facts.push(`${plural(moved, 'open approval moved', 'open approvals moved')} to someone who can answer ${moved === 1 ? 'it' : 'them'}.`);
+        if (returned) say(`${plural(returned, 'record', 'records')} left submitted under a rejected decision went back to ${returned === 1 ? 'its draft' : 'their drafts'}.`, `${plural(returned, 'record', 'records')} left submitted under a rejected decision would go back to ${returned === 1 ? 'its draft' : 'their drafts'}.`);
         if (c.failed) facts.push(`${plural(c.failed, 'item failed', 'items failed')}. The rest were kept.`);
       }
       if (d.more) facts.push('More items wait. Run it again to continue.');
@@ -698,10 +818,11 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
     case 'renew_approval_request': {
       const d = raw as WriteToolData['renew_approval_request'];
       if (d.request) askedNow = [askedFromBrief(d.request)];
-      if (!d.renewed) facts.push('The request was already asked again, so the open request stands and nothing was written.');
-      // The engine closes the old request as expired once its time has come, else as canceled (B24-22); previousOutcome is
-      // its stored outcome before, which stays pending until the daily refresh marks it, so the words name neither.
-      else say('The old request is closed, and the same people are asked again with new time to answer.', 'The old request would close, and the same people would be asked again with new time to answer.');
+      // Wave 5: a request asked again already is refused (approval.already-renewed, naming the newer request), so an ok
+      // answer always renewed. The engine closes the old request as expired once its time has come, else as canceled
+      // (B24-22); previousOutcome is its stored outcome before, which stays pending until the daily refresh marks it, so
+      // the words name neither.
+      say('The old request is closed, and the same people are asked again with new time to answer.', 'The old request would close, and the same people would be asked again with new time to answer.');
       // The new expiry is said once: the engine's summary gives the days ("expires in 2 days"), and the Asked now block
       // gives the local date and time. A third sentence repeated it (wave 4b verify, S-23.11).
       break;
@@ -715,6 +836,18 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
         const why = CARD_SETTLED_WORDS[d.stateAfter] ?? 'settled';
         say(`The card is closed: its request ${why} in the meantime.`, `The card would be closed: its request ${why} in the meantime.`);
       }
+      break;
+    }
+    // ---- wave 5: tool 103, a linked change's authorization attested by a person ----
+    case 'record_change_authorization': {
+      const d = raw as WriteToolData['record_change_authorization'];
+      if (d.created === false && !preview) facts.push('This attestation was recorded already, so nothing new was written.');
+      if (d.authorization) {
+        if (d.authorization.authorized) say('The change counts as authorized now.', 'The change would count as authorized.');
+        else say('The change does not count as authorized.', 'The change would not count as authorized.');
+      }
+      say('A deployment recorded from now on takes its missing-approval flag from this. Deployments already recorded keep their flags.',
+        'A deployment recorded after it would take its missing-approval flag from this. Deployments already recorded would keep their flags.');
       break;
     }
     default:
@@ -755,7 +888,7 @@ export const PREVIEW_SUMMARY = 'Every rule ran and passed. Nothing was written: 
 const VALIDATE_ONLY_WARNING = 'request.validate-only';
 
 // Reads a write's envelope into what the page shows. Never throws: an unexpected data shape shows the summary only.
-// What a proposal sheet hands to "Send it for approval now?" once the proposal is saved (wave 4b, S10-9 and S10-15):
+// What a proposal sheet hands to "Send it for approval now?" once the proposal is saved (wave 4b):
 // the new decision and the engine's answer to the save, which the follow-up shows on top. Null when no decision was
 // written, so there is nothing to send.
 export function proposalHandOff(envelope: Envelope<WriteToolData['save_decision_proposal']>): { decisionId: string; answer: EngineAnswer } | null {
@@ -786,7 +919,7 @@ export function readEngineAnswer<N extends WriteToolName>(tool: N, envelope: Env
   let stampedAs: string | null = null;
   try {
     if (isObject(envelope.data)) {
-      read = readResult(tool, envelope.data, preview, preview ? '' : humanizeDates(envelope.summary));
+      read = readResult(tool, envelope.data, preview, preview ? '' : humanizeDates(envelope.summary), envelope.summary ?? '');
       stampedAs = preview ? null : stampOf((envelope.data as { performedBy?: PerformedBy }).performedBy);
     }
   } catch {

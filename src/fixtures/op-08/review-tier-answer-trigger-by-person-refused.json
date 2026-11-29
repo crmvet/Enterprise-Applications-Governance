@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "review-tier-answer-trigger-by-person-refused",
+  "description": "An architect requests a review and writes Trigger tier answer trigger. Only the engine opens a review with that trigger, so no page reads Opened by the rules for a review a person opened.",
+  "tags": [
+    "review-trigger"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-4",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "architect"
+      ]
+    }
+  },
+  "input": {
+    "entity": "review",
+    "operation": "create",
+    "after": {
+      "businessApplication": "fixture-app-1",
+      "reviewType": "architecture",
+      "status": "review-due",
+      "trigger": "tier-answer-trigger",
+      "dueOn": "2026-12-11",
+      "description": "Opened by the rules: Sensitive data: Restricted."
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "engine.effect-only",
+        "severity": "error",
+        "ref": "trigger"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

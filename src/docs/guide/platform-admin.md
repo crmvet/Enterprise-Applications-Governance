@@ -10,7 +10,10 @@ most write tools.
 
 - **Triages intake.** **Intake**, Triage (`/app/intake?view=triage`) lists the requests sent for approval. Under
   Balanced the platform admin is accountable for intake and confirms tiers; each request opens on the decision page,
-  beside the consultations of the architect, the PMO and the security reviewer, which are advice.
+  beside the consultations of the architect, the PMO and the security reviewer, which are advice. Reject sends the
+  request back to its requester as a draft, with the typed reason, to revise and submit again; the answer says so
+  ("The engine rejected the decision, and the request goes back to <requester> as a draft."). Accepting a tier
+  decision or an intake opens the reviews its tier answers name.
 - **Runs the gap check.** **Gap check** (`/app/gap-check`) compares the Power Platform inventory with the register
   (`run_gap_check`, which also needs an Entra role that can read the inventory), or a list the admin fetched
   (`compare_inventory_list`). Open items are claimed into an application (`claim_resource`) or dismissed with a reason
@@ -19,7 +22,19 @@ most write tools.
   platform admin registers or changes a target (`save_deployment_target`) and retires one, and maps pipelines
   (`map_pipeline`).
 - **Handles leavers.** **Owners**, Leavers lists the owners who are leaving or have left. The admin records a leave
-  (`record_owner_leave`), runs the owner check (`run_owner_check`) and proposes a successor (`propose_owner_change`).
+  (`record_owner_leave`), runs the owner check (`run_owner_check`) and proposes a successor (`propose_owner_change`). A
+  leave the platform admin or the leaving person records counts. One that a fellow owner, the data governance lead or an
+  AI client records shows as "Leave reported, not confirmed" and moves nothing until the platform admin confirms it with
+  the same Record a leave sheet. Once a counted leave's day has come, or the owner check finds an account disabled or
+  deleted, the open approvals that ask only that person, by name or through an owner role, are asked again of the deputy
+  or another holder who can act; a consent and a product role request never move. "Check first" says what would move,
+  and a leave still ahead says the day they move, when the daily check moves them. A request nobody else can answer
+  stays, and its decision page asks for a successor. Each move is an "Approval moved" entry on the audit trail, and no
+  decision page, card or audit entry shows the leave date or its cause: they say "can no longer answer". The Owners page
+  and the person page show the date only to the person and to platform admins.
+- **Sets linked change mode for a portfolio** that keeps its own change tool, with a configuration change, and grants
+  the change tool's step its workload role ([admin.md](../admin.md#configuration-and-presets),
+  [guide A3](../admin/A3-workload-grants.md)).
 - **Checks roles and access.** **Roles and access** (`/app/roles`): each role's group and people, and the binding
   check (`check_role_bindings`, this role only).
 - **Runs the product.** **Admin** (`/app/admin`): the daily check, run now (`run_due_state_refresh`); the approval
@@ -43,8 +58,14 @@ Owen Achterberg plays the platform admin. He is also a member of the Platform Te
 - **S-14:** Admin, and the daily check run before the demo.
 - **S-16:** the Teams page.
 - **S-21:** the AI activity of Claude Code's refused calls, and Admin's clients view.
+- **S-20.6:** he rejects Lena Okoro's request "Spare parts returns from field vans" with a reason, and it goes back to
+  her as a draft.
 - **S-22:** the everyday records: he records a leave, compares a list from his own tool, registers a target and maps a
   pipeline, and creates a portfolio inside Field operations.
+- **S-23.37:** the last step of the suite. Mateo Brandt, as deputy business owner, reports Hugo Brandvold's leave for
+  today, and it waits; Owen confirms it from Owners, Leavers ("Confirm the leave"). The open approvals that wait only
+  on Hugo move to someone who can answer them, and Hugo can no longer answer them. A consent and a product role request
+  never move.
 
 ## What the role may call
 

@@ -28,6 +28,9 @@
   --popover: #ffffff;
   --popover-foreground: #0a2a4a;
   --primary: #0f6cbd;
+  /* The primary button's hover: darker than the primary, so white text keeps at least 4.5 to 1 (QA of wave 5; the
+     earlier primary at 90 percent over the gray page read 4.45 to 1). */
+  --primary-hover: #0c5ea6;
   --primary-foreground: #ffffff;
   --secondary: #ebf3fc;
   --secondary-foreground: #0a2a4a;
@@ -98,6 +101,7 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);

@@ -130,6 +130,27 @@
               },
               "additionalProperties": false
             }
+          },
+          "authentication": {
+            "type": "object",
+            "description": "For an endpoint whose caller holds another workload role than the top-level authentication names: its app role and workload role. Every other rule of the top-level authentication holds.",
+            "required": [
+              "appRole",
+              "workloadRole"
+            ],
+            "properties": {
+              "appRole": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z]*\\.[A-Z][A-Za-z]*$"
+              },
+              "workloadRole": {
+                "enum": [
+                  "deployment-recorder",
+                  "authorization-reporter"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

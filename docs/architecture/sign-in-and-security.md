@@ -85,7 +85,7 @@ Every role is a configuration row that an organization can rename, merge, split 
 | Auditor | Read everything, including audit entries. Never writes | Nothing |
 | Reader | Read the register, decisions and the change schedule. No audit entries. Never writes | Nothing |
 
-Two workload roles complete the list: the **deployment recorder**, for pipeline steps, and the **approval writer**, for the approval runner. They are held only through workload grants.
+Three workload roles complete the list: the **deployment recorder**, for pipeline steps, the **approval writer**, for the approval runner, and the **authorization reporter**, for the change tool's step of a portfolio in linked change mode. They are held only through workload grants.
 
 The platform admin and the configuration admin are separate roles, so a preset can require two people. The product's roles never include a database owner or an Azure Owner role.
 
@@ -115,6 +115,7 @@ What Microsoft says (all checked 2026-11-22):
 | One per product role, such as `change-manager` | Entra groups | People's product roles |
 | `Deployment.Record` | A pipeline's workload identity, directly | Record deployments through the record endpoint |
 | `Approval.Write` | The approval runner's identity, directly | Write approval answers |
+| `ChangeAuthorization.Record` | The change tool's step of a portfolio in linked change mode, directly | Report a linked change's authorization through `POST /api/change-authorizations`, with a Workload Grant for the authorization reporter role. Tested with a test token issuer; not yet assigned on a real app registration |
 | `GateCheck.Ask` (later) | A pipeline's workload identity, directly | Ask whether a change is approved before a deploy, once the change gate is settled |
 
 The MCP server itself uses only the delegated scope `mcp.access`. It needs no app role, because it always acts for the signed-in person.
@@ -126,7 +127,7 @@ A person removed from a group in Entra loses the role when their access token ex
 1. Disable the user in Entra and revoke their sessions.
 2. For a workload, disable the service principal or remove its federated credential.
 3. Remove the person or workload from the bound group or the workload grant.
-4. Record a decision with the reason, and move open approvals to the deputy.
+4. Record a decision with the reason. Once the owner check has read the account as disabled or deleted, the engine moves each open request that asks only that person, by name or through an owner role, to the deputy or another holder of the role who can act (in that check, the daily refresh and the approval runner's claim). A consent and a product role request never move, and a request nobody else can answer stays open. The engine also refuses the person's own answer to a request asked of them by name or through an owner role.
 5. Re-enable only after a reviewer decides.
 
 ## Workload grants
@@ -224,7 +225,7 @@ Every link column is checked against its link kind's URL pattern. A configurable
 |---|---|
 | Where people answer | A person answers an approval request they were asked on the product's decision page. Teams and Outlook messages are designed as notices that link to it. Where an install switches on the approval runner with step-up sign-in off, the default, the runner can also send an answerable card and relay its answer; with step-up sign-in on, a card only links to the page. No tool an AI client is served approves, rejects or completes an approval, and nothing accepts a decision by hand: the engine accepts it when the counted answers meet the rule |
 | Who writes an answer | The person the request asks, after the engine checks that they hold the role or owner role now, that no separation rule keeps their answer from counting, and that the request is still open. The person's sign-in names the responder; the request never does. For an answer given on a card, the approval runner, through the approval writer workload role |
-| Step-up sign-in | A setting, off by default and in the demo. When it is on, every approval answer on the decision page needs a fresh sign-in: either a sign-in from the last few minutes (the token's sign-in time), or the extra check your organization ties to a Conditional Access authentication context. Without it, nothing is recorded and the page offers "Sign in again"; the person then answers again. A check that writes nothing needs no fresh sign-in |
+| Step-up sign-in | A setting, off by default and in the demo. When it is on, every approval answer on the decision page, and every attestation of a linked change's authorization on the change page, needs a fresh sign-in: either a sign-in from the last few minutes (the token's sign-in time), or the extra check your organization ties to a Conditional Access authentication context. Without it, nothing is recorded and the page offers "Sign in again"; the person then answers again. A check that writes nothing needs no fresh sign-in |
 | What counts | An answer counts only if it is approved, the responder is a user (not an agent user), the actor kind is person, the responder holds the required role or owner role at that moment, and no separation rule excludes them |
 | Non-human answers | Stored as "recommendation only". Never counted |
 | AI steps in your own flows | An AI stage in your own approval flow is stored as a recommendation, never a decision |

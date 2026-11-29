@@ -250,8 +250,9 @@ internal static partial class ToolHandlers
             throw s.Invalid(field, "The business owner is a person signed in as a user; " + objectId + " is not.");
         }
 
+        // The one can-act rule (document 25, B25-26): a leave counts once it is confirmed and its day has come.
         string? state = person.Text("directoryState");
-        if (state == "disabled" || state == "deleted" || (person.Text("leavesOn") is string leaves && string.CompareOrdinal(leaves, s.Today) <= 0))
+        if (state == "disabled" || state == "deleted" || !s.Call.CanAct(person.Text("entraObjectId") ?? objectId))
         {
             throw s.Invalid(field, (person.Text("displayLabel") ?? objectId) + " has left or is disabled in the directory, so they cannot be the business owner. Name someone else.");
         }
@@ -1110,6 +1111,11 @@ internal static partial class ToolHandlers
         }
 
         ComposedWrite write = s.Call.RecordPrincipalFacts(principal.Id, leavesOn, null);
+
+        // A confirmed leave stays as it is (security review of wave 5): a report nobody confirms changes nothing, and
+        // the leaving person only brings a confirmed date earlier. The answer then never names the date on record (B24-14).
+        bool kept = s.Call.LeaveKept;
+        string leaveDay = kept ? s.Call.LeaveDay(principal.Id) ?? leavesOn : leavesOn;
         string reviewType = s.ConfigRow("review-type", "owner-check") is SnapshotRow r && r.IsActive ? "owner-check"
             : s.ActiveRows("review-type").Where(t => Js.Text(t.Columns, "producesDecisionTypeKey") == "ownership").Select(t => t.KeyPath).FirstOrDefault()
             ?? throw s.Call.Fail("unavailable", "meaning.missing", "No active review type produces ownership decisions, so no owner check review can open.", "Review Type", null);
@@ -1163,13 +1169,43 @@ internal static partial class ToolHandlers
 
         int pending = s.Query("approval-record", ("askedPrincipal", person), ("outcomeMeaning", "pending")).Count;
         List<JsonTreeNode> affectedData = AffectedDataSubjects(s, assignments);
+
+        // P08 steps 2 and 3 (document 25, B25-26): a leave counts once the leaving person or a platform admin recorded or
+        // confirmed it as a person (the engine writes Leave Confirmed By). When its day has come, the open requests that ask
+        // only people who cannot act are canceled and asked again of someone who can, never a consent or a product role
+        // request; a check (validateOnly) says what would move. A leave still ahead moves them on its day, through the
+        // daily refresh. A leave another owner, the data governance lead or an AI client records waits for the
+        // confirmation and moves nothing.
+        bool confirmed = s.Call.LeaveConfirmed(principal.Id);
+        bool leaveDue = string.CompareOrdinal(leaveDay, s.Today) <= 0;
+        IReadOnlyList<ApprovalMove> moves = confirmed && leaveDue ? s.Call.MoveOpenApprovals(new[] { person }, "record-owner-leave", preview: s.ValidateOnly) : Array.Empty<ApprovalMove>();
+        List<JsonTreeNode> moved = MoveItems(s, moves.Where(m => m.Moved));
+        List<JsonTreeNode> stays = MoveItems(s, moves.Where(m => !m.Moved));
         JsonTreeNode data = ToolScope.Merge(
             s.WriteResult("principal-reference", write, hasStatus: false),
             ("affected", Arr(affected)),
             ("affectedData", Arr(affectedData)),
             ("ownerCheckReviewIds", Ids(reviewIds)),
             ("reusedOwnerCheckReviewIds", Ids(reusedIds)),
-            ("pendingApprovals", JsonTreeNode.FromInt64(pending)));
+            ("pendingApprovals", JsonTreeNode.FromInt64(pending)),
+            ("leaveConfirmed", JsonTreeNode.FromBoolean(confirmed)),
+            ("approvalsMoveOn", confirmed && !leaveDue && !kept ? JsonTreeNode.FromString(leavesOn) : JsonTreeNode.Null),
+            ("movedApprovals", Arr(moved)),
+            ("notMovedApprovals", Arr(stays)));
+        string name = s.DisplayLabel(person);
+        // A leave still ahead: the same words as the web app's check (QA of wave 5), "Open approvals that wait
+        // only on <person> move on <day>, through the daily check.", since the daily refresh moves a request only when
+        // nobody it asks can answer. A consent and a product role request never move (MoveUnanswerableRequests skips
+        // them, so they are never in moves), and a request nobody else can answer stays, so the words say so: a
+        // consent asked of the person stays open, and nobody else can answer it.
+        string moveWords = !confirmed
+            ? " The leave is reported, not confirmed: nothing moves until " + name + " or a platform admin confirms it."
+            : !leaveDue
+                ? " Open approvals that wait only on " + name + (s.ValidateOnly ? " would move on " : " move on ") + (kept ? "the leave date on record" : leavesOn) + ", through the daily check." + NeverMoveWords
+                : (moved.Count == 0 && stays.Count == 0
+                    ? " No open approval moves. A consent and a product role request never move, and no other open approval waits only on " + name + "."
+                    : (moved.Count == 0 ? string.Empty : " " + Count(moved.Count, "open approval", "open approvals") + (s.ValidateOnly ? " would move" : " moved") + " to someone who can answer " + (moved.Count == 1 ? "it." : "them."))
+                        + (stays.Count == 0 ? string.Empty : " " + Count(stays.Count, "approval stays", "approvals stay") + " open, because nobody else can answer " + (stays.Count == 1 ? "it" : "them") + " now: propose a successor."));
         string roles = affected.Count == 1 ? "1 owner role is affected" : affected.Count + " owner roles are affected";
         string dataRoles = affectedData.Count == 0 ? string.Empty : ", and " + Count(affectedData.Count, "owner role on data", "owner roles on data") + " (" + string.Join(", ", affectedData.Select(a => Js.Text(a, "label")).Distinct(StringComparer.Ordinal)) + ")";
         NextStep[] next = affected.Count > 0
@@ -1179,8 +1215,47 @@ internal static partial class ToolHandlers
                 : Array.Empty<NextStep>();
         return s.Answer(
             data,
-            "The leave on " + leavesOn + " is recorded, as reported. " + roles + dataRoles + "; a successor needs an accepted ownership decision. Pending approvals move to the deputy.",
+            (kept
+                ? "A confirmed leave for " + name + " is already on record, so this report changes nothing. Only a platform admin moves a confirmed leave date later."
+                : "The leave on " + leavesOn + " is recorded" + (confirmed ? "." : ", as reported.")) + " " + roles + dataRoles + "; a successor needs an accepted ownership decision." + moveWords,
             null,
             next);
+    }
+
+    // What never moves on a leave still ahead, after "Open approvals that wait only on <person> move on <day>, through
+    // the daily check." (P08 step 3): the web app's check shows the same sentence (data/writes.ts).
+    internal const string NeverMoveWords = " A consent and a product role request never move, and a request nobody else can answer stays open.";
+
+    // The requests a move judged, as the leave, the owner check and the refresh report them (document 25, B25-26): the
+    // decision, who can no longer answer, who is asked now, and the requests opened in its place. Never the leave date or
+    // the cause (B24-14). A request about an intake the caller may not read is counted in couldNotRead.
+    private static List<JsonTreeNode> MoveItems(ToolScope s, IEnumerable<ApprovalMove> moves)
+    {
+        var items = new List<JsonTreeNode>();
+        int hidden = 0;
+        foreach (ApprovalMove move in moves.OrderBy(m => m.DecisionId, StringComparer.Ordinal).ThenBy(m => m.ApprovalRecordId, StringComparer.Ordinal))
+        {
+            StoredRow? decision = s.Rows.Get("decision", move.DecisionId);
+            if (decision != null && HidesIntake(s, decision))
+            {
+                hidden++;
+                continue;
+            }
+
+            items.Add(Js.Obj(
+                ("approvalRecordId", JsonTreeNode.FromString(move.ApprovalRecordId)),
+                ("decisionId", JsonTreeNode.FromString(move.DecisionId)),
+                ("recordNumber", Js.Str(decision?.Text("recordNumber"))),
+                ("statement", JsonTreeNode.FromString(decision?.Text("statement") ?? string.Empty)),
+                ("requirementKey", JsonTreeNode.FromString(move.RequirementKey)),
+                ("moved", JsonTreeNode.FromBoolean(move.Moved)),
+                ("cannotAnswer", Arr(move.CannotAct.Select(p => s.PrincipalRef(p)).Where(p => p.Kind != JsonTreeKind.Null))),
+                ("askedNow", Arr(move.AskedNow.Select(p => s.PrincipalRef(p)).Where(p => p.Kind != JsonTreeKind.Null))),
+                ("newApprovalRecordIds", Ids(move.NewRecordIds)),
+                ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("decision", move.DecisionId)))));
+        }
+
+        s.HideFromCaller("decision", hidden);
+        return items;
     }
 }

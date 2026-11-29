@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-by-ai-client-refused",
+  "description": "An AI client acting for the change manager writes an attestation. AI never attests, whatever role the person holds, so the write is refused.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-7",
+      "principalKind": "user",
+      "actorKind": "ai-client-for-person",
+      "roleKeys": [
+        "change-manager"
+      ],
+      "onBehalfOfPrincipalId": "fixture-person-7"
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Attestation: authorized",
+      "evidenceLevel": "checked",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "attestation",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "change-manager"
+      ],
+      "attesterHoldsRole": true
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "change.authorization-source",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

@@ -115,6 +115,59 @@
           "count": {
             "min": 1
           }
+        },
+        {
+          "label": "Coming up shows the window of \"Supplier Onboarding go-live\" in the next 14 days, for S-01.5",
+          "as": "mateo",
+          "tool": "get_change_schedule",
+          "input": {
+            "from": {
+              "$day": 0
+            },
+            "to": {
+              "$day": 13
+            }
+          },
+          "where": {
+            "title": "Supplier Onboarding go-live"
+          }
+        },
+        {
+          "label": "Coming up shows the window of \"Retire the old export flow\" in the next 14 days, for S-01.5",
+          "as": "mateo",
+          "tool": "get_change_schedule",
+          "input": {
+            "from": {
+              "$day": 0
+            },
+            "to": {
+              "$day": 13
+            }
+          },
+          "where": {
+            "title": "Retire the old export flow"
+          }
+        },
+        {
+          "label": "invoice-matching 1.12.1 to Finance Prod is flagged in the last 30 days, for S-01.5",
+          "as": "mateo",
+          "tool": "get_deployments",
+          "input": {
+            "latestOnly": false,
+            "flaggedOnly": true,
+            "from": {
+              "$day": -29
+            },
+            "to": {
+              "$day": 0
+            }
+          },
+          "where": {
+            "artifactName": "invoice-matching",
+            "artifactVersion": "1.12.1",
+            "flags.missingApproval": true,
+            "flags.aiOnlyCodeApproval": true
+          }
         }
       ]
     },
@@ -412,6 +465,30 @@
           }
         },
         {
+          "label": "The change authorization carries the plan Priya linked as evidence",
+          "as": "nadia",
+          "tool": "get_decision",
+          "input": {
+            "decisionId": {
+              "$lookup": {
+                "tool": "list_approvals",
+                "input": {
+                  "view": "mine"
+                },
+                "where": {
+                  "decision.statement": "Authorize the change: Retire the old export flow"
+                },
+                "pick": "decision.decisionId"
+              }
+            }
+          },
+          "list": "data.evidence",
+          "page": false,
+          "where": {
+            "label": "Plan to retire the old export flow"
+          }
+        },
+        {
           "label": "Nadia is asked to answer the risk acceptance she proposed herself, which Balanced lets a proposer answer at tier 2",
           "as": "nadia",
           "tool": "list_approvals",
@@ -480,7 +557,8 @@
       "title": "Change manager: changes and flagged deployments",
       "story": "6:00-7:00",
       "personas": [
-        "hugo"
+        "hugo",
+        "priya"
       ],
       "useCases": [
         "P03",
@@ -492,12 +570,13 @@
         "/app/changes/new?app=00000000-0000-4000-8000-000000000513",
         "/app/timeline",
         "/app/changes?view=list",
-        "/app/deployments?view=flagged&flag=ai-only-code-approval"
+        "/app/deployments?view=flagged&flag=ai-only-code-approval",
+        "/app/changes/new?app=00000000-0000-4000-8000-000000001304"
       ],
       "spec": "specs/S-05-changes-and-deployments.spec.ts",
       "script": "src/docs/demo/scenarios/S-05-changes-and-deployments.md",
       "section": "W4 Changes, releases and what they touch",
-      "reset": "A fresh store: the new Crew Roster change is submitted in the scenario.",
+      "reset": "A fresh store: the new Crew Roster change is submitted in the scenario, and so is a change in linked mode, whose authorization the change tool reports and the change manager attests.",
       "preconditions": [
         {
           "label": "Crew Roster is in the register, for the new change",
@@ -515,8 +594,12 @@
           "as": "hugo",
           "tool": "get_change_schedule",
           "input": {
-            "from": "2025-01-01",
-            "to": "2028-12-31",
+            "from": {
+              "$day": -365
+            },
+            "to": {
+              "$day": 365
+            },
             "statusMeanings": [
               "completed"
             ]
@@ -531,8 +614,12 @@
           "as": "hugo",
           "tool": "get_change_schedule",
           "input": {
-            "from": "2025-01-01",
-            "to": "2028-12-31",
+            "from": {
+              "$day": -365
+            },
+            "to": {
+              "$day": 365
+            },
             "statusMeanings": [
               "completed"
             ]
@@ -593,6 +680,36 @@
               "contains": "1.12.1 hotfix"
             }
           }
+        },
+        {
+          "label": "Customer Notice Sender, in the linked portfolio Customer services, is in the register, for the change in linked mode (S-05.7)",
+          "as": "priya",
+          "tool": "find_applications",
+          "input": {
+            "text": "Customer Notice Sender"
+          },
+          "where": {
+            "name": "Customer Notice Sender"
+          }
+        },
+        {
+          "label": "The Contractor Portal sign-in page update is submitted in linked mode and not authorized yet, for the change manager to attest (S-05.9)",
+          "as": "hugo",
+          "tool": "get_change_schedule",
+          "input": {
+            "from": {
+              "$day": -365
+            },
+            "to": {
+              "$day": 365
+            }
+          },
+          "where": {
+            "title": "Contractor Portal sign-in page update",
+            "mode": "linked",
+            "status.meaning": "submitted",
+            "authorized": false
+          }
         }
       ]
     },
@@ -615,7 +732,8 @@
         "/app/reviews?state=due&type=architecture",
         "/app/records/decision",
         "/app/reviews?state=done",
-        "/app/decisions?view=exceptions"
+        "/app/decisions?view=exceptions",
+        "/app/work"
       ],
       "spec": "specs/S-06-reviews-and-exceptions.spec.ts",
       "script": "src/docs/demo/scenarios/S-06-reviews-and-exceptions.md",
@@ -675,6 +793,21 @@
           },
           "count": {
             "min": 2
+          }
+        },
+        {
+          "label": "Contract Clause Finder's architecture review is due, opened by the rules when its tier decision was accepted (S-06.7)",
+          "as": "elif",
+          "tool": "list_reviews",
+          "input": {
+            "state": "due",
+            "reviewTypeKeys": [
+              "architecture"
+            ]
+          },
+          "where": {
+            "applicationName": "Contract Clause Finder",
+            "trigger": "tier-answer-trigger"
           }
         }
       ]
@@ -1060,7 +1193,7 @@
       "spec": "specs/S-10-configuration.spec.ts",
       "script": "src/docs/demo/scenarios/S-10-configuration.md",
       "section": "W8 Rules that change safely",
-      "reset": "A fresh store: Jonah accepts the change in the scenario, which puts version 2 in force.",
+      "reset": "A fresh store: Jonah accepts the change in the scenario, which puts version 2 in force. S-10.7 checks a fourth tier and saves nothing.",
       "preconditions": [
         {
           "label": "Version 1 of the configuration is in force",
@@ -1094,6 +1227,19 @@
           },
           "where": {
             "decision.decisionType.key": "configuration-change"
+          }
+        },
+        {
+          "label": "Balanced's three tiers are in force, so S-10.7 adds a fourth (it checks the draft and saves nothing)",
+          "as": "yusuf",
+          "tool": "get_configuration",
+          "input": {
+            "entity": "tier"
+          },
+          "list": "data.rows",
+          "page": false,
+          "count": {
+            "equals": 3
           }
         }
       ]
@@ -1157,7 +1303,8 @@
           },
           "count": {
             "equals": 0
-          }
+          },
+          "installOwnGroup": "group.objectId"
         }
       ]
     },
@@ -1298,7 +1445,9 @@
           },
           "where": {
             "applicationName": "Identity Directory Sync",
-            "dueOn": "2026-11-23"
+            "doneOn": {
+              "exists": false
+            }
           }
         },
         {
@@ -1803,7 +1952,8 @@
       "story": null,
       "personas": [
         "lena",
-        "nadia"
+        "nadia",
+        "owen"
       ],
       "useCases": [
         "P01",
@@ -1820,7 +1970,7 @@
       "spec": "specs/S-20-requester.spec.ts",
       "script": "src/docs/demo/scenarios/S-20-requester.md",
       "section": "W7 From request to retirement",
-      "reset": "A fresh store: Lena finishes and submits her draft, and Nadia accepts the role, in the scenario.",
+      "reset": "A fresh store: Lena finishes and submits her draft, and Nadia accepts the role, in the scenario; then Owen sends her other request back, and she submits it again.",
       "preconditions": [
         {
           "label": "Lena Okoro's draft \"Depot first-aid kit checks\" is not submitted yet",
@@ -1836,7 +1986,7 @@
           }
         },
         {
-          "label": "Lena Okoro's request \"Spare parts returns from field vans\" is submitted",
+          "label": "Lena Okoro's request \"Spare parts returns from field vans\" is submitted, for Owen to send back (S-20.6)",
           "as": "lena",
           "tool": "list_intake_requests",
           "input": {
@@ -1844,7 +1994,24 @@
             "text": "Spare parts"
           },
           "where": {
-            "title": "Spare parts returns from field vans"
+            "title": "Spare parts returns from field vans",
+            "status.meaning": {
+              "in": [
+                "submitted",
+                "in-progress"
+              ]
+            }
+          }
+        },
+        {
+          "label": "Owen Achterberg, platform admin, is asked to accept \"Spare parts returns from field vans\" (S-20.6)",
+          "as": "owen",
+          "tool": "list_approvals",
+          "input": {
+            "view": "mine"
+          },
+          "where": {
+            "decision.statement": "Accept the intake request: Spare parts returns from field vans"
           }
         }
       ]
@@ -2066,8 +2233,12 @@
           "as": "hugo",
           "tool": "get_change_schedule",
           "input": {
-            "from": "2026-11-01",
-            "to": "2026-12-31"
+            "from": {
+              "$day": -30
+            },
+            "to": {
+              "$day": 30
+            }
           },
           "where": {
             "title": "Rotate the reminder flow connection",
@@ -2184,7 +2355,9 @@
         "dmitri",
         "mateo",
         "lena",
-        "noor"
+        "noor",
+        "jonah",
+        "bianca"
       ],
       "useCases": [
         "P10",
@@ -2239,7 +2412,7 @@
       "spec": "specs/S-23-every-other-action.spec.ts",
       "script": "src/docs/demo/scenarios/S-23-every-other-action.md",
       "section": "W12 Everyday records",
-      "reset": "A fresh store: every step writes (demo local reset on a local run). It plays after S-22, so no earlier count changes.",
+      "reset": "A fresh store: every step writes (demo local reset on a local run). It plays after S-22, so no earlier count changes. S-23.37, a leave recorded for today, is the last step of the suite.",
       "preconditions": [
         {
           "label": "Claude Code's Shift Swap Requests tier draft waits for Priya (S-23.4)",
@@ -2349,6 +2522,47 @@
           },
           "where": {
             "status.meaning": "accepted"
+          }
+        },
+        {
+          "label": "Jonah Pereira, the second configuration admin, answers configuration changes, for S-23.34 to reject the import S-23.20 submits",
+          "as": "jonah",
+          "tool": "list_approvals",
+          "input": {
+            "view": "mine"
+          },
+          "where": {
+            "decision.decisionType.key": "configuration-change"
+          }
+        },
+        {
+          "label": "Customer Feedback Bot's security review is due for the security reviewer, who links a Defender finding and a Purview audit record to it (S-23.36)",
+          "as": "noor",
+          "tool": "list_reviews",
+          "input": {
+            "state": "due",
+            "reviewTypeKeys": [
+              "security-review"
+            ]
+          },
+          "where": {
+            "applicationName": "Customer Feedback Bot"
+          }
+        },
+        {
+          "label": "The go-live of Field Knowledge MCP Server waits for its business owner Hugo Brandvold, whose leave S-23.37 records (S-23.37)",
+          "as": "mateo",
+          "tool": "get_decision_log",
+          "input": {
+            "decisionTypeKeys": [
+              "go-live"
+            ],
+            "statusMeanings": [
+              "proposed"
+            ]
+          },
+          "where": {
+            "statement": "Go live with the read-only tools for the field service desk."
           }
         }
       ]

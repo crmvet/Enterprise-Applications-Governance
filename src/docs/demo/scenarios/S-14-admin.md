@@ -32,7 +32,8 @@
 - **Page and clicks:** "The daily check", RECENT RUNS and SENT IN THE LAST 7 DAYS.
 - **Say:** "The daily check opens reviews on their due day, marks documents stale, expires old requests and sends the
   reminders, each with who was told and how."
-- **Proof on screen:** a run "run by Owen Achterberg: 1 review opened, 4 reviews marked overdue", "Opened: Access
+- **Proof on screen:** a run "run by Owen Achterberg: 1 review opened, N reviews marked overdue" (N is the reviews
+  already past their due day when the director ran, which grows with that day: 11 on a fresh store), "Opened: Access
   check: Identity Directory Sync". Notices such as "Access check: Identity Directory Sync ... To Elif Dunmore, the
   business owner, by teams, Overdue" and flag notices on the flagged deployments.
 - **Reset:** nothing.
@@ -61,10 +62,10 @@
 ### S-14.5 Host, engine and the Tool Policy
 
 - **Persona:** Owen Achterberg.
-- **Page and clicks:** "Host and engine", then "Tool Policy" (102).
+- **Page and clicks:** "Host and engine", then "Tool Policy" (103).
 - **Say:** "Only settings that are safe to show. The Tool Policy says who may call each tool, and how far an AI client
   may go."
 - **Proof on screen:** "The product never shows a key, a connection string or a tenant." ENVIRONMENT, DAILY CHECK,
-  STORE, ENGINE VERSION. "Tool Policy" with the count 102, grouped SESSION, PORTFOLIO, INTAKE, DECISIONS, CHANGE,
+  STORE, ENGINE VERSION. "Tool Policy" with the count 103, grouped SESSION, PORTFOLIO, INTAKE, DECISIONS, CHANGE,
   DEPLOYMENT, DOCUMENTATION, GAP CHECK, CONFIGURATION, LINKS and DATA.
 - **Reset:** nothing.

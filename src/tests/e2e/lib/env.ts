@@ -10,7 +10,10 @@
 //   E2E_RUN_ID       the run folder's name under runs/ (default: the start time)
 //   E2E_CHROME       a Chrome executable, when the installed one is not where channel "chrome" looks
 //   E2E_KIT_FOLDER   a local run: the demo kit's --folder of the server, for the rehearsal aids a step needs (lib/kit.ts)
+//   E2E_EXTRA_BINDING the install's own bindings, the --extra-binding file of "demo sandbox rebuild": the steps that
+//                    count bindings, rules or teams count without them (lib/install-own.ts)
 //   DEMO_PLAY=1, DEMO_SLOW_MO_MS, DEMO_HOLD_MS, DEMO_CAPTIONS=1, DEMO_RECORD=1   "demo play" (src/demo/kit/lib/play.mjs)
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,6 +69,7 @@ export const env = {
   token: mode === 'demo' ? (process.env[tokenVariable] ?? '').trim() : '',
   chrome: process.env.E2E_CHROME ?? '',
   kitFolder: mode === 'dev' ? (process.env.E2E_KIT_FOLDER ?? '').trim() : '',
+  extraBinding: (process.env.E2E_EXTRA_BINDING ?? '').trim(),
   // The development identity reaches the MCP endpoint only on a local run. On a Demo install Claude Code works live.
   // Claude Code's seeded work is there on a local run, and on a demo install rebuilt by "demo sandbox rebuild" (its
   // director runs in dev mode over the install's database) or directed with the operator's Claude Code token: say so
@@ -79,6 +83,7 @@ export const env = {
 export function setupProblems(): string[] {
   const problems: string[] = [];
   if (mode !== 'dev' && mode !== 'demo') problems.push('E2E_MODE is dev or demo.');
+  if (env.extraBinding && !fs.existsSync(env.extraBinding)) problems.push(`E2E_EXTRA_BINDING names a file that does not exist: ${env.extraBinding}.`);
   if (mode === 'dev' && (!loopback || base.protocol !== 'http:')) problems.push('E2E_MODE dev works only on http://127.0.0.1, http://localhost or http://[::1]: the development identity takes loopback requests only.');
   if (mode === 'demo') {
     if (!env.readOnly) problems.push('Against a Demo install the suite runs read only: set E2E_READ_ONLY=1.');

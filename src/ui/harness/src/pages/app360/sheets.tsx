@@ -27,6 +27,7 @@ import { Textarea } from '../../components/ui/textarea';
 import type { ApplicationSummary, DocumentationStatus, OwnerAssignment, PrincipalRef } from '../../data/contracts';
 import { fmtDate, todayInZone } from '../../data/format';
 import { useLabels, useListValues, useOutcomes } from '../../data/labels';
+import { evidenceLinkKinds, startingLinkKind } from '../../data/meanings';
 import { useRead } from '../../data/reads';
 import { dataOf } from '../../data/toolClient';
 import { readEngineAnswer, type WriteInput } from '../../data/writes';
@@ -328,7 +329,10 @@ function TierSheetBody(props: { applicationId: string; kindKey: string; kindLabe
 
 export function ArchitectureReviewSheet(props: { applicationId: string; applicationName: string; changes: { changeRequestId: string; title: string }[]; trigger: ReactElement }) {
   const kinds = useLabels('link-kind');
-  const evidenceKinds = kinds.keys().filter(k => kinds.field<string>(k, 'linkCategory') === 'evidence');
+  // No kind picker here: the link takes the general evidence kind (any https address), never the first kind by key,
+  // which under Balanced is the Defender finding with its own URL pattern (wave 5).
+  const evidenceKinds = evidenceLinkKinds(kinds);
+  const evidenceKind = startingLinkKind(evidenceKinds, kinds) ?? evidenceKinds[0] ?? 'evidence-url';
   const [reason, setReason] = useState('');
   const [dueOn, setDueOn] = useState('');
   const [change, setChange] = useState('');
@@ -354,7 +358,7 @@ export function ArchitectureReviewSheet(props: { applicationId: string; applicat
           reason: r,
           ...(dueOn ? { dueOn } : {}),
           ...(change ? { changeRequestId: change } : {}),
-          ...(u ? { evidence: [{ linkKindKey: evidenceKinds[0] ?? 'evidence-url', url: u, label: l }] } : {}),
+          ...(u ? { evidence: [{ linkKindKey: evidenceKind, url: u, label: l }] } : {}),
         };
       }}
       submitLabel="Request the review"

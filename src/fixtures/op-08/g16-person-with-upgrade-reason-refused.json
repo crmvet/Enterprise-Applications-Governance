@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "g16-person-with-upgrade-reason-refused",
+  "description": "A configuration admin's draft operation carries the draft reason upgrade. Only the engine creates an upgrade draft, so the write is refused.",
+  "ruleIds": [
+    "G-16"
+  ],
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "configuration-admin"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "configuration-draft",
+    "operation": "create",
+    "after": {
+      "changeJson": {
+        "schemaVersion": "1.0",
+        "manifest": {
+          "kind": "patch",
+          "baseVersionNumber": 4,
+          "summary": "Upgrade to the shipped presets: 0 updates and 1 addition."
+        },
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/defender",
+            "values": {
+              "label": "Microsoft Defender"
+            }
+          }
+        ]
+      },
+      "proposalRationale": "The engine proposes this upgrade to the presets the release ships.",
+      "configurationSet": "working-set",
+      "draftStatus": "draft",
+      "baseVersionNumber": 4,
+      "instructedBy": "fixture-person-1"
+    },
+    "draftReason": "upgrade"
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "config.upgrade-engine-only",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

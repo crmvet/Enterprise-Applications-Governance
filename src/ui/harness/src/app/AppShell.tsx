@@ -235,11 +235,10 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
           </a>
           <header className="sticky top-0 z-10 border-b border-line bg-card shadow-xs" ref={headerRef}>
             <div className="h-[3px] bg-primary" />
-            <div className={cn(frame, 'flex min-h-[52px] items-center gap-x-4 gap-y-1 narrow:min-h-12 narrow:flex-wrap narrow:gap-x-2 narrow:py-1')}>
+            <div className={cn(frame, 'flex min-h-[52px] items-center gap-x-4 gap-y-1 narrow:min-h-12 narrow:flex-wrap narrow:gap-x-2 narrow:py-1.5')}>
               <a
                 className="flex min-w-0 items-center gap-x-2.5 rounded-md text-navy no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring narrow:flex-1 narrow:basis-0"
                 href={href({ page: 'work' })}
-                aria-label="Enterprise Applications Governance, my work"
               >
                 <span
                   className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-[7px] bg-navy text-[15px] font-bold text-white after:absolute after:right-0 after:bottom-0 after:size-[9px] after:bg-gold"
@@ -247,22 +246,14 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
                 >
                   E
                 </span>
-                <span className="truncate text-base font-semibold text-navy narrow:text-sm">Enterprise Applications Governance</span>
+                <ProductName />
+                {/* The link's name starts with the words it shows (WCAG 2.5.3); where it goes is said after them. */}
+                <span className="sr-only">, my work</span>
               </a>
-              {/* On a phone the persona switch carries the Demo mark, so the data badge gives it the room. */}
-              {demo && !(narrow && personas) && (
-                <Badge variant="warning" className="shrink-0 rounded-full px-2 font-medium">
-                  {narrow ? 'Demo data' : 'Demo, fictional data'}
-                </Badge>
-              )}
-              {auth.mode === 'development' && (
-                <Badge variant="warning" className="shrink-0 rounded-full px-2 font-medium">
-                  {narrow ? 'Development sign-in' : 'Development sign-in, fictional persona'}
-                </Badge>
-              )}
+              {!narrow && <TopBarMarks demo={demo} development={auth.mode === 'development'} narrow={false} personas={false} />}
               <div className="ml-auto flex shrink-0 items-center gap-x-1.5">
                 <TopBarSearch base={base} route={route} />
-                {personas && <DemoPersonaMenu personas={personas} me={me} narrow={narrow} />}
+                {personas && !narrow && <DemoPersonaMenu personas={personas} me={me} narrow={false} />}
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -279,6 +270,14 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
                 </Tooltip>
                 <UserCard auth={auth} me={me} narrow={narrow} />
               </div>
+              {/* On a phone the marks take a line of their own under the name, so the name shows whole (wave 5).
+                  The persona switch carries the Demo mark there, so the data badge gives it the room. */}
+              {narrow && (demo || auth.mode === 'development' || !!personas) && (
+                <div className="flex basis-full flex-wrap items-center gap-1.5 pl-[38px]">
+                  <TopBarMarks demo={demo} development={auth.mode === 'development'} narrow personas={!!personas} />
+                  {personas && <DemoPersonaMenu personas={personas} me={me} narrow />}
+                </div>
+              )}
             </div>
             <MainMenu route={route} base={base} openApplicationId={appId} demo={demo} frameClass={frame} />
           </header>
@@ -420,6 +419,36 @@ function Page({ route, generation, demo }: { route: AppRoute; generation: number
   }
 }
 
+// The product name in the top bar. On a phone it wraps onto two lines, "Enterprise Applications" over "Governance",
+// so the whole name shows at 390 px (wave 5: it read "Enterprise Appli..."). A wider screen keeps one line.
+function ProductName() {
+  return (
+    <span className="truncate text-base font-semibold text-navy narrow:text-sm narrow:leading-[18px] narrow:whitespace-normal">
+      <span className="narrow:whitespace-nowrap">Enterprise Applications</span>{' '}
+      <span className="narrow:whitespace-nowrap">Governance</span>
+    </span>
+  );
+}
+
+// The marks that say what the install is: demo data, and the development sign-in on a local run. On a phone the persona
+// switch carries the Demo mark, so the data badge is left out where the switch shows.
+function TopBarMarks({ demo, development, narrow, personas }: { demo: boolean; development: boolean; narrow: boolean; personas: boolean }) {
+  return (
+    <>
+      {demo && !(narrow && personas) && (
+        <Badge variant="warning" className="shrink-0 rounded-full px-2 font-medium">
+          {narrow ? 'Demo data' : 'Demo, fictional data'}
+        </Badge>
+      )}
+      {development && (
+        <Badge variant="warning" className="shrink-0 rounded-full px-2 font-medium">
+          {narrow ? 'Development sign-in' : 'Development sign-in, fictional persona'}
+        </Badge>
+      )}
+    </>
+  );
+}
+
 function actorText(kind: string | null): string | null {
   if (kind === 'person') return 'You act as yourself: the engine stamps your changes as a person.';
   if (kind === 'ai-client-for-person') return 'The server treats this page as an AI client acting for you. Reads are the same.';
@@ -455,14 +484,15 @@ function UserCard({ auth, me, narrow }: { auth: AppAuth; me: Answer<Me> | null; 
           variant="ghost"
           size={narrow ? 'icon-sm' : 'sm'}
           className={cn('text-navy hover:text-navy', !narrow && 'max-w-[260px] pr-2.5 pl-1')}
-          aria-label={`Signed in as ${name}. Account and roles`}
+          aria-label={narrow ? `Signed in as ${name}. Account and roles` : undefined}
         >
           <Avatar size="sm" aria-hidden>
             <AvatarFallback className="bg-secondary text-[11px] font-semibold text-brand-dark ring-1 ring-info-line ring-inset">
               {initials || <UserRound className="size-3.5" />}
             </AvatarFallback>
           </Avatar>
-          {narrow ? null : <span className="truncate">{name}</span>}
+          {/* On a desktop the button's name starts with the name it shows (WCAG 2.5.3); on a phone it shows none. */}
+          {narrow ? null : <><span className="truncate">{name}</span><span className="sr-only">, signed in. Account and roles</span></>}
         </Button>
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>

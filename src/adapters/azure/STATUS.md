@@ -1,14 +1,158 @@
 # Status of the Azure binding
 
-As of 2026-11-26.
+As of 2026-11-28.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
 the product's web app (the four first page designs plus the work and record pages, D-36), the approval loop with a
-stand-in for the approval runner (rules that need several answers, expiry and restarts included), and the directory
-reads over recorded responses. On Azure it runs as a demo install with fictional data, over Azure SQL; the Azure SQL
-cases of the store tests have not yet run against a real database, and no real install exists, because the bootstrap
-of version 1 has no entry point.
+stand-in for the approval runner (rules that need several answers, expiry and restarts, a rejection that sends the work
+back to its draft, and a request moved when nobody it asked can still act, never a consent or a product role request,
+included), and the directory reads over recorded responses. On Azure it runs as a demo install with fictional data, over
+Azure SQL; the store tests passed in one counted run against a new, empty Azure SQL database (2026-11-28: every
+migration from empty, 240 of 264 cases passed, none failed, 24 skipped; [sql/README.md](sql/README.md)), and no real
+install exists.
+The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
+upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-11-27, wave 5: a rejection sends the work back, and an approval request moves when nobody it asked can still
+act; a consent and a product role request never move.** Neither needs a route, a store or a SQL change: the engine
+does both in its own transactions, and the new columns of the Approval Record (Asked Principals Json, Moved From) and
+the Principal Reference (Leave Confirmed By) live in the row's Columns JSON, so there is no migration.
+
+- A rejection of the decision a submit opened sends the request back to its draft, in the transaction of the answer,
+  on every path. On the SQLite store: a rejection on a card sends the change back to its creator's draft
+  (`TwoAnswerApprovalTests.ARejectionSettlesTheDecisionAndCancelsTheOtherCard`), and a platform admin's rejection on
+  the decision page sends an intake back to its requester, who reads who rejected it and why, revises it and submits it
+  again, which opens a new decision; the approver who rejected it cannot submit it for the requester
+  (`WebAppApiTests.ARejectionOnTheDecisionPageSendsTheRequestBackAndTheRequesterSubmitsItAgain`, signed in as two
+  people).
+- When the person asked can no longer act (disabled, deleted or erased, or on or after a confirmed leave date, the
+  engine's one rule), the runner path follows the engine. The claim's refresh has the engine move a request nobody it
+  asked can answer, other than a consent or a product role request, before it leases anything, and counts the moves
+  (`refresh.movedRecords`, also counted as canceled and opened). An owner role card asks the people the engine
+  recorded it asked, less anyone who cannot act, and a card for a moved request says in fixed words that it is asked
+  again because the person first asked can no longer answer it, never the date or the cause. The outcome route records
+  a responder who cannot act as not holding the role of an owner role or by-name request, so the answer does not count
+  and the record is answered. The engine's recompute then opens a new request for any requirement still unmet, as for
+  any answer that does not count, whether or not someone else the first request asked can answer: an owner role
+  request asks the holders who can act (the deputy, in the test), and a consent opens a new consent request of the
+  same person. An answer to a moved request's old card is a 409 that names the request opened in its place. A move is
+  one commit, so the outbox settles the old row as canceled and opens the new one; the outbox keeps no state of its
+  own for a move. Tests: `ApprovalRunnerTests.AMovedRequestsRowIsCanceledAndTheDeputyGetsTheNextCard`,
+  `TheClaimMovesARequestWhoseAskedPeopleCannotActBeforeAnyCard`,
+  `ALateAnswerToAMovedRequestIsAConflictThatNamesTheNewRequest` and `AnOwnerRoleAnswerRelayedFromALeaverNeverCounts`;
+  `ApprovalOutboxStoreTests.ACancelAndAReaskInOneCommitSettleOneRowAndOpenAnother` (SQLite, and its Azure SQL case in
+  the counted live database run); `WebAppApiTests.ALeaveRecordedOnTheWebAppMovesTheApprovalsAsThePerson`.
+- Not built: a real card from the runner for either (the stand-in runner plays the flows), and withdrawing a card
+  already sent, because the Approvals connector has no cancel.
+
+**2026-11-27, wave 5: the change tool's step reports a linked change's authorization, a configured trigger opens a
+review, and configurations with more or fewer tiers.** One new route and no store or SQL change: an authorization fact is an Evidence Link
+whose new columns (Authorization Source Kind, Authorization State, Reported On) live in the row's Columns JSON, and the
+review the trigger opens is an ordinary Review row the engine writes.
+
+- `POST /api/change-authorizations`, the record endpoint's operation record-change-authorization: only an app-only
+  token with the app role `ChangeAuthorization.Record` (`Product:Auth:ChangeAuthorizationAppRole`) gets through the
+  door, and the engine writes the fact only for a workload with a current Workload Grant for `authorization-reporter`,
+  with the source kind itsm-step set from the caller. The body is checked against its request schema (`reportedOn`
+  required, and refused more than five minutes after the server's clock), the answer against its response schema.
+  201 for a new fact, 200 for a retry with the same key (the first fact, nothing written) or `validateOnly` (the
+  engine runs the write and rolls it back), 409 for the same key with another body, 422 for a change in built-in mode
+  or another change number, 404 for no such change. The route counts in the record endpoint's request limit. Tests:
+  `RecordEndpointTests` (the step with its grant, a deployment that arrives later taking its missing-approval flag
+  from the fact while the first record keeps its own, a later cancellation; without the grant; a person, an AI client,
+  an agent and the other workloads refused at the door; the retry and the conflict; the rules' refusals; every
+  operation of the contract mapped behind its app role) and `EntraSignInTests.TheChangeToolsTokenReachesOnlyItsOwnRoute`
+  (the production sign-in path with the test token issuer). The live directory read maps the app role to
+  `authorization-reporter`.
+- The attestation on the change page: `record_change_authorization` on the person entry needs no host route, and it
+  follows the approval answer's step-up setting (`Product:WebApp:StepUp`). Tests:
+  `WebAppApiTests.TheChangeManagerAttestsOnTheChangePage` (the change manager attests as the person; Claude Code
+  acting for him and a person with no attester role are refused; the same key returns the first fact) and
+  `WithStepUpOnAnAttestationNeedsAFreshSignIn`.
+- The change tool's step samples (`../../samples/itsm-steps`): a bash and a PowerShell sample that call the route,
+  fail soft, retry with the same key and send no stored secret, tested against the local stub of the record endpoint.
+  The local server has a `change-tool` development persona with the app role; the demo binding's Workload Grant for
+  it is the demo kit's.
+- A configured trigger: accepting a tier decision on the decision page opens the review its tier answers name, in the
+  same call (`WebAppApiTests.AcceptingATierDecisionOnTheDecisionPageOpensTheReview`); the answers alone open nothing,
+  and the daily refresh, run twice as the timer runs it, opens nothing more.
+- More tiers than three: the web app's reads on a four-tier configuration (Balanced with the fixture overlay
+  `fixture-four-tiers`): the tier list, the questions, an intake's computed tier, the Overview counts in rank order, the
+  register's tier facet and the application card (`WebAppApiTests.AFourTierConfigurationServesTheWebApp`).
+- Not built here: the `ChangeAuthorization.Record` app role on a real app registration, which waits for a real
+  tenant (`infra/README.md` declares it), and a vendor's own outbound step.
+
+**2026-11-27, wave 5: the install commands and the seed bundles.** The local server has two install commands,
+and no HTTP route reaches them: before version 1 no role is bound, so the person who can run `migrate` against the
+database holds the install right.
+
+- `bootstrap --preset <key> [--overlay <key>] --binding <file> --decider <Entra object ID>` refuses a store that has a
+  version, then checks the presets and the client binding patch as version 1: an unknown preset, an overlay given as
+  the full preset, or a group given a workload role is refused with the validator's reasons. It records the Principal
+  Reference of each group the binding names (kind group, labeled as its binding is) that the store does not hold yet,
+  and runs the engine's bootstrap with the binding: version 1 binds the product roles to the groups, the configuration
+  change decision is accepted by the person named, the command is the client app of every write, and the seed bundle
+  is kept. A binding file that also carries draft operations is refused by the engine, and the command removes the
+  group references it recorded, so nothing is written. On the SQLite store, after the command the web app works with
+  the bound roles at once, and a person in the configuration admin group makes the second change through an ordinary
+  draft (`ServerCommandTests.BootstrapThenTheWebAppWorksWithTheBoundRoles`,
+  `TheBootstrapCommandRefusesABindingWithDraftOperationsAndWritesNothing`,
+  `ABootstrapWritesVersionOneDecidedByThePersonNamedAndKeepsItsSeed`).
+- `upgrade-configuration [--dry-run]` finds the version in force, the seed bundle it came from (for a store from an
+  earlier build, the presets its content names), and the seed this build's presets give for the same selection. It
+  answers that there is nothing to upgrade when the two match, and returns an upgrade draft that is still open. When
+  they differ, the engine's upgrade planner compares the three and the engine proposes the result as one Configuration
+  Draft it creates itself (draft reason upgrade); the command keeps the new seed bundle with the draft's ID. Nothing
+  changes until a configuration admin submits the draft and the change is accepted; where the separation rules ask for
+  it, a second admin accepts it. A dry run plans and validates, and writes nothing (`AnUpgradeCreatesOneDraftAndKeepsItsSeed`,
+  `WhenTheSeedsDifferADryRunPlansAndWritesNothing`, `UpgradeDryRunWritesNothing`, `ASecondUpgradeRunReturnsTheOpenDraft`).
+- The seed bundles: a new host table, `host.SeedBundle` (Azure SQL migration `sql/0010-seed-bundle.sql`, by hand; the
+  same table in SQLite). A row is the seed a version came from: the shipped presets and overlays composed as one
+  bundle, never the client binding patch, with its preset keys, its Content Hash and when it was staged. The seed
+  command keeps its bundle too. A bundle is kept once and never changes; the app identity reads and inserts rows and
+  never updates or deletes them; a bundle whose content no longer hashes to its Content Hash is refused when read.
+  **The host now requires schema version 10**, so a deployed database needs `migrate`. A SQLite file goes to its
+  schema version 5 on first use, and a file at version 4 keeps its store keys as they are.
+- The Azure SQL store tests: every class with Azure SQL cases (store conformance, approval outbox, seed bundles and
+  engine parity) is in the one collection that never runs beside another, because the cases share one database and a
+  version one case seeds moves the version another case's engine calls read. Each is marked `Store=SqlServer`, so a
+  run against a new, empty database can take them alone (`--filter-trait Store=SqlServer`). They passed in one counted
+  run against a new, empty Azure SQL database on 2026-11-28; an earlier run, on another new database, found one fault,
+  in a test, which was fixed first ([sql/README.md](sql/README.md) has the counts).
+
+**2026-11-28, wave 5 fix round 3: who ran the bootstrap, and a key answers only its own caller.** No route, table,
+column or migration was added: the schema version stays 10.
+
+- The `bootstrap` command names its decider, who never signs in, so the Audit Entry of version 1 also records
+  `decider`, `deciderNamedNotSignedIn` and `installOperator`: by default the operating system account and the machine
+  name (`ProductInstall.CurrentOperator`). The command's output reads "Decided by <object ID> (named, not signed in)
+  as decision ..., performed by the bootstrap command, run by <operator>."
+  (`ServerCommandTests.ABootstrapWritesVersionOneDecidedByThePersonNamedAndKeepsItsSeed`).
+- A recorded idempotency key answers only the caller that recorded it: the same principal and actor kind, or for a
+  Deployment Record the same Performed By stamps, and nobody else gets anything from the first call. A key another
+  caller holds is recorded under the caller's own form of it (`caller|` and a SHA-256), so a change authorization
+  report goes ahead as the step's own; a deployment report under a key another caller's record holds is refused with
+  `request.idempotency-key-reused`, a conflict, and the record endpoint's 409 says so. The engine and MCP tests cover
+  it (document 25, B25-26); no host test sends a key as a second caller. A key that starts with `caller|`,
+  `approval-moved|` or `due-state|` is refused as malformed input, because the engine keeps those forms for its own
+  keys: the engine tests cover it, and no host test sends one.
+- `step_up_required` names both calls that ask for it, an approval answer and an attestation.
+
+**2026-11-28, wave 5 fix round 4: the approval outcome route reads keys per caller.** No route, table, column or
+migration was added: the schema version stays 10.
+
+- The outcome route's own check before the engine (`ApprovalOutcomeEndpoint.Conflict`) takes an answer as a replay
+  only when the runner itself wrote the Audit Entry under its key: the runner's principal with the approval runner's
+  actor kind. An entry another caller wrote under the same key is theirs, so another responder's answer with the same
+  outcome to a record that holds its final outcome is still the route's 409, and nothing is recorded
+  (`ApprovalRunnerTests.AnotherCallersEntryUnderTheRunnersKeyIsNoReplayForASecondResponder`, with that entry seeded).
+  That is the one host test with another caller's entry under a key; the engine and MCP tests cover the rest.
+- A key that starts with `caller|`, `approval-moved|` or `due-state|` is refused as `validation` with `error.field`
+  naming the input field that carried it, `clientRequestId` or `idempotencyKey`, never the key's value (engine and MCP
+  tests; no host test sends one).
+- The `seed` command's pages say what it does: it runs in Development, or in the environment named `Demo` for a demo
+  install, and nowhere else.
 
 **2026-11-26, wave 4b fix round 2: a withdrawn draft location frees its External Id (D-41).** The
 store key of O25 (Data Platform and External Id) counts the locations in service: no Retired On, and not archived, as
@@ -122,23 +266,26 @@ version stays 7. Seeded change authorizations, recorded as accepted with no appr
 `Product.Azure.sln` builds with 0 warnings and 0 errors. A clean first build of the Functions project may show the
 known AZFW0108 notice (its extensions project is restored during the build); the next build shows none. The Bicep
 template in `infra/` compiles with `az bicep build` with no warnings and no sign-in (checked before the demo persona switch added the `demoPersonas` parameter on 2026-11-24; that change has not been compiled, because no Azure command was run for it). The web app builds with
-`npm run build:app` in `../../ui/harness`, its type and package check is clean (`npm run lint`), and its 487 unit
-tests pass (`npm test`; run of 2026-11-26).
+`npm run build:app` in `../../ui/harness`, its type and package check is clean (`npm run lint`), and its 556 unit
+tests pass (`npm test`; run of 2026-11-28).
 
 ### Tests
 
 | Project | Total | Passed | Skipped | Failed |
 |---|---|---|---|---|
-| `tests/Product.Azure.Tests` | 257 | 256 | 1 | 0 |
-| `tests/Product.Azure.Stores.Tests` | 252 | 167 | 85 | 0 |
+| `tests/Product.Azure.Tests` | 289 | 288 | 1 | 0 |
+| `tests/Product.Azure.Stores.Tests` | 264 | 175 | 89 | 0 |
 
-The counts are from the run of 2026-11-26 in WSL (the [test report](../../../docs/build-log/test-report-2026-11-26.md)).
-The one skipped host test is the read speed timing (`ReadSpeedTests`), which runs only with `PRODUCT_TIME_READS=1`.
-The 85 skipped store tests are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` names an empty test
+The counts of the two Azure projects are from the run of 2026-11-28 in WSL, on the wave 5 tree, and the
+[test report of that day](../../../docs/build-log/test-report-2026-11-28.md) gives them with every other suite. The one
+skipped host test is the read speed timing (`ReadSpeedTests`), which runs only with `PRODUCT_TIME_READS=1`. The 89
+skipped store tests are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` names an empty test
 database, and the cases only the row stores support (row versions, store keys, a second create of one ID), which the
-in-memory store skips. The engine and MCP core suites are part of the solution too; the `test` check of
-`tools/ci.mjs` runs them. The same run (in WSL, so net10.0 only; the net48 targets run on Windows): 1294 engine and
-MCP tests, all passing. The engine command line runs the 871 fixtures and the 14 replay records, all passing.
+in-memory store skips. With a new, empty Azure SQL database named, the same 264 cases gave 240 passed, none failed and
+24 skipped (the test report's section 5, and [sql/README.md](sql/README.md)). The engine and MCP core suites are part
+of the solution too; the `test` check of `tools/ci.mjs` runs them. The run of 2026-11-28 (in WSL, so net10.0 only; the
+net48 targets run on Windows): 1,450 engine and MCP tests (engine 1,044, MCP 406), all passing. The engine command
+line runs the 984 fixtures and the 14 replay records, all passing.
 
 One host test, `DirectoryOptionsTests.LiveReadsWithoutTheManagedIdentityClientIdFailStartupOutsideDevelopment`, once
 failed in a full run with "Cannot access a disposed object", the in-memory test server's report that its service
@@ -411,19 +558,22 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
   is told and through which channel, as an Audit Entry; no flow sends those messages yet. The timer has not run in a real
   Functions host, and the Azure SQL row security around a final Approval Record does not name the actor kind engine
   (document 25, B25-18, choice 9).
-- **Step-up sign-in beyond approval answers.** The pages call the person's write tools (D-36) and answer approvals on
+- **Step-up sign-in beyond approval answers and the attestation.** The pages call the person's write tools (D-36) and answer approvals on
   the decision page (D-38), and the web app's "Acting as" menu sends `X-Product-Demo-Persona` on a demo install
-  (D-39). Step-up sign-in covers approval answers only; step-up for tier 3 and configuration changes is not built.
+  (D-39). Step-up sign-in covers approval answers and the attestation of a linked change only; step-up for tier 3
+  and configuration changes is not built.
 - **The approval runner in a tenant.** The flows are a template (`flows/README.md`). Not checked in a real tenant: a
   secretless way for the flow's HTTP action to sign in (the template uses a certificate in a Key Vault-backed
   environment variable, so its grant has `usesFederatedCredential` false, which no check reads yet), the responder
   output of the Approvals connector, whether group member listing leaves out agent users, and the 28-day wait limit.
-  For a product role the runner cannot leave out a group member whose answer already counts.
+  For a product role the runner cannot leave out a group member whose answer already counts. A card for a request the
+  engine moved stays in the first person's action center until someone cancels it there.
 - **The least Microsoft Graph and Power Platform API permissions** for the directory reads (document 24, spike 14).
 - **Deployment.** The azd template in `infra/` has been provisioned as a demo install with fictional data and the
-  persona switch on. Still to do for a real install: the bootstrap of version 1 through the API, the client binding
-  patch, a run of
-  the Azure SQL store tests against a real database (the store keys and the transient retries included), and a check
+  persona switch on. Still to do for a real install: a run of the `bootstrap` and `upgrade-configuration` commands
+  against a real install's database (both are built and tested on the SQLite store), a measure of the row-level
+  security cost and of the error numbers a failover returns to the transient retries (the store tests passed in one
+  counted run against a new Azure SQL database, with no failover), and a check
   that the real Functions worker behaves as the tests' request delegate does. Also not built: the engine endpoints
   other than the approval outcome and the runner's routes, the separate approval writer database principal, ledger
   digest storage and the private data tier option.
@@ -432,7 +582,7 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
   deployment idempotency key, the audit request key) and 77 through the store key table (`sql/0006-store-keys.sql`).
   The engine's record numbers come from a counter table (`sql/0007-record-numbers.sql`, `host.RecordNumber`; the same
   table in SQLite), which reserves the next number after the highest the table holds (document 25, B25-9). A deployed
-  database needs `migrate` to reach schema version 9. 14 of those 80 are held on scoped terms, each to match what the
+  database needs `migrate` to reach schema version 10. 14 of those 80 are held on scoped terms, each to match what the
   engine writes and checks: the 10 configuration alternate keys count active rows only, Technical Component Link Kind
   and External Id counts components with no Retired On, Data Location Data Platform and External Id counts the
   locations in service (no Retired On, and not archived), Data Mapping's key counts open rows (no Ended On, as the

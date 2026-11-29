@@ -6,7 +6,7 @@ export class UsageError extends Error {}
 // Options that never take a value. Every other "--name" takes the next word as its value.
 const FLAGS = new Set([
   '--help', '--json', '--dry-run', '--native', '--rebuild', '--no-build', '--no-web-build', '--no-director', '--yes',
-  '--record', '--read-only', '--keep-store', '--phone', '--settled',
+  '--record', '--read-only', '--keep-store', '--phone', '--settled', '--fixed-dates',
 ]);
 
 export function parseArgs(argv) {

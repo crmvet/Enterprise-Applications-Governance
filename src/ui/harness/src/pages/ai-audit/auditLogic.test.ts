@@ -42,6 +42,9 @@ test('the status a call left, in words', () => {
 
 test('the operations of the address: known ones once each', () => {
   assert.deepEqual(parseOperations('?op=call-refused&op=nonsense&op=call-refused&op=decision-accepted'), ['call-refused', 'decision-accepted']);
+  // Wave 5: work sent back to its draft, an approval moved (P08), a linked change's authorization fact.
+  assert.deepEqual(parseOperations('?op=subject-returned&op=approval-moved&op=change-authorization-recorded'), ['subject-returned', 'approval-moved', 'change-authorization-recorded']);
+  assert.equal(entryHeadline({ operation: 'approval-moved', what: 'Approval moved', tool: null, refusal: null }), 'Approval moved');
   assert.equal(parseOperations('?op=nonsense'), undefined);
   assert.equal(parseOperations(''), undefined);
 });

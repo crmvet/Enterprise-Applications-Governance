@@ -29,7 +29,7 @@ The product is designed to run in an organization's own Azure subscription. Toda
 | Sign-in | Microsoft Entra ID. People get product roles only through Entra groups, as app roles assigned to groups |
 | Approvals | A person answers on the decision page in the web app by default. The approval runner, a small group of Power Automate flows shipped as a template with its routes off unless an install switches them on, is designed to send Teams and Outlook messages. With step-up sign-in on, a message only links to the decision page. With step-up sign-in off, the default, the runner sends an answerable approval card and relays its answer. It is tested through a stand-in and has not run in a real tenant yet |
 | Pipelines | Your own Azure Pipelines, GitHub Actions or Power Platform Pipelines. A copy-paste step at the end of an organization's own pipeline is designed to report each deployment to the product's record endpoint. The samples are tested against a local stand-in, and a run the step cannot report is not recorded |
-| Install | An Azure Developer CLI template with Bicep, which an organization's Azure team deploys in its own subscription. It has deployed the demo install. A real install cannot reach its first configuration version yet |
+| Install | An Azure Developer CLI template with Bicep, which an organization's Azure team deploys in its own subscription. It has deployed the demo install. A real install's first configuration version comes from the local server's `bootstrap` command, which is tested on the SQLite store and has not run against a real install yet |
 
 The code holds:
 
@@ -37,9 +37,9 @@ The code holds:
 |---|---|
 | Entities | 81 in the logical model: 77 for the first release (50 for configuration, 4 of them still proposals, and 27 for operational records) and 4 kept for later |
 | Processes | 11, from intake to retirement, on three shared parts: approvals, reminders and the engine write path |
-| MCP tools | 102, in 11 toolsets |
+| MCP tools | 103, in 11 toolsets |
 | Engine operations | 17, in one portable .NET library |
-| Default roles | 15 human roles, plus 2 workload roles for pipelines and the approval runner, and 2 more workload roles proposed |
+| Default roles | 15 human roles, plus 3 workload roles for pipelines, the approval runner and the change tool's step of a linked portfolio, and 1 more workload role proposed |
 | Shipped presets | 4 full presets and 4 overlays |
 
 These counts are taken from the code and can change before the first release.

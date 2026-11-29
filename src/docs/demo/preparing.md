@@ -18,7 +18,7 @@ node src/demo/kit/demo.mjs local up --port 5080
 
 It builds the server and the web app when they are missing or stale, seeds a fresh store with the demo estate, starts
 the server on `http://127.0.0.1:5080` (Development, the development sign-in, the demo flag, the directory mode Demo),
-runs the demo director (64 steps) and prints the web app's URL, the MCP endpoint with the Claude Code command, and the
+runs the demo director (65 steps) and prints the web app's URL, the MCP endpoint with the Claude Code command, and the
 seventeen personas. On Windows it runs the server inside WSL, because Smart App Control can stop freshly built .NET
 assemblies; the browser on Windows reaches it at the same address. In Git Bash, put `MSYS_NO_PATHCONV=1` in front of a
 command that passes a Linux path, such as `--folder /root/eag-demo-local`.
@@ -92,7 +92,9 @@ Remove-Item Env:PRODUCT_DEMO_TOKEN
 
 `refresh` lists the story's requests that expired or expire within 48 hours (`get_demo_freshness`), asks each one again
 as the platform admin ("Ask again", `renew_approval_request`), reruns the director, which adds only what is missing,
-and prints what it renewed. `--dry-run` checks and writes nothing. Running it twice is safe.
+and prints what it renewed. `--dry-run` checks and writes nothing. Running it twice is safe. It moves no dates: the
+estate keeps the dates of the day its store was made for, so make the store again with `--demo-day` when the
+scenarios' dates and counts must hold ([The day before](#the-day-before)).
 
 The Demo guide's panel "Is the demo fresh?" reads the same list, links each request to its decision page, and shows
 the exact refresh command for the install. One request at a time works too: its proposer or a platform admin opens it
@@ -137,7 +139,11 @@ end-to-end suite is installed, the command says so and exits 2; play the scenari
 ## The day before
 
 1. On a local run: `demo local up`. On a demo install: the sandbox rebuild, or `demo refresh` if it was rebuilt
-   within the last few days.
+   within the last few days. `demo local up` and the sandbox rebuild move the estate's dates so that it reads on the
+   demo day as on the day it is told from (2026-11-28): give `--demo-day <YYYY-MM-DD>` when the store is made a day or
+   more before the demo. `demo refresh` does not move the estate's dates: it asks expired and soon-expiring story
+   requests again and reruns the director, so a store made for an earlier day still reads that many days older on the
+   demo day. Make the store again with `--demo-day` when the counts the scenarios name must hold.
 2. `demo check`: every scenario GO.
 3. Connect Claude Code as Priya Castell and type `Call whoami.` ([claude-code.md](claude-code.md)).
 4. Walk the chosen run once with its scripts, or `demo play run-15` with captions. The run writes approvals,

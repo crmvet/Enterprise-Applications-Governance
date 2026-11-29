@@ -39,6 +39,7 @@ import { navigate } from '../app/navigation';
 import { personaParts, type DemoPersonaSwitch } from '../app/demoPersona';
 import { useInstall } from '../app/install';
 import { Empty, LinkButton, Muted, PageHeader, Panel, PanelFailure, TextLink, ToneBadge } from '../components/blocks';
+import { keepIdsIn } from '../components/keepIds';
 import { Row, RowList } from '../components/rows';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
@@ -198,8 +199,8 @@ export function DemoGuide() {
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-info-line bg-info-soft px-3 py-2.5 text-sm text-navy-2" role="status">
           <CircleCheck className="size-4 shrink-0 text-info" aria-hidden />
           <span>
-            You last opened {last ? last.id : `scenario ${lastStep}`}.{' '}
-            {next ? <>Next: {next.id}, {next.title}.</> : 'That was the last scenario.'}
+            You last opened <span className="whitespace-nowrap">{last ? last.id : `scenario ${lastStep}`}</span>.{' '}
+            {next ? <>Next: <span className="whitespace-nowrap">{next.id}</span>, {next.title}.</> : 'That was the last scenario.'}
           </span>
           {next && (
             <Button size="sm" variant="outline" onClick={() => showStep(next.number)}>
@@ -463,7 +464,7 @@ function StepCard(props: {
       )}
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className="rounded-full bg-navy px-2 py-px font-mono text-xs font-semibold text-white">{step.id}</span>
+        <span className="rounded-full bg-navy px-2 py-px font-mono text-xs font-semibold whitespace-nowrap text-white">{step.id}</span>
         <span className="text-xs font-medium text-navy-3 tabular-nums">{step.time ?? 'Deep dive'}</span>
         <h2 id={titleId} tabIndex={-1} className="m-0 text-base leading-6 font-semibold text-navy outline-none">{step.title}</h2>
         {props.marked && <Badge variant="brand">Opened last</Badge>}
@@ -501,8 +502,8 @@ function StepCard(props: {
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm leading-relaxed text-navy-2" aria-label={`The steps of ${step.id}`}>
         {step.points.map(p => (
           <li key={p.id} className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 narrow:grid-cols-[56px_minmax(0,1fr)]">
-            <span className="font-mono text-xs leading-relaxed font-semibold text-navy">{p.id}</span>
-            <span>{p.text}</span>
+            <span className="font-mono text-xs leading-relaxed font-semibold whitespace-nowrap text-navy">{p.id}</span>
+            <span>{keepIdsIn(p.text)}</span>
           </li>
         ))}
       </ul>

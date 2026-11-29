@@ -142,7 +142,7 @@ export function ChangeDraftSheet(props: {
       trigger={props.show === false ? undefined : props.trigger}
       open={open}
       onOpenChange={onOpenChange}
-      input={() => buildChangeDraft(form, applicationId, draftId)}
+      input={() => buildChangeDraft(form, applicationId, draftId, existing?.affected.map(a => a.businessApplicationId) ?? [])}
       submitLabel="Save draft"
       preview
       size="wide"
@@ -208,7 +208,9 @@ export function ChangeDraftSheet(props: {
       <Field
         label="Other applications affected"
         name="affected"
-        hint={walk.status === 'loading' && open ? 'Walking the dependencies.' : 'From the dependency walk: the applications that depend on this one. Untick what the change does not touch.'}
+        hint={walk.status === 'loading' && open ? 'Walking the dependencies.' : existing?.affected.length
+          ? 'From the dependency walk and the draft: the applications that depend on this one. Untick what the change does not touch; an application the draft lists now is taken off it when you save.'
+          : 'From the dependency walk: the applications that depend on this one. Untick what the change does not touch.'}
       >
         {p => (
           <div id={p.id} role="group" aria-label="Other applications affected" aria-describedby={p['aria-describedby']} className="flex flex-col gap-2">
@@ -217,6 +219,8 @@ export function ChangeDraftSheet(props: {
             {candidates.map(c => {
               const chosen = form.affected.find(a => a.businessApplicationId === c.id);
               const boxId = `affected-${c.id}`;
+              // Wave 5: an application the draft lists now, unticked, is taken off the list when the draft is saved.
+              const listed = !!existing?.affected.some(a => a.businessApplicationId.toLowerCase() === c.id.toLowerCase());
               return (
                 <div key={c.id} className="grid grid-cols-[auto_minmax(0,1fr)_200px] items-center gap-x-2.5 gap-y-1.5 rounded-md border border-line px-3 py-2 narrow:grid-cols-[auto_minmax(0,1fr)]">
                   <Checkbox id={boxId} checked={!!chosen} onCheckedChange={v => toggleAffected(c.id, v === true)} />
@@ -235,7 +239,9 @@ export function ChangeDraftSheet(props: {
                         ))}
                       </SelectContent>
                     </Select>
-                  ) : <span className="text-xs text-navy-3 narrow:hidden">Not affected</span>}
+                  ) : listed
+                    ? <span className="text-xs font-semibold text-warning narrow:col-span-2">Taken off the list when you save</span>
+                    : <span className="text-xs text-navy-3 narrow:hidden">Not affected</span>}
                 </div>
               );
             })}
@@ -246,14 +252,14 @@ export function ChangeDraftSheet(props: {
       <div className="flex flex-col gap-3 border-t border-line pt-3">
         <h3 className={subhead}>Linked change management</h3>
         <p className="m-0 text-xs leading-relaxed text-navy-3">
-          Only where this application's portfolio uses linked change management: your ITSM tool authorizes the change, and the
-          engine asks for its number and link. A recorded number alone never counts as authorization.
+          Only where this application's portfolio uses linked change management: the change tool authorizes the change, and
+          the engine asks for its number and link. A recorded number alone never counts as authorization.
         </p>
         <div className="grid grid-cols-2 gap-3 narrow:grid-cols-1">
-          <Field label="ITSM change number" name="externalChangeNumber">
+          <Field label="Change tool number" name="externalChangeNumber">
             {p => <Input {...p} value={form.externalChangeNumber} onChange={e => set('externalChangeNumber', e.target.value)} maxLength={100} />}
           </Field>
-          <Field label="ITSM change link" name="externalChangeUrl">
+          <Field label="Change tool link" name="externalChangeUrl">
             {p => <Input {...p} type="url" inputMode="url" value={form.externalChangeUrl} onChange={e => set('externalChangeUrl', e.target.value)} placeholder="https://" maxLength={2000} />}
           </Field>
         </div>

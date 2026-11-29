@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Personas | Claude Code for Priya and Owen; Priya Castell, maker; Owen Achterberg, platform admin; Hugo Brandvold, change manager; Elif Dunmore, architect; Nadia Ferreira, application owner; Kai Ostrowski, data owner; Hana Lindqvist, data governance lead; Yusuf Brennan, configuration admin; Dmitri Halloran, AI lead; Mateo Brandt, PMO; Lena Okoro, requester; Noor Safadi, security reviewer |
+| Personas | Claude Code for Priya and Owen; Priya Castell, maker; Owen Achterberg, platform admin; Hugo Brandvold, change manager; Elif Dunmore, architect; Nadia Ferreira, application owner; Kai Ostrowski, data owner; Hana Lindqvist, data governance lead; Yusuf Brennan, configuration admin; Jonah Pereira, configuration admin; Dmitri Halloran, AI lead; Mateo Brandt, PMO; Lena Okoro, requester; Noor Safadi, security reviewer; Bianca Ferro, auditor (S-23.37) |
 | Use cases | P10, UC-10, UC-01, P04, UC-04, P03, P02, A-LIFECYCLE, P08, P02-DATA, UC-13, P11, A-AGENTS, UC-03, P07, UC-14, A-MEASURES, UC-06, P09, P01, UC-08 |
-| Screens | Claude Code, the Decision page, AI activity, My work, the change record, the data use, location and mapping records, Approvals, Application 360 (Tier, Lifecycle and gates, Data), Data (Gaps, Mapping, Locations), the data domain record, Configuration and the configuration draft, Roles and access, Agents, the review record, Documents and the document record, Decisions, Measures, Portfolios, Retirement, the intake wizard, Admin, the evidence pack |
-| Time | 35 minutes in full; deep dive only |
+| Screens | Claude Code, the Decision page, AI activity, My work, the change record, the data use, location and mapping records, Approvals, Application 360 (Tier, Lifecycle and gates, Data), Data (Gaps, Mapping, Locations), the data domain record, Configuration and the configuration draft, Roles and access, Agents, the review record, Documents and the document record, Decisions, Measures, Portfolios, Retirement, the intake wizard, Admin, the evidence pack, Owners (Leavers) |
+| Time | 42 minutes in full; deep dive only |
 | End-to-end spec | `src/tests/e2e/specs/S-23-every-other-action.spec.ts` |
 | Story section | W12 Everyday records |
 | Ready check | `demo check --base <url> --scenario S-23` |
@@ -15,6 +15,9 @@ offers, for real, so that every side sheet is shown live in a step and tested by
 "Every side sheet of the web app" in [the catalog](../scenarios.md) lists each one with its steps). S-23.1 is Claude
 Code's work on a local run; on a demo install without Claude Code the steps that accept its drafts skip, as S-02's do.
 S-23.28 needs a failed approval card, which only the demo kit makes, on a local run (`demo local fail-card`).
+S-23.32 to S-23.35 send work back with a rejection: a change goes back to its draft, and a configuration draft is
+discarded and revised as a new one. S-23.37 records a leave for today, after which Hugo Brandvold can no longer
+answer, so it is the last step of the suite.
 
 **Reset.** A fresh store (`demo local reset` on a local run).
 
@@ -97,7 +100,8 @@ S-23.28 needs a failed approval card, which only the demo kit makes, on a local 
   role (S-04.10 names him the new deputy). "Reject", Reason "I cannot take the deputy role this quarter.", "Check my
   answer", Reject, Reject.
 - **Say:** "A person named in an owner change says no on the decision page, and the change is rejected."
-- **Proof on screen:** "Your answer counts toward the approval." and "The decision is now rejected."
+- **Proof on screen:** "Your rejection is recorded and counts." and "The decision is now rejected." Then the decision
+  page: the alert "Rejected: nothing else changed" with "Open Inspection Scheduler to propose again."
 - **Reset:** a fresh store.
 
 ### S-23.9 A consulted architect gives advice
@@ -106,7 +110,8 @@ S-23.28 needs a failed approval card, which only the demo kit makes, on a local 
 - **Page and clicks:** Approvals, Waiting for me, "Answer" on "Accept the intake request: Crew overtime tracker" (S-02.7
   consults the architect). "Approve" with a reason, "Check my answer", Approve, Approve.
 - **Say:** "A consultation is advice: it is recorded and shown, and never counts toward the approval."
-- **Proof on screen:** "Your answer is recorded as advice. A consultation never counts toward the approval."
+- **Proof on screen:** "Your approval is recorded as a consultation answer. It is shown as a recommendation and never
+  counts."
 - **Reset:** a fresh store.
 
 ### S-23.10 Supersede a decision and add evidence
@@ -240,7 +245,7 @@ S-23.28 needs a failed approval card, which only the demo kit makes, on a local 
 - **Say:** "A rule change starts on the page that shows the rule. A draft nobody needs is withdrawn."
 - **Proof on screen:** "The configuration draft is stored. Nothing is in force until a person accepts its decision on
   the decision page. 1 row changes." The draft reads "Keep the group binding of Reader as it is." Then "Withdrawn. No
-  approval was waiting.", and the draft page ends "The contractor group waits for the new quarter. It changed nothing."
+  approval was waiting.", and the draft page ends "Ended on" the day ": withdrawn by its admin. It changed nothing."
 - **Reset:** a fresh store.
 
 ### S-23.22 Agents: decide on a flagged agent, request a security review
@@ -358,4 +363,88 @@ S-23.28 needs a failed approval card, which only the demo kit makes, on a local 
   link, never a copy."
 - **Proof on screen:** "The evidence link is saved. It stores an ID, a URL and a label, never a copy." The pack lists
   "Invoice Matching audit sample, November".
+- **Reset:** a fresh store.
+
+### S-23.32 The change manager sends a change back
+
+- **Persona:** switch to Hugo Brandvold, change manager.
+- **Page and clicks:** Approvals, Waiting for me, "Answer" on "Authorize the change: Field Data Lake 1.4: fleet table
+  refresh" (S-23.5 submitted it). "Reject", Reason "Too broad: Asset Register does not need this refresh, and the window
+  falls in the month-end close. Take Asset Register off and move it to the week after.", "Check my answer", Reject,
+  Reject.
+- **Say:** "A no on a change sends it back to the person who planned it, with the reason. Nothing is deployed under a
+  rejected authorization."
+- **Proof on screen:** "The engine rejected the decision, and the change goes back to Priya Castell as a draft." and
+  "The decision is now rejected."
+- **Reset:** a fresh store.
+
+### S-23.33 Revise the sent-back change and submit it again
+
+- **Persona:** switch to Priya Castell.
+- **Page and clicks:** the change "Field Data Lake 1.4: fleet table refresh": Draft, Sent back, "Drafted by Claude Code
+  for Priya Castell", the alert with Hugo's reason, and Affected applications 1, Asset Register. "Edit the draft": untick
+  Asset Register under "Other applications affected" ("Taken off the list when you save"), and the window a week
+  later. "Save draft". Then "Accept and submit" (or Submit), Submit, and confirm.
+- **Say:** "She narrows the change, moves the window and submits again. The new submit opens a new authorization, and
+  the rejected one stays on record."
+- **Proof on screen:** the alert "Sent back to its draft" with "Too broad: Asset Register does not need this refresh,
+  and the window falls in the month-end close. Take Asset Register off and move it to the week after." The save: "The
+  change request is saved as a draft (built-in mode)." and "1 application was taken off the affected list."; Affected
+  applications reads 0, "No other application is marked as affected." The submit: "Submitted. 1 approval is asked."
+- **Reset:** a fresh store.
+
+### S-23.34 A configuration admin rejects the import
+
+- **Persona:** switch to Jonah Pereira, configuration admin.
+- **Page and clicks:** Approvals, Waiting for me, "Answer" on the configuration change Yusuf submitted in S-23.20 (the
+  Desk bookings subdomain). "Reject", Reason "Agree the mapping plan with the data owner of Workplace first, then import
+  the subdomain.", "Check my answer", Reject, Reject.
+- **Say:** "A configuration change that is rejected is discarded, never left half open. Nothing changed in the rules."
+- **Proof on screen:** "The engine rejected the decision, and the configuration draft is discarded. Yusuf Brennan can
+  revise it as a new draft." and "The decision is now rejected." The draft's page reads "Withdrawn or discarded" and
+  "Rejected, so the draft is discarded", with "Revise as a new draft".
+- **Reset:** a fresh store.
+
+### S-23.35 Revise the discarded draft as a new draft
+
+- **Persona:** switch to Yusuf Brennan.
+- **Page and clicks:** the discarded draft's page, "Revise as a new draft": the draft builder opens with the same row
+  and "Revises CFG-nnnn." at the head of Why the change is wanted. Add "The mapping plan is agreed with the data owner
+  of Workplace." Save the draft.
+- **Say:** "The revision starts from the discarded draft, on the rules in force now, and says which draft it revises."
+- **Proof on screen:** a new configuration draft whose page reads Draft and "Revises CFG-nnnn.", with the subdomain
+  Desk bookings in its changes.
+- **Reset:** a fresh store.
+
+### S-23.36 Link a Defender finding and a Purview audit record
+
+- **Persona:** switch to Noor Safadi, security reviewer.
+- **Page and clicks:** Reviews, Due, the Security review of Customer Feedback Bot (the one S-08.6 shows), "Add
+  evidence": Kind of link "Defender finding", Link "https://security.microsoft.com/alerts/da638000000000000001_-1987654321",
+  Label "Defender alert: the bot's connector signed in from a new country". Check first, Add the link. Then "Add
+  evidence" again: Kind of link "Purview Audit record", Link "https://purview.microsoft.com/audit/auditsearch", Label
+  "Purview audit record 7d3c1a2e: the bot's connector changed its settings". Check first, Add the link.
+- **Say:** "Microsoft's tools keep their jobs. The record holds the link to the finding and to the audit record."
+- **Proof on screen:** "The evidence link is saved. It stores an ID, a URL and a label, never a copy." for each link.
+  The review's Evidence lists both, one as "Defender finding" and one as "Purview Audit record".
+- **Reset:** a fresh store.
+
+### S-23.37 A leave today moves the approvals that wait only on the leaver
+
+- **Persona:** switch to Mateo Brandt, then Owen Achterberg, then Mateo again, Hugo Brandvold and Bianca Ferro.
+- **Page and clicks:** as Mateo, deputy business owner of Field Knowledge MCP Server, Owners, "Record a leave": Hugo
+  Brandvold, today, "Leaves the organization", a note. Record the leave, and confirm. As Owen, Owners, Leavers,
+  "Confirm the leave" for Hugo Brandvold: Check first, then Confirm the leave, and confirm. Then, as Mateo, My work and
+  the go-live decision of Field Knowledge MCP Server; as Hugo, the same decision page; as Bianca, the audit trail of
+  that decision (Audit trail, filtered to the decision).
+- **Say:** "When an owner can no longer act, the product cancels each request that waits only on them and asks someone
+  who can. A consent and a product role request never move. A leave a co-owner reports waits for the person or a
+  platform admin to confirm it. Nothing is approved by this. The deputy still decides."
+- **Proof on screen:** Mateo's report: "The leave is reported, not confirmed: nothing moves until Hugo Brandvold or a
+  platform admin confirms it." Owen's check names the requests that
+  would move; the answer "N open approvals moved to someone who can answer them." (N is the open approvals that waited
+  only on Hugo, after every earlier scenario: 4 on a fresh store), and "Nothing is approved by this: the people asked
+  now still decide." Mateo's My work: "Hugo Brandvold can no longer answer, and you are the deputy business owner." The
+  go-live request reads Moved. Hugo reads "You can no longer answer this request". Bianca's audit trail of the decision
+  lists "Approval moved".
 - **Reset:** a fresh store.

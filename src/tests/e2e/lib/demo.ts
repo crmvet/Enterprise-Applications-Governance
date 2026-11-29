@@ -302,6 +302,12 @@ export class Demo {
     // only: a full-page capture resizes the page, and the video would show it.
     const hideCaption = env.captions && !env.record;
     if (hideCaption) await this.page.evaluate(() => { const bar = document.getElementById('e2e-caption'); if (bar) bar.style.visibility = 'hidden'; }).catch(() => {});
+    // A full-page picture starts at the top of the page: taken while the page is scrolled, the sticky top bar lands part
+    // way down the picture (wave 4b: 79 of 402 pictures). A video's picture is the viewport as it is, so it stays put.
+    if (!env.record) {
+      await this.page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' })).catch(() => {});
+      await sleep(150);
+    }
     await this.page.screenshot({ path: file, fullPage: !env.record, animations: 'disabled' });
     if (hideCaption) await this.page.evaluate(() => { const bar = document.getElementById('e2e-caption'); if (bar) bar.style.visibility = 'visible'; }).catch(() => {});
     await this.info.attach(path.basename(file), { path: file, contentType: 'image/png' });
@@ -605,8 +611,11 @@ export class Demo {
     try {
       await target.click({ timeout: 5000 });
     } catch {
-      // Something sits over the control (a sticky bar): click it in the page.
-      await target.evaluate(el => (el as HTMLElement).click());
+      // Something sits over the control (a sticky bar), or the control was drawn again while the click waited, such as
+      // an option list that redrew when its search answered (S-22.32 timed out on the old node once): find it again
+      // and click it in the page.
+      const again = await this.pick(s, timeout);
+      await again.evaluate(el => (el as HTMLElement).click(), undefined, { timeout: 5000 });
     }
     await sleep(200);
     await this.settle();
@@ -634,14 +643,24 @@ export class Demo {
 
   // Picks the radio button or checkbox whose label starts with the text (leaves it on when it already is).
   async choose(text: string, scope: 'dialog' | 'page' = 'page', timeout = 8000) {
+    await this.setChoice(text, scope, true, timeout);
+  }
+
+  // Clears the checkbox whose label starts with the text (leaves it off when it already is), such as an application
+  // taken off a draft change's affected list.
+  async unchoose(text: string, scope: 'dialog' | 'page' = 'page', timeout = 8000) {
+    await this.setChoice(text, scope, false, timeout);
+  }
+
+  private async setChoice(text: string, scope: 'dialog' | 'page', on: boolean, timeout: number) {
     let found = await this.page.evaluate(findChoice, { text, scope });
     const until = Date.now() + timeout;
     while (found.error && Date.now() < until) {
       await sleep(250);
       found = await this.page.evaluate(findChoice, { text, scope });
     }
-    if (found.error) throw new Error(`cannot choose: ${found.error}`);
-    if (!found.checked) {
+    if (found.error) throw new Error(`cannot ${on ? 'choose' : 'clear'}: ${found.error}`);
+    if (!!found.checked !== on) {
       const target = this.page.locator('[data-e2e-choice="1"]').first();
       try {
         await target.click({ timeout: 5000 });
@@ -792,7 +811,7 @@ export class Demo {
   // "Send it for approval now?" (Send for approval), the page's notice "Proposed. Nobody is asked until it is
   // submitted." (Submit for approval), or the decision page's own Submit. via 'page' (wave 4b QA): Cancel in the
   // follow-up, then the page's own "Submit for approval" (the Owners banner, a review's step 2).
-  async proposeAndSubmit(o: SheetOptions & { what: string; sendShows?: Expected[]; via?: 'follow-up' | 'page' }) {
+  async proposeAndSubmit(o: SheetOptions & { what: string; sendShows?: Expected[]; proposalShows?: Expected[]; via?: 'follow-up' | 'page' }) {
     const answer = await this.sheet({ ...o, submit: o.submit ?? 'Propose', close: false, expect: null });
     // The follow-up sheet "Send it for approval now?" replaces the proposal sheet once the proposal is saved, sometimes
     // with the proposal's answer on top and sometimes without it.
@@ -801,6 +820,17 @@ export class Demo {
     if (answer.kind !== 'done' && !followUp) {
       await this.closeSheet();
       throw new Error(`the proposal was not saved: ${answer.text}`);
+    }
+    // What the proposal's answer says (wave 5: S-22.13's "You are the decider."): the sheet's own answer, or the
+    // follow-up that shows it on top.
+    for (const w of o.proposalShows ?? []) {
+      let said = answer.kind === 'done' ? answer.text : '';
+      const until = Date.now() + 4000;
+      while (!shows(said, w) && Date.now() < until) {
+        said = `${answer.text} ${await this.text('dialog').catch(() => '')}`;
+        if (!shows(said, w)) await sleep(250);
+      }
+      this.check(shows(said, w), `${o.what}: the proposal's answer says ${w instanceof RegExp ? w : `"${w}"`}`, said);
     }
     // The follow-up may replace the proposal sheet a moment after the write.
     let route: 'follow-up' | 'notice' | 'decision' | null = null;

@@ -18,6 +18,7 @@ import {
   orderKinds,
   ownerHolders,
   peopleText,
+  waitingOwners,
   rightText,
   roleTeamText,
   scopeText,
@@ -205,4 +206,19 @@ test('the header says what the team is and what it holds, in words', () => {
   );
   assert.equal(teamSummary({ kinds: ['other'], counts: { ...counts, roles: 0, decisionTypes: 0 } }), 'A group the product knows. It holds no product role and no owner role now.');
   assert.equal(teamSummary({ kinds: ['support-team'], counts: { ...counts, roles: 0, decisionTypes: 0, assignments: 2 } }), 'A support team that holds owner roles on data.');
+});
+
+test('a moved owner role request waits on the people it asks now, never on the holder who can no longer answer', () => {
+  const person = (objectId: string, displayLabel: string) => ({ objectId, displayLabel, principalKind: 'user' as const });
+  const HUGO = person('00000000-0000-4000-8000-000000000304', 'Hugo Brandvold');
+  const MATEO = person('00000000-0000-4000-8000-000000000311', 'Mateo Brandt');
+  const row = (p: typeof HUGO, isDeputy: boolean) => ({ ownerAssignmentId: p.objectId + (isDeputy ? 'd' : 'm'), ownerRoleKey: 'business-owner', principal: p, isDeputy, startOn: '2026-01-05' }) as unknown as OwnerAssignment;
+  const holders = [row(HUGO, false), row(MATEO, true)];
+  const moved = waitingOwners(holders, [MATEO]);
+  assert.equal(moved.kind, 'asked');
+  assert.ok(moved.kind === 'asked' && moved.people.map(p => p.displayLabel).join() === 'Mateo Brandt');
+  const first = waitingOwners(holders, [HUGO]);
+  assert.ok(first.kind === 'holders' && first.main.map(h => h.principal.displayLabel).join() === 'Hugo Brandvold' && first.deputies.map(h => h.principal.displayLabel).join() === 'Mateo Brandt');
+  const earlier = waitingOwners(holders, undefined);
+  assert.ok(earlier.kind === 'holders' && earlier.main.length === 1 && earlier.deputies.length === 1);
 });

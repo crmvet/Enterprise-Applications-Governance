@@ -10,13 +10,14 @@ using Product.Engine.Core.Snapshots;
 
 namespace Product.Engine.Core.Operations;
 
-// What the update-subject effect reads about an accepted decision's subject (document 25, B25-8): the rows the store
-// holds now, each a JSON object of its columns with its "id". The adapter fetches them when it accepts a decision, as it
-// fetches the OP-07 payload for a gate decision. The core makes no random values, so the adapter also passes the IDs a
-// new row may take (a new application for an accepted intake, a new owner assignment). A proposal of this build.
+// What the update-subject effect reads about a decision's subject (document 25, B25-8), when the decision is accepted or
+// rejected: the rows the store holds now, each a JSON object of its columns with its "id". The adapter fetches them when
+// it accepts or rejects a decision, as it fetches the OP-07 payload for a gate decision. The core makes no random values,
+// so the adapter also passes the IDs a new row may take (a new application for an accepted intake, a new owner
+// assignment). A proposal of this build.
 public sealed class SubjectFacts
 {
-    internal static readonly string[] WireMembers = { "application", "intake", "changeRequest", "tierAssessment", "owners", "dueReviewIds", "newRowIds", "intakeOwnerConsented" };
+    internal static readonly string[] WireMembers = { "application", "intake", "changeRequest", "tierAssessment", "owners", "dueReviewIds", "newRowIds", "intakeOwnerConsented", "configurationDraft", "changeDeployed", "dueReviews", "personDay" };
 
     public SubjectFacts(
         JsonTreeNode? application = null,
@@ -26,7 +27,11 @@ public sealed class SubjectFacts
         IEnumerable<JsonTreeNode>? owners = null,
         IEnumerable<string>? dueReviewIds = null,
         IEnumerable<string>? newRowIds = null,
-        bool intakeOwnerConsented = false)
+        bool intakeOwnerConsented = false,
+        JsonTreeNode? configurationDraft = null,
+        bool changeDeployed = false,
+        IEnumerable<JsonTreeNode>? dueReviews = null,
+        string? personDay = null)
     {
         Application = RequireRow(application, nameof(application));
         Intake = RequireRow(intake, nameof(intake));
@@ -36,6 +41,15 @@ public sealed class SubjectFacts
         DueReviewIds = new ReadOnlyCollection<string>((dueReviewIds ?? Enumerable.Empty<string>()).ToList());
         NewRowIds = new ReadOnlyCollection<string>((newRowIds ?? Enumerable.Empty<string>()).ToList());
         IntakeOwnerConsented = intakeOwnerConsented;
+        ConfigurationDraft = RequireRow(configurationDraft, nameof(configurationDraft));
+        ChangeDeployed = changeDeployed;
+        DueReviews = new ReadOnlyCollection<JsonTreeNode>((dueReviews ?? Enumerable.Empty<JsonTreeNode>()).Select(r => RequireRow(r, nameof(dueReviews))!).ToList());
+        if (personDay != null && !DateTime.TryParseExact(personDay, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        {
+            throw new ArgumentException("personDay is a date such as 2026-11-27.", nameof(personDay));
+        }
+
+        PersonDay = personDay;
     }
 
     // The application the decision changes: the subject application, or the application the subject intake or change
@@ -66,6 +80,22 @@ public sealed class SubjectFacts
     // makes a person an owner who did not consent.
     public bool IntakeOwnerConsented { get; }
 
+    // The subject configuration draft (C46), for a decision about a configuration draft. A rejection reads it to discard
+    // the draft it submitted (document 25, B25-26).
+    public JsonTreeNode? ConfigurationDraft { get; }
+
+    // True when a deployment record names the subject change request. Work already done on a change keeps it submitted
+    // when its authorization is rejected (document 25, B25-26). Absent reads as false.
+    public bool ChangeDeployed { get; }
+
+    // The application's reviews that are still due, each with its Review Type, for the configured review trigger: a
+    // triggered review type with a due review opens nothing new (document 25, B25-26). Absent reads as none.
+    public IReadOnlyList<JsonTreeNode> DueReviews { get; }
+
+    // The person's own calendar day (yyyy-MM-dd), when the adapter knows it, for the due date of a review the trigger
+    // opens: that day plus review-request-due-days, as a requested review falls due. Absent: the UTC day of the moment.
+    public string? PersonDay { get; }
+
     internal static SubjectFacts? FromJson(WireObject? wire)
     {
         if (wire == null)
@@ -83,7 +113,11 @@ public sealed class SubjectFacts
                 wire.RawObjects("owners"),
                 wire.Strings("dueReviewIds"),
                 wire.Strings("newRowIds"),
-                wire.Bool("intakeOwnerConsented", false));
+                wire.Bool("intakeOwnerConsented", false),
+                wire.OptionalRawObject("configurationDraft"),
+                wire.Bool("changeDeployed", false),
+                wire.RawObjects("dueReviews"),
+                wire.OptionalString("personDay"));
         }
         catch (ArgumentException e)
         {
@@ -112,7 +146,16 @@ public static partial class WriteGuardOperation
     // The update-subject effect (document 25, section 5.10 and B25-8): when a decision is accepted, the engine writes its
     // effect on the subject record in the same transaction, as engine-nested writes of the update-subject effect, each
     // naming the decision as its basis (Tier Decision, Stage Decision, Autonomy Decision, Ownership Decision, Triage
-    // Decision, Authorization Decision). A rejected or withdrawn decision changes nothing but itself.
+    // Decision, Authorization Decision). A withdrawn decision changes nothing but itself.
+    //
+    // A rejection sends the work back (document 25, B25-26, which amends B25-8's "changes nothing but itself"): when the
+    // engine rejects the decision that a request's submit opened, the request goes back to whoever submitted it, in the
+    // same transaction. A submitted intake or change request goes back to draft; a submitted configuration draft is
+    // discarded with the reason "rejected", and is revised as a new draft. Only the submit's own decision does this,
+    // checked on both sides (Subject Intake Request and Triage Decision; Subject Change Request and Authorization Decision;
+    // Subject Configuration Draft and Change Decision). Every other rejected decision changes nothing but itself: a
+    // rejected decision is final (G-05), and a new proposal is the revision. An accepted decision whose outcome says no
+    // (an intake declined, a change rejected) stays final.
     //
     // The design choices, recorded in document 25, B25-8:
     // - Any outcome's C19 Next Lifecycle Stage moves the application there (document 21, C19). A stage that means retired
@@ -134,6 +177,9 @@ public static partial class WriteGuardOperation
     //   when it is later than today. A deputy covers the new main holder of its role, or the current one. Deputies of an
     //   ended holder move to the new holder. A role with Maximum Holders keeps that many main holders: the earliest
     //   current holders end.
+    // - Tier, and an intake accepted: the configured review trigger (document 25, B25-26; ReviewTriggers.cs). A tier
+    //   decision about a registered application, or an accepted intake that registers one, opens one review of each type
+    //   its counted tier answers name, unless one is still due.
     //
     // WORKING DEFAULT (open design question 1): the decision types and outcomes are fixed keys (EngineKeys).
     private sealed partial class GuardRun
@@ -198,6 +244,10 @@ public static partial class WriteGuardOperation
             }
 
             EmitSubjectChanges(plan);
+
+            // The reviews the decision's tier answers name open after the subject's writes, so a review of an application
+            // the accepted intake creates follows the application (document 25, B25-26).
+            TriggeredReviews(plan, type, outcome);
         }
 
         // The application the facts name is the decision's own (security review 2026-11-24, document 25, B25-15): its
@@ -763,12 +813,201 @@ public static partial class WriteGuardOperation
             _effects.AddRange(writes);
             string subjectEntity = plan.SubjectEntity ?? "Business Application";
             string? subjectId = plan.SubjectId ?? plan.Applications.Select(a => a.Key).FirstOrDefault() ?? writes[0].RowId;
-            JsonTreeNode changes = JsonTreeNode.CreateArray(writes.Select(w => Columns(
+            _effects.Add(Audit("subject-updated", subjectEntity, subjectId, Columns(("basisDecision", JsonTreeNode.FromString(plan.DecisionId)), ("changes", ChangesJson(writes)))));
+        }
+
+        // The rows a subject effect writes, as its Audit Entry lists them: entity, operation, row and columns.
+        private static JsonTreeNode ChangesJson(IEnumerable<PlannedEffect> writes)
+        {
+            return JsonTreeNode.CreateArray(writes.Select(w => Columns(
                 ("entity", JsonTreeNode.FromString(w.Entity)),
                 ("operation", JsonTreeNode.FromString(EngineContract.WriteOperations.ToWire(w.Operation))),
                 ("rowId", w.RowId == null ? JsonTreeNode.Null : JsonTreeNode.FromString(w.RowId)),
                 ("columns", w.Columns))));
-            _effects.Add(Audit("subject-updated", subjectEntity, subjectId, Columns(("basisDecision", JsonTreeNode.FromString(plan.DecisionId)), ("changes", changes))));
+        }
+
+        // ---- The return to the draft (document 25, B25-26) ----
+
+        // Which subject a rejection may send back: the request or draft whose submit opened a decision of this kind.
+        private enum ReturnKind
+        {
+            None,
+            Intake,
+            Change,
+            ConfigurationDraft,
+        }
+
+        // Plans the subject's return after the engine's own rejection write (engine-nested, effect recompute-approvals),
+        // in the same transaction, or for a decision an earlier build left rejected (PlanSubjectReturn, the due-state
+        // refresh). The writes are update-subject writes, stamped as performed by the engine with the caller as On Behalf
+        // Of; then one Audit Entry, operation subject-returned (never subject-updated), names the decision, the rows written
+        // and the person the work goes back to. The return never depends on the decision's outcome being set. A subject not
+        // in the state the return expects, or that does not name the decision, is skipped with subject.change-skipped, and
+        // the rejection is still written: an approver's answer never fails because of its subject.
+        private void ReturnSubject()
+        {
+            string? decisionId = _request.RowId;
+            ReturnKind kind = ReturnKindOf();
+            if (decisionId == null || Op != WriteOperation.Update || kind == ReturnKind.None)
+            {
+                return;
+            }
+
+            SubjectFacts facts = _request.Subject
+                ?? throw OperationStop.Input(
+                    ReasonCodes.InputRequired,
+                    "facts.subject is required to reject a " + Quote(Text(Column("decisionType"), null) ?? "decision") + " decision about "
+                    + (kind == ReturnKind.Intake ? "an intake request" : kind == ReturnKind.Change ? "a change request" : "a configuration draft")
+                    + ": its rejection sends the work back to whoever submitted it.");
+            var plan = new SubjectPlan(decisionId, facts);
+            string? returnedTo = kind switch
+            {
+                ReturnKind.Intake => ReturnIntake(plan),
+                ReturnKind.Change => ReturnChange(plan),
+                _ => ReturnDraft(plan),
+            };
+            if (plan.Later.Count == 0)
+            {
+                return;
+            }
+
+            _effects.AddRange(plan.Later);
+            _effects.Add(Audit("subject-returned", plan.SubjectEntity!, plan.SubjectId, Columns(
+                ("basisDecision", JsonTreeNode.FromString(plan.DecisionId)),
+                ("changes", ChangesJson(plan.Later)),
+                ("returnedTo", returnedTo == null ? JsonTreeNode.Null : JsonTreeNode.FromString(returnedTo)))));
+        }
+
+        // The submit decisions: an intake decision about an intake request, a change authorization about a change request,
+        // and the configuration change or gate policy change decision about a configuration draft.
+        private ReturnKind ReturnKindOf()
+        {
+            string? type = Text(Column("decisionType"), null);
+            if (string.Equals(type, EngineKeys.IntakeDecisionType, StringComparison.Ordinal) && Text(Column("subjectIntakeRequest"), null) != null)
+            {
+                return ReturnKind.Intake;
+            }
+
+            if (string.Equals(type, EngineKeys.ChangeAuthorizationDecisionType, StringComparison.Ordinal) && Text(Column("subjectChangeRequest"), null) != null)
+            {
+                return ReturnKind.Change;
+            }
+
+            return string.Equals(Text(Column("subjectKind"), null), "configuration-draft", StringComparison.Ordinal) && Text(Column("subjectConfigurationDraft"), null) != null
+                ? ReturnKind.ConfigurationDraft
+                : ReturnKind.None;
+        }
+
+        // An intake request goes back from submitted or in progress to the active intake status whose meaning is draft.
+        // Triage Decision keeps naming the rejected decision until the next submit replaces it; the named business owner
+        // and the tier assessment stay. The work goes back to the requester.
+        private string? ReturnIntake(SubjectPlan plan)
+        {
+            JsonTreeNode intake = plan.Facts.Intake
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.subject.intake is required to reject an intake decision about an intake request.");
+            string intakeId = ReturnSubjectRow(plan, intake, "subjectIntakeRequest", "Intake Request", "intake");
+            if (!NamesDecision(intake, "triageDecision", plan.DecisionId))
+            {
+                Skip("The intake request's Triage Decision is not this decision, so the rejection leaves the request as it is.", intakeId);
+                return null;
+            }
+
+            string? meaning = Text(intake, "statusMeaning");
+            if (meaning != "submitted" && meaning != "in-progress")
+            {
+                Skip("The intake request is " + (meaning ?? "without a status").Replace('-', ' ') + ", so the rejection does not send it back to its draft.", intakeId);
+                return null;
+            }
+
+            plan.Later.Add(new PlannedEffect(EffectKind.UpdateSubject, "Intake Request", WriteOperation.Update, intakeId, null, Columns(
+                ("status", JsonTreeNode.FromString(DefaultStatus("intake-request", "draft"))))));
+            return Text(intake, "requester") ?? Text(intake, "draftedForPrincipal") ?? Text(intake, "createdByPrincipal");
+        }
+
+        // A change request goes back from submitted to draft, unless work was already done: a deployment record names it,
+        // or a Result is recorded (an emergency change that Allows Authorization After). Then it stays submitted, its
+        // authorization reads rejected, and P05's missing-approval flag is the signal. The work goes back to the person who
+        // created the change, or the person an AI client drafted it for.
+        private string? ReturnChange(SubjectPlan plan)
+        {
+            JsonTreeNode change = plan.Facts.ChangeRequest
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.subject.changeRequest is required to reject a change authorization decision about a change request.");
+            string changeId = ReturnSubjectRow(plan, change, "subjectChangeRequest", "Change Request", "changeRequest");
+            if (!NamesDecision(change, "authorizationDecision", plan.DecisionId))
+            {
+                Skip("The change request's Authorization Decision is not this decision, so the rejection leaves the change as it is.", changeId);
+                return null;
+            }
+
+            string? meaning = Text(change, "statusMeaning");
+            if (meaning != "submitted")
+            {
+                Skip("The change request is " + (meaning ?? "without a status").Replace('-', ' ') + ", so the rejection does not send it back to its draft.", changeId);
+                return null;
+            }
+
+            if (plan.Facts.ChangeDeployed || Text(change, "result") != null)
+            {
+                Skip(
+                    "Work on the change request is already on record (" + (plan.Facts.ChangeDeployed ? "a deployment record names it" : "its result is recorded")
+                    + "), so it stays submitted and its authorization reads rejected.",
+                    changeId);
+                return null;
+            }
+
+            plan.Later.Add(new PlannedEffect(EffectKind.UpdateSubject, "Change Request", WriteOperation.Update, changeId, null, Columns(
+                ("status", JsonTreeNode.FromString(DefaultStatus("change-request", "draft"))))));
+            return Text(change, "draftedForPrincipal") ?? Text(change, "createdByPrincipal");
+        }
+
+        // A submitted configuration draft is discarded (G-16: a submitted draft is frozen, a discarded one final): Draft
+        // Status discarded, Discarded On now and Discard Reason rejected (C46). Change Decision already names the decision.
+        // Revising is a new draft built from its operations on the version in force. The work goes back to the
+        // configuration admin who instructed the draft.
+        private string? ReturnDraft(SubjectPlan plan)
+        {
+            JsonTreeNode draft = plan.Facts.ConfigurationDraft
+                ?? throw OperationStop.Input(ReasonCodes.InputRequired, "facts.subject.configurationDraft is required to reject a decision about a configuration draft.");
+            string draftId = ReturnSubjectRow(plan, draft, "subjectConfigurationDraft", "Configuration Draft", "configurationDraft");
+            if (!NamesDecision(draft, "changeDecision", plan.DecisionId))
+            {
+                Skip("The configuration draft's Change Decision is not this decision, so the rejection leaves the draft as it is.", draftId);
+                return null;
+            }
+
+            string? status = Text(draft, "draftStatus");
+            if (status != EngineContract.DraftStatusMeanings.ToWire(DraftStatusMeaning.Submitted))
+            {
+                Skip("The configuration draft is " + (status ?? "without a status") + ", so the rejection does not discard it.", draftId);
+                return null;
+            }
+
+            plan.Later.Add(new PlannedEffect(EffectKind.UpdateSubject, "Configuration Draft", WriteOperation.Update, draftId, null, Columns(
+                ("draftStatus", JsonTreeNode.FromString(EngineContract.DraftStatusMeanings.ToWire(DraftStatusMeaning.Discarded))),
+                ("discardedOn", JsonTreeNode.FromUtcDateTime(_context.AsOfUtc)),
+                ("discardReason", JsonTreeNode.FromString(EngineKeys.DiscardReasonRejected)))));
+            return Text(draft, "instructedBy");
+        }
+
+        // The subject row the facts give is the decision's own (as SubjectApplicationIsTheDecisions for an acceptance), so
+        // an adapter that builds the facts wrongly cannot send another record back.
+        private string ReturnSubjectRow(SubjectPlan plan, JsonTreeNode row, string subjectColumn, string entityName, string factName)
+        {
+            string id = RowIdOf(row);
+            string? subject = Text(Column(subjectColumn), null);
+            if (subject == null || !string.Equals(subject, id, StringComparison.OrdinalIgnoreCase))
+            {
+                throw OperationStop.Input(ReasonCodes.InputMalformed, "facts.subject." + factName + " is " + id + ", which is not the decision's " + subjectColumn + " " + (subject ?? "(none)") + ".", id);
+            }
+
+            plan.SubjectEntity = entityName;
+            plan.SubjectId = id;
+            return id;
+        }
+
+        private static bool NamesDecision(JsonTreeNode row, string column, string decisionId)
+        {
+            return string.Equals(Text(row, column), decisionId, StringComparison.OrdinalIgnoreCase);
         }
 
         private sealed class SubjectPlan

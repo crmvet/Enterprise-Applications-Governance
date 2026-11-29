@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "operation": "OP-14",
   "case": "itsm-step-from-person-wrong-source",
-  "description": "An ITSM step fact typed in by a person is not from a pipeline workload, so it does not count. A person confirms on an attestation card instead.",
+  "description": "An ITSM step fact typed in by a person is not from a pipeline workload, so it does not count. A person attests on the change page instead.",
   "workingDefaults": [
     12
   ],

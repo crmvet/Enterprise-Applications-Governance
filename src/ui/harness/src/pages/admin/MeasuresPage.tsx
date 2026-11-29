@@ -42,6 +42,7 @@ import {
   lowerFirst,
   MEASURE_WINDOW_DAYS,
   MEASURE_WINDOWS,
+  measureRowsNote,
   measureValueText,
   ratioText,
   SIGNAL_STATE_TEXT,
@@ -247,7 +248,7 @@ function MeasureCard({ measure: m, windows, onOpen, selected }: { measure: Measu
       <div className="mt-auto pt-1">
         {m.rowCount > 0
           ? <Button size="sm" variant="outline" onClick={onOpen} aria-label={`Open the ${m.rowCount} rows behind ${m.label}`}>{`Open the ${plural(m.rowCount, 'row', 'rows')}`}</Button>
-          : <Muted>No rows behind it yet.</Muted>}
+          : <Muted>{measureRowsNote(m)}</Muted>}
       </div>
     </section>
   );

@@ -21,7 +21,7 @@ import { useRead } from '../../data/reads';
 import { dataOf } from '../../data/toolClient';
 import { gateLevelLabel, isClosed } from '../changes-records/logic';
 import { FlagBadges } from '../changes-records/parts';
-import { triggerText } from '../owners-reviews/model';
+import { openedText } from '../owners-reviews/model';
 import { CompleteReviewSheet } from '../owners-reviews/ReviewSheets';
 import { ChangeTypeBadge, KeepMounted } from './parts';
 import { useApp360, type App360Context } from './context';
@@ -259,7 +259,7 @@ function ReviewsPanel({ ctx }: { ctx: App360Context }) {
                   <Row
                     key={r.reviewId}
                     primary={href ? <TextLink href={href}>{name}</TextLink> : name}
-                    secondary={done ? `Done ${fmtDate(r.doneOn)}${r.reviewer ? ` by ${r.reviewer.displayLabel}` : ''}` : `Due ${fmtDate(r.dueOn)}. ${triggerText(r.trigger)}`}
+                    secondary={done ? `Done ${fmtDate(r.doneOn)}${r.reviewer ? ` by ${r.reviewer.displayLabel}` : ''}` : `Due ${fmtDate(r.dueOn)}. ${openedText(r)}`}
                     tertiary={<ReviewCompleteAction ctx={ctx} reviewId={r.reviewId} subject={name} done={done} />}
                     badges={<>{r.isOverdue && <ToneBadge tone="danger">Overdue</ToneBadge>}<AiMark isAiCreated={r.isAiCreated} performedBy={r.performedBy} /></>}
                     end={<StatusBadge status={r.status} />}

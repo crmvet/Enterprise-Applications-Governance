@@ -46,7 +46,7 @@ import type { AuditItem, AuditTrail, EvidenceDecision, PrincipalRef } from '../d
 import { fmtDate, fmtDateTime, fmtWindow, forSomeoneElse, humanizeKey } from '../data/format';
 import { usePagedRead, useRead } from '../data/reads';
 import { useSession } from '../data/session';
-import { dataOf, type ToolState } from '../data/toolClient';
+import { dataOf, readFailed, type ToolState } from '../data/toolClient';
 import { cn } from '../lib/utils';
 import {
   approvalCountText,
@@ -182,11 +182,11 @@ function AuditFigures({ filters, go }: { filters: AuditFilters; go: (f: Partial<
   if (all.status === 'done' && !all.envelope.ok) return <div className="mb-4"><PanelFailure failure={all.envelope} /></div>;
   return (
     <div className={kpiRowClass} role="group" aria-label="Key figures">
-      <KpiTile className="narrow:col-span-full" label="Entries" value={total(all)} caption="In this scope, every kind" onClick={() => go({ actorKinds: undefined, operations: undefined })} />
-      <KpiTile label="Refused calls" value={total(refused)} caption="Nothing was written" attention={!!total(refused)} onClick={() => go({ actorKinds: undefined, operations: ['call-refused'] })} />
-      <KpiTile label="By AI clients" value={total(ai)} caption="For a person, or an agent identity" onClick={() => go({ actorKinds: AI_KINDS, operations: undefined })} />
-      <KpiTile label="Approval answers" value={total(answers)} caption="Each answer written" onClick={() => go({ actorKinds: undefined, operations: ['approval-outcome-written'] })} />
-      <KpiTile label="Decisions accepted" value={total(accepted)} caption="And their effects" onClick={() => go({ actorKinds: undefined, operations: ['decision-accepted'] })} />
+      <KpiTile className="narrow:col-span-full" label="Entries" value={total(all)} failed={readFailed(all)} caption="In this scope, every kind" onClick={() => go({ actorKinds: undefined, operations: undefined })} />
+      <KpiTile label="Refused calls" value={total(refused)} failed={readFailed(refused)} caption="Nothing was written" attention={!!total(refused)} onClick={() => go({ actorKinds: undefined, operations: ['call-refused'] })} />
+      <KpiTile label="By AI clients" value={total(ai)} failed={readFailed(ai)} caption="For a person, or an agent identity" onClick={() => go({ actorKinds: AI_KINDS, operations: undefined })} />
+      <KpiTile label="Approval answers" value={total(answers)} failed={readFailed(answers)} caption="Each answer written" onClick={() => go({ actorKinds: undefined, operations: ['approval-outcome-written'] })} />
+      <KpiTile label="Decisions accepted" value={total(accepted)} failed={readFailed(accepted)} caption="And their effects" onClick={() => go({ actorKinds: undefined, operations: ['decision-accepted'] })} />
     </div>
   );
 }

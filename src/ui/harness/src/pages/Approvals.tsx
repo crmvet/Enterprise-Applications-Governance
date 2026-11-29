@@ -3,7 +3,9 @@
 //   mine         requests that ask the person (list_approvals view mine); each opens its decision page, the one place an
 //                answer is written (D-38). Wave 4b verify round: the requests the person may answer now come first, under the
 //                title; the ones a separation rule keeps them from answering sit apart, under "Asked of you, but another
-//                person answers", each with the rule that keeps them out. The tab, the header and the top bar count only
+//                person answers", each with the rule that keeps them out. Wave 5: the ones they can no longer answer,
+//                because a leave or account change is on record for them, sit under their own heading, and the header
+//                names the cause only when every kept request shares it. The tab, the header and the top bar count only
 //                the first kind (answerableCount).
 //   asked-by-me  requests pending on what the person proposed or requested, and who they wait for
 //   open         every pending request, and how long it has waited
@@ -28,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import type { ApprovalItem, ApprovalList, ApprovalListView, ConfigurationRows, ListApprovalsInput } from '../data/contracts';
 import { useLabels } from '../data/labels';
 import { dataOf, useTool, type ToolState } from '../data/toolClient';
-import { answerableTotal, approvalRuleText, keptFromAnswering, matchesText, scopeText, separationRuleText, splitMine, type RuleLabels } from './work-approvals/logic';
+import { answerableTotal, approvalRuleText, keptFromAnswering, keptHeaderText, matchesText, scopeText, separationRuleText, splitMine, type RuleLabels } from './work-approvals/logic';
 import { ApprovalRow, KeptFromAnswering, useNow } from './work-approvals/parts';
 
 const PAGE_SIZE = 50;
@@ -37,7 +39,7 @@ const VIEW_TEXT: Record<ApprovalsView, { tab: string; title: string; subtitle: s
   mine: {
     tab: 'Waiting for me',
     title: 'Waiting for your answer',
-    subtitle: 'Requests asked of you, through one of your roles or your owner role on the application. Open one to answer it on its decision page; your answer is final. A request a separation rule keeps you from answering shows apart: another person answers it.',
+    subtitle: 'Requests asked of you, through one of your roles or your owner role on the application. Open one to answer it on its decision page; your answer is final. A request you cannot answer shows apart and says why, such as a separation rule, or a leave or account change on record for you. Another person who is asked answers it.',
     empty: 'No approval request waits for you. When someone asks you, it shows here and on My work.',
     filteredEmpty: 'No request waiting for you matches these filters.',
   },
@@ -106,7 +108,11 @@ export function Approvals({ route }: { route: RouteOf<'approvals'> }) {
   const mineEnvelope = counts.mine.status === 'done' ? counts.mine.envelope : undefined;
   const mineCount = countOf('mine');
   const kept = keptFromAnswering(dataOf(counts.mine));
-  const keptText = kept ? ` ${kept} more ${kept === 1 ? 'asks' : 'ask'} you, but a separation rule keeps you from answering.` : '';
+  // The cause of the kept requests (wave 5 verify round), from the first page of Waiting for me: the same read as that
+  // tab's list, so the shared read client answers both from one call there. Read only when some are kept.
+  const keptRows = useTool('list_approvals', kept ? { view: 'mine', top: PAGE_SIZE, ...filter } : null);
+  const keptWords = keptHeaderText(kept, dataOf(keptRows)?.items ?? null);
+  const keptText = keptWords ? ` ${keptWords}` : '';
 
   return (
     <>

@@ -13,8 +13,13 @@ on its own.
   on a tier 3 tier decision, a tier 3 go-live, a tier 3 data use, and any use of highly confidential data with AI.
   These answers need a typed reason.
 - **Runs security reviews.** **Reviews** lists the security reviews due, often requested by an owner or the AI lead
-  (`request_security_review`). The reviewer records the outcome decision and marks the review done
+  (`request_security_review`), or opened by the rules when an accepted tier decision's answers name one, such as an
+  agent that takes actions. The reviewer records the outcome decision and marks the review done
   (`complete_review`).
+- **Links Microsoft's evidence.** "Add evidence" on a review takes a "Defender finding" (a link on
+  `security.microsoft.com`, or `mto.security.microsoft.com`) or a "Purview Audit record" (the audit search or export
+  link on `purview.microsoft.com`, with the record's ID in the label, because an audit record has no page of its own).
+  Another host is refused with the pattern's reason. The product stores the link and never reads Defender or Purview.
 - **Advises on intake.** Under Balanced every intake request consults the security reviewer. The answer is advice.
 - **Uses Agents and Data.** **Agents**, Autonomy shows the agents with no level or a level waiting; **Data**, Uses
   and Gaps show the restricted data each application uses.
@@ -30,6 +35,7 @@ Feedback Bot.
   as security reviewer, and the use is allowed.
 - **S-08:** she decides Supplier Price Agent's autonomy level on its decision page, and Customer Feedback Bot's security review
   is due in her Reviews.
+- **S-23.36:** on that review she links a Defender finding and a Purview Audit record.
 
 ## What the role may call
 

@@ -27,7 +27,7 @@
         "actorKind": "ai-client-for-person",
         "principalKind": "user",
         "attesterHoldsRole": false,
-        "answeredOnConfirmationCard": true
+        "attestedByThePerson": true
       }
     ],
     "attesterRoleKeys": [

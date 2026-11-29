@@ -1,10 +1,11 @@
 {
   "schemaVersion": "1.0",
   "operation": "OP-08",
-  "case": "subject-rejected-decision-changes-nothing",
-  "description": "The engine rejects a change authorization when its approvals are rejected. A rejected decision changes nothing but itself: no update-subject write and no subject Audit Entry.",
+  "case": "subject-rejected-go-live-changes-nothing",
+  "description": "A rejected go-live decision is final and changes nothing but itself (G-05): the application keeps its stage, and a new proposal is the revision. No update-subject write and no subject Audit Entry.",
   "tags": [
-    "update-subject"
+    "update-subject",
+    "return-subject"
   ],
   "snapshot": {
     "presetKey": "balanced"
@@ -25,7 +26,7 @@
   "input": {
     "entity": "decision",
     "operation": "update",
-    "rowId": "fixture-decision-32",
+    "rowId": "fixture-decision-49",
     "after": {
       "status": "decision-rejected",
       "decidedOn": "2026-11-22T09:00:00Z"
@@ -35,16 +36,10 @@
   "facts": {
     "before": {
       "statusMeaning": "proposed",
-      "decisionType": "change-authorization",
-      "subjectKind": "change-request",
-      "subjectChangeRequest": "fixture-change-3",
-      "outcome": "authorize"
-    },
-    "subject": {
-      "changeRequest": {
-        "id": "fixture-change-3",
-        "statusMeaning": "submitted"
-      }
+      "decisionType": "go-live",
+      "subjectKind": "business-application",
+      "subjectApplication": "fixture-app-1",
+      "outcome": "go"
     }
   },
   "expected": {

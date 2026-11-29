@@ -22,8 +22,15 @@ Content-Type: application/json
 - **The answer** is the tool's envelope, the same as on MCP (`mcp/contracts/envelope.schema.json`): `ok`, `summary`,
   `data` and the rest on success; `ok: false` and `error` on failure. The status is 200 when the call succeeded, else
   the HTTP status of the error code below. A `rate_limited` answer carries `Retry-After`.
-- **Idempotency and dry runs** work as on MCP: `clientRequestId` (or `idempotencyKey` for the two deployment record
-  tools) and `validateOnly` ([mcp.md](mcp.md#what-the-client-sees)).
+- **Idempotency and dry runs** work as on MCP: `clientRequestId`, or `idempotencyKey` for `record_deployment`,
+  `record_deployment_correction` and `record_change_authorization`, and `validateOnly`
+  ([mcp.md](mcp.md#what-the-client-sees)). A key answers only the caller that sent it, and a `clientRequestId` or
+  change authorization key may not start with `caller|`, `approval-moved|` or `due-state|`, the engine's own forms
+  (`validation`, with `error.field` naming the field). The record routes below,
+  `POST /api/deployments`, `POST /api/deployments/corrections` and `POST /api/change-authorizations`, take
+  `idempotencyKey` in the body, and an optional `Idempotency-Key` header that must equal it. On them, the same key
+  from the same caller with another body is a conflict (409), and so is a deployment report under a key that another
+  caller's record holds.
 
 ## Sign-in and the two kinds of caller
 
@@ -43,9 +50,9 @@ Who the caller is decides what the route serves:
 An agent user or agent identity holds no product role on either entry. App-only tokens never reach a tool.
 
 **Step-up sign-in.** When the host setting `Product:WebApp:StepUp` is on (it is off by default and in the demo), an
-answer through `answer_approval` from a sign-in older than the setting allows, or without the authentication context
-it names, answers 401 `step_up_required` with a claims challenge in `WWW-Authenticate`, and records nothing. A dry run
-(`validateOnly`) needs no fresh sign-in.
+answer through `answer_approval`, or an attestation through `record_change_authorization`, from a sign-in older than
+the setting allows, or without the authentication context it names, answers 401 `step_up_required` with a claims
+challenge in `WWW-Authenticate`, and records nothing. A dry run (`validateOnly`) needs no fresh sign-in.
 
 ## Request headers
 
@@ -66,6 +73,7 @@ Every answer of the product's routes carries `X-Correlation-Id`, the same ID as 
 | `GET /api/me` | The web app | The caller's name, actor kind, product roles (each with the group that grants it), the configuration in force and, on a demo install, the persona acted as (`demoPersona`) |
 | `GET /api/info` | The web app | The engine version, the MCP endpoint and protocol, and the configuration version in force (null before version 1) |
 | `POST /api/deployments`, `POST /api/deployments/corrections` | Pipeline record steps, with an app-only token and the app role `Deployment.Record` | Records a deployment, or corrects one, as the pipeline's workload identity. The identity also needs a current Workload Grant for `deployment-recorder`. The contract is `mcp/contracts/record-endpoint.json`; copy-paste steps are in [samples/pipeline-steps](../samples/pipeline-steps/README.md) |
+| `POST /api/change-authorizations` | The change tool's step of a portfolio in linked change mode, with an app-only token and the app role `ChangeAuthorization.Record` | Records one authorization fact on a change in linked mode: authorized, not authorized or cancelled, with the link to the change tool's record, the change's own number (`externalChangeNumber`, required: the grant is not scoped to a portfolio, so a report is never matched by ID alone) and when the state held (`reportedOn`, required, and never more than a few minutes ahead of the server's clock). The identity also needs a current Workload Grant for `authorization-reporter`. 201 for a new fact, 200 for the same step's retry with the same `idempotencyKey` or for `validateOnly`, 409 for the same step's key with another body (a key another caller used first is recorded as this step's own, and returns nothing of theirs), 400 `validation` for a body without the number, 422 `rule_violation` for a change in built-in mode or another change number, 404 for no such change. A recorded number alone never counts. The contract is the `record-change-authorization` operation of `mcp/contracts/record-endpoint.json`; samples are in [samples/itsm-steps](../samples/itsm-steps/README.md). A person attests the same way in the web app, through `record_change_authorization`, which no AI client is served |
 | `POST /engine/v1/approval-records/{id}/outcome` and the runner's routes under `/engine/v1/approval-runner/` | The approval runner, with an app-only token and the app role `Approval.Write` | Carries answers given on Power Automate approval cards back to the engine. The identity also needs a current Workload Grant for `approval-writer`. See [the flows README](../adapters/azure/flows/README.md) |
 | `GET /health/live`, `GET /health/ready` | Platform probes, no token | The process is up; the store answers in time. A status word only, or 503 |
 | `GET /.well-known/oauth-protected-resource/mcp` | MCP clients, no token | The protected resource metadata of the MCP endpoint |
@@ -74,7 +82,7 @@ Every answer of the product's routes carries `X-Correlation-Id`, the same ID as 
 ## Limits
 
 Each signed-in caller may send 300 requests a minute to the REST API (`Product:Limits:ApiPerMinute`) and 60 a minute
-to the record routes (`Product:Limits:RecordPerMinute`). The count lives in the store, so every instance sees the same
+to the record routes, the deployment routes and `/api/change-authorizations` together (`Product:Limits:RecordPerMinute`). The count lives in the store, so every instance sees the same
 count. Over a limit the answer is 429 `rate_limited` with `Retry-After`. On a demo install, the operator's requests as
 the demo personas are counted on their own, under `Product:Limits:DemoOperatorPerMinute` (1,200 a minute by default).
 A Tool Policy row may also limit calls per person per hour; the shipped rows set none.
@@ -90,12 +98,12 @@ link to update instead of linking a second one. The codes never change and are n
 |---|---|---|---|---|
 | `not_signed_in` | 401 | No | No valid token. The HTTP layer returns 401 with the protected resource metadata link. | Sign in through the MCP client, then call again. |
 | `not_authorized` | 403 | No | Valid token, but the caller lacks the role, the owner role, or the row access. A missing scope also returns 403. | Tell the person which role or ownership the call needs. Do not retry. |
-| `step_up_required` | 401 | No | The call needs a fresh sign-in, and the token is older than the setting allows, or lacks the authentication context it names. Only answer_approval asks for one, and only when the step-up setting is on. The HTTP layer returns 401 with a claims challenge. | Sign the person in again, with the claims challenge when the error carries one, then send the same answer again. |
+| `step_up_required` | 401 | No | The call needs a fresh sign-in, and the token is older than the setting allows, or lacks the authentication context it names. Only an approval answer (answer_approval) or an attestation (record_change_authorization) asks for one, and only when the step-up setting is on. The HTTP layer returns 401 with a claims challenge. | Sign the person in again, with the claims challenge when the error carries one, then send the same answer or attestation again. |
 | `ai_cannot_do_this` | 403 | No | The write would set a state that only a person or the approval runner may set. AI never approves. | Do not retry. Point the person to the decision page in the web app, or to the page where a person acts. |
 | `rule_violation` | 422 | No | A configuration rule refused the write, for example a gate requirement or a window rule. ruleKey names the refusing row. | Explain the rule to the person. Change the input, or start the decision the rule needs. |
 | `validation` | 400 | No | An input is missing, malformed or not an allowed key. | Fix the field named in error.field, then call again. |
 | `not_found` | 404 | No | The ID or key does not exist, or the caller cannot see it. | Check the ID or key, for example with find_applications. |
-| `conflict` | 409 | No | The record changed since it was read, the baseVersionNumber is stale, or a clientRequestId was reused with a different payload. | Read the record again, then call again with the fresh state. |
+| `conflict` | 409 | No | The record changed since it was read, the baseVersionNumber is stale, the same caller reused a clientRequestId or a change authorization's idempotencyKey with a different payload, the record endpoint got a deployment report under a recorded idempotencyKey with a different body, or a deployment report's idempotencyKey is held by another caller's record. | Read the record again, then call again with the fresh state. |
 | `locked` | 422 | No | The write touches a locked setting or an engine contract value. | Do not retry. A locked value does not change through any tool. |
 | `rate_limited` | 429 | Yes, later | The Tool Policy limit of calls per person per hour was reached. The error carries retryAfterSeconds. | Wait for retryAfterSeconds, then call again. |
 | `upstream_unavailable` | 503 | Yes, later | A Microsoft API the tool needs did not answer, for example the inventory or Microsoft Graph. | Wait a little, then call again. For the gap check, compare_inventory_list is the fallback. |

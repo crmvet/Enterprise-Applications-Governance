@@ -12,9 +12,8 @@ import { useLabels } from '../../data/labels';
 import { useRead } from '../../data/reads';
 import { useSession } from '../../data/session';
 import { dataOf } from '../../data/toolClient';
-import { plainEngineText } from '../../data/writes';
 import { cn } from '../../lib/utils';
-import { choiceText, diffWords, GATE_LEVEL_TONE, inSentence, touchedDomains, touchesDataUses, type LabelLookup } from './logic';
+import { choiceText, diffWords, GATE_LEVEL_TONE, inSentence, issueText, ruleCheckTitle, touchedDomains, touchesDataUses, type LabelLookup } from './logic';
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -102,7 +101,7 @@ export function IssueList({ issues, labelOfAnyKey, tone }: { issues: readonly Is
   if (!issues.length) return null;
   return (
     <ul className={cn('m-0 flex list-disc flex-col gap-1 pl-5 text-sm', tone === 'error' ? 'text-danger' : 'text-warning')}>
-      {issues.map((i, n) => <li key={n}><span className="text-navy">{plainEngineText(i.message, labelOfAnyKey)}</span></li>)}
+      {issues.map((i, n) => <li key={n}><span className="text-navy">{issueText(i.message, labelOfAnyKey)}</span></li>)}
     </ul>
   );
 }
@@ -120,7 +119,7 @@ export function RuleCheck({ valid, errors, warnings, labelOfAnyKey, saved }: {
     return (
       <Alert variant="error" role="alert">
         <CircleAlert aria-hidden />
-        <AlertTitle>{`The rules check found ${plural(errors.length || 1, 'problem', 'problems')}`}</AlertTitle>
+        <AlertTitle>{ruleCheckTitle(errors.length, warnings.length)}</AlertTitle>
         <AlertDescription>
           <div className="flex flex-col gap-2">
             <p className="m-0">{saved ? 'The draft cannot be accepted until they are fixed. Change the draft, or withdraw it.' : 'Fix them before you save the draft: a draft with problems cannot be accepted.'}</p>

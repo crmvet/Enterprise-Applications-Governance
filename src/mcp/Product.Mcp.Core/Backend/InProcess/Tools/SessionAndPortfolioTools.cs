@@ -71,7 +71,7 @@ internal static partial class ToolHandlers
             .Select(o => o.Text("businessApplication")).Where(a => a != null).Select(a => a!).Distinct(StringComparer.Ordinal)
             .Where(a => s.OwnsApplication(a)).OrderBy(a => a, StringComparer.Ordinal).ToList();
 
-        JsonTreeNode Item(string kind, string subjectKind, string subjectId, string title, string? app, JsonTreeNode dueOn, JsonTreeNode status, string why, string recordUrl, string? nextTool, StoredRow? stamped)
+        JsonTreeNode Item(string kind, string subjectKind, string subjectId, string title, string? app, JsonTreeNode dueOn, JsonTreeNode status, string why, string recordUrl, string? nextTool, StoredRow? stamped, JsonTreeNode? sentBack = null)
         {
             return Js.Obj(
                 ("kind", JsonTreeNode.FromString(kind)),
@@ -85,7 +85,8 @@ internal static partial class ToolHandlers
                 ("recordUrl", JsonTreeNode.FromString(recordUrl)),
                 ("nextTool", Js.Str(nextTool)),
                 ("isAiCreated", AiCreated(stamped)),
-                ("performedBy", Stamp(s, stamped)));
+                ("performedBy", Stamp(s, stamped)),
+                ("sentBack", sentBack ?? JsonTreeNode.Null));
         }
 
         if (Want("approval"))
@@ -116,7 +117,9 @@ internal static partial class ToolHandlers
                     ToolScope.DateOrNull(record.Text("expiresOn")), s.StatusValue(record, "outcome", "outcomeMeaning"),
                     s.IsAiCaller
                         ? "Waiting for the person's answer. The person answers on the decision page in the product's web app; an AI client never answers an approval."
-                        : "Waiting for your answer. Answer it on the decision page.",
+                        : MovedWhy(s, record, app) is string moved
+                            ? moved + " Answer it on the decision page."
+                            : "Waiting for your answer. Answer it on the decision page.",
                     s.RecordUrl("decision", decision.Id), s.IsAiCaller ? null : "answer_approval", decision)));
             }
         }
@@ -152,6 +155,13 @@ internal static partial class ToolHandlers
                 if (act == "complete_review")
                 {
                     why += " Its outcome decision is accepted, so complete it.";
+                }
+
+                // A review the configured trigger opened says which tier answer opened it (document 23, P04 step 1), from
+                // the review itself, so My work reads nothing more for it.
+                if (OpenedByWords(review) is string opened)
+                {
+                    why = opened + " " + why;
                 }
 
                 items.Add((1, review.Text("dueOn") ?? "~", Item(
@@ -299,11 +309,16 @@ internal static partial class ToolHandlers
                         continue;
                     }
 
-                    items.Add((4, "~", Item(
+                    // A request a rejection sent back comes first among the drafts, oldest rejection first, and says who
+                    // rejected it (document 25, B25-26). The item kind stays draft.
+                    JsonTreeNode sentBack = entity == "business-application" ? JsonTreeNode.Null : SentBack(s, draft);
+                    bool returned = sentBack.Kind == JsonTreeKind.Object;
+                    items.Add((4, returned ? "!" + (Js.Text(sentBack, "decidedOn") ?? string.Empty) : "~", Item(
                         "draft", entity, draft.Id, draft.Text(title) ?? draft.Text("recordNumber") ?? draft.Id, entity == "business-application" ? draft.Id : draft.Text("businessApplication"),
                         JsonTreeNode.Null, s.StatusValue(draft),
-                        draft.Flag("isAiCreated") ? "An AI client drafted this for you. It goes nowhere until it is submitted." : "Your draft is not submitted yet.",
-                        s.RecordUrl(entity, draft.Id), entity == "business-application" ? "save_application_draft" : "submit_record", draft)));
+                        returned ? "Sent back: " + RejectedWords(sentBack) + ". Change it and submit it again."
+                            : draft.Flag("isAiCreated") ? "An AI client drafted this for you. It goes nowhere until it is submitted." : "Your draft is not submitted yet.",
+                        s.RecordUrl(entity, draft.Id), entity == "business-application" ? "save_application_draft" : "submit_record", draft, sentBack)));
                 }
             }
 
@@ -687,7 +702,10 @@ internal static partial class ToolHandlers
                 ("nextReviewOn", ToolScope.DateOrNull(app.Text("nextReviewOn"))),
                 ("portfolio", Arr(PortfolioPath(s, app.Text("portfolio")).AsEnumerable().Reverse().Select(id => Js.Obj(("portfolioId", JsonTreeNode.FromString(id)), ("name", JsonTreeNode.FromString(s.Rows.Get("portfolio", id)?.Text("name") ?? id)))))),
                 ("isAiCreated", AiCreated(app)),
-                ("performedBy", Stamp(s, app)))),
+                ("performedBy", Stamp(s, app)),
+                // A draft application stays a draft when its ownership decision is rejected, and its creator proposes the
+                // owners again with save_application_draft (document 25, B25-26); the card says who rejected the last one.
+                ("sentBack", app.Text("statusMeaning") == "draft" ? LastRejection(s, "subjectApplication", app.Id, EngineKeys.OwnershipDecisionType) : JsonTreeNode.Null))),
         };
 
         if (Want("owners"))
@@ -1014,7 +1032,7 @@ internal static partial class ToolHandlers
             ("nodes", Arr(nodes)),
             ("dataLocation", locationFacts),
             ("counts", Js.Obj(
-                ("byTier", Arr(byTier.Select(b => Bucket(b.Key.Length == 0 ? null : b.Key, b.Key.Length == 0 ? "No tier" : s.Label("tier", b.Key), b.Value)))),
+                ("byTier", Arr(byTier.OrderBy(b => TierRank(s, b.Key)).ThenBy(b => b.Key, StringComparer.Ordinal).Select(b => Bucket(b.Key.Length == 0 ? null : b.Key, b.Key.Length == 0 ? "No tier" : s.Label("tier", b.Key), b.Value)))),
                 ("byCriticality", Arr(byCriticality.Select(b => Bucket(b.Key.Length == 0 ? null : b.Key, b.Key.Length == 0 ? "Not stated" : Js.Text(ListValue(s, "criticality", b.Key), "label") ?? b.Key, b.Value)))))),
             ("truncatedAtDepth", JsonTreeNode.FromBoolean(truncated)));
         return s.Answer(data, nodes.Count + (nodes.Count == 1 ? " application is" : " applications are") + " reached from " + rootName + ".");
@@ -1094,6 +1112,7 @@ internal static partial class ToolHandlers
             .ToList();
         s.Call.Prefetch("owner-assignment", "businessApplication", apps.Where(a => a.Text("statusMeaning") == "registered").Select(a => a.Id));
         s.Call.Prefetch("document-link", "businessApplication", apps.Select(a => a.Id));
+        // Tier groups follow the tier rank (any number of tiers, any keys: TierRank); the other groups keep key order.
         var buckets = apps.GroupBy(a => groupBy switch
         {
             "stage" => a.Text("lifecycleStage"),
@@ -1101,7 +1120,7 @@ internal static partial class ToolHandlers
             "status" => a.Text("statusMeaning"),
             "portfolio" => a.Text("portfolio"),
             _ => a.Text("tier"),
-        } ?? string.Empty, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => Bucket(
+        } ?? string.Empty, StringComparer.Ordinal).OrderBy(g => groupBy == "tier" ? TierRank(s, g.Key) : 0).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => Bucket(
             // A portfolio group carries the Portfolio ID as its key (common.schema.json bucket), so a page can filter by it.
             g.Key.Length == 0 ? null : g.Key,
             g.Key.Length == 0 ? "Not set" : groupBy switch

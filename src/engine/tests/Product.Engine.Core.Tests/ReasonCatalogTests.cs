@@ -141,8 +141,9 @@ public sealed class ReasonCatalogTests
     public void ValidationSeveritiesFollowDocument25()
     {
         // Warnings in the V01 to V44 table and the engine checks. Every other validation code is an error by default.
-        // The data taxonomy adds V53 and V59, both warnings (docs/architecture/data-taxonomy.md, Validation rules).
-        string[] warnings = { "cadence.coverage", "role.unbound", "vocabulary.source", "data.classification-lower", "data.loosens" };
+        // The data taxonomy adds V53 and V59, both warnings (docs/architecture/data-taxonomy.md, Validation rules). Wave 5
+        // adds the engine check tier.rows-missing, a warning (document 21, B21-12).
+        string[] warnings = { "cadence.coverage", "role.unbound", "vocabulary.source", "data.classification-lower", "data.loosens", "tier.rows-missing" };
 
         string[] wrong = ReasonCatalog.All
             .Where(info => info.Categories.HasFlag(ReasonCategories.Validation))

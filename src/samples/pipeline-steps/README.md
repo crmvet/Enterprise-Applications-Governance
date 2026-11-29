@@ -21,7 +21,7 @@ deployment.
 | `azure-devops/` | `record-step.yml` (a steps template with one AzureCLI@2 task), setup notes, fixtures |
 | `github-actions/` | `record-deployment.yml` (an example workflow with the record step), setup notes, fixtures |
 | `power-platform-pipelines/` | The extension flow, step by step (`README.md`), `flow-template.json` (the two Compose inputs), a fixture |
-| `stub/server.mjs` | A local stub of the record endpoint that validates every request against the contract schemas |
+| `stub/server.mjs` | A local stub of the record endpoint that validates every request against the contract schemas. It also serves `/api/change-authorizations` for the change tool's step samples (`../itsm-steps`) |
 | `test/record-steps.test.mjs` | The local test: posts each sample's fixture body to the stub, then checks fail soft, retries, both branches, auth and where the token may go |
 
 ## The rules every sample keeps
@@ -41,7 +41,11 @@ per deployment and the same for every retry of that deployment:
 | Power Platform Pipelines | `pp-pipelines-<stage run ID>` |
 
 A retry sends the same bytes with the same key, and the endpoint answers 200 with `created: false`. The same key
-with a different body is refused (409), which shows a key that is not unique enough. The script retries only
+with a different body is refused (409), which shows a key that is not unique enough. A key answers only the caller
+that recorded it: a report from another caller under a key that a record already holds is refused (409) too, and
+nothing of that record is returned. The samples build their keys from the run's own IDs, which can be guessed, so
+another caller allowed to record deployments could send a pipeline's key first; the pipeline's report then fails
+soft with that 409. The script retries only
 where `mcp/contracts/errors.json` says a retry may help (`rate_limited`, `upstream_unavailable`) and on transport
 faults, honoring `Retry-After`. It never retries `configuration_unavailable`: an admin must fix the
 configuration first.

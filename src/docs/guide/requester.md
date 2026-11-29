@@ -20,6 +20,13 @@ questions, and sends the request to the people who decide.
   and Drafts list them.
 - **Follows it.** **My work**, Waiting on others, shows each open request and who it waits for. The request's own page
   (`/app/records/intake-request/<id>`) shows its state and decisions.
+- **Revises a request sent back.** When the platform admin rejects the intake decision, or the named business owner
+  declines the role, the request comes back to its requester as a draft in the same moment, with a "Sent back" badge
+  and an alert that says who rejected it, when and why. **My work** lists it first among the drafts ("Sent back: ...
+  Change it and submit it again."). The requester edits it in the wizard and submits again, which opens a new
+  decision; the rejected one stays on the request's page as an earlier decision. The named business owner and the
+  tier answers stay, and the business owner is asked again. The approver who rejected it cannot submit it for the
+  requester. "Declined" means an accepted decline only, which is final.
 - **Takes AI drafts forward.** When the requester's own AI client drafts a request, it shows in **My work** as
   "Drafted by <client> for <person>". The requester opens it in the wizard, edits it, or sends it as it is with
   Accept and submit.
@@ -37,6 +44,8 @@ Agent, and Field Data Lake through the MCP server).
 
 - **S-20:** she finishes and submits her draft "Depot first-aid kit checks" in the intake wizard, with no AI client;
   Nadia Ferreira, the business owner the request names, accepts it on the decision page.
+- **S-20.6 and S-20.7:** the platform admin rejects "Spare parts returns from field vans" with a reason; it comes back
+  to her as a draft, she reads why, edits the need and submits it again.
 - **S-22:** she withdraws "Spare parts returns from field vans": the need went away, and its approval requests are
   canceled.
 - **S-02:** the guided story's intake step is played by the maker and Claude Code.

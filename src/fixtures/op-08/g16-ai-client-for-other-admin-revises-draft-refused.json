@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "g16-ai-client-for-other-admin-revises-draft-refused",
+  "description": "In Regulated, an AI client acting for a second configuration admin rewrites the rationale of a draft another admin instructed. An AI client revises only the drafts of the admin it acts for (security review of wave 5), so the write is refused, and the second admin starts a new draft.",
+  "ruleIds": [
+    "G-16"
+  ],
+  "snapshot": {
+    "presetKey": "regulated"
+  },
+  "context": {
+    "asOfUtc": "2026-11-28T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-2",
+      "principalKind": "user",
+      "actorKind": "ai-client-for-person",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "configuration-admin"
+      ],
+      "isEngineNested": true
+    },
+    "clientApp": "Fixture Client"
+  },
+  "input": {
+    "entity": "configuration-draft",
+    "operation": "update",
+    "rowId": "fixture-draft-1",
+    "after": {
+      "proposalRationale": "Rewritten by another admin's AI client."
+    }
+  },
+  "facts": {
+    "before": {
+      "draftStatus": "draft",
+      "instructedBy": "fixture-person-1",
+      "createdByPrincipal": "fixture-person-1",
+      "configurationSet": "working-set",
+      "baseVersionNumber": 1
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "config.draft-instructor-only",
+        "severity": "error",
+        "ref": "fixture-draft-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

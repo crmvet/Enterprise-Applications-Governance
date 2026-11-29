@@ -29,6 +29,14 @@
             ]
           },
           {
+            "id": "00000000-0000-4000-8000-0000000000c5",
+            "value": "ChangeAuthorization.Record",
+            "isEnabled": true,
+            "allowedMemberTypes": [
+              "Application"
+            ]
+          },
+          {
             "id": "00000000-0000-4000-8000-0000000000c3",
             "value": "maker",
             "isEnabled": true,

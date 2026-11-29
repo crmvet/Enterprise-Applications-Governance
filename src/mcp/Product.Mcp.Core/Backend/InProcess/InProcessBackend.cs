@@ -350,6 +350,13 @@ public sealed class InProcessBackend : IGovernanceBackend
         {
             outcome = _runtime.Compose(Identity(session.Caller), request, call =>
             {
+                // The person's own day, as the web app sends it, for the date-only values the engine writes in a write
+                // call, such as the due date of a review the configured trigger opens (document 23, P04 step 1).
+                if (!handler.ReadOnly)
+                {
+                    call.UsePersonDay(invocation.CallerLocalDay);
+                }
+
                 scope = new ToolScope(this, call, session, invocation, prepared);
                 return handler.Run(scope);
             });

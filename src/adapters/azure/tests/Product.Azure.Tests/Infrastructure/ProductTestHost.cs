@@ -52,6 +52,14 @@ internal sealed class HostSettings
     // domain tree). Null seeds the demo configuration as it is.
     public string? DraftOperations { get; set; }
 
+    // Configuration operations for version 1, as a JSON array, after the demo binding's own draft operations (which
+    // DraftOperations replaces), for example a setting that narrows the change management mode for one portfolio.
+    public string? AddedDraftOperations { get; set; }
+
+    // Overlays on Balanced for version 1, from the shipped presets or the fixture presets (src/fixtures/presets), for
+    // example fixture-four-tiers. Null seeds Balanced alone.
+    public string[]? Overlays { get; set; }
+
     public DateTime Now { get; set; } = DemoSeed.Start;
 
     // The remote address every request appears to come from (an in-memory test server has none). Null leaves it unset.
@@ -148,7 +156,7 @@ internal sealed class ProductTestHost : IAsyncDisposable
         {
             using var store = new SqliteProductStore(new SqliteStoreOptions { ConnectionString = ConnectionString(file), NewSeedId = RowIds.EntityCounter() });
             store.EnsureSchema();
-            DemoSeed.Into(store, settings.BindingOperations, settings.DraftOperations);
+            DemoSeed.Into(store, settings.BindingOperations, settings.DraftOperations, settings.Overlays, settings.AddedDraftOperations);
         }
 
         return new ProductTestHost(settings, file, scratch);

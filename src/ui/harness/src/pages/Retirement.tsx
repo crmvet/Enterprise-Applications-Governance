@@ -30,7 +30,7 @@ import { fmtDate, fmtDateTime, fmtWindow, plural } from '../data/format';
 import { useLabels } from '../data/labels';
 import { useConfigRows, useRead } from '../data/reads';
 import { useSession } from '../data/session';
-import { dataOf, useTool, type ToolState } from '../data/toolClient';
+import { dataOf, readFailed, useTool, type ToolState } from '../data/toolClient';
 import { filterByText } from '../data/textSearch';
 import { ListSearch, useListText } from '../components/listSearch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -131,6 +131,7 @@ function WayOutList() {
             key={s.key}
             label={s.label}
             value={count(s.key)}
+            failed={readFailed(decisions, retired)}
             caption={s.caption}
             attention={s.key === 'completing' && !!count(s.key)}
             onClick={() => setShow(show === s.key ? undefined : s.key)}

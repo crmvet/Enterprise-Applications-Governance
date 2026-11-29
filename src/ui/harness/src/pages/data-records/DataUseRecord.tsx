@@ -13,6 +13,7 @@ import { hrefTo, recordHrefOf, useQueryParam } from '../../app/links';
 import { DataStamp, Empty, Muted, PageHeader, Panel, StatusBadge, TextLink, ToneBadge } from '../../components/blocks';
 import { ClassificationBadge, DataRuleChip, DataUseStateBadge, DomainLink } from '../../components/dataChips';
 import { Row, RowList } from '../../components/rows';
+import { SentBackAlert } from '../../components/sentBack';
 import { AiMark, StampLine } from '../../components/stamps';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -188,6 +189,8 @@ function UseBody({ use, detail }: { use: DataUseItem; detail: Success<DataDomain
                 </span>
                 <span className="text-sm text-navy-2">{DATA_USE_STATE_HELP[use.state]}</span>
               </div>
+              {/* Wave 5: the use stays confirmed and reads Needed again; the read says who rejected the last decision. */}
+              <SentBackAlert sentBack={use.lastRejection} kind="data-use" className="m-0" />
               {check.status === 'loading' ? (
                 <div role="status" aria-label="Reading the rule" className="flex flex-col gap-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-2/3" /></div>
               ) : !check.envelope.ok ? (

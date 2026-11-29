@@ -15,6 +15,8 @@ namespace Product.Azure.Stores.Tests;
 // engine's store paths: seeded and bootstrapped versions, guarded creates and updates with effects, an engine-accepted
 // decision, approvals on a card through the approval runner, a configuration change activated in the runner's
 // transaction, deployment records with an idempotent replay and a conflicting retry, idempotent API writes, and deletes.
+// In the Azure SQL collection for its Azure SQL case, whose seeded version must stay the one in force while it runs.
+[Collection(SqlServerCollection.Name)]
 public sealed class EngineParityTests
 {
     [Fact]

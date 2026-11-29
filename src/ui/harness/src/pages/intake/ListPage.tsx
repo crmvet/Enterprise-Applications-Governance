@@ -17,7 +17,9 @@ import { todayInZone } from '../../data/format';
 import { useLabels } from '../../data/labels';
 import { dataOf, useTool, type ToolState } from '../../data/toolClient';
 import { BarList, DataStamp, Empty, KpiTile, MoreRowsNote, PageHeader, Panel, StatusBadge, SwitchTabs, TextLink, ToneBadge, type BarItem } from '../../components/blocks';
+import { SentBackBadge } from '../../components/sentBack';
 import { AiMark } from '../../components/stamps';
+import { sentBackLine } from '../../data/sentBack';
 import { Row, RowList } from '../../components/rows';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -268,6 +270,9 @@ function IntakeRow({ item, view, me, canScore }: { item: IntakeSummary; view: In
       `Size ${item.sizeBand?.label ?? 'not set'}`,
       `Priority ${priority ? `${priority.status.label.toLowerCase()}${priority.outcome ? `, ${priority.outcome.label}` : ''}` : 'not decided'}`,
     ].join(' · ');
+  } else if (item.status.meaning === 'draft' && item.sentBack) {
+    // Wave 5: a rejection sent it back to its requester's draft.
+    tertiary = `Sent back: ${sentBackLine(item.sentBack)} Change it and submit it again.`;
   } else if (item.status.meaning === 'draft') {
     tertiary = age === null ? 'Draft. Last save not recorded.' : `Draft. Last saved ${age === 0 ? 'today' : age === 1 ? '1 day ago' : `${age} days ago`}.`;
   } else if (item.triageDecision) {
@@ -282,8 +287,9 @@ function IntakeRow({ item, view, me, canScore }: { item: IntakeSummary; view: In
       primary={<TextLink href={href}>{item.recordNumber ? `${item.recordNumber}: ` : ''}{item.title || 'Untitled request'}</TextLink>}
       secondary={secondary}
       tertiary={tertiary}
-      badges={(item.isAiCreated || item.suggestedTier || item.duplicateOfId) ? (
+      badges={(item.isAiCreated || item.suggestedTier || item.duplicateOfId || item.sentBack) ? (
         <>
+          <SentBackBadge sentBack={item.status.meaning === 'draft' ? item.sentBack : null} />
           <AiMark isAiCreated={item.isAiCreated} performedBy={aiStampOf(item.performedBy)} />
           {item.suggestedTier && <ToneBadge tone="subtle" icon={null}>Suggested {item.suggestedTier.label}</ToneBadge>}
           {item.duplicateOfId && <ToneBadge tone="warning">Marked as a duplicate</ToneBadge>}

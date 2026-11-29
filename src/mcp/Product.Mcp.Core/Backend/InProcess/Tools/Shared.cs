@@ -64,6 +64,19 @@ internal static partial class ToolHandlers
         return row == null ? long.MaxValue : Js.Number(row.Columns, "stageRank") ?? long.MaxValue;
     }
 
+    // A tier's place in a list of tiers (C08 Rank). Tiers are configuration rows with any key and any number of them
+    // (document 21, B21-12), so a list of tiers sorts by rank, then by key, never by key alone: "tier-10" or "critical"
+    // would sort wrong. No tier (an empty or null key) comes first; a key with no tier row comes last.
+    private static long TierRank(ToolScope s, string? tierKey)
+    {
+        if (string.IsNullOrEmpty(tierKey))
+        {
+            return long.MinValue;
+        }
+
+        return Js.Number(s.ConfigRow("tier", tierKey)?.Columns, "rank") ?? long.MaxValue;
+    }
+
     // The holder of an owner role, not a deputy, as a principalRef or null.
     private static JsonTreeNode OwnerRef(ToolScope s, IReadOnlyList<StoredRow> owners, string ownerRoleKey)
     {
@@ -655,6 +668,216 @@ internal static partial class ToolHandlers
     {
         string? outcome = decision.Text("outcome");
         return outcome == null ? JsonTreeNode.Null : Js.Obj(("key", JsonTreeNode.FromString(outcome)), ("label", JsonTreeNode.FromString(s.Label("decision-outcome", decision.Text("decisionType") + "/" + outcome))));
+    }
+
+    // ---- Who a request asked, and a move (document 23, P08; document 25, B25-26) ----
+
+    // The people a request asked, as the engine wrote them when it opened it (Asked Principals Json, Entra object IDs). A
+    // request an earlier build opened has none, and reads as asking the person it names, if any; an owner role or product
+    // role request of an earlier build reads as asking nobody by name.
+    private static List<string> AskedPrincipals(StoredRow record)
+    {
+        JsonTreeNode? stored = record.Column("askedPrincipalsJson");
+        if (stored != null && stored.Kind == JsonTreeKind.Array)
+        {
+            return stored.Items.Where(i => i.Kind == JsonTreeKind.String && i.GetString().Length > 0).Select(i => i.GetString()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        return record.Text("askedPrincipal") is string named ? new List<string> { named } : new List<string>();
+    }
+
+    // The move facts of one request, for the decision page, the approvals list and the approval status: who it asked, the
+    // request it replaced (Moved From), the requests opened in its place, and, for a pending one, whether nobody it asked
+    // can answer it now. Never the leave date or the cause (B24-14). siblings: the decision's records, when the caller
+    // read them already.
+    private static IEnumerable<(string, JsonTreeNode?)> MoveFacts(ToolScope s, StoredRow record, IReadOnlyList<StoredRow>? siblings = null)
+    {
+        List<string> asked = AskedPrincipals(record);
+        siblings ??= s.Query("approval-record", ("decision", record.Text("decision") ?? string.Empty));
+        bool nobody = record.Text("outcomeMeaning") == "pending" && asked.Count > 0 && asked.All(p => !s.Call.CanAct(p));
+        yield return ("askedPeople", Arr(asked.Select(p => s.PrincipalRef(p)).Where(p => p.Kind != JsonTreeKind.Null)));
+        yield return ("movedFrom", Js.Str(record.Text("movedFrom")));
+        yield return ("movedTo", Ids(siblings.Where(r => Same(r.Text("movedFrom"), record.Id)).Select(r => r.Id).OrderBy(id => id, StringComparer.Ordinal)));
+        yield return ("nobodyCanAnswer", JsonTreeNode.FromBoolean(nobody));
+    }
+
+    // Why a request that moved is now the person's, for My work: "Hugo Brandvold can no longer answer, and you are the
+    // deputy business owner." Null for a request that did not move.
+    private static string? MovedWhy(ToolScope s, StoredRow record, string? applicationId)
+    {
+        if (record.Text("movedFrom") is not string from)
+        {
+            return null;
+        }
+
+        StoredRow? earlier = s.Rows.Get("approval-record", from);
+        List<string> gone = earlier == null ? new List<string>() : AskedPrincipals(earlier).Where(p => !s.Call.CanAct(p)).Select(p => s.DisplayLabel(p)).ToList();
+        string who = gone.Count == 0 ? "The person first asked" : gone.Count == 1 ? gone[0] : string.Join(", ", gone.Take(gone.Count - 1)) + " and " + gone[gone.Count - 1];
+        string? ownerRole = record.Text("requiredOwnerRole");
+        bool deputy = ownerRole != null && applicationId != null && s.CurrentOwners(applicationId).Any(o => Same(o.Text("principal"), s.PersonId) && o.Text("ownerRole") == ownerRole && o.Flag("isDeputy"));
+        string role = ownerRole == null ? string.Empty : LowerFirst(s.Label("owner-role", ownerRole));
+        string you = Same(record.Text("askedPrincipal"), s.PersonId) ? "so you are asked by name in their place"
+            : deputy ? "and you are the deputy " + role
+            : ownerRole != null ? "and you hold the " + role + " role"
+            : "so the request is asked again";
+        return who + " can no longer answer, " + you + ".";
+    }
+
+    // ---- Sent back by a rejection (document 25, B25-26) ----
+
+    // The rejection that sent an intake or change request back to its draft: the request is a draft, and the decision its
+    // submit opened (Triage Decision, Authorization Decision) is rejected. The engine keeps that link until the next submit
+    // replaces it, so this is derived from the rows and never stored. Null when the request was not sent back.
+    private static JsonTreeNode SentBack(ToolScope s, StoredRow request)
+    {
+        string? column = request.Entity == "intake-request" ? "triageDecision" : request.Entity == "change-request" ? "authorizationDecision" : null;
+        if (column == null || request.Text("statusMeaning") != "draft" || request.Text(column) is not string decisionId)
+        {
+            return JsonTreeNode.Null;
+        }
+
+        StoredRow? decision = s.Rows.Get("decision", decisionId);
+        return decision != null && decision.Text("statusMeaning") == "rejected" ? RejectionNote(s, decision) : JsonTreeNode.Null;
+    }
+
+    // The newest rejected decision of a type about a row (lastRejection): a data use or a copy reads Needed again after a
+    // rejection and stays confirmed, so its read says who rejected the last decision and why. Null when none was rejected.
+    private static JsonTreeNode LastRejection(ToolScope s, string subjectColumn, string rowId, string decisionType)
+    {
+        StoredRow? rejected = s.Query("decision", (subjectColumn, rowId), ("statusMeaning", "rejected"))
+            .Where(d => d.Text("decisionType") == decisionType)
+            .OrderByDescending(d => d.Text("decidedOn") ?? string.Empty, StringComparer.Ordinal)
+            .ThenByDescending(d => d.Id, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (rejected == null)
+        {
+            return JsonTreeNode.Null;
+        }
+
+        // A decision accepted or proposed after the rejection is the current word, so the rejection is no longer the last.
+        string decidedOn = rejected.Text("decidedOn") ?? string.Empty;
+        bool newer = s.Query("decision", (subjectColumn, rowId))
+            .Any(d => d.Id != rejected.Id && d.Text("decisionType") == decisionType && d.Text("statusMeaning") is "proposed" or "accepted"
+                && string.CompareOrdinal(d.Text("decidedOn") ?? d.Text("engineCheckedOn") ?? string.Empty, decidedOn) > 0);
+        return newer ? JsonTreeNode.Null : RejectionNote(s, rejected);
+    }
+
+    // { decisionId, recordNumber, decisionType, decidedOn, rejectedBy, reasons, recordUrl } of a rejected decision: the
+    // approvers whose rejection counted (any rejection when none is marked as counted), and their typed reasons. The
+    // reasons are what people typed, so the schemas mark them untrusted, and they are listed only for a reader who may read
+    // the decision.
+    private static JsonTreeNode RejectionNote(ToolScope s, StoredRow decision)
+    {
+        List<StoredRow> rejections = s.Query("approval-record", ("decision", decision.Id))
+            .Where(r => r.Text("outcomeMeaning") == "rejected" && !r.Flag("isConsultation"))
+            .OrderBy(r => r.Text("respondedOn") ?? string.Empty, StringComparer.Ordinal).ThenBy(r => r.Id, StringComparer.Ordinal)
+            .ToList();
+        if (rejections.Any(r => r.Flag("countsTowardRequirement")))
+        {
+            rejections = rejections.Where(r => r.Flag("countsTowardRequirement")).ToList();
+        }
+
+        bool readable = !HidesIntake(s, decision);
+        return Js.Obj(
+            ("decisionId", JsonTreeNode.FromString(decision.Id)),
+            ("recordNumber", Js.Str(decision.Text("recordNumber"))),
+            ("decisionType", s.LabelledKey("decision-type", decision.Text("decisionType") ?? "unknown")),
+            ("decidedOn", ToolScope.MomentOrNull(decision.Text("decidedOn"))),
+            ("rejectedBy", Arr(rejections.Select(r => r.Text("approver")).Where(p => p != null).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => s.PrincipalRef(p)).Where(p => p.Kind != JsonTreeKind.Null))),
+            ("reasons", Js.Strs(readable ? rejections.Select(r => r.Text("typedReason")).Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t!) : Enumerable.Empty<string>())),
+            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("decision", decision.Id))));
+    }
+
+    // What a rejection did to the decision's subject (document 25, B25-26), for the approver's answer and the decision
+    // page. Only the submit's own decision sends its subject back: an intake request whose Triage Decision it is, a change
+    // request whose Authorization Decision it is, a configuration draft whose Change Decision it is. The engine's
+    // subject-returned Audit Entry is the fact that it did, and names who the work went back to, so the page still says it
+    // after the request was submitted again. returned is false for a subject the return skipped (a change that work was
+    // already done under), and every other rejected decision changes nothing but itself. Null while the decision is not
+    // rejected.
+    private static JsonTreeNode SubjectReturned(ToolScope s, StoredRow decision)
+    {
+        if (decision.Text("statusMeaning") != "rejected")
+        {
+            return JsonTreeNode.Null;
+        }
+
+        string? type = decision.Text("decisionType");
+        (string Entity, string Link)? kind = type == EngineKeys.IntakeDecisionType && decision.Text("subjectIntakeRequest") != null ? ("intake-request", "triageDecision")
+            : type == EngineKeys.ChangeAuthorizationDecisionType && decision.Text("subjectChangeRequest") != null ? ("change-request", "authorizationDecision")
+            : decision.Text("subjectKind") == "configuration-draft" && decision.Text("subjectConfigurationDraft") != null ? ("configuration-draft", "changeDecision")
+            : null;
+        string? subjectId = kind == null ? null
+            : decision.Text(kind.Value.Entity == "intake-request" ? "subjectIntakeRequest" : kind.Value.Entity == "change-request" ? "subjectChangeRequest" : "subjectConfigurationDraft");
+        StoredRow? subject = kind == null || subjectId == null ? null : s.Rows.Get(kind.Value.Entity, subjectId);
+        StoredRow? entry = subject == null ? null : s.Query("audit-entry", ("rowId", subject.Id))
+            .Where(e => e.Text("operation") == "subject-returned" && Same(Js.Text(e.Column("changedValuesJson"), "basisDecision"), decision.Id))
+            .OrderByDescending(e => e.Text("occurredOn") ?? string.Empty, StringComparer.Ordinal)
+            .FirstOrDefault();
+        bool named = subject != null && Same(subject.Text(kind!.Value.Link), decision.Id);
+        if (subject == null || (entry == null && !named))
+        {
+            return Js.Obj(
+                ("returned", JsonTreeNode.False),
+                ("subjectKind", JsonTreeNode.Null),
+                ("subjectId", JsonTreeNode.Null),
+                ("label", JsonTreeNode.Null),
+                ("status", JsonTreeNode.Null),
+                ("returnedTo", JsonTreeNode.Null),
+                ("text", JsonTreeNode.FromString("Nothing else changed. A new proposal is how this is revised.")),
+                ("recordUrl", JsonTreeNode.Null));
+        }
+
+        string entity = kind!.Value.Entity;
+        bool isDraft = entity == "configuration-draft";
+        string meaning = isDraft ? subject.Text("draftStatus") ?? "draft" : subject.Text("statusMeaning") ?? "draft";
+        // An earlier build's discard has no Audit Entry of its own; its Discard Reason says it.
+        bool returned = entry != null || (isDraft && named && meaning == "discarded" && subject.Text("discardReason") == EngineKeys.DiscardReasonRejected);
+        string? to = Js.Text(entry?.Column("changedValuesJson"), "returnedTo")
+            ?? (entity == "intake-request" ? subject.Text("requester") ?? subject.Text("draftedForPrincipal") ?? subject.Text("createdByPrincipal")
+                : isDraft ? subject.Text("instructedBy") ?? subject.Text("draftedForPrincipal") ?? subject.Text("createdByPrincipal")
+                : subject.Text("draftedForPrincipal") ?? subject.Text("createdByPrincipal"));
+        string person = to == null ? "the person who submitted it" : s.DisplayLabel(to);
+        string what = entity == "intake-request" ? "request" : entity == "change-request" ? "change" : "configuration draft";
+        bool stillBack = named && (isDraft ? meaning == "discarded" : meaning == "draft");
+        string text = returned
+            ? isDraft ? "The configuration draft is discarded. " + person + " can revise it as a new draft."
+                : stillBack ? "The " + what + " goes back to " + person + " as a draft."
+                : "The " + what + " went back to " + person + " as a draft, and is " + meaning.Replace('-', ' ') + " now."
+            : entity == "change-request" && meaning != "draft" && s.Query("deployment-record", ("changeRequest", subject.Id)).Count > 0
+                ? "The change stays " + meaning.Replace('-', ' ') + ", because work was already done under it."
+                : "The " + what + " stays " + meaning.Replace('-', ' ') + ".";
+        string label = isDraft ? ConfigurationDraftLabel(s, subject) ?? subject.Id : (subject.Text("recordNumber") is string n ? n + ": " : string.Empty) + (subject.Text("title") ?? subject.Id);
+        return Js.Obj(
+            ("returned", JsonTreeNode.FromBoolean(returned)),
+            ("subjectKind", JsonTreeNode.FromString(entity)),
+            ("subjectId", JsonTreeNode.FromString(subject.Id)),
+            ("label", JsonTreeNode.FromString(label)),
+            ("status", isDraft ? s.StatusValue(subject, "draftStatus", "draftStatus") : s.StatusValue(subject)),
+            ("returnedTo", returned ? s.PrincipalRef(to) : JsonTreeNode.Null),
+            ("text", JsonTreeNode.FromString(text)),
+            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl(entity, subject.Id))));
+    }
+
+    // The rest of the approver's sentence after "The engine rejected the decision": ", and the request goes back to Lena
+    // Okoro as a draft." or ". Nothing else changed. ..."
+    private static string ReturnedWords(JsonTreeNode? returned)
+    {
+        string? text = Js.Text(returned, "text");
+        if (text == null)
+        {
+            return ".";
+        }
+
+        return Js.Flag(returned, "returned") == true ? ", and " + char.ToLowerInvariant(text[0]) + text.Substring(1) : ". " + text;
+    }
+
+    // "Owen Achterberg rejected DEC-0123", for a sentence.
+    private static string RejectedWords(JsonTreeNode note)
+    {
+        string? by = Js.Items(note, "rejectedBy").Select(p => Js.Text(p, "displayLabel")).FirstOrDefault(n => n != null);
+        string number = Js.Text(note, "recordNumber") ?? "the decision";
+        return (by ?? "An approver") + " rejected " + number;
     }
 
     // Newest first by the engine's last check, then by ID (seeded rows have no stamp and sort last).

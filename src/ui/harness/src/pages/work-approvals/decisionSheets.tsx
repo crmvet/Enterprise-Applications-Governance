@@ -22,7 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Textarea } from '../../components/ui/textarea';
 import type { DecisionDetail, DecisionSubjectKind } from '../../data/contracts';
 import { externalHref } from '../../data/format';
-import { useOutcomes } from '../../data/labels';
+import { labelsOf, useOutcomes } from '../../data/labels';
+import { evidenceLinkKinds, startingLinkKind } from '../../data/meanings';
 import { proposalHandOff, type EngineAnswer } from '../../data/writes';
 import { SubmitFollowUp, useFollowUp } from '../data/sheetParts';
 import { optionsWeighed } from './logic';
@@ -184,11 +185,15 @@ export function SupersedeSheet({ detail }: { detail: DecisionDetail }) {
 
 export function EvidenceSheet({ decisionId }: { decisionId: string }) {
   const kinds = useTool('get_configuration', { entity: 'link-kind', top: 100 });
-  const evidenceKinds = (dataOf(kinds)?.rows ?? []).filter(r => r.isActive && r.fields.linkCategory === 'evidence');
+  const linkKinds = labelsOf(dataOf(kinds)?.rows ?? []);
+  const evidenceKinds = evidenceLinkKinds(linkKinds).map(key => ({ key, label: linkKinds.label(key) }));
   const [kind, setKind] = useState('');
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
-  const chosen = kind || evidenceKinds[0]?.key || '';
+  // The sheet starts on the general kind (any https address); a Purview Audit record or a Defender finding is chosen
+  // (wave 5: rows come in key order, so the first kind is not the general one).
+  const chosen = kind || startingLinkKind(evidenceKinds.map(k => k.key), linkKinds) || evidenceKinds[0]?.key || '';
+  const kindHint = chosen ? linkKinds.field<string>(chosen, 'description') : undefined;
   return (
     <ActionSheet
       tool="save_link" site="pages/work-approvals/decisionSheets#EvidenceSheet"
@@ -213,7 +218,7 @@ export function EvidenceSheet({ decisionId }: { decisionId: string }) {
       onOpenChange={open => { if (!open) { setKind(''); setUrl(''); setLabel(''); } }}
     >
       {evidenceKinds.length > 1 && (
-        <Field label="Kind of link" name="linkKindKey" required>
+        <Field label="Kind of link" name="linkKindKey" required hint={kindHint || undefined}>
           {p => (
             <Select value={chosen} onValueChange={setKind}>
               <SelectTrigger id={p.id} aria-describedby={p['aria-describedby']} aria-invalid={p['aria-invalid']} className="w-full">
@@ -372,7 +377,7 @@ export function EditProposalSheet({ detail, aiDraft }: { detail: DecisionDetail;
 // A new proposal of one decision type about a record, such as the PMO's priority proposal for an intake request on the
 // table (document 23, P01 step 8). It is saved as the person's proposal; nobody is asked until it is sent. The engine
 // checks that the person may propose this type in this scope. Once the proposal is saved the sheet closes and hands the
-// new decision and the engine's answer to onProposed, which opens "Send it for approval now?" (wave 4b, S10-15).
+// new decision and the engine's answer to onProposed, which opens "Send it for approval now?" (wave 4b).
 export function NewProposalSheet(props: {
   decisionTypeKey: string;
   typeLabel: string;

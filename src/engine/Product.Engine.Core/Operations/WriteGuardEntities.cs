@@ -56,6 +56,10 @@ internal enum GuardDeletePolicy
 
     // By its creator within the link-undo-minutes setting (document 26, section 5.3).
     CreatorUndo,
+
+    // Only while its parent's meaning copy is draft, by the parent's creator: O12 while its change request is a draft
+    // (document 22, O12 delete note; document 25, B25-26). The adapter passes the parent (WriteRequest.Parent).
+    ParentDraftOnly,
 }
 
 // One entity the guard knows. The column names are the contract layer's lowerCamelCase forms of the logical names in
@@ -311,9 +315,10 @@ internal static class WriteGuardEntities
             GuardEntityKind.Operational,
             statusColumn: "outcome",
             engineComputed: new[] { "countsTowardRequirement", "approverActorMeaning" },
+            effectOnly: new Dictionary<string, EffectKind[]?> { { "askedPrincipalsJson", null }, { "movedFrom", null } },
             finalWhen: FinalWhen.MeaningFinal);
         yield return new GuardEntity("change-request", "O11", GuardEntityKind.Operational, GuardDeletePolicy.DraftOnly, statusColumn: "status", draftMeaning: "draft", engineComputed: RecordNumberOnly);
-        yield return new GuardEntity("affected-application", "O12", GuardEntityKind.Operational);
+        yield return new GuardEntity("affected-application", "O12", GuardEntityKind.Operational, GuardDeletePolicy.ParentDraftOnly);
 
         // Class F with fill-once columns: final at insert, apart from the columns the model marks fill-once.
         yield return new GuardEntity("artifact-version", "O13", GuardEntityKind.Operational);

@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-ai-drafted-change-returns-to-the-person-allowed",
+  "description": "A change an AI client drafted for a person goes back to that person (Drafted For Principal), not to the AI client, when its authorization is rejected.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-33",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "change-authorization",
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-4",
+      "outcome": "authorize"
+    },
+    "subject": {
+      "changeRequest": {
+        "id": "fixture-change-4",
+        "statusMeaning": "submitted",
+        "authorizationDecision": "fixture-decision-33",
+        "createdByPrincipal": "fixture-person-1",
+        "draftedForPrincipal": "fixture-person-3"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "update-subject",
+          "entity": "Change Request",
+          "operation": "update",
+          "rowId": "fixture-change-4",
+          "columns": {
+            "status": "change-draft"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-returned",
+            "entityName": "Change Request",
+            "rowId": "fixture-change-4",
+            "changedValuesJson": {
+              "basisDecision": "fixture-decision-33",
+              "changes": [
+                {
+                  "entity": "Change Request",
+                  "operation": "update",
+                  "rowId": "fixture-change-4",
+                  "columns": {
+                    "status": "change-draft"
+                  }
+                }
+              ],
+              "returnedTo": "fixture-person-3"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

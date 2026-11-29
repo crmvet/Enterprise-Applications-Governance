@@ -64,8 +64,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
     demo.writes('answer_approval@components/actions#AnswerSheet');
     await demo.as('nadia');
     if (!(await waitingFor('nadia')).includes(STATEMENT.weatherPriority)) {
-      if (!demo.readOnly) throw new Error('no priority card waits for Nadia: S-09.3 did not run on this store');
-      demo.note('The priority card exists once S-09.3 has run.');
+      demo.missing('no priority card waits for Nadia on this store (S-09.3)');
       await demo.open('approvals?view=mine');
       return;
     }
@@ -179,8 +178,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
     demo.writes('answer_approval@components/actions#AnswerSheet');
     await demo.as('nadia');
     if (!(await waitingFor('nadia')).includes(STATEMENT.retired)) {
-      if (!demo.readOnly) throw new Error('no retirement complete card waits for Nadia: S-09.9 did not run on this store');
-      demo.note('The retirement complete card exists once S-09.9 has run.');
+      demo.missing('no retirement complete card waits for Nadia on this store (S-09.9)');
       await demo.open('approvals?view=mine');
       return;
     }

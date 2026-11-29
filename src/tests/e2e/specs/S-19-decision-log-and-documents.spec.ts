@@ -10,7 +10,10 @@ scenario('S-19', 'Auditor: the decision log and the documents', step => {
     for (const figure of ['Waiting for answers', 'Accepted', 'Rejected or withdrawn', 'Drafted by AI']) await demo.see(figure, { what: `the figure "${figure}"` });
     await demo.see('Decisions');
     await demo.see(/\d+ of \d+ approvals? in/, { what: 'each decision says how many approvals are in' });
-    await demo.see('1 of 1 approval in');
+    // A decision with its one approval in comes to the top once an earlier scenario answered it; on a fresh store every
+    // decision the director made waits, so a read-only run checks the count's form only.
+    if (demo.readOnly) demo.note('Read only: "1 of 1 approval in" shows once an earlier scenario has answered a request.');
+    else await demo.see('1 of 1 approval in');
   });
 
   step('S-19.2 What an AI client drafted', async ({ demo }) => {
@@ -50,7 +53,8 @@ scenario('S-19', 'Auditor: the decision log and the documents', step => {
     await demo.open('documents?state=missing');
     const buildWiki = /Wiki page.{0,200}Claims Triage Agent|Claims Triage Agent.{0,200}Wiki page/.test(await demo.text('main'));
     await demo.open('documents');
-    await demo.count('Missing', buildWiki ? 3 : 2);
+    // Contract Clause Finder's architecture decision record is missing on a fresh store: the director raised it to tier 3.
+    await demo.count('Missing', buildWiki ? 4 : 3);
     await demo.count('Stale', runbookStale ? 3 : 2);
     await demo.count('Drafts to confirm', 3);
     if (!buildWiki && runbookStale) await demo.count('Current', 56);

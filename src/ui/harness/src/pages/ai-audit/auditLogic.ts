@@ -31,7 +31,11 @@ export function actorTone(kind: ActorKind | string): Tone {
 
 // ---------- operations ----------
 
-export const AUDIT_OPERATIONS = ['composed-call', 'call-refused', 'approval-outcome-written', 'decision-accepted', 'subject-updated'] as const;
+// Wave 5: subject-returned (a rejection sent a request back to its draft, or discarded a configuration draft),
+// approval-moved (an open request asked again of someone who can answer it, P08) and change-authorization-recorded (a
+// linked change's authorization fact). The engine's own "what" names each entry ("Sent back to its draft", "Approval
+// moved"); these are the filter's words.
+export const AUDIT_OPERATIONS = ['composed-call', 'call-refused', 'approval-outcome-written', 'decision-accepted', 'subject-updated', 'subject-returned', 'approval-moved', 'change-authorization-recorded'] as const;
 export type AuditOperation = (typeof AUDIT_OPERATIONS)[number];
 
 export const OPERATION_TEXT: Record<AuditOperation, string> = {
@@ -40,6 +44,9 @@ export const OPERATION_TEXT: Record<AuditOperation, string> = {
   'approval-outcome-written': 'Approval answers',
   'decision-accepted': 'Decisions accepted',
   'subject-updated': 'Effects applied',
+  'subject-returned': 'Sent back to drafts',
+  'approval-moved': 'Approvals moved',
+  'change-authorization-recorded': 'Change authorizations',
 };
 
 // The write tools in words: what a call did ("Saved an intake draft") and what a refused call tried ("save an intake
@@ -85,6 +92,8 @@ const TOOL_WORDS: Record<string, [string, string]> = {
   renew_approval_request: ['Asked an approval request again', 'ask an approval request again'],
   retry_approval_card: ['Sent an approval card again', 'send an approval card again'],
   request_security_review: ['Asked for a security review', 'ask for a security review'],
+  // Wave 5: tool 103, a person's attestation of a linked change (never served to an AI client).
+  record_change_authorization: ['Attested a change authorization', 'attest a change authorization'],
 };
 
 // The write tools that have words, for the test that every write tool in tools.json has them.

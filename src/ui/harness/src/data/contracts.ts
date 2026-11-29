@@ -126,6 +126,102 @@ export interface RecordLink {
   label: string;
 }
 
+// ---- wave 5: work sent back, approvals that move, linked change mode (common.schema.json) ----
+
+// The rejection that sent a record back to its draft (sentBack), or the last rejection of a row that needs a decision
+// again (lastRejection). Worked out from the records, never stored. The reasons are text approvers typed (x-untrusted),
+// and they are empty for a reader who may not read the decision.
+export interface SentBack {
+  decisionId: Id;
+  recordNumber: string | null;
+  decisionType: LabelledKey;
+  decidedOn: IsoDateTime | null;
+  // The approvers whose rejection counted.
+  rejectedBy: PrincipalRef[];
+  reasons: string[];
+  recordUrl: string;
+}
+
+// What a rejection did to the decision's subject: an intake or change request goes back to whoever submitted it as a
+// draft, a configuration draft is discarded to be revised as a new one, and any other decision changes nothing but
+// itself (returned false, subjectKind null). Null while the decision is not rejected.
+export interface SubjectReturned {
+  returned: boolean;
+  subjectKind: 'intake-request' | 'change-request' | 'configuration-draft' | null;
+  subjectId: Id | null;
+  label: string | null;
+  status: StatusValue | null;
+  returnedTo: PrincipalRef | null;
+  // The same in one sentence, such as "The request goes back to Lena Okoro as a draft."
+  text: string;
+  recordUrl: string | null;
+}
+
+// One open approval request a move judged: nobody it asked can answer it now. Never the leave date or the cause.
+export interface ApprovalMove {
+  approvalRecordId: Id;
+  decisionId: Id;
+  recordNumber: string | null;
+  statement: string;
+  requirementKey: string;
+  // True when it moves (or, for a check, would move); false when nobody else can answer it now.
+  moved: boolean;
+  cannotAnswer: PrincipalRef[];
+  askedNow: PrincipalRef[];
+  newApprovalRecordIds: Id[];
+  recordUrl: string;
+}
+
+// Who a request asked and whether it moved (get_decision, get_approval_status and list_approvals records). Optional:
+// a server before wave 5 leaves them out.
+export interface ApprovalMoveFacts {
+  askedPeople?: PrincipalRef[];
+  // The request this one replaced, when nobody that one asked could answer it any more.
+  movedFrom?: Id | null;
+  // The requests opened in place of this one.
+  movedTo?: Id[];
+  // A pending request nobody it asked can answer now.
+  nobodyCanAnswer?: boolean;
+}
+
+// Linked change mode (OP-14): what an authorization fact says, who reported it, and why a change counts as authorized.
+export type AuthorizationState = 'authorized' | 'not-authorized' | 'cancelled';
+export type AuthorizationSourceKind = 'itsm-step' | 'attestation';
+export type AuthorizationBasis = 'itsm-step' | 'attestation' | 'none';
+
+// One authorization fact on a linked change: an Evidence Link of kind itsm-authorization. Never edited.
+export interface LinkedAuthorizationFact {
+  evidenceLinkId: Id;
+  sourceKind: AuthorizationSourceKind;
+  state: AuthorizationState;
+  reportedOn: IsoDateTime;
+  recordedOn: IsoDateTime | null;
+  // A fact counts only with an HTTPS link; null otherwise.
+  url: string | null;
+  label: string;
+  // Text a person or the change tool typed (x-untrusted).
+  note: string | null;
+  reportedBy: StampedBy | null;
+  standing: 'deciding' | 'earlier' | 'not-counted';
+  notCountedCode: string | null;
+  notCountedWhy: string | null;
+}
+
+// A linked change's authorization as the engine reads it now over every fact on the change.
+export interface LinkedAuthorization {
+  authorized: boolean;
+  basis: AuthorizationBasis;
+  // "Authorized: reported by the change tool.", "Authorized: attested by <name>.", or "Not authorized. A recorded
+  // number alone never counts."
+  words: string;
+  decidingFact: LinkedAuthorizationFact | null;
+  // Newest report first.
+  facts: LinkedAuthorizationFact[];
+  attesterRoles: LabelledKey[];
+  // True when the signed-in person may attest it now. Always false for an AI client.
+  canAttest: boolean;
+}
+
 // ---- envelope (envelope.schema.json) ----
 
 export type ErrorCode =
@@ -214,9 +310,12 @@ export interface StatusOf<M extends StatusMeaning> {
   meaning: M;
 }
 
-// Every write tool takes these two. The action sheet sets them; a page never needs to.
+// Every write tool takes validateOnly, and most take clientRequestId: the two deployment writes and
+// record_change_authorization take idempotencyKey instead, and run_due_state_refresh takes no key (RETRY_KEY_FIELD in
+// writes.ts). The action sheet sets them; a page never needs to.
 export type WriteControls = {
-  // The caller's own ID for this request: a retry with the same value returns the first result and writes nothing new.
+  // The caller's own ID for this request: a retry with the same value from the same caller returns the first result
+  // and writes nothing new.
   clientRequestId?: string;
   // True runs every rule and returns what would be written, without writing.
   validateOnly?: boolean;
@@ -309,6 +408,10 @@ export interface ScheduledChange {
   authorized: boolean;
   // The authorization decision's own state: proposed, accepted, rejected or withdrawn. Null with no decision yet.
   authorizationStatus: StatusValue | null;
+  // Wave 5: the mode the change was created with (linked: the change tool authorizes it), and in linked mode why it
+  // counts as authorized now. Optional: a server before wave 5 leaves them out.
+  mode?: 'built-in' | 'linked';
+  linkedSource?: AuthorizationBasis | null;
 }
 
 export interface ChangeSchedule {
@@ -347,6 +450,9 @@ export interface ApplicationCard {
     nextReviewOn: IsoDate | null;
     isAiCreated: boolean;
     performedBy: StampedBy | null;
+    // Wave 5: for a draft application, the last rejected ownership decision about it. Its creator proposes the owners
+    // again. Null, or left out, otherwise.
+    sentBack?: SentBack | null;
   };
   owners?: OwnerAssignment[];
   components?: {
@@ -540,6 +646,9 @@ export interface QueueItem {
   nextTool: string | null;
   isAiCreated: boolean;
   performedBy: StampedBy | null;
+  // Wave 5: for a draft a rejection sent back, who rejected it and why. Such drafts come first among the drafts. Null
+  // for every other item; left out by a server before wave 5.
+  sentBack?: SentBack | null;
 }
 
 export interface MyQueue {
@@ -584,8 +693,8 @@ export interface ApprovalStillMissing {
   stillNeeded: number;
 }
 
-// One approval record as get_approval_status returns it.
-export interface ApprovalRecordRow {
+// One approval record as get_approval_status returns it, with who it asked and whether it moved (wave 5).
+export interface ApprovalRecordRow extends ApprovalMoveFacts {
   approvalRecordId: Id;
   approvalRuleKey: string;
   approver: PrincipalRef | null;
@@ -634,7 +743,23 @@ export interface ProposedChanges {
   autonomyLevel: LabelledKey | null;
 }
 
+// The other decisions of the same type about the same subject (get_decision earlierDecisions), newest first.
+export interface EarlierDecision {
+  decisionId: Id;
+  recordNumber: string | null;
+  statement: string;
+  status: StatusValue;
+  decidedOn: IsoDateTime | null;
+  recordUrl: string;
+}
+
 export interface DecisionDetail {
+  // Wave 5: for a rejected decision, what the rejection did to its subject; null while not rejected. Optional: a server
+  // before wave 5 leaves it out.
+  subjectReturned?: SubjectReturned | null;
+  // Wave 5: the other decisions of the same type about the same subject, such as the rejection a revised request was
+  // sent back by.
+  earlierDecisions?: EarlierDecision[];
   decision: {
     decisionId: Id;
     recordNumber: string | null;
@@ -748,7 +873,7 @@ export type ListApprovalsInput = {
   skipToken?: string;
 };
 
-export interface ApprovalItem {
+export interface ApprovalItem extends ApprovalMoveFacts {
   approvalRecordId: Id;
   decision: {
     decisionId: Id;
@@ -936,6 +1061,9 @@ export interface IntakeSummary {
   // From the latest tier assessment. A suggestion: only an accepted tier decision sets the tier.
   suggestedTier: LabelledKey | null;
   triageDecision: IntakeDecisionSummary | null;
+  // Wave 5: when a rejection sent the request back to its draft, who rejected its triage decision and why. Null
+  // otherwise; left out by a server before wave 5.
+  sentBack?: SentBack | null;
   // The latest 5 decisions about the request.
   decisions: IntakeDecisionSummary[];
   isAiCreated: boolean;
@@ -1096,6 +1224,9 @@ export interface ReviewItem {
   portfolio: { portfolioId: Id; name: string } | null;
   status: StatusValue;
   trigger: 'cadence' | 'tier-answer-trigger' | 'owner-check' | 'request' | null;
+  // Wave 5: for a review the configured trigger opened (Trigger tier answer trigger), the decision and the tier answers
+  // that opened it, in words. Null for any other review; left out by a server before wave 5.
+  openedBy?: ReviewOpenedBy | null;
   dueOn: IsoDate | null;
   doneOn: IsoDate | null;
   nextDueOn: IsoDate | null;
@@ -1110,6 +1241,18 @@ export interface ReviewItem {
   isAiCreated: boolean;
   performedBy: StampedBy | null;
   recordUrl: string;
+}
+
+// How the configured trigger opened a review (common.schema.json reviewOpenedBy; document 23, P04 step 1): the accepted
+// decision that fixed the application's tier answers, and the answers whose configuration names the review type. The
+// words come from configuration labels only ("Opened by the rules: Sensitive data: Restricted.").
+export interface ReviewOpenedBy {
+  words: string;
+  // Null for a review the product holds no trigger entry for, such as seeded or imported data.
+  decisionId: Id | null;
+  recordNumber: string | null;
+  answers: { questionKey: Key; question: string; answerKey: Key; answer: string }[];
+  recordUrl: string | null;
 }
 
 export interface ReviewList {
@@ -1225,6 +1368,10 @@ export interface OwnerAssignmentItem extends OwnerAssignment {
     directoryState: DirectoryState | null;
     directoryStateOn: IsoDateTime | null;
     leavesOn: IsoDate | null;
+    // Wave 5: for a leave shown, true when the leaving person or a platform admin recorded or confirmed it, so it counts;
+    // false for a leave reported, not confirmed, which moves nothing until the platform admin confirms it. Null when no
+    // leave is shown; left out by a server before wave 5.
+    leaveConfirmed?: boolean | null;
   };
   // The approvals that would move if the holder leaves.
   pendingApprovalCount: number;
@@ -1280,8 +1427,13 @@ export interface ChangeRequestDetail {
     status: StatusValue | null;
     approvalsSummary: ApprovalsSummary;
     settledBy?: SettledBy | null;
-    linkedSource: 'itsm-step' | 'attestation' | 'none' | null;
+    linkedSource: AuthorizationBasis | null;
+    // Wave 5, linked mode only: the authorization facts and what they add up to, and whether the person may attest it
+    // now. Null in built-in mode; left out by a server before wave 5.
+    linked?: LinkedAuthorization | null;
   };
+  // Wave 5: when a rejection sent the change back to its draft, who rejected its authorization and why.
+  sentBack?: SentBack | null;
   affected: { businessApplicationId: Id; name: string; impactRoleKey: Key | null }[];
   deployments: {
     deploymentRecordId: Id;
@@ -1409,6 +1561,12 @@ export type ApprovalAnswerResult = Omit<WriteResult, 'status'> & {
   decisionStatus: StatusOf<DecisionStatusMeaning>;
   openedApprovalRecordIds: Id[];
   cancelledApprovalRecordIds: Id[];
+  // Wave 5: when the answer rejected the decision, what the rejection did to its subject. Null otherwise; left out by a
+  // server before wave 5.
+  subjectReturned?: SubjectReturned | null;
+  // Wave 5: the reviews the configured trigger opened when this answer's acceptance fixed an application's tier answers
+  // (document 23, P04 step 1). Empty for a check; left out by a server before wave 5.
+  openedReviewIds?: Id[];
 };
 
 // ---- save_intake_draft ----
@@ -1528,6 +1686,9 @@ export type SubmitResult = Omit<WriteResult, 'status'> & {
   approvalsRequested: ApprovalRequested[];
   standardChangeApplied: { modelKey: Key; approvedByDecisionId: Id } | null;
   engineAccepted: { decisionId: Id; condition: 'lowest-tier' | 'standard-model' } | null;
+  // Wave 5: the reviews the configured trigger opened when the engine's acceptance fixed an application's tier answers
+  // (document 23, P04 step 1). Empty for a check; left out by a server before wave 5.
+  openedReviewIds?: Id[];
 };
 
 // ---- withdraw_record ----
@@ -1637,7 +1798,17 @@ export type OwnerLeaveResult = Omit<WriteResult, 'status'> & {
   // Every owner check that covers the leave; reusedOwnerCheckReviewIds names the ones that were already due.
   ownerCheckReviewIds: Id[];
   reusedOwnerCheckReviewIds?: Id[];
+  // How many pending requests ask this person by name.
   pendingApprovals: number;
+  // Wave 5 (P08): true when the leave counts (the leaving person or a platform admin recorded or confirmed it, as a
+  // person); for a confirmed leave still ahead, the day the open approvals that wait only on the person move; the
+  // requests asked again of someone who can answer (with validateOnly, the ones that would move), never a consent or a
+  // product role request; and the ones nobody else can answer now. Optional: a
+  // server before wave 5 leaves them out.
+  leaveConfirmed?: boolean;
+  approvalsMoveOn?: IsoDate | null;
+  movedApprovals?: ApprovalMove[];
+  notMovedApprovals?: ApprovalMove[];
 };
 
 // ---- save_change_request_draft ----
@@ -1653,6 +1824,9 @@ export type SaveChangeRequestDraftInput = WriteControls & {
   windowEnd?: IsoDateTime;
   plannedTargetId?: Id;
   affected?: { businessApplicationId: Id; impactRoleKey: Key }[];
+  // Wave 5: applications to take off an existing draft's affected list, such as for a change sent back for being too
+  // broad. Each must be listed now, and none may also be in affected.
+  removeAffected?: Id[];
   externalChangeNumber?: string;
   externalChangeUrl?: string;
 };
@@ -1661,6 +1835,8 @@ export type ChangeDraftResult = Omit<WriteResult, 'status'> & {
   status: StatusOf<'draft'>;
   mode: 'built-in' | 'linked';
   affectedApplicationIds: Id[];
+  // Wave 5: the applications this call took off the affected list (removeAffected).
+  removedAffectedApplicationIds?: Id[];
   requirementsPreview: {
     tierKey: Key | null;
     targetStageKey: Key | null;
@@ -2536,6 +2712,12 @@ export type OwnerCheckResult = Omit<WriteResult, 'status'> & {
   }[];
   more: boolean;
   skipToken?: string;
+  // Wave 5 (P08): the open requests of the owners found disabled, deleted or past a confirmed leave date that nobody
+  // they asked can answer, asked again of someone who can (for a check or an AI client's run, the ones that would move);
+  // the ones nobody else can answer now; and whether this run moved any. Optional: a server before wave 5 leaves them out.
+  movedApprovals?: ApprovalMove[];
+  notMovedApprovals?: ApprovalMove[];
+  approvalsMoved?: boolean;
 };
 
 // ---- link_component (tool 15): this item belongs to my app; it moved; it is gone ----
@@ -3088,6 +3270,9 @@ export interface DataUseItem {
   isAiCreated: boolean;
   performedBy: StampedBy | null;
   recordUrl: string;
+  // Wave 5: while the use needs a decision again, the last rejected decision about it, who rejected it and why. A
+  // rejection leaves the use confirmed and its state Needed again.
+  lastRejection?: SentBack | null;
 }
 
 // One mapping (O26): a domain's data sits at a location, in some containers, with an origin. A copy outside production
@@ -3109,6 +3294,8 @@ export interface DataMappingItem {
   isAiCreated: boolean;
   performedBy: StampedBy | null;
   recordUrl: string;
+  // Wave 5: for a copy outside production that needs a decision again, the last rejected decision about it.
+  lastRejection?: SentBack | null;
 }
 
 // One technical location (O25) on any platform: an environment, a database, a Salesforce org, a file share.
@@ -3602,7 +3789,18 @@ export interface DueStateRefreshResult {
     staleOn: IsoDate | null;
     recordUrl: string;
   }[];
-  approvals: { decisions: number; expiredRecordIds: Id[]; cancelledRecordIds: Id[]; openedRecordIds: Id[] };
+  approvals: {
+    decisions: number;
+    expiredRecordIds: Id[];
+    cancelledRecordIds: Id[];
+    openedRecordIds: Id[];
+    // Wave 5 (P08): the requests opened in place of open requests nobody they asked could answer any more. Empty on a
+    // dry run; left out by a server before wave 5.
+    moved?: { approvalRecordId: Id; movedFrom: Id; decisionId: Id; recordUrl: string }[];
+  };
+  // Wave 5: requests and configuration drafts an earlier build left submitted under their rejected submit decision,
+  // sent back by this run. Left out by a server before wave 5.
+  subjectsReturned?: { decisionId: Id; entity: Key; rowId: Id; label: string; recordUrl: string }[];
   notices: {
     notice: 'remind' | 'repeat' | 'escalate' | 'overdue' | 'expired' | 'flag';
     subjectKind: 'review' | 'document' | 'approval' | 'claim' | 'deployment';
@@ -4076,6 +4274,37 @@ export interface DemoFreshness {
   renewTool: string;
 }
 
+// ---- Tool 103 (wave 5, linked change mode) ----
+
+// 103. record_change_authorization: a person who holds an attester role attests a linked change's authorization on the
+// change page (person only: never served to an AI client; AI never attests). Like record_deployment it takes
+// idempotencyKey and no clientRequestId; the action sheet sets the key (RETRY_KEY_FIELD in data/writes.ts).
+export type RecordChangeAuthorizationInput = {
+  idempotencyKey: string;
+  validateOnly?: boolean;
+  changeRequestId: Id;
+  state: AuthorizationState;
+  // The link to the change in the change tool. A fact counts only with an HTTPS link.
+  evidenceUrl: string;
+  // When given, it must be the change's own number.
+  externalChangeNumber?: string;
+  // When the state held. Left out for now.
+  reportedOn?: IsoDateTime;
+  note?: string;
+};
+
+export type RecordChangeAuthorizationResult = Omit<WriteResult, 'status'> & {
+  status: null;
+  evidenceLinkId: Id | null;
+  changeRequestId: Id;
+  // Set by the engine from the caller: attestation for a person.
+  sourceKind: AuthorizationSourceKind;
+  state: AuthorizationState;
+  reportedOn: IsoDateTime;
+  // The change's authorization as the engine reads it after the write, the new fact included.
+  authorization: { authorized: boolean; basis: AuthorizationBasis; decidingFactId: Id | null };
+};
+
 // The tool names the pages call, with their input and data types
 // =====================================================================================================================
 
@@ -4187,6 +4416,8 @@ export interface WriteToolData {
   import_data_taxonomy: ImportDataTaxonomyResult;
   renew_approval_request: RenewApprovalRequestResult;
   retry_approval_card: RetryApprovalCardResult;
+  // ---- wave 5 ----
+  record_change_authorization: RecordChangeAuthorizationResult;
 }
 
 export interface ToolData extends ReadToolData, WriteToolData {}
@@ -4239,6 +4470,8 @@ export interface WriteToolInput {
   import_data_taxonomy: ImportDataTaxonomyInput;
   renew_approval_request: RenewApprovalRequestInput;
   retry_approval_card: RetryApprovalCardInput;
+  // ---- wave 5 ----
+  record_change_authorization: RecordChangeAuthorizationInput;
 }
 
 export interface ReadToolInput {
@@ -4315,7 +4548,8 @@ export type ToolInput<N extends ToolName> = N extends keyof WriteToolInput
     : Record<string, unknown>;
 
 // The write tools, for the action sheet's checks. Every one of them takes validateOnly, and a retry key: clientRequestId,
-// idempotencyKey for the two deployment writes, or none for run_due_state_refresh (RETRY_KEY_FIELD in data/writes.ts).
+// idempotencyKey for the two deployment writes and the change authorization, or none for run_due_state_refresh
+// (RETRY_KEY_FIELD in data/writes.ts).
 export const WRITE_TOOLS: readonly WriteToolName[] = [
   'answer_approval', 'save_intake_draft', 'score_intake_request', 'answer_tier_questions', 'submit_record', 'withdraw_record',
   'save_decision_proposal', 'propose_owner_change', 'record_owner_leave', 'save_change_request_draft',
@@ -4325,4 +4559,5 @@ export const WRITE_TOOLS: readonly WriteToolName[] = [
   'run_owner_check', 'link_component', 'request_architecture_review', 'request_security_review', 'save_application_draft',
   'save_data_use', 'save_data_location', 'save_data_mapping', 'move_data_references', 'run_due_state_refresh',
   'propose_configuration_change', 'import_data_taxonomy', 'renew_approval_request', 'retry_approval_card',
+  'record_change_authorization',
 ];

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "upgrade",
+  "case": "no-kept-seed-reads-origin-planned",
+  "description": "A store from an earlier build kept no seed, so the planner reads Origin. A shipped row that differs from the release (a guideline chapter an overlay set) is an update; a local row that differs (the evidence link's label the client changed) is a conflict; the four new rows are additions.",
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "oldSeed": {
+      "none": true
+    },
+    "newSeed": {
+      "presetKey": "balanced"
+    },
+    "workingSet": {
+      "presetKey": "balanced",
+      "overlays": [
+        "fixture-overlay-c"
+      ],
+      "withoutRows": [
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record"
+        },
+        {
+          "entity": "link-kind",
+          "key": "defender-finding"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender"
+        }
+      ],
+      "operations": [
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "values": {
+            "label": "Our evidence page"
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "planned",
+    "payload": {
+      "comparedBy": "origin",
+      "counts": {
+        "updates": 1,
+        "additions": 4,
+        "conflicts": 1,
+        "noLongerShipped": 0,
+        "operations": 4
+      },
+      "updates": [
+        {
+          "entity": "guideline",
+          "key": "g3",
+          "change": "update",
+          "fields": [
+            "chapter"
+          ],
+          "keptFields": [
+            "chapter"
+          ]
+        }
+      ],
+      "conflicts": [
+        {
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "change": "conflict",
+          "fields": [
+            "label"
+          ]
+        }
+      ]
+    }
+  }
+}

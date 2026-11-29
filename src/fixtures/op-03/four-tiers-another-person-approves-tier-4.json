@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-03",
+  "case": "four-tiers-another-person-approves-tier-4",
+  "description": "With four tiers, a change manager who is not the proposer approves a Tier 4 change, and the requirement is satisfied.",
+  "tags": [
+    "tiers"
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "scope": {
+      "decisionTypeKey": "change-authorization",
+      "tierKey": "tier-4",
+      "targetStageKey": "production"
+    }
+  },
+  "facts": {
+    "requiredApprovals": [
+      {
+        "source": "approval-rule",
+        "ruleKey": "change-auth-tier-4",
+        "approverRoleKey": "change-manager",
+        "isConsultation": false,
+        "approvalMode": "first-to-respond",
+        "minimumCount": 1,
+        "timeoutDays": 5,
+        "requiresTypedReason": true
+      }
+    ],
+    "records": [
+      {
+        "approvalRecordId": "r1",
+        "ruleKey": "change-auth-tier-4",
+        "outcome": "approved",
+        "responderPrincipalId": "fixture-person-change-manager",
+        "responderActorKind": "person",
+        "responderPrincipalKind": "user",
+        "responderHoldsRequiredRole": true,
+        "hasTypedReason": true,
+        "respondedOnUtc": "2026-11-26T10:00:00Z",
+        "expiresOnUtc": "2026-12-01T10:00:00Z"
+      }
+    ],
+    "parties": {
+      "proposerPrincipalId": "fixture-person-proposer"
+    }
+  },
+  "expected": {
+    "outcome": "satisfied",
+    "payload": {
+      "overall": "satisfied"
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-09",
+  "case": "tier-rows-missing-four-tiers-valid",
+  "description": "Tier 4 with every row tier 3 has, from the fixture overlay, applied as a working set: the engine check tier.rows-missing finds nothing missing.",
+  "tags": [
+    "tiers",
+    "engine-check"
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "mode": "draft"
+  },
+  "expected": {
+    "outcome": "valid",
+    "payload": {
+      "isValid": true,
+      "issues": []
+    }
+  }
+}

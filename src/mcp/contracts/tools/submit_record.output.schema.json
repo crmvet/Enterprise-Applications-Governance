@@ -208,6 +208,14 @@
               "type": "null"
             }
           ]
+        },
+        "openedReviewIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/id",
+            "x-entity": "O21 Review"
+          },
+          "description": "The reviews the configured trigger opened when this call's acceptance fixed an application's tier answers (document 23, P04 step 1). Empty when the decision was not accepted, its answers name no review, or a review of each type was already due."
         }
       },
       "required": [
@@ -216,7 +224,8 @@
         "decisionId",
         "approvalsRequested",
         "standardChangeApplied",
-        "engineAccepted"
+        "engineAccepted",
+        "openedReviewIds"
       ],
       "unevaluatedProperties": false,
       "allOf": [
@@ -305,7 +314,8 @@
           }
         ],
         "standardChangeApplied": null,
-        "engineAccepted": null
+        "engineAccepted": null,
+        "openedReviewIds": []
       },
       "links": {
         "recordUrl": "https://product.example.org/records/70000000-0000-4000-8000-000000000001"

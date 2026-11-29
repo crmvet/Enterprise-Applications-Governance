@@ -187,11 +187,17 @@ export function answerList(questions: TierQuestion[], answers: Record<string, st
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 // The requester, or the person a write on the request was made for or by. The engine allows the requester, the creator
-// and the person an AI client acted for to submit or withdraw; it checks again on every write.
+// and the person an AI client drafted it for to submit or withdraw; it checks again on every write. On Behalf Of counts
+// only on an AI client's own stamp: when a rejection sends the request back, the engine stamps the approver who
+// rejected as On Behalf Of, and that approver never revises the requester's draft (wave 5).
 export function isRequesterOf(intake: Pick<IntakeSummary, 'requester' | 'performedBy'>, objectId: string | null | undefined): boolean {
   if (!objectId) return false;
   const stamp: StampedBy | null = intake.performedBy;
-  return same(intake.requester?.objectId, objectId) || same(stamp?.onBehalfOf?.objectId, objectId) || (stamp?.actorKind === 'person' && same(stamp.principal.objectId, objectId));
+  const aiStamp = stamp?.actorKind === 'ai-client-for-person' || stamp?.actorKind === 'agent-identity';
+  return same(intake.requester?.objectId, objectId)
+    || same(stamp?.draftedBy?.forPrincipal?.objectId, objectId)
+    || (aiStamp && same(stamp?.onBehalfOf?.objectId, objectId))
+    || (stamp?.actorKind === 'person' && same(stamp.principal.objectId, objectId));
 }
 
 // The stamp the AI mark reads: the last write's when an AI client made it, or any stamp that carries the drafted by
@@ -281,11 +287,22 @@ export interface IntakeStep {
 }
 
 // Draft, submitted, the intake decision, the outcome. A withdrawn or canceled request stops at the first step it did not
-// reach, and says so.
-export function intakeProgress(meaning: string, decision: { meaning: string; label: string } | null, outcomeLabel: string | null): IntakeStep[] {
+// reach, and says so. A draft whose intake decision was rejected was sent back (wave 5): it is at the draft again, to
+// be changed and submitted, and its decision step says the last one was rejected. "Declined" is said only for a
+// declined request: an accepted decline (outcomeKey decline), or a request whose own status is rejected.
+export function intakeProgress(meaning: string, decision: { meaning: string; label: string } | null, outcomeLabel: string | null, outcomeKey?: string | null): IntakeStep[] {
   const stopped = meaning === 'withdrawn' || meaning === 'cancelled';
   const stopWord = meaning === 'cancelled' ? 'Canceled' : 'Withdrawn';
+  if (meaning === 'draft' && decision?.meaning === 'rejected') {
+    return [
+      { label: 'Draft', state: 'current', note: 'Sent back' },
+      { label: 'Submitted', state: 'todo' },
+      { label: 'Intake decision', state: 'todo', note: 'The last one was rejected' },
+      { label: 'Outcome', state: 'todo' },
+    ];
+  }
   const decided = !!decision && ['accepted', 'rejected', 'superseded'].includes(decision.meaning);
+  const declined = meaning === 'rejected' || (decision?.meaning === 'accepted' && outcomeKey === 'decline');
   const steps: IntakeStep[] = [
     { label: 'Draft', state: meaning === 'draft' ? 'current' : 'done' },
     { label: 'Submitted', state: meaning === 'draft' ? 'todo' : stopped && !decision ? 'stopped' : 'done' },
@@ -297,7 +314,7 @@ export function intakeProgress(meaning: string, decision: { meaning: string; lab
     {
       label: 'Outcome',
       state: decided || meaning === 'completed' || meaning === 'rejected' ? 'done' : 'todo',
-      note: decision?.meaning === 'rejected' || meaning === 'rejected' ? 'Declined' : decided || meaning === 'completed' ? outcomeLabel ?? 'Accepted' : undefined,
+      note: declined ? 'Declined' : decision?.meaning === 'rejected' ? 'Rejected' : decided || meaning === 'completed' ? outcomeLabel ?? 'Accepted' : undefined,
     },
   ];
   if (stopped) {
@@ -309,6 +326,17 @@ export function intakeProgress(meaning: string, decision: { meaning: string; lab
     }
   }
   return steps;
+}
+
+// What the intake decision did, in one sentence, for every state but an accepted request that registers an application
+// (the page links the application there). A rejection is not a decline (wave 5): the request went back to its
+// requester as a draft. "Declined" is said only for an accepted decline. Null when the page says it another way.
+export function intakeDecisionText(meaning: string, outcomeKey: string | null | undefined, sentBack: boolean): string | null {
+  if (meaning === 'accepted') return outcomeKey === 'decline' ? 'Declined. The decision is final: a new request is how the need comes back.' : null;
+  if (meaning === 'rejected') return sentBack ? 'Rejected. The request went back to its requester as a draft, to change and submit again.' : 'Rejected. The reason is on the decision.';
+  if (meaning === 'withdrawn') return 'Withdrawn with the request.';
+  if (meaning === 'superseded') return 'Superseded by a later decision.';
+  return null;
 }
 
 // ---------- words ----------
@@ -348,4 +376,19 @@ export function splitApprovals<A extends { decisionTypeKey?: string }>(
   const later: A[] = [];
   for (const a of requirements.approvals) (a.decisionTypeKey && named.has(a.decisionTypeKey) ? now : later).push(a);
   return { now, later };
+}
+
+// ---------- the approvals asked of the reader ----------
+
+// Where one approval request asked of the reader stands on the intake page. waiting: the page offers Approve and
+// Reject. answered: the reader answered it here, and the sheet keeps the engine's answer in view. moved-on: the list read
+// again and no longer has it pending, such as when another answer settled the decision or the request was canceled
+// (wave 5: the page offered Approve and Reject until a reload). Before the list is read again, pendingNow is null and
+// nothing moves on.
+export type AskedState = 'waiting' | 'answered' | 'moved-on';
+
+export function askedState(approvalRecordId: string, answeredHere: boolean, pendingNow: ReadonlySet<string> | null): AskedState {
+  if (answeredHere) return 'answered';
+  if (pendingNow && !pendingNow.has(approvalRecordId.toLowerCase())) return 'moved-on';
+  return 'waiting';
 }

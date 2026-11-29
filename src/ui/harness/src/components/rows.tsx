@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { externalHref } from '../data/format';
 import { cn } from '../lib/utils';
 import { linkClass } from './blocks';
+import { keepIdsIn } from './keepIds';
 
 export function RowList({ children, label }: { children: ReactNode; label?: string }) {
   return <ul className="m-0 list-none p-0" aria-label={label}>{children}</ul>;
@@ -36,9 +37,10 @@ export function Row(props: RowProps) {
       {lead && <div className="pt-px">{props.lead}</div>}
       {/* On a phone the lines of a row stand 8 px apart, so the links in them keep the target spacing of WCAG 2.5.8. */}
       <div className="flex min-w-0 flex-col gap-0.5 narrow:gap-2">
-        <span className="text-sm leading-5 font-semibold [overflow-wrap:anywhere] text-navy">{props.primary}</span>
-        {props.secondary && <span className="text-xs leading-4 text-navy-3">{props.secondary}</span>}
-        {props.tertiary && <span className="text-xs leading-4 text-navy-3">{props.tertiary}</span>}
+        {/* Record numbers in the lines never break at their hyphen (keepIds.tsx). */}
+        <span className="text-sm leading-5 font-semibold [overflow-wrap:anywhere] text-navy">{keepIdsIn(props.primary)}</span>
+        {props.secondary && <span className="text-xs leading-4 text-navy-3">{keepIdsIn(props.secondary)}</span>}
+        {props.tertiary && <span className="text-xs leading-4 text-navy-3">{keepIdsIn(props.tertiary)}</span>}
         {props.badges && <div className="mt-1 flex flex-wrap gap-1">{props.badges}</div>}
       </div>
       {(props.end || props.endSub) && (

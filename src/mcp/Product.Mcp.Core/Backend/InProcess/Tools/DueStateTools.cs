@@ -64,6 +64,32 @@ internal static partial class ToolHandlers
 
         var notices = Js.Items(report, "notices").Select(n => NoticeJson(s, n)).ToList();
         JsonTreeNode approvals = Js.Member(report, "approvals") ?? Js.EmptyObject;
+
+        // The records an earlier build left submitted under a rejected submit decision, sent back by this run (document 25,
+        // B25-26), and the open requests a move asked again of someone who can answer them (P08): each new request names
+        // the one it replaces as Moved From.
+        var returned = Js.Items(report, "subjectsReturned").Select(r =>
+        {
+            // The planner names the entity as people read it ("Intake Request"); the read gives its key.
+            string entity = string.Join("-", (Js.Text(r, "entity") ?? "unknown").ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            string id = Js.Text(r, "rowId") ?? string.Empty;
+            StoredRow? row = s.Rows.Get(entity, id);
+            return Js.Obj(
+                ("decisionId", JsonTreeNode.FromString(Js.Text(r, "decisionId") ?? string.Empty)),
+                ("entity", JsonTreeNode.FromString(entity)),
+                ("rowId", JsonTreeNode.FromString(id)),
+                ("label", JsonTreeNode.FromString(row == null || HiddenRow(s, row) ? ToolScope.EntityName(entity) : RecordLabel(s, row))),
+                ("recordUrl", JsonTreeNode.FromString(s.RecordUrl(entity, id))));
+        }).ToList();
+        var moved = (dryRun ? Array.Empty<string>() : Js.Strings(approvals, "openedRecordIds"))
+            .Select(id => s.Rows.Get("approval-record", id))
+            .Where(r => r?.Text("movedFrom") != null)
+            .Select(r => Js.Obj(
+                ("approvalRecordId", JsonTreeNode.FromString(r!.Id)),
+                ("movedFrom", JsonTreeNode.FromString(r.Text("movedFrom")!)),
+                ("decisionId", JsonTreeNode.FromString(r.Text("decision") ?? string.Empty)),
+                ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("decision", r.Text("decision"))))))
+            .ToList();
         JsonTreeNode data = Js.Obj(
             ("trigger", JsonTreeNode.FromString(Js.Text(report, "trigger") ?? DueStateRefreshRequest.PersonTrigger)),
             ("dryRun", JsonTreeNode.FromBoolean(dryRun)),
@@ -74,11 +100,15 @@ internal static partial class ToolHandlers
                 ("decisions", JsonTreeNode.FromInt64(Js.Number(approvals, "decisions") ?? 0)),
                 ("expiredRecordIds", Js.Strs(Js.Strings(approvals, "expiredRecordIds"))),
                 ("cancelledRecordIds", Js.Strs(Js.Strings(approvals, "cancelledRecordIds"))),
-                ("openedRecordIds", Js.Strs(dryRun ? Array.Empty<string>() : Js.Strings(approvals, "openedRecordIds"))))),
+                ("openedRecordIds", Js.Strs(dryRun ? Array.Empty<string>() : Js.Strings(approvals, "openedRecordIds"))),
+                ("moved", Arr(moved)))),
             ("notices", Arr(notices)),
+            ("subjectsReturned", Arr(returned)),
             ("failed", Arr(Js.Items(report, "failed"))),
             ("more", JsonTreeNode.FromBoolean(Js.Flag(report, "more") == true)));
-        return s.Answer(data, RefreshSummary(counts, dryRun, Js.Flag(report, "more") == true));
+        string extra = (moved.Count == 0 ? string.Empty : " " + Count(moved.Count, "open approval", "open approvals") + " moved to someone who can answer " + (moved.Count == 1 ? "it." : "them."))
+            + (returned.Count == 0 ? string.Empty : " " + Count(returned.Count, "record", "records") + " left submitted under a rejected decision " + (dryRun ? "would go" : "went") + " back to " + (returned.Count == 1 ? "its draft." : "their drafts."));
+        return s.Answer(data, RefreshSummary(counts, dryRun, Js.Flag(report, "more") == true) + extra);
     }
 
     // One notice as the page shows it: what, about which record, to whom (people by name, roles by label), by which rule.

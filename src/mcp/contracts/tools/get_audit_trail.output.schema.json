@@ -353,7 +353,7 @@
               "ruleKey": null,
               "reasonCode": null,
               "ruleIds": [],
-              "rule": "AI never approves: only a person, or the approval runner for a person, sets this state.",
+              "rule": "AI never approves: only a person sets this state, on the decision page.",
               "knownTool": true,
               "guideline": "G17",
               "guidelineTitle": "Let AI draft and recommend; people approve"

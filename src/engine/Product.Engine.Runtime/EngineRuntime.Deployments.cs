@@ -119,6 +119,18 @@ public sealed partial class EngineRuntime
             StoredRow? existing = facts.One("existing");
             if (existing != null)
             {
+                // The record answers a retry of the caller that wrote it only (G-15 per caller, security review of wave
+                // 5): another caller's report under the same key is refused as a reused key, and reads nothing back.
+                if (!SameCaller(actor, existing.Text("performedByPrincipal"), existing.Text("performedByActorKind")))
+                {
+                    throw CallFailure.Of(
+                        RuntimeOutcome.Conflict,
+                        ReasonCodes.RequestIdempotencyKeyReused,
+                        "The idempotency key \"" + report.IdempotencyKey + "\" was used before by another caller, so this deployment is not recorded and nothing from the first record is returned. Use a new key for a new deployment.",
+                        "Deployment Record",
+                        report.IdempotencyKey);
+                }
+
                 return new CallAnswer(RuntimeOutcome.Allowed, existing.Id, false, DeploymentPayload(existing, facts.One("artifact")?.Id ?? existing.Text("artifactVersion"), false));
             }
 
@@ -240,9 +252,21 @@ public sealed partial class EngineRuntime
         {
             string mode = change.Text("mode") ?? SettingText(call.Snapshot, "change-management-mode") ?? "built-in";
             string? overall = mode == "built-in" ? AuthorizationOverall(call, change.Text("authorizationDecision")) : null;
+
+            // Linked mode: what OP-14 says now, over every authorization fact stored on the change (document 25, B25-26).
+            // A record already written keeps the flags it was given: a deployment record is evidence of what was known
+            // when it arrived (class F).
+            JsonTreeNode? linked = null;
+            if (mode == "linked" && LinkedScope(call, change.Id) is LinkedChangeScope linkedScope)
+            {
+                EvaluationResult<JsonTreeNode?> op14 = LinkedAuthorizationIn(call, linkedScope);
+                linked = IsAnswer(EngineOperation.EvaluateLinkedAuthorization, op14.Outcome) ? op14.Payload : null;
+            }
+
             changeFact = RuntimeJson.Object(
                 ("changeManagementMode", JsonTreeNode.FromString(mode)),
                 ("approvalOverall", RuntimeJson.OptionalText(overall)),
+                ("linkedAuthorization", linked),
                 ("windowStartUtc", RuntimeJson.OptionalText(change.Text("windowStart"))),
                 ("windowEndUtc", RuntimeJson.OptionalText(change.Text("windowEnd"))),
                 ("hasExternalChangeNumber", JsonTreeNode.FromBoolean(change.Text("externalChangeNumber") != null)));

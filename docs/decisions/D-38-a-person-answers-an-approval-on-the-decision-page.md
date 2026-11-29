@@ -1,8 +1,9 @@
-# D-38 A person answers an approval on the decision page; Teams and Outlook link to it
+# D-38 A person answers an approval on the decision page
 
 - **Status:** Accepted. Amends D-16 and D-26.
 - **Date:** 2026-11-23
 - **Decided by:** the product owner
+- **Title reworded:** 2026-11-27. The title was "A person answers an approval on the decision page; Teams and Outlook link to it". The Teams and Outlook notices come from the approval runner's flow template, which is designed to send them. The decision text below is kept as decided, and the file name stays.
 
 ## Context
 

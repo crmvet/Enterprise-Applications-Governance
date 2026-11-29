@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "delete-affected-application-by-ai-for-drafted-person-allowed",
+  "description": "An AI client removes an affected application for the person it drafted the change for (Drafted For Principal). Allowed while the change is a draft.",
+  "tags": [
+    "return-subject",
+    "delete-policy"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "ai-client-for-person",
+      "onBehalfOfPrincipalId": "fixture-person-1",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "affected-application",
+    "operation": "delete",
+    "rowId": "fixture-affected-2"
+  },
+  "facts": {
+    "before": {
+      "changeRequest": "fixture-change-4",
+      "businessApplication": "fixture-app-2",
+      "createdByPrincipal": "fixture-person-1"
+    },
+    "parent": {
+      "id": "fixture-change-4",
+      "statusMeaning": "draft",
+      "createdByPrincipal": "fixture-person-9",
+      "draftedForPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {},
+      "effects": []
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

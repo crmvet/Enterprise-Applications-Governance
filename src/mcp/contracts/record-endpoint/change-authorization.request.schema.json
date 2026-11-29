@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Record endpoint: change authorization request",
+  "description": "The body the change tool's step sends to the record endpoint when a change in linked mode is authorized, not authorized or canceled in the change tool. It is the record_change_authorization contract, with reportedOn and externalChangeNumber required: the step knows when the state held, and it names the change's own number, so a report is never matched to a change by its ID alone. The engine sets the source kind itsm-step from the caller, a workload identity with a current Workload Grant for the authorization reporter role.",
+  "$comment": "WORKING DEFAULT (open design question 12). The change tool's step does not use MCP. It calls the record endpoint with this contract, as a workload identity that holds the authorization reporter role through a Workload Grant (C42). It fails soft and retries with the same idempotencyKey.",
+  "type": "object",
+  "required": [
+    "idempotencyKey",
+    "changeRequestId",
+    "state",
+    "evidenceUrl",
+    "externalChangeNumber",
+    "reportedOn"
+  ],
+  "properties": {
+    "idempotencyKey": {
+      "$ref": "../tools/record_change_authorization.input.schema.json#/properties/idempotencyKey"
+    },
+    "changeRequestId": {
+      "$ref": "../tools/record_change_authorization.input.schema.json#/properties/changeRequestId"
+    },
+    "state": {
+      "$ref": "../tools/record_change_authorization.input.schema.json#/properties/state"
+    },
+    "evidenceUrl": {
+      "$ref": "../tools/record_change_authorization.input.schema.json#/properties/evidenceUrl"
+    },
+    "externalChangeNumber": {
+      "$ref": "../tools/record_change_authorization.input.schema.json#/properties/externalChangeNumber",
+      "description": "The change tool's number of the change, which must be the number the change request records. A workload grant is not scoped to a portfolio, so the engine refuses a report that names no number or another one (change.external-number-mismatch)."
+    },
+    "reportedOn": {
+      "$ref": "../common.schema.json#/$defs/dateTime",
+      "description": "When the state held in the change tool."
+    },
+    "note": {
+      "$ref": "../tools/record_change_authorization.input.schema.json#/properties/note"
+    },
+    "validateOnly": {
+      "$ref": "../common.schema.json#/$defs/validateOnly"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "idempotencyKey": "chg0042-authorized-1",
+      "changeRequestId": "d0000000-0000-4000-8000-000000000007",
+      "state": "authorized",
+      "evidenceUrl": "https://itsm.example.org/change/CHG0042",
+      "externalChangeNumber": "CHG0042",
+      "reportedOn": "2026-11-27T08:50:00Z"
+    }
+  ]
+}

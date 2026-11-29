@@ -1,12 +1,27 @@
 // S-05 Change manager: changes and flagged deployments (src/docs/demo/scenarios/S-05-changes-and-deployments.md).
+// S-05.7 to S-05.9 play linked change mode: Customer services keeps its own change tool (the demo binding narrows the
+// mode there), S-05.8's report comes from the demo kit's stand-in for that tool on a local run (lib/kit.ts), and the
+// seeded linked change is the director's "Contractor Portal sign-in page update".
 import { apiAll, appId, day } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
+import { kitLocal, kitReady } from '../lib/kit';
 
 const NEW_CHANGE = 'Crew Roster 5.4: overtime column';
+// All fictional: the change Priya plans in the linked portfolio, the change tool's number and link, and the seeded
+// linked change.
+const LINKED_CHANGE = 'Customer Notice Sender 4.2: holiday notice templates';
+const LINKED_NUMBER = 'CHG0031790';
+const LINKED_URL = `https://itsm.example.org/change/${LINKED_NUMBER}`;
+const SEEDED_LINKED = 'Contractor Portal sign-in page update';
 
 async function newChange(demo: Demo) {
   const crew = await appId('Crew Roster');
   return (await apiAll<any>('hugo', 'get_change_schedule', { businessApplicationId: crew, from: day(-2), to: day(40) })).find(c => c.title === NEW_CHANGE) ?? null;
+}
+
+// A change of an application by its title, in the weeks around today.
+async function changeByTitle(app: string, title: string) {
+  return (await apiAll<any>('hugo', 'get_change_schedule', { businessApplicationId: await appId(app), from: day(-30), to: day(60) })).find(c => c.title === title) ?? null;
 }
 
 scenario('S-05', 'Change manager: changes and flagged deployments', step => {
@@ -54,7 +69,10 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
       await demo.as('hugo');
       if (!/3\. Check and submit/i.test(await demo.text('main'))) {
         const change = await newChange(demo);
-        if (!change) throw new Error(`no change "${NEW_CHANGE}": S-05.2 did not run on this store`);
+        if (!change) {
+          demo.missing(`no change "${NEW_CHANGE}" on this store (S-05.2)`);
+          return;
+        }
         await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`);
       }
       await demo.see(/STANDARD CHANGE CHECK.{0,80}Does not fit a standard change model/i, { what: 'the standard change check: it does not fit a model' });
@@ -106,5 +124,87 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
     await demo.see(/Missing approval:? ?raised.{0,300}G12/, { what: 'the missing approval flag, with G12' });
     await demo.see(/AI-only code approval:? ?raised\.? ?The only code approval came from an AI\. It never counts as authorization\..{0,200}G17/, { what: 'the AI-only code approval flag, with G17' });
     await demo.see('Open the exception waiting');
+  });
+
+  step('S-05.7 A change in a portfolio with its own change tool', async ({ demo }) => {
+    await demo.open(`changes/new?app=${await appId('Customer Notice Sender')}`, 'priya');
+    await demo.see('Plan the change', { scope: 'main' });
+    await demo.act('Priya plans a change in linked mode with the change tool\'s number and link, and submits it', async () => {
+      demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
+      const start = day(8);
+      await demo.sheet({
+        open: { text: 'Plan the change', scope: 'main' },
+        fill: async () => {
+          await demo.fill('Title', LINKED_CHANGE, 'dialog');
+          await demo.select('Choose the type', 'Normal');
+          await demo.fill('What changes, and why', 'Adds the holiday templates, so the service desk sends the opening hours notices from one place.', 'dialog');
+          await demo.setValue('Window starts', `${start}T09:00`, 'dialog');
+          await demo.setValue('Window ends', `${start}T10:00`, 'dialog');
+          await demo.select('No target yet', 'Customer Prod, production');
+          await demo.fill('Change tool number', LINKED_NUMBER, 'dialog');
+          await demo.fill('Change tool link', LINKED_URL, 'dialog');
+        },
+        submit: 'Save draft',
+        what: 'Save the change draft in linked mode',
+        answerShows: ['The change request is saved as a draft in linked mode. The change tool authorizes it; the product records its number and link and asks nobody.'],
+      });
+      await demo.sheet({ open: { text: 'Submit', scope: 'main' }, submit: 'Submit', confirm: 'Submit', what: 'Submit the change in linked mode', answerShows: ['Submitted. Nobody is asked here: the change tool authorizes this change.'] });
+      const change = await changeByTitle('Customer Notice Sender', LINKED_CHANGE);
+      if (!change) throw new Error(`no change "${LINKED_CHANGE}" after the submit`);
+      await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`);
+      await demo.see('Linked to the change tool', { scope: 'main' });
+      await demo.see(LINKED_NUMBER, { scope: 'main', what: 'the change record shows the change tool\'s number' });
+      await demo.see('Not authorized. A recorded number alone never counts.', { scope: 'main' });
+    });
+  });
+
+  step('S-05.8 The change tool reports the authorization', async ({ demo }) => {
+    await demo.open('changes?view=list', 'priya');
+    const change = await changeByTitle('Customer Notice Sender', LINKED_CHANGE);
+    if (!change) {
+      demo.missing(`no change "${LINKED_CHANGE}" on this store (S-05.7)`);
+      return;
+    }
+    const page = `records/change-request/${String(change.changeRequestId).toLowerCase()}`;
+    if (demo.mode === 'demo') {
+      // A demo install's app registration has no ChangeAuthorization.Record app role yet, and the kit's stand-in for
+      // the change tool runs on a local run only.
+      demo.skip('a demo install: the change tool reports through an app role its app registration does not have yet');
+      await demo.open(page);
+      return;
+    }
+    if (!demo.readOnly && !kitReady()) {
+      demo.missing('the change tool\'s report needs the demo kit of the local run (pass --kit-folder)');
+      return;
+    }
+    await demo.act(`The change tool reports ${LINKED_NUMBER} authorized, through the record endpoint`, async () => {
+      const report = kitLocal('itsm-report', ['--change', LINKED_NUMBER, '--state', 'authorized']);
+      demo.check(report.ok === true && /Authorized: reported by the change tool\./.test(String(report.summary)), 'the kit says "The change tool\'s report is recorded. Authorized: reported by the change tool."', JSON.stringify(report));
+      await demo.open(page);
+      await demo.see('Authorized: reported by the change tool.', { scope: 'main' });
+    });
+  });
+
+  step('S-05.9 The change manager attests where no step reports', async ({ demo }) => {
+    await demo.open('changes?view=list', 'hugo');
+    await demo.see(new RegExp(`${SEEDED_LINKED}.{0,300}Linked`), { what: `"${SEEDED_LINKED}" is listed as Linked` });
+    const change = await changeByTitle('Contractor Portal', SEEDED_LINKED);
+    if (!change) throw new Error(`no change "${SEEDED_LINKED}" (the director submits it)`);
+    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`);
+    if (!/Authorized: attested by/.test(await demo.text('main'))) await demo.see('Not authorized. A recorded number alone never counts.', { scope: 'main' });
+    await demo.see('Attest the authorization', { scope: 'main' });
+    await demo.act('Hugo attests what the change tool says about the Contractor Portal change', async () => {
+      demo.writes('record_change_authorization@pages/changes-records/AttestSheet#AttestAuthorizationSheet');
+      await demo.sheet({
+        open: { text: 'Attest the authorization', scope: 'main' },
+        fill: () => demo.fill('Note', 'The change advisory board authorized it in the change tool this morning.', 'dialog'),
+        preview: 'Check first',
+        submit: 'Attest',
+        confirm: 'Attest',
+        what: 'Attest the authorization',
+        answerShows: ['Authorized: attested by Hugo Brandvold.'],
+      });
+      await demo.see('Authorized: attested by Hugo Brandvold.', { scope: 'main', what: 'the change record reads "Authorized: attested by Hugo Brandvold."' });
+    });
   });
 });

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-out-of-withdrawn-refused",
+  "description": "A person moves a withdrawn intake request back to submitted. Withdrawn is final for every writer, so the move is refused (record.final). A new request is filed instead.",
+  "tags": [
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "intake-request",
+    "operation": "update",
+    "rowId": "fixture-intake-7",
+    "after": {
+      "status": "intake-submitted"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "withdrawn",
+      "requester": "fixture-person-1",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "record.final",
+        "severity": "error",
+        "ref": "fixture-intake-7"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

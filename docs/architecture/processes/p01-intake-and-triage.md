@@ -34,10 +34,11 @@ Intake is designed as one front door for every kind of business application: new
 5. **Open the triage decision.** The engine opens an intake decision with the status Proposed and the outcomes accept, park, redirect and decline. It asks the consulted roles for input: the architect for reuse, the PMO for demand and the security reviewer for first risk. Each is asked with a consultation request. A consultation answer is recorded as a recommendation only and never counts as an approval.
 6. **Decide.** The platform admin answers the triage request with a typed reason, on the decision page by default ([approvals](README.md#approval-cards)). The current design has one exception: intake at the lowest tier is on the locked list, so the engine may accept it with no person's answer, and the record links the configuration decision that set that rule. Whether this exception should exist is an open design question. An organization that wants a person's answer here gives intake an approval rule.
 7. **Act on the outcome.**
-   - **Accept:** the engine registers the business application, or links the existing one, and proposes an ownership decision for the named business owner. Nobody becomes an owner without their own yes, given on the decision page by default.
+   - **Accept:** the engine registers the business application, or links the existing one, and proposes an ownership decision for the named business owner. Nobody becomes an owner without their own yes, given on the decision page by default. The engine also opens the reviews the tier answers name ([P04](p04-architecture-review.md)).
    - **Park:** the PMO sets a horizon (now, next or later). The intake stays visible to the requester.
    - **Redirect:** the duplicate is confirmed, and the requester is pointed to the existing app and its owner.
-   - **Decline:** the reason is visible to the requester.
+   - **Decline:** the reason is visible to the requester. An accepted decline is final.
+   - **Rejected:** when the platform admin, or the named business owner, rejects the intake decision, the request goes back to the requester as a draft in the same transaction. It keeps its named business owner and tier assessment, and it shows "Sent back" with who rejected it and why. The requester revises it and submits again, which opens a new decision; the rejected one stays on record, and the business owner is asked again. Only the requester, or their AI client where the tool policy allows it, revises and resubmits. Demo steps S-20.6 and S-20.7 of [S-20](../../../src/docs/demo/scenarios/S-20-requester.md) play it.
 8. **Prioritize when needed.** If an answer says the request needs money or central capacity, the engine opens a priority decision. The PMO records a score, a horizon, a size band and the expected benefit. The sponsor decides, on the decision page by default. The Commit gate follows.
 9. **Link the delivery work.** The requester's own AI tool creates the work item in Azure DevOps through the Azure DevOps MCP Server, as the same person. It then records the link in the product. Planner plans and GitHub Projects are linked the same way. The product never reads the work item or the plan.
 
@@ -45,7 +46,7 @@ Intake is designed as one front door for every kind of business application: new
 
 | Record | What happens |
 |---|---|
-| Intake request | Created as a draft, submitted, then completed, rejected, withdrawn or canceled |
+| Intake request | Created as a draft, submitted, then completed, rejected, withdrawn or canceled. A rejected intake decision sends it back to draft |
 | Tier assessment | Created with the answers and the computed tier |
 | Decision | Intake; priority when needed; ownership on accept |
 | Approval record | One per required answer |

@@ -63,6 +63,30 @@ public sealed class RefusalTests
         Assert.Equal("mcp.access", Js.Strings(metadata, "scopes_supported").Single());
     }
 
+    // The handshake (MCP lifecycle, version negotiation; document 24, B24-26): asked for a version it serves, the server answers that
+    // version; asked for one it does not serve (a newer one, as a newer SDK client asks for by default, or an older one),
+    // or for none, it answers its own newest, and the client decides whether to go on. Never an error.
+    [Theory]
+    [InlineData("\"2025-06-18\"", "2025-06-18")]
+    [InlineData("\"2025-03-26\"", "2025-03-26")]
+    [InlineData("\"2025-11-25\"", McpServerCore.ProtocolVersion)]
+    [InlineData("\"2024-11-05\"", McpServerCore.ProtocolVersion)]
+    [InlineData("20250618", McpServerCore.ProtocolVersion)]
+    [InlineData(null, McpServerCore.ProtocolVersion)]
+    public void TheHandshakeAnswersTheVersionAskedForWhenServedAndItsOwnOtherwise(string? asked, string expected)
+    {
+        McpHarness h = McpHarness.Create();
+        string parameters = "{" + (asked == null ? string.Empty : "\"protocolVersion\":" + asked + ",") + "\"capabilities\":{},\"clientInfo\":{\"name\":\"product-mcp-clients-check\",\"version\":\"0.1.0\"}}";
+        McpResponse init = h.Rpc(McpHarness.TokenOwner, "initialize", parameters);
+        Assert.Equal(200, init.HttpStatus);
+        Assert.Null(init.Error);
+        Assert.Equal(expected, Js.Text(init.Result, "protocolVersion"));
+        Assert.Equal("2025-06-18", McpServerCore.ProtocolVersion);
+        Assert.NotNull(Js.Member(Js.Member(init.Result, "capabilities"), "tools"));
+        Assert.NotNull(Js.Member(Js.Member(init.Result, "capabilities"), "resources"));
+        Assert.Equal("product-mcp", Js.Text(Js.Member(init.Result, "serverInfo"), "name"));
+    }
+
     [Fact]
     public void ValidationNamesTheField()
     {
@@ -111,6 +135,22 @@ public sealed class RefusalTests
         McpHarness h = McpHarness.Create();
         h.Ok(McpHarness.TokenOwner, "save_intake_draft", "{\"title\":\"First\",\"need\":\"A need\",\"clientRequestId\":\"req-1\"}");
         h.Fails(McpHarness.TokenOwner, "save_intake_draft", "{\"title\":\"Second\",\"need\":\"Another need\",\"clientRequestId\":\"req-1\"}", McpErrorCodes.Conflict);
+    }
+
+    // A clientRequestId in a form the engine keeps for its own keys is refused as validation, and error.field names the
+    // input field, clientRequestId, never the value sent (fix round 4 of wave 5). Nothing is written.
+    [Fact]
+    public void AReservedClientRequestIdNamesTheFieldNotTheValue()
+    {
+        McpHarness h = McpHarness.Create();
+        int before = h.Store.Rows("intake-request").Count;
+        foreach (string reserved in new[] { "due-state|x", "approval-moved|x", "caller|x" })
+        {
+            JsonTreeNode refused = h.Fails(McpHarness.TokenOwner, "save_intake_draft", "{\"title\":\"Squat\",\"need\":\"A need\",\"clientRequestId\":\"" + reserved + "\"}", McpErrorCodes.Validation);
+            Assert.Equal("clientRequestId", McpHarness.Text(refused, "error.field"));
+        }
+
+        Assert.Equal(before, h.Store.Rows("intake-request").Count);
     }
 
     [Fact]

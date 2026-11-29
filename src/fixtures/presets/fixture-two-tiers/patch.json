@@ -1,0 +1,318 @@
+{
+  "$comment": [
+    "Applied to Balanced's source rows before wildcards expand, so the wildcard rows cover the two tiers left.",
+    "A tier 3 row with a tier 2 twin is retired, and the twin takes its values; any other tier 3 row moves to tier 2."
+  ],
+  "schemaVersion": "1.0",
+  "manifest": {
+    "kind": "patch",
+    "presetKey": "fixture-two-tiers",
+    "presetKind": "full",
+    "extends": "balanced",
+    "conflictsWith": []
+  },
+  "operations": [
+    {
+      "op": "retire",
+      "entity": "tier",
+      "key": "tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "tier",
+      "key": "tier-2",
+      "values": {
+        "description": "The top tier of this fixture: shared data, internal or restricted data, a whole organization, or an agent that acts."
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "data-change/own-identity",
+      "values": {
+        "impliedTierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "sensitivity/restricted",
+      "values": {
+        "impliedTierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "reach/organization",
+      "values": {
+        "impliedTierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "agent-autonomy/executes",
+      "values": {
+        "impliedTierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "tier-answer-option",
+      "key": "failure-impact/business-hit",
+      "values": {
+        "impliedTierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "data-use-tier-3-data-owner",
+      "values": {
+        "label": "Tier 2 data use: data owner",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "data-use-tier-3-security",
+      "values": {
+        "label": "Tier 2 data use: security reviewer",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "tier-tier-3-platform-admin",
+      "values": {
+        "label": "Tier 2: platform admin confirms the tier",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "tier-tier-3-security",
+      "values": {
+        "label": "Tier 2: security reviewer agrees the tier",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "change-auth-tier-3",
+      "values": {
+        "label": "Change manager authorizes tier 2",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "change-auth-tier-3-emergency",
+      "values": {
+        "label": "Change manager authorizes a tier 2 emergency",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "go-live-tier-3-owner",
+      "values": {
+        "label": "Tier 2 go-live: business owner first",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "approval-rule",
+      "key": "go-live-tier-3-security",
+      "values": {
+        "label": "Tier 2 go-live: then security",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-3-a",
+      "values": {
+        "label": "Tier 2 change: accountable",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-3-c",
+      "values": {
+        "label": "Tier 2 change: consulted",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-3-s",
+      "values": {
+        "label": "Tier 2 change: AI drafts",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "decision-right",
+      "key": "change-auth-tier-3-emergency-a",
+      "values": {
+        "label": "Tier 2 emergency: accountable",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "documentation-requirement",
+      "key": "runbook-tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "documentation-requirement",
+      "key": "adr-tier-3",
+      "values": {
+        "label": "Tier 2 architecture decision record",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "documentation-requirement",
+      "key": "support-guide-tier-3",
+      "values": {
+        "label": "Tier 2 support guide",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "design-adr-tier-3",
+      "values": {
+        "label": "Architecture decision recorded",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "gate-requirement",
+      "key": "go-live-runbook-tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-requirement",
+      "key": "go-live-security-tier-3",
+      "values": {
+        "label": "Security review done",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "gate-requirement",
+      "key": "go-live-data-owner-tier-3"
+    },
+    {
+      "op": "retire",
+      "entity": "gate-requirement",
+      "key": "design-data-uses-declared-tier-3"
+    },
+    {
+      "op": "retire",
+      "entity": "gate-requirement",
+      "key": "design-data-uses-decided-tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "gate-policy",
+      "key": "gp-prod-tier-2",
+      "values": {
+        "tierKey": "tier-2",
+        "changeTypeKey": "*",
+        "targetStageKey": "production",
+        "gateLevel": "enforce",
+        "failMode": "fail-closed"
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "gate-policy",
+      "key": "gp-prod-tier-3"
+    },
+    {
+      "op": "retire",
+      "entity": "gate-policy",
+      "key": "gp-emergency-prod-tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "review-cadence",
+      "key": "owner-check-tier-2",
+      "values": {
+        "reviewTypeKey": "owner-check",
+        "tierKey": "tier-2",
+        "intervalDays": 90,
+        "leadDays": 14,
+        "escalateAfterDays": 7
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "review-cadence",
+      "key": "owner-check-tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "review-cadence",
+      "key": "access-check-tier-2",
+      "values": {
+        "reviewTypeKey": "access-check",
+        "tierKey": "tier-2",
+        "intervalDays": 90,
+        "leadDays": 14,
+        "escalateAfterDays": 7
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "review-cadence",
+      "key": "access-check-tier-3"
+    },
+    {
+      "op": "upsert",
+      "entity": "separation-rule",
+      "key": "no-self-approval-tier-3",
+      "values": {
+        "label": "No self-approval at tier 2",
+        "tierKey": "tier-2"
+      }
+    },
+    {
+      "op": "retire",
+      "entity": "vocabulary-mapping",
+      "key": "tier-3-support"
+    },
+    {
+      "op": "retire",
+      "entity": "vocabulary-mapping",
+      "key": "tier-3-zone"
+    },
+    {
+      "op": "retire",
+      "entity": "vocabulary-mapping",
+      "key": "tier-3-agent-risk"
+    }
+  ]
+}

@@ -314,7 +314,8 @@
               "type": "array",
               "items": {
                 "$ref": "../common.schema.json#/$defs/bucket"
-              }
+              },
+              "description": "The applications reached, counted by tier, in tier rank order (C08 Rank), not key order: no tier first, then the lowest rank."
             },
             "byCriticality": {
               "type": "array",

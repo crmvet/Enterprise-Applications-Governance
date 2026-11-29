@@ -74,6 +74,18 @@ internal sealed class RuntimeCall
     // inside that step does not start the step again.
     public bool SettlingGates { get; set; }
 
+    // The Principal References this call read for the "can act" rule, by Entra object ID (document 25, B25-26).
+    public Dictionary<string, Core.Operations.PrincipalFacts> PrincipalFacts { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    // The requests a move canceled, by requirement key, waiting for the record the recompute opens in their place, so the
+    // new record names the one it was asked again from (Moved From; document 25, B25-26).
+    public Dictionary<string, Queue<string>> MovedFrom { get; } = new(StringComparer.Ordinal);
+
+    // The person's own calendar day (yyyy-MM-dd) when the caller's entry knows it (the product's web app sends it; a
+    // composed call passes it on through ComposedCall.UsePersonDay), for the due date of a review the configured trigger
+    // opens (document 25, B25-26). Null: the UTC day of the call.
+    public string? PersonDay { get; set; }
+
     public EvaluationContext Context(CompiledSnapshot? snapshot = null, bool nested = false)
     {
         CompiledSnapshot? s = snapshot ?? Snapshot;
@@ -207,8 +219,15 @@ internal sealed class WriteSpec
     // For an accept-decision write: the decision's subject, for the update-subject effect (document 25, B25-8).
     public SubjectFacts? Subject { get; set; }
 
+    // For the write of a linked change's authorization fact: what the change authorization step read about the change and
+    // the caller (document 25, OP-14 and B25-26). Passed only on the caller's own write.
+    public ChangeAuthorizationFact? ChangeAuthorization { get; set; }
+
     // The snapshot to guard against, when not the call's (the bootstrap guards its writes against version 1).
     public CompiledSnapshot? Snapshot { get; set; }
+
+    // For the engine's own create of a Configuration Draft: the draft reason OP-08 reads ("upgrade", document 21, section 4.9).
+    public string? DraftReason { get; set; }
 
     // For a deployment record: who approved the code merge, as the record step reports it (evidence only).
     public CodeApprovalKind CodeApprovalKind { get; set; } = CodeApprovalKind.Unknown;

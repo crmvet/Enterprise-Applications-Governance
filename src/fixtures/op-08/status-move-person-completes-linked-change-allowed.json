@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-person-completes-linked-change-allowed",
+  "description": "A person completes a submitted normal change in linked mode (complete_change). A linked change never moves to in progress in the product, because the change tool authorizes it, so submitted to completed is its close.",
+  "tags": [
+    "linked-change",
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "maker"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "update",
+    "rowId": "fixture-change-1",
+    "after": {
+      "status": "change-completed",
+      "result": "succeeded"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "submitted",
+      "changeType": "normal",
+      "mode": "linked",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "statusMeaning": "completed"
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

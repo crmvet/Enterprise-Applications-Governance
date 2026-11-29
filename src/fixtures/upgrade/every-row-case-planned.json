@@ -1,0 +1,256 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "upgrade",
+  "case": "every-row-case-planned",
+  "description": "One case per row of document 21, section 4.9. The release changes tier 2's description, which the client did not change: an update (the working set row is origin local, as an earlier draft left it, and still equals the old seed). It changes the evidence link's label, which the client changed too: a conflict, and the client's label stays. It adds a key the client already holds with its own row: a conflict. It adds the rest: additions. It no longer ships one kind: listed, kept. The client's bindings are untouched.",
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "oldSeed": {
+      "presetKey": "balanced",
+      "withoutRows": [
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record"
+        },
+        {
+          "entity": "link-kind",
+          "key": "defender-finding"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender"
+        }
+      ],
+      "operations": [
+        {
+          "op": "upsert",
+          "entity": "tier",
+          "key": "tier-2",
+          "values": {
+            "description": "Department use (the older words)."
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "values": {
+            "label": "Evidence page"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "fixture-old-kind",
+          "values": {
+            "label": "Fixture old kind",
+            "linkCategory": "evidence",
+            "toolKey": "other"
+          }
+        }
+      ]
+    },
+    "newSeed": {
+      "presetKey": "balanced"
+    },
+    "workingSet": {
+      "presetKey": "balanced",
+      "withoutRows": [
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record"
+        },
+        {
+          "entity": "link-kind",
+          "key": "defender-finding"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender"
+        }
+      ],
+      "clientBinding": [
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "configuration-admins",
+          "values": {
+            "label": "configuration admins",
+            "roleKey": "configuration-admin",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000901",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role configuration-admin"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "readers",
+          "values": {
+            "label": "readers",
+            "roleKey": "reader",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000902",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role reader"
+          }
+        }
+      ],
+      "operations": [
+        {
+          "op": "upsert",
+          "entity": "tier",
+          "key": "tier-2",
+          "values": {
+            "description": "Department use (the older words)."
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "values": {
+            "label": "Evidence page"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "fixture-old-kind",
+          "values": {
+            "label": "Fixture old kind",
+            "linkCategory": "evidence",
+            "toolKey": "other"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "values": {
+            "label": "Our evidence page"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "defender-finding",
+          "values": {
+            "label": "Our Defender export",
+            "linkCategory": "evidence",
+            "toolKey": "other"
+          }
+        }
+      ]
+    },
+    "baseVersionNumber": 7
+  },
+  "expected": {
+    "outcome": "planned",
+    "payload": {
+      "comparedBy": "kept-seed",
+      "counts": {
+        "updates": 1,
+        "additions": 3,
+        "conflicts": 2,
+        "noLongerShipped": 1,
+        "operations": 4
+      },
+      "updates": [
+        {
+          "entity": "tier",
+          "key": "tier-2",
+          "change": "update",
+          "fields": [
+            "description"
+          ]
+        }
+      ],
+      "additions": [
+        {
+          "entity": "link-kind",
+          "key": "purview-audit-record",
+          "change": "addition"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/defender",
+          "change": "addition"
+        },
+        {
+          "entity": "list-value",
+          "key": "tool/purview",
+          "change": "addition"
+        }
+      ],
+      "conflicts": [
+        {
+          "entity": "link-kind",
+          "key": "defender-finding",
+          "change": "conflict",
+          "reason": "the release adds this key, and the client has its own row with it, so the client's row stays."
+        },
+        {
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "change": "conflict",
+          "fields": [
+            "label"
+          ],
+          "clientFields": [
+            "label"
+          ]
+        }
+      ],
+      "noLongerShipped": [
+        {
+          "entity": "link-kind",
+          "key": "fixture-old-kind",
+          "change": "no-longer-shipped"
+        }
+      ],
+      "patch": {
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "link-kind",
+            "key": "purview-audit-record"
+          },
+          {
+            "op": "upsert",
+            "entity": "tier",
+            "key": "tier-2",
+            "values": {
+              "description": "Department use. Changes shared data as the signed-in person, or touches internal data."
+            }
+          },
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/defender"
+          },
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/purview"
+          }
+        ]
+      }
+    }
+  }
+}

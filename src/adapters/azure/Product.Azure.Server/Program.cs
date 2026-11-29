@@ -15,6 +15,10 @@ switch (command)
         return ServerCommands.Seed(rest, Console.Out);
     case "migrate":
         return ServerCommands.Migrate(rest, Console.Out);
+    case "bootstrap":
+        return ServerCommands.Bootstrap(rest, Console.Out);
+    case "upgrade-configuration":
+        return ServerCommands.UpgradeConfiguration(rest, Console.Out);
     case "schema-script":
         return ServerCommands.SchemaScript(rest, Console.Out);
     case "refresh-due-states":

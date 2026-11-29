@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "bootstrap",
+  "case": "client-binding-to-a-user-invalid",
+  "description": "The client binding patch binds the configuration admin role to a directory object that is a user, not a group. Version 1 fails V35, so nothing is created: people reach roles only through groups.",
+  "ruleIds": [
+    "V35"
+  ],
+  "workingDefaults": [
+    12
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person"
+    }
+  },
+  "facts": {
+    "principals": [
+      {
+        "objectId": "00000000-0000-4000-8000-000000000901",
+        "principalKind": "user"
+      }
+    ]
+  },
+  "input": {
+    "presetKey": "balanced",
+    "noVersionExists": true,
+    "hasInstallRights": true,
+    "clientBinding": [
+      {
+        "op": "upsert",
+        "entity": "role-group-binding",
+        "key": "configuration-admins",
+        "values": {
+          "label": "configuration admins",
+          "roleKey": "configuration-admin",
+          "entraGroupObjectId": "00000000-0000-4000-8000-000000000901",
+          "bindingMethod": "entra-app-role-assignment",
+          "bindingDetail": "App role configuration-admin"
+        }
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "invalid",
+    "reasons": [
+      {
+        "code": "role.binding-not-group",
+        "severity": "error",
+        "ruleId": "V35"
+      }
+    ],
+    "reasonsMatch": "includes"
+  }
+}

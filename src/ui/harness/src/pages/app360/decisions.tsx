@@ -14,6 +14,8 @@ import type { ApprovalItem } from '../../data/contracts';
 import { fmtDate, fmtDateTime, plural } from '../../data/format';
 import { useRead } from '../../data/reads';
 import { dataOf } from '../../data/toolClient';
+import { MOVE_LINE, moveMark } from '../work-approvals/logic';
+import { MoveBadge } from '../work-approvals/parts';
 import { useApp360, type App360Context } from './context';
 import { groupApprovals, yesesText } from './logic';
 import { ProposeDecisionSheet } from './sheets';
@@ -79,24 +81,30 @@ function ApprovalsPanel({ ctx }: { ctx: App360Context }) {
                   {g.decision.proposedBy ? `. Proposed by ${g.decision.proposedBy.displayLabel}` : ''}
                 </span>
                 <RowList label={`Requests on ${g.decision.statement}`}>
-                  {g.items.map(i => (
-                    <Row
-                      key={i.approvalRecordId}
-                      lead={<span className="grid size-8 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden><Users className="size-4" /></span>}
-                      primary={askedText(i)}
-                      secondary={countText(i)}
-                      tertiary={i.cannotAnswer
-                        ? `You are asked but cannot answer it: ${i.cannotAnswer.message.split('`').join('')}`
-                        : [i.requestedOn ? `Asked ${fmtDateTime(i.requestedOn)}` : null, i.expiresOn ? `expires ${fmtDateTime(i.expiresOn)}` : null].filter(Boolean).join(', ') || undefined}
-                      badges={(
-                        <>
-                          {i.isConsultation && <ToneBadge tone="informative">Consulted</ToneBadge>}
-                          {i.canAnswer && <ToneBadge tone="brand">You are asked</ToneBadge>}
-                        </>
-                      )}
-                      end={<StatusBadge status={i.outcome} />}
-                    />
-                  ))}
+                  {g.items.map(i => {
+                    // Wave 5 (P08): asked again because the person first asked can no longer answer, or nobody can now.
+                    const mark = moveMark(i);
+                    const when = [i.requestedOn ? `Asked ${fmtDateTime(i.requestedOn)}` : null, i.expiresOn ? `expires ${fmtDateTime(i.expiresOn)}` : null].filter(Boolean).join(', ');
+                    return (
+                      <Row
+                        key={i.approvalRecordId}
+                        lead={<span className="grid size-8 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden><Users className="size-4" /></span>}
+                        primary={askedText(i)}
+                        secondary={countText(i)}
+                        tertiary={i.cannotAnswer
+                          ? `You are asked but cannot answer it: ${i.cannotAnswer.message.split('`').join('')}`
+                          : [mark ? MOVE_LINE[mark] : null, when ? `${when}.` : null].filter(Boolean).join(' ') || undefined}
+                        badges={(
+                          <>
+                            {mark && <MoveBadge mark={mark} />}
+                            {i.isConsultation && <ToneBadge tone="informative">Consulted</ToneBadge>}
+                            {i.canAnswer && <ToneBadge tone="brand">You are asked</ToneBadge>}
+                          </>
+                        )}
+                        end={<StatusBadge status={i.outcome} />}
+                      />
+                    );
+                  })}
                 </RowList>
                 {mine && href && (
                   <div>

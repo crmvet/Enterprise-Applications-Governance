@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Product.Engine.Core.Canonical;
+using Product.Engine.Core.Operations;
 using Product.Engine.Runtime.Ports;
 using Product.Mcp.Core.Contracts;
 using Product.Mcp.Core.Json;
@@ -12,6 +13,7 @@ namespace Product.Mcp.Core.Backend.InProcess;
 // Tools 100 to 102 (document 24, B24-22): keeping approval requests alive.
 // - 100 renew_approval_request: "Ask again" on an expired request, or one in the last 48 hours of its time. The proposer of
 //   the decision or a platform admin, as a person in the web app; the engine's own writes (ComposedCall.RenewApprovalRequest).
+//   An older request that was asked again already is refused (approval.already-renewed), naming the newer request.
 // - 101 retry_approval_card: the platform admin sends a stuck approval card again, from the Admin page: a failed outbox row,
 //   or one sent more than two days ago with no answer, goes back to pending, and the call's Audit Entry records it.
 // - 102 get_demo_freshness: on a demo install, which of the story's approval requests expired or expire soon, so the Demo
@@ -20,6 +22,9 @@ internal static partial class ToolHandlers
 {
     // The Demo guide's default look ahead: the demo kit's refresh renews what lapses within two days.
     private const int DemoFreshnessHours = 48;
+
+    // The reason code of the refusal of "Ask again" on an older request that was asked again already.
+    internal const string ApprovalAlreadyRenewed = "approval.already-renewed";
 
     // ---- 100. renew_approval_request ----
 
@@ -44,6 +49,19 @@ internal static partial class ToolHandlers
         // How long the request runs, never its UTC date: a date in words would be tomorrow's for a person in New York after
         // 7 pm (wave 4b QA walk). The request in data carries the moment, which a page shows in the person's own zone.
         string until = expiresOn.HasValue ? ExpiresIn(expiresOn.Value - s.Now) : string.Empty;
+        if (!renewed)
+        {
+            // An older request that was asked again already, by a person or by the daily refresh, is refused and names the
+            // newer request, which is the one to answer (document 24, B24-26). The engine wrote nothing.
+            string newer = open?.Id ?? (opened.Count == 0 ? "a newer request" : opened[0]);
+            throw s.Call.Fail(
+                OperationOutcomes.Refused,
+                ApprovalAlreadyRenewed,
+                "Approval request " + id + " of decision " + number + " was asked again already, as request " + newer + ". That request asks " + who
+                    + (until.Length == 0 ? " and does not expire." : " and expires " + until + ".") + " Answer that one, or ask that one again when its time runs short. Nothing changed.",
+                "Approval Record",
+                newer);
+        }
         JsonTreeNode data = Js.Obj(
             ("approvalRecordId", JsonTreeNode.FromString(id)),
             ("renewed", JsonTreeNode.FromBoolean(renewed)),
@@ -60,9 +78,7 @@ internal static partial class ToolHandlers
             ("status", open == null ? JsonTreeNode.Null : s.StatusValue(open, "outcome", "outcomeMeaning")),
             ("performedBy", s.CallerPerformedBy()),
             ("dryRun", JsonTreeNode.FromBoolean(s.Call.IsDryRun)));
-        string summary = !renewed
-            ? "Decision " + number + " already asks " + who + " again" + (until.Length == 0 ? string.Empty : "; that request expires " + until) + ". Nothing changed."
-            : s.Call.IsDryRun
+        string summary = s.Call.IsDryRun
                 ? "A dry run: decision " + number + " would ask " + who + " again. Nothing was written."
                 : "Decision " + number + " asks " + who + " again." + (until.Length == 0 ? " The request does not expire." : " The new request expires " + until + ".");
         return s.Answer(data, summary, s.RecordUrl("decision", decided.Id));

@@ -14,9 +14,10 @@ Targets net10.0, net48 and netstandard2.0. It uses the core's own JSON model (`J
 | `Composition/` | Builds a configuration: preset with `extends`, then overlays, then patches |
 | `Snapshots/` | The snapshot compiler (core snapshot model, canonical hash, version number) and the diff that writes the change summary |
 | `Validation/` | OP-09: the rules V01 to V44, one class each in `Validation/Rules/`. `RuleSupport.cs` holds what several rules share: rule groups, roles, decision types, the gate policy index. `ValidationFacts` holds what the configuration cannot say: the validation date, version numbers, principal kinds, the binding's size limit |
-| `Validation/Checks/` | The engine checks of document 25, section 5.11, which OP-09 runs after V01 to V44 |
+| `Validation/Checks/` | The engine checks of document 25, section 5.11, which OP-09 runs after V01 to V44, and `tier.rows-missing`, a proposal of the build (a tier has none of the tier-scoped rows a lower tier has; document 21, B21-12) |
 | `Drafts/` | Draft rebase, run inside activation: re-applies a draft to the active version when its base moved, or refuses with V42 when an operation touches a row that changed between the two versions (document 21, section 4.5) |
-| `Activation/` | Activation of an accepted configuration change (document 25, section 6.4, step 5) and the bootstrap of version 1 (document 21, section 4.8) |
+| `Activation/` | Activation of an accepted configuration change (document 25, section 6.4, step 5) and the bootstrap of version 1 (document 21, section 4.8), which takes the client binding patch after the presets so version 1 binds the roles (B21-5) |
+| `Upgrades/` | The upgrade planner of a product release (document 21, section 4.9): a pure compare of the seed the version in force came from, the release's seed and the working set, into updates, additions, conflicts and rows no longer shipped, and the one upgrade draft's patch. A client's own changes are kept and listed. Without a kept seed it compares by origin |
 
 ## Order of composition (document 21, sections 6.7 and 8.4)
 

@@ -97,7 +97,8 @@ export function useWriteAction<N extends WriteToolName>(tool: N, options: WriteA
   const run = useCallback((input: WriteInput<N>, runOptions: { preview?: boolean } = {}) => {
     if (inFlight.current) return inFlight.current;
     const preview = runOptions.preview === true;
-    // The retry key goes in the field the tool names: clientRequestId, or idempotencyKey for the deployment writes.
+    // The retry key goes in the field the tool names (RETRY_KEY_FIELD): clientRequestId, idempotencyKey for the two
+    // deployment writes and record_change_authorization, or none for run_due_state_refresh.
     const body = writeBody(tool, input as Record<string, unknown>, preview, b => keeper.current.idFor(b));
     setState(s => ({ ...s, sending: true }));
     const call: Promise<Envelope<WriteToolData[N]>> = client
@@ -530,6 +531,9 @@ export function ApprovalAnswerButtons(props: {
   isConsultation?: boolean;
   onAnswered?: (result: ApprovalAnswerResult) => void;
   size?: 'sm' | 'default';
+  // Wave 5: what a rejection that counts does to the work, for a decision a submit opened, such as "A rejection sends
+  // the request back to its requester as a draft, to revise and submit again." Left out for other decisions.
+  rejectNote?: string;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -546,19 +550,21 @@ function AnswerSheet(props: {
   isConsultation?: boolean;
   onAnswered?: (result: ApprovalAnswerResult) => void;
   size?: 'sm' | 'default';
+  rejectNote?: string;
   answer: 'approve' | 'reject';
 }) {
   const [reason, setReason] = useState('');
   const approve = props.answer === 'approve';
   const reasonRequired = !approve || !!props.reasonToApprove;
   const verb = approve ? 'Approve' : 'Reject';
+  const rejectNote = !approve && !props.isConsultation ? props.rejectNote : undefined;
   return (
     <ActionSheet
       tool="answer_approval" site="components/actions#AnswerSheet"
       title={`${verb}: ${props.subject}`}
       description={props.isConsultation
         ? 'You are consulted. Your answer is recorded and shown as advice, and it never counts toward the approval.'
-        : 'Your answer is recorded under your name. The engine counts it under the approval rule.'}
+        : `Your answer is recorded under your name. The engine counts it under the approval rule.${rejectNote ? ` ${rejectNote}` : ''}`}
       trigger={(
         <Button size={props.size ?? 'sm'} variant={approve ? 'default' : 'outline'}>
           {verb}
@@ -579,6 +585,7 @@ function AnswerSheet(props: {
             <p className="m-0">
               Your answer is final: it cannot be changed afterwards. The engine then counts the answers and moves the
               decision when the rule is met.
+              {rejectNote ? ` ${rejectNote}` : ''}
             </p>
             {reason.trim() && (
               <p className="m-0 mt-2 border-l-2 border-line-strong pl-3 whitespace-pre-wrap text-navy [overflow-wrap:anywhere]">{reason.trim()}</p>

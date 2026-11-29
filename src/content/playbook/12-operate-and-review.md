@@ -45,7 +45,7 @@ Most of an app's life is after go-live. Owners move on, audiences grow, document
 | The app is supported and monitored at its tier | Business owner | Platform admin (builder at the lowest tier) | Security reviewer | Summarize health from Microsoft's pages |
 | Review who has access | Business owner | Platform admin | Data owner, security reviewer | Prepare the list from Entra |
 | Confirm a gate-relevant document is current | Technical owner | Technical owner | Business owner | Mark it current as a claim, until the owner confirms |
-| Move a leaver's open approvals | Platform admin | Platform admin | | Nothing |
+| Move the open approvals that wait only on a leaver (never a consent or a product role request) | Platform admin | Platform admin | | Nothing |
 
 ## Guidelines this chapter applies
 

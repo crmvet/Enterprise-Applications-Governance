@@ -2,9 +2,11 @@
 // proposed, what it changes row by row, the engine's rule check, what it touches (applications, gate levels, gates,
 // records in flight, data uses), and its decision with the approvals. Submit, change or withdraw it here; a second
 // configuration admin accepts it on the decision page (D-38).
-import { ArrowRight, Info, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Info, TriangleAlert, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import { goTo, hrefTo, recordHref, recordHrefOf } from '../../app/links';
+import { navigate } from '../../app/navigation';
+import { discardReasonText, revisionRationale } from '../../data/sentBack';
 import { DataStamp, Empty, Muted, PageHeader, Panel, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../../components/blocks';
 import { AiMark, StampLine } from '../../components/stamps';
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
@@ -58,9 +60,14 @@ function DraftRecordBody({ detail, envelope }: { detail: ConfigurationDraftDetai
   const session = useSession();
   const config = useConfigRowsInForce();
   const [editing, setEditing] = useState(false);
+  const [revising, setRevising] = useState(false);
   const d = detail.draft;
   const title = draftTitle(d);
   const open = d.state.key === 'draft' || d.state.key === 'submitted';
+  // Wave 5: a rejected change decision discards the draft (Discard Reason rejected). It is revised as a new
+  // draft, built from this one's changes on the version in force, with the rationale "Revises CFG-0012." to edit.
+  const rejected = d.state.key === 'discarded' && d.discardReason === 'rejected';
+  const canRevise = rejected && session.can('propose_configuration_change');
   const canSubmit = d.state.key === 'draft' && session.can('submit_record') && !!d.instructedBy && d.instructedBy.objectId.toLowerCase() === session.objectId;
   // Only the admin who instructed the draft withdraws it; the engine refuses anyone else (a11y review note).
   const canWithdraw = open && session.can('withdraw_record') && !!d.instructedBy && d.instructedBy.objectId.toLowerCase() === session.objectId;
@@ -99,6 +106,9 @@ function DraftRecordBody({ detail, envelope }: { detail: ConfigurationDraftDetai
             {canChange && (
               <Button variant="outline" onClick={() => setEditing(true)}>Change the draft</Button>
             )}
+            {canRevise && (
+              <Button onClick={() => setRevising(true)}><Undo2 aria-hidden />Revise as a new draft</Button>
+            )}
             <Sticky show={canWithdraw}>
               <WithdrawSheet subjectKind="configuration-draft" subjectId={d.configurationDraftId} title={title} size="default" />
             </Sticky>
@@ -121,8 +131,33 @@ function DraftRecordBody({ detail, envelope }: { detail: ConfigurationDraftDetai
           onSaved={() => setEditing(false)}
         />
       )}
+      {canRevise && (
+        <DraftBuilderSheet
+          open={revising}
+          onOpenChange={setRevising}
+          title={`Revise ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
+          operations={operationsFromDiff(detail.diff)}
+          rationale={revisionRationale(d.recordNumber, detail.proposalRationale)}
+          onSaved={id => {
+            setRevising(false);
+            const href = recordHrefOf('configuration-draft', id);
+            if (href) navigate(href);
+          }}
+        />
+      )}
 
       <div className="mb-4 flex flex-col gap-3 narrow:mb-3">
+        {rejected && (
+          <Alert variant="warning">
+            <Undo2 aria-hidden />
+            <AlertTitle>Rejected, so the draft is discarded</AlertTitle>
+            <AlertDescription>
+              <p className="m-0">
+                {`Its change decision${detail.decision?.recordNumber ? ` ${detail.decision.recordNumber}` : ''} was rejected, so this draft changed nothing and is closed for good. The reasons are on the decision page. To try again, revise it as a new draft: it starts from these changes on the version in force, and you change what the approvers asked for.`}
+              </p>
+            </AlertDescription>
+          </Alert>
+        )}
         {detail.baseMoved && (
           <Alert variant="warning">
             <TriangleAlert aria-hidden />
@@ -222,8 +257,9 @@ function DecisionPanel({ detail }: { detail: ConfigurationDraftDetail }) {
       ? 'A second configuration admin answers on the decision page. Nothing changes until the decision is accepted.'
       : d.state.key === 'activated'
         ? `Accepted: it became version ${d.resultingVersion ?? detail.activeVersion}.`
-        // A reason that ends with its own full stop gets no second one ("...the new quarter.. It changed nothing.").
-        : `Ended${d.discardedOn ? ` on ${fmtDate(d.discardedOn)}` : ''}${d.discardReason ? `: ${d.discardReason.trim().replace(/[.!?]+$/, '')}` : ''}. It changed nothing.`;
+        // The engine writes the model values withdrawn and rejected (wave 5), shown in words; a typed reason of an earlier
+        // build shows as written, with no second full stop ("...the new quarter.. It changed nothing.").
+        : `Ended${d.discardedOn ? ` on ${fmtDate(d.discardedOn)}` : ''}${discardReasonText(d.discardReason) ? `: ${discardReasonText(d.discardReason)}` : ''}. It changed nothing.`;
   return (
     <Panel title="Decision and approvals">
       {decision ? (

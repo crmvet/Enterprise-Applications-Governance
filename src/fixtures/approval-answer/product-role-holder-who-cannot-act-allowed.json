@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "approval-answer",
+  "case": "product-role-holder-who-cannot-act-allowed",
+  "description": "A product role request is never refused for the person who answers: Entra decides who holds the role, and the person signed in holds it now (here the platform admin role), so the answer is recorded.",
+  "tags": [
+    "owner-leave"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-23T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "platform-admin"
+      ]
+    }
+  },
+  "input": {
+    "approvalRecordId": "fixture-approval-1",
+    "answer": "approve",
+    "hasReason": false
+  },
+  "facts": {
+    "record": {
+      "outcome": "pending",
+      "decisionRightKey": "intake-a",
+      "requiredRoleKey": "platform-admin"
+    },
+    "decisionStatus": "proposed",
+    "scope": {
+      "decisionTypeKey": "go-live",
+      "tierKey": "tier-3"
+    },
+    "parties": {
+      "proposerPrincipalId": "fixture-person-9"
+    },
+    "responderCannotAct": true
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "heldRoleKey": "platform-admin"
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

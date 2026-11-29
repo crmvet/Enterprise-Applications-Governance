@@ -229,6 +229,13 @@ public sealed class ToolScope
         return Call.Write(new WriteCommand(entity, WriteOperation.Update, rowId, after));
     }
 
+    // A delete the write guard judges like any other write (OP-08), such as an affected application removed from a draft
+    // change request.
+    public ComposedWrite Delete(string entity, string rowId)
+    {
+        return Call.Write(new WriteCommand(entity, WriteOperation.Delete, rowId, null));
+    }
+
     // The current owner assignments of an application: started, not ended (O06).
     public IReadOnlyList<StoredRow> CurrentOwners(string applicationId, DateTime? asOf = null)
     {

@@ -20,6 +20,8 @@ scenario('S-04', 'Business owner: approvals, owners and the lifecycle', step => 
     await demo.see(/You are asked as Business owner of the application\. Expires in \d+ days?/, { what: 'the page says which rule asks her and when the request expires' });
     await demo.see(/WHAT THE RULES REQUIRE/i);
     await demo.see('Rule: Business owner authorizes the change.');
+    // The plan Priya linked as evidence when she submitted the change (the demo director, wave 5).
+    await demo.see(/EVIDENCE.{0,200}Plan to retire the old export flow/i, { what: 'the evidence the proposer linked: the plan to retire the old export flow' });
   });
 
   step('S-04.3 Approve the change', async ({ demo }) => {

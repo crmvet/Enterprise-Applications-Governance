@@ -57,7 +57,8 @@ retire most of them through a configuration change; the engine meanings named be
   successor's starts, so the role is never empty.
 - **Owner gaps** are roles with no holder, or no deputy where the role needs one. **Owners** (`/app/owners`) has four
   views: by person, by role, gaps and leavers. A leave date (`record_owner_leave`) opens owner checks on the leaver's
-  applications before the day comes.
+  applications before the day comes. A leave that someone other than the leaving person or a platform admin records
+  reads "Leave reported, not confirmed" until a platform admin confirms it.
 
 ## Product roles and teams
 
@@ -67,8 +68,9 @@ retire most of them through a configuration change; the engine meanings named be
 - **A person holds a product role only through an Entra group** that the configuration binds to the role (a Role Group
   Binding). The engine reads the groups in the person's token and resolves the roles on every call. Membership is
   managed in Entra, never in the product.
-- **Two workload roles** are held by machines through a recorded, expiring Workload Grant, never a group: the
-  deployment recorder (pipelines that record deployments) and the approval writer (the approval runner).
+- **Three workload roles** are held by machines through a recorded, expiring Workload Grant, never a group: the
+  deployment recorder (pipelines that record deployments), the approval writer (the approval runner) and the
+  authorization reporter (the change tool's step of a portfolio in linked change mode).
 - **Teams.** A team is an Entra group the install knows: one a role is bound to, or one that holds owner roles. Its
   kinds are worked out from the configuration on every read: a committee holds a role the rules ask to decide, approve
   or be consulted; a support team holds support owner or technical owner roles; a role group holds any other role.
@@ -89,8 +91,9 @@ retire most of them through a configuration change; the engine meanings named be
 - **Approval requests.** The engine opens one request (an Approval Record) for each answer the rule needs. A person
   answers on the **decision page** (`/app/records/decision/<id>`) with Approve or Reject, and a reason where the rule
   asks for one. The engine checks that the person is the one the request asks, that no separation rule stops the
-  answer, and that the request is still open. Teams and Outlook messages, and the optional approval runner's cards,
-  link to the same page.
+  answer, that the person can still act when the request asks them by name or through an owner role, and that the
+  request is still open. Teams and Outlook messages, and the optional approval runner's cards, are designed to link to
+  the same page.
 - **The engine accepts.** No person and no tool accepts a decision. The engine accepts it when the counted answers
   meet the rule and, for a gate decision, every requirement of the gate is met. A few decision types the configuration lists may be accepted by the
   engine with no request at all, such as an intake at the lowest tier.
@@ -99,6 +102,17 @@ retire most of them through a configuration change; the engine meanings named be
   about their own proposal; stricter presets refuse it.
 - **Expiry and asking again.** A request past its time expires. The proposer of the decision or a platform admin may
   ask again ("Ask again", `renew_approval_request`) once a request has expired or has less than 48 hours left.
+- **A rejection sends the work back.** When an approver rejects the decision a request's submit opened, the intake or
+  change request goes back to whoever submitted it as a draft, marked "Sent back" with who rejected it and why, and a
+  configuration draft is discarded, to be revised as a new draft. The person changes it and submits again, which opens
+  a new decision; the rejected one stays on record. Every other rejected decision is final, and a new proposal starts
+  again. An accepted decline is final too.
+- **When the person asked can no longer act.** From a confirmed leave date (recorded or confirmed by the leaving
+  person or a platform admin), or once an account is disabled or deleted, a person can no longer answer what is asked
+  of them by name or through an owner role. Each open request that asks only people who can no longer act is asked
+  again of the deputy or another holder who can act, and the earlier request reads Moved. A request also asked of
+  someone who can still act stays where it is, and a consent and a product role request never move. Nothing is
+  approved by a move.
 - **Approvals** (`/app/approvals`) lists the requests waiting for the person and for others; **Decisions**
   (`/app/decisions`) is the log, with exceptions as a view of their own.
 
@@ -107,9 +121,14 @@ retire most of them through a configuration change; the engine meanings named be
 - **Change requests** (`CHG-`) plan a change to an application in a window. The standard change check
   (`check_standard_change`) says whether a change fits a pre-approved model; a change that needs authorization asks
   the business owner, or the change manager at tier 3 and for emergencies. **Changes** and the **Timeline** show the
-  schedule. A person closes a change with its result (`complete_change`).
+  schedule. A person closes a change with its result (`complete_change`). In a portfolio that keeps its own change
+  tool (linked change mode), a change records the change tool's number and link and asks nobody; it counts as
+  authorized only once the change tool's step reports it or a person who holds an attester role attests it on the
+  change page. A recorded number alone never counts.
 - **Reviews** (`REV-`) are the architecture, security, access, owner, tier, benefit and post-change reviews that a
-  tier and a cadence ask for. A review records an outcome decision, and a person marks it done (`complete_review`).
+  tier and a cadence ask for. When a tier decision, or an intake that registers an application, is accepted, the
+  engine opens the reviews the tier answers name ("Opened by the rules"). A review records an outcome decision, and a
+  person marks it done (`complete_review`).
   **Reviews** lists the due, overdue and done ones.
 - **Documents** are links to the pages an application needs (a runbook, a support guide), with a status such as
   current, stale or missing. An owner confirms that a document is still true (`confirm_document_checked`).

@@ -22,7 +22,7 @@ import { TextLink } from '../../components/blocks';
 import type { DecisionApprovalRecord, DecisionDetail, LabelledKey, PrincipalRef } from '../../data/contracts';
 import { useRead } from '../../data/reads';
 import { dataOf } from '../../data/toolClient';
-import { holderTarget, ownerHolders, waitingOnLead } from './logic';
+import { holderTarget, ownerHolders, waitingOnLead, waitingOwners } from './logic';
 
 // A group's name as a link to its team page. label falls back to "A group" when the product holds no name.
 export function TeamLink({ objectId, label, className }: { objectId: string; label: string | null | undefined; className?: string }): ReactNode {
@@ -76,7 +76,7 @@ export function WaitingOnTeams({ record, detail }: { record: DecisionApprovalRec
     return <WaitLine>Waiting on <TeamLink objectId={record.askedPrincipal.objectId} label={record.askedPrincipal.displayLabel} /></WaitLine>;
   }
   if (record.askedRole) return <WaitingOnRole role={record.askedRole} />;
-  if (record.askedOwnerRole) return <WaitingOnOwner ownerRole={record.askedOwnerRole} detail={detail} />;
+  if (record.askedOwnerRole) return <WaitingOnOwner ownerRole={record.askedOwnerRole} detail={detail} askedPeople={record.askedPeople} />;
   return null;
 }
 
@@ -105,7 +105,7 @@ function WaitingOnRole({ role }: { role: LabelledKey }) {
 
 // The holder of the owner role a request asks, then the deputy: a data decision names them in its data facts; an
 // application's are read from its owners.
-function WaitingOnOwner({ ownerRole, detail }: { ownerRole: LabelledKey; detail: DecisionDetail }) {
+function WaitingOnOwner({ ownerRole, detail, askedPeople }: { ownerRole: LabelledKey; detail: DecisionDetail; askedPeople?: readonly PrincipalRef[] }) {
   const dataAsked = detail.data?.asked.find(a => a.kind === 'owner-role' && a.ownerRole?.key === ownerRole.key) ?? null;
   const applicationId = !detail.data ? detail.subject.businessApplicationId : null;
   const owners = useRead('get_application_owners', applicationId ? { businessApplicationId: applicationId } : null);
@@ -126,17 +126,23 @@ function WaitingOnOwner({ ownerRole, detail }: { ownerRole: LabelledKey; detail:
       </WaitLine>
     );
   }
-  const main = holders.filter(h => !h.isDeputy);
-  const deputies = holders.filter(h => h.isDeputy);
+  // One span holds the words and the links, so the line's flex gap never puts a space before the comma (QA of wave 5).
+  const waiting = waitingOwners(holders, askedPeople);
+  if (waiting.kind === 'asked') {
+    return <WaitLine><span>Waiting on {joined(waiting.people.map(p => <HolderLink key={p.objectId} principal={p} />))}</span></WaitLine>;
+  }
+  const { main, deputies } = waiting;
   return (
     <WaitLine>
-      {main.length ? <>Waiting on {joined(main.map(h => <HolderLink key={h.ownerAssignmentId} principal={h.principal} />))}</> : 'Waiting on the deputy'}
-      {deputies.length > 0 && (
-        <>
-          {main.length ? ', or deputy ' : ' '}
-          {joined(deputies.map(h => <HolderLink key={h.ownerAssignmentId} principal={h.principal} />))}
-        </>
-      )}
+      <span>
+        {main.length ? <>Waiting on {joined(main.map(h => <HolderLink key={h.ownerAssignmentId} principal={h.principal} />))}</> : 'Waiting on the deputy'}
+        {deputies.length > 0 && (
+          <>
+            {main.length ? ', or deputy ' : ' '}
+            {joined(deputies.map(h => <HolderLink key={h.ownerAssignmentId} principal={h.principal} />))}
+          </>
+        )}
+      </span>
     </WaitLine>
   );
 }

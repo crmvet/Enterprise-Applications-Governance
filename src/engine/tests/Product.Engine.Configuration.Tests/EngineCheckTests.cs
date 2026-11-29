@@ -14,7 +14,7 @@ using Xunit;
 
 namespace Product.Engine.Configuration.Tests;
 
-// The four engine checks of document 25, section 5.11 that OP-09 runs after V01 to V44.
+// The four engine checks of document 25, section 5.11 that OP-09 runs after V01 to V44, and tier.rows-missing (document 21, B21-12).
 // The fixtures under fixtures/op-09 hold one passing and one failing case per check. These tests add the branches a
 // fixture cannot state well. snapshot.schema-unsupported, the fifth check, is the snapshot compiler's (SnapshotTests).
 public sealed class EngineCheckTests
@@ -46,18 +46,74 @@ public sealed class EngineCheckTests
     private const string KnownConditions = "[{\"conditionKind\":\"max-tier-rank\",\"value\":1}]";
 
     [Fact]
-    public void TheValidatorRunsTheFourEngineChecksOfDocument25InOrder()
+    public void TheValidatorRunsTheFourEngineChecksOfDocument25InOrderThenTheTierCheck()
     {
         Assert.Equal(
-            new[] { "role.config-admin", "standard-model.type", "standard-model.condition-kind", "vocabulary.source" },
+            new[] { "role.config-admin", "standard-model.type", "standard-model.condition-kind", "vocabulary.source", "tier.rows-missing" },
             ConfigurationValidator.EngineChecks.Select(c => c.Code).ToArray());
         foreach (EngineCheck check in ConfigurationValidator.EngineChecks)
         {
             ReasonCodeInfo info = ReasonCatalog.Get(check.Code);
             Assert.Empty(info.RuleIds);
-            Assert.False(info.IsProposed);
+
+            // tier.rows-missing is a proposal of the build (document 21, B21-12); document 25 names the other four.
+            Assert.Equal(check.Code == "tier.rows-missing", info.IsProposed);
             Assert.Equal(info.DefaultSeverity, check.Severity);
-            Assert.Equal(check.Code == "vocabulary.source" ? ReasonSeverity.Warning : ReasonSeverity.Error, check.Severity);
+            Assert.Equal(check.Code is "vocabulary.source" or "tier.rows-missing" ? ReasonSeverity.Warning : ReasonSeverity.Error, check.Severity);
+        }
+    }
+
+    // ---- tier.rows-missing (document 21, B21-12) ----
+
+    [Fact]
+    public void ATierAddedAloneHearsWhatItLacks()
+    {
+        ValidationOutcome outcome = Draft("[{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-4\",\"values\":{\"label\":\"Tier 4\",\"rank\":4}}]");
+        ValidationIssue hit = Assert.Single(Hits(outcome, "tier.rows-missing"));
+        Assert.Equal(ReasonSeverity.Warning, hit.Severity);
+        Assert.Equal("Tier", hit.Entity);
+        Assert.Equal("tier-4", hit.Ref);
+        foreach (string lacks in new[] { "approval rules (tier `tier-3` has 8)", "decision rights (tier `tier-3` has 4)", "documentation requirements (tier `tier-3` has 3)", "gate requirements (tier `tier-3` has 6)", "separation rules (tier `tier-3` has 1)", "tier answers that imply it (tier `tier-3` has 5)" })
+        {
+            Assert.Contains(lacks, hit.Message, StringComparison.Ordinal);
+        }
+
+        // The gate policies and review cadences it lacks come from V23 (errors) and V29 (warnings), never twice.
+        Assert.Equal(9, outcome.Report.Issues.Count(i => i.RuleId == "V23" && i.Ref == null && i.Message.Contains("`tier-4`")));
+        Assert.Equal(4, outcome.Report.Issues.Count(i => i.RuleId == "V29"));
+        Assert.DoesNotContain("gate polic", hit.Message.Substring(0, hit.Message.IndexOf(". Add", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTierCheckComparesWithLowerTiersOnly()
+    {
+        // A tier below tier 1 asks nothing of its own, and that is no gap: the lowest tier may ask nothing.
+        ValidationOutcome lowest = Draft("[{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-0\",\"values\":{\"label\":\"Tier 0\",\"rank\":0}}]");
+        ValidationIssue[] hits = Hits(lowest, "tier.rows-missing");
+
+        // Tier 1 now sits above tier 0, which has nothing, so tier 1 lacks nothing either.
+        Assert.Empty(hits);
+
+        // A tier between two others lacks what the one below it has.
+        ValidationOutcome between = Draft("[{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-2-5\",\"values\":{\"label\":\"Tier 2.5\",\"rank\":25}},"
+            + "{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-3\",\"values\":{\"rank\":30}}]");
+        ValidationIssue middle = Assert.Single(Hits(between, "tier.rows-missing"));
+        Assert.Equal("tier-2-5", middle.Ref);
+        Assert.Contains("documentation requirements (tier `tier-2` has 1)", middle.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("approval rules", middle.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FourAndTwoTiersPassTheTierCheckInEveryMode()
+    {
+        foreach (ValidationMode mode in new[] { ValidationMode.PresetBuild, ValidationMode.Draft, ValidationMode.Activation })
+        {
+            ValidationOutcome four = TestData.Validator.Validate(new ValidationRequest(ContentSource.Preset("balanced", new[] { "fixture-four-tiers" }), mode));
+            Assert.Equal("valid", four.Outcome);
+            Assert.DoesNotContain(four.Report.Issues, i => i.Severity != ReasonSeverity.Info);
+            ValidationOutcome two = TestData.Validator.Validate(new ValidationRequest(ContentSource.Preset("fixture-two-tiers"), mode));
+            Assert.Equal("valid", two.Outcome);
+            Assert.DoesNotContain(two.Report.Issues, i => i.Severity != ReasonSeverity.Info);
         }
     }
 

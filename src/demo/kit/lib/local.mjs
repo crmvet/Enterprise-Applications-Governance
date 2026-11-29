@@ -13,7 +13,8 @@
 // restarts the server in seconds, for the next rehearsal or audience (product review, fix round 1).
 //
 // "demo local age-request" and "demo local fail-card" (rehearse.mjs) edit that folder's store for a rehearsal or a
-// test of "Ask again" and "Send again", on a local run only (wave 4b QA).
+// test of "Ask again" and "Send again", on a local run only (wave 4b QA). "demo local itsm-report" posts the change
+// tool's report of a change in linked mode through the record endpoint, as the change tool's workload (wave 5).
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, copyFileSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,11 +22,12 @@ import { join, resolve } from 'node:path';
 import { UsageError, port as portOption } from './args.mjs';
 import { readPersonas } from './client.mjs';
 import { AZURE, DIRECTOR, HARNESS, PERSONA_FILE, SEED, SERVER_DLL, SERVER_PROJECT, SRC, WEB_APP, fileTime, newestTime, toWslPath } from './paths.mjs';
+import { estateMove, estateMoveText, writeMovedSeed } from './estate.mjs';
 import { rehearse } from './rehearse.mjs';
 
 // The verbs of "demo local", and the two rehearsal aids among them.
-export const LOCAL_VERBS = ['up', 'down', 'status', 'reset', 'age-request', 'fail-card'];
-const REHEARSAL_VERBS = ['age-request', 'fail-card'];
+export const LOCAL_VERBS = ['up', 'down', 'status', 'reset', 'age-request', 'fail-card', 'itsm-report'];
+const REHEARSAL_VERBS = ['age-request', 'fail-card', 'itsm-report'];
 
 export const DEFAULT_PORT = 5080;
 const DEFAULT_WSL_FOLDER = '/root/eag-demo-local';
@@ -64,8 +66,17 @@ function wslTarget(args) {
   return { distro, user, folder };
 }
 
+// The arguments of wsl.exe for one command inside WSL. "--exec" runs the command without the distribution's shell, so
+// each argument arrives exactly as given: a key such as "approval-moved|<id>", a note with spaces, "$", quotes or ";".
+// With "--", wsl.exe hands the rest of its command line to the shell as it is, so a "|" in an argument became a pipe
+// (Node quotes only arguments that hold a space or a quote), and quoting each argument for the shell by hand does not
+// help either: Node's own Windows quoting of an argument with a space then reaches the shell too, quotes and all.
+export function wslArgs(target, command) {
+  return ['-d', target.distro, '-u', target.user, '--exec', ...command.map(String)];
+}
+
 function wsl(target, command, { capture = false } = {}) {
-  const r = spawnSync('wsl', ['-d', target.distro, '-u', target.user, '--', ...command], { stdio: capture ? 'pipe' : 'inherit', encoding: 'utf8' });
+  const r = spawnSync('wsl', wslArgs(target, command), { stdio: capture ? 'pipe' : 'inherit', encoding: 'utf8' });
   if (r.error) throw new Error('Cannot start WSL (' + r.error.message + '). Install WSL with the ' + target.distro + ' distribution, or pass --native.');
   return r;
 }
@@ -244,6 +255,9 @@ export function serverArgs({ port, db, webApp }) {
 async function upNative(args, out) {
   const port = portOption(args, DEFAULT_PORT);
   const folder = folderOf(args);
+  // The estate's dates, moved to the demo day (estate.mjs): on that day it reads as on the day it is told from. Read
+  // first, so a wrong --demo-day stops the command before anything runs.
+  const move = estateMove(args);
   const base = 'http://127.0.0.1:' + port;
   mkdirSync(folder, { recursive: true });
 
@@ -280,9 +294,11 @@ async function upNative(args, out) {
     if (existsSync(stale)) out.log('Snapshot: removing the one an earlier run saved (' + stale + ').');
     for (const f of [stale, stale + '-shm', stale + '-wal']) rmSync(f, { force: true });
     out.log('Store: a fresh SQLite file, ' + db + '.');
+    const files = writeMovedSeed(folder, move, { rows: join(SEED, 'demo-estate.json'), binding: join(SEED, 'demo-binding.patch.json') });
+    out.log(estateMoveText(move));
     const seedLog = join(folder, 'seed.log');
     const seed = spawnSync('dotnet', [SERVER_DLL, 'seed', '--environment', 'Development', '--preset', 'balanced',
-      '--binding', join(SEED, 'demo-binding.patch.json'), '--rows', join(SEED, 'demo-estate.json'),
+      '--binding', files.binding, '--rows', files.rows,
       '--Product:Store:Provider=sqlite', '--Product:Store:Sqlite:ConnectionString=Data Source=' + db], { cwd: SERVER_PROJECT, env: quiet, encoding: 'utf8' });
     writeFileSync(seedLog, (seed.stdout ?? '') + (seed.stderr ?? ''));
     if (seed.status !== 0) {

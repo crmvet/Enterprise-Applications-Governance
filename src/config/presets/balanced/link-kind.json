@@ -57,6 +57,29 @@
     { "key": "entra-object", "label": "Entra object", "linkCategory": "microsoft-resource", "toolKey": "entra" },
     { "key": "itsm-change", "label": "ITSM change", "linkCategory": "external-change", "toolKey": "itsm" },
     {
+      "key": "itsm-authorization",
+      "label": "Change tool authorization",
+      "description": "The authorization of a change in linked mode, as the change tool's step reports it or a person attests it, with the link to the change tool's record. Written only by the change authorization step.",
+      "linkCategory": "evidence",
+      "toolKey": "itsm"
+    },
+    {
+      "key": "purview-audit-record",
+      "label": "Purview Audit record",
+      "description": "An audit record in Microsoft Purview Audit. The portal shows audit records inside a search, so the link holds the audit search or export URL, and the label carries the record's ID. The product links to the record and never reads Purview.",
+      "linkCategory": "evidence",
+      "toolKey": "purview",
+      "urlPattern": "^https://purview\\.microsoft\\.com/"
+    },
+    {
+      "key": "defender-finding",
+      "label": "Defender finding",
+      "description": "An alert, incident or other finding in the Microsoft Defender portal, in one tenant or in its multitenant view. The product links to the finding and never reads Defender.",
+      "linkCategory": "evidence",
+      "toolKey": "defender",
+      "urlPattern": "^https://(mto\\.)?security\\.microsoft\\.com/"
+    },
+    {
       "key": "dataverse-environment",
       "label": "Dataverse environment",
       "description": "A Dataverse or Dynamics 365 environment that holds data (data taxonomy, D-37).",

@@ -23,7 +23,13 @@ change.
   page (`/app/records/configuration-draft/<id>`) shows the diff, the check and who is asked. Submitting opens a
   configuration change decision. Under Balanced the configuration admin role is asked, with the data owners of the
   domains it touches consulted; another configuration admin, or the proposer under Balanced, approves on the decision
-  page. When the decision is accepted, the engine activates the draft as the next version.
+  page. When the decision is accepted, the engine activates the draft as the next version. When it is rejected, the
+  engine discards the draft ("Rejected, so the draft is discarded"), and no version is made; "Revise as a new draft" on
+  the discarded draft's page opens the draft builder with the same changes, on the rules in force, and "Revises" and
+  the draft's number at the head of the rationale.
+- **Adds or removes a tier.** Tiers are rows with a rank, so the number of tiers is configuration; the tests run two, three and four tiers. "Check the change" on a draft
+  that adds a tier lists what it still needs: the gate policies it lacks, its review cadences, and the approval rules
+  and other tier rows a lower tier has ([admin.md](../admin.md#configuration-and-presets)).
 - **Exports and checks.** `export_configuration` gives the configuration as files, and `get_configuration_health`
   says whether the version in force loads and which drafts wait. The Admin page shows the host settings that are safe
   to show.
@@ -34,7 +40,10 @@ Yusuf Brennan and Jonah Pereira both play configuration admins, so another perso
 
 - **S-10:** Yusuf's draft makes the AI use rule of Workplace / Visitor log never. Its page shows the diff, the rules
   check, the data use it touches (Visitor Sign-In Kiosk) and who accepts it, with the data owner of Workplace, Hugo
-  Brandvold, consulted by name. Jonah accepts it on the decision page, and version 2 is in force.
+  Brandvold, consulted by name. Jonah accepts it on the decision page, and version 2 is in force. S-10.7: Yusuf checks
+  a fourth tier and saves nothing.
+- **S-23.34 and S-23.35:** Jonah rejects Yusuf's Desk bookings import, and the draft is discarded; Yusuf revises it as
+  a new draft.
 
 Jonah is also a member of the Finance Apps Support team.
 

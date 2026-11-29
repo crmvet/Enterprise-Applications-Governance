@@ -12,7 +12,7 @@
 
 **Before it starts.** Act as Theo Marsh ("Theo Marsh, reader"). He reads the register, decisions and the change
 schedule, and never writes. Pick one decision number from the decision log for S-18.3; on a fresh local store the
-Invoice Matching hotfix exception is DEC-0221.
+Invoice Matching hotfix exception is DEC-0220.
 
 **Reset.** Nothing to reset: every step only reads.
 
@@ -40,7 +40,7 @@ Invoice Matching hotfix exception is DEC-0221.
 ### S-18.3 Search by record number
 
 - **Persona:** Theo Marsh.
-- **Page and clicks:** search the decision number, such as `DEC-0221`, and press Enter.
+- **Page and clicks:** search the decision number, such as `DEC-0220`, and press Enter.
 - **Say:** "A record number goes straight to its record."
 - **Proof on screen:** the Decision page opens: "Grant an exception for the 1.12.1 hotfix, whose code was approved only
   by an AI reviewer.", Exception, Proposed, and "This decision does not ask you. The approvals below show who is

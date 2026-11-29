@@ -78,17 +78,20 @@ internal sealed class Harness
 
     public static CallerIdentity PersonTwo => CallerIdentity.Person(Person2, new[] { PlatformAdminGroup }, "Product page");
 
+    // A person signed in with no group, such as person 3.
+    public static CallerIdentity PersonOf(string principal) => CallerIdentity.Person(principal, Array.Empty<string>(), "Product page");
+
     public static CallerIdentity ApprovalRunner => CallerIdentity.Workload(Runner, clientApp: "approval runner");
 
     public static CallerIdentity BuildPipeline => CallerIdentity.Workload(Pipeline, clientApp: "build pipeline");
 
     public static CallerIdentity ReleasePipeline => CallerIdentity.Workload(NewPipeline, clientApp: "release pipeline");
 
-    public static Harness Create(string? extraOperationsJson = null, string storeId = "fixture-store")
+    public static Harness Create(string? extraOperationsJson = null, string storeId = "fixture-store", string[]? overlays = null, string preset = "balanced")
     {
         var store = new InMemoryStore(storeId);
         var clock = new ManualClock(AsOf);
-        CompiledSnapshot version1 = Compile(1, extraOperationsJson);
+        CompiledSnapshot version1 = Compile(1, extraOperationsJson, overlays, preset);
         store.SeedVersion(version1);
         var runtime = new EngineRuntime(store, store, Catalog, clock: clock);
         var harness = new Harness(store, clock, runtime, version1);
@@ -97,12 +100,12 @@ internal sealed class Harness
         return harness;
     }
 
-    // Balanced plus the client binding patch, validated in activation mode on the harness date and compiled as a working
+    // Balanced (or the preset named) plus the client binding patch, validated in activation mode on the harness date and compiled as a working
     // set: the version activation would leave in force.
-    public static CompiledSnapshot Compile(int versionNumber, string? extraOperationsJson = null)
+    public static CompiledSnapshot Compile(int versionNumber, string? extraOperationsJson = null, string[]? overlays = null, string preset = "balanced")
     {
         string operations = "[" + ClientBindingOperations + (extraOperationsJson == null ? string.Empty : "," + extraOperationsJson.Trim().TrimStart('[').TrimEnd(']')) + "]";
-        ContentSource source = ContentSource.Preset("balanced").WithPatch(ConfigurationPatch.FromOperations(CanonicalJson.Parse(operations), PatchKind.ClientBinding, "client binding patch"));
+        ContentSource source = (overlays == null ? ContentSource.Preset(preset) : ContentSource.Preset(preset, overlays)).WithPatch(ConfigurationPatch.FromOperations(CanonicalJson.Parse(operations), PatchKind.ClientBinding, "client binding patch"));
         ValidationOutcome outcome = new ConfigurationValidator(Catalog).Validate(new ValidationRequest(
             source,
             ValidationMode.Activation,

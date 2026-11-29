@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-tier-answers-without-trigger-open-nothing-allowed",
+  "description": "A tier decision is accepted whose answers name no review type. The acceptance writes the tier as before and opens no review.",
+  "tags": [
+    "update-subject",
+    "review-trigger"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "after": {
+      "status": "decision-accepted"
+    },
+    "nestedEffect": "accept-decision",
+    "rowId": "fixture-decision-61"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "tier",
+      "subjectKind": "business-application",
+      "subjectApplication": "fixture-app-1",
+      "outcome": "raise",
+      "proposedChangesJson": {
+        "tierKey": "tier-3"
+      }
+    },
+    "acceptance": {
+      "basis": "approvals-satisfied",
+      "approvalStatusOutcome": "satisfied"
+    },
+    "subject": {
+      "application": {
+        "id": "fixture-app-1",
+        "statusMeaning": "registered",
+        "tier": "tier-2",
+        "applicationKind": "power-platform-app"
+      },
+      "tierAssessment": {
+        "id": "fixture-assessment-1",
+        "computedTier": "tier-2",
+        "answersJson": [
+          {
+            "questionKey": "data-change",
+            "answerKey": "as-user"
+          },
+          {
+            "questionKey": "failure-impact",
+            "answerKey": "little"
+          },
+          {
+            "questionKey": "reach",
+            "answerKey": "small-team"
+          },
+          {
+            "questionKey": "sensitivity",
+            "answerKey": "internal"
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "decision-accepted"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Business Application",
+          "operation": "update",
+          "rowId": "fixture-app-1",
+          "columns": {
+            "tier": "tier-3",
+            "tierDecision": "fixture-decision-61"
+          }
+        },
+        {
+          "kind": "update-subject",
+          "entity": "Tier Assessment",
+          "operation": "update",
+          "rowId": "fixture-assessment-1",
+          "columns": {
+            "tierDecision": "fixture-decision-61"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-updated"
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

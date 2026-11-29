@@ -6,15 +6,17 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.Data.SqlClient;
+using Product.Engine.Core.Canonical;
+using Product.Engine.Core.Contract;
 using Product.Engine.Runtime.Callers;
 using Product.Engine.Runtime.Ports;
 
 namespace Product.Azure.Stores.SqlServer;
 
 // One Azure SQL database: a table per entity (sql/0001-tables.sql), plus the host tables for the rate limit counters
-// (0004), the approval outbox (0005) and the store keys (0006). A pooled connection per operation, and on each
-// connection the caller in SESSION_CONTEXT, read-only for the connection's life (document 22, section 11.1; a pooled
-// connection is reset before reuse, which clears it). Reads and writes are parameterized; the only names in SQL text come
+// (0004), the approval outbox (0005), the store keys (0006), the record numbers (0007) and the seed bundles (0010). A
+// pooled connection per operation, and on each connection the caller in SESSION_CONTEXT, read-only for the connection's
+// life (document 22, section 11.1; a pooled connection is reset before reuse, which clears it). Reads and writes are parameterized; the only names in SQL text come
 // from the entity catalog and from column names RowStore checked to be plain identifiers. Transient failures are retried
 // as SqlTransientRetry describes.
 internal sealed class SqlServerRowDatabase : IRowDatabase
@@ -28,6 +30,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
     private const string RowColumns = "[Id], [Key], [Columns], [Version]";
 
     private const string OutboxColumns = "[ApprovalRecordId], [DecisionId], [EnqueuedOn], [State], [ClaimId], [ClaimedUntil], [Attempts], [CardRef], [RunnerRunUrl], [UpdatedOn], [RowVersion]";
+
+    private const string SeedBundleColumns = "[SeedBundleId], [ConfigurationSetKey], [Source], [VersionNumber], [ConfigurationDraftId], [PresetKeys], [ContentHash], [Content], [StagedOn]";
 
     // A new pending row, once per Approval Record.
     private const string OutboxEnqueue =
@@ -418,6 +422,58 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
         command.Parameters.Add(new SqlParameter("@version", SqlDbType.BigInt) { Value = next.RowVersion });
         command.Parameters.Add(new SqlParameter("@expected", SqlDbType.BigInt) { Value = next.RowVersion - 1 });
         return command.ExecuteNonQuery() == 1;
+    }
+
+    // One INSERT (sql/0010-seed-bundle.sql). Only the connection open is retried, so a bundle that may have been kept is
+    // never inserted twice; a second insert of one ID is a conflict.
+    public void SeedBundleAdd(SeedBundle bundle)
+    {
+        using SqlConnection connection = Open(StoreCallContext.Current, RowStoreOperations.Write);
+        using SqlCommand command = Command(connection, "INSERT INTO [host].[SeedBundle] (" + SeedBundleColumns + ") VALUES (@id, @set, @source, @version, @draft, @presets, @hash, @content, @staged);");
+        command.Parameters.Add(IdParameter("@id", bundle.SeedBundleId));
+        command.Parameters.Add(new SqlParameter("@set", SqlDbType.VarChar, ConfigurationKey.MaxLength) { Value = bundle.ConfigurationSetKey });
+        command.Parameters.Add(new SqlParameter("@source", SqlDbType.VarChar, 16) { Value = bundle.Source });
+        command.Parameters.Add(new SqlParameter("@version", SqlDbType.Int) { Value = bundle.VersionNumber.HasValue ? bundle.VersionNumber.Value : (object)DBNull.Value });
+        command.Parameters.Add(new SqlParameter("@draft", SqlDbType.VarChar, RowStore.MaxIdLength) { Value = (object?)bundle.ConfigurationDraftId ?? DBNull.Value });
+        command.Parameters.Add(new SqlParameter("@presets", SqlDbType.NVarChar, SeedBundle.MaxPresetKeysLength) { Value = bundle.PresetKeysText });
+        command.Parameters.Add(new SqlParameter("@hash", SqlDbType.Char, CanonicalHash.HexLength) { Value = bundle.ContentHash });
+        command.Parameters.Add(new SqlParameter("@content", SqlDbType.NVarChar, -1) { Value = bundle.ContentText });
+        command.Parameters.Add(new SqlParameter("@staged", SqlDbType.DateTime2) { Value = bundle.StagedOnUtc });
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqlException e) when (e.Number == DuplicateKeyConstraint || e.Number == DuplicateKeyRow)
+        {
+            throw new StoreConflictException("Seed bundle " + bundle.SeedBundleId + " is kept already, and a kept bundle never changes.");
+        }
+    }
+
+    public IReadOnlyList<SeedBundle> SeedBundleList(string configurationSetKey)
+    {
+        return _retry.Run(() =>
+        {
+            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
+            using SqlCommand command = Command(connection, "SELECT " + SeedBundleColumns + " FROM [host].[SeedBundle] WHERE [ConfigurationSetKey] = @set ORDER BY [StagedOn], [SeedBundleId];");
+            command.Parameters.Add(new SqlParameter("@set", SqlDbType.VarChar, ConfigurationKey.MaxLength) { Value = configurationSetKey });
+            var bundles = new List<SeedBundle>();
+            using SqlDataReader reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                bundles.Add(SeedBundle.FromStored(
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4),
+                    reader.GetString(5),
+                    reader.GetString(6),
+                    reader.GetString(7),
+                    DateTime.SpecifyKind(reader.GetDateTime(8), DateTimeKind.Utc)));
+            }
+
+            return (IReadOnlyList<SeedBundle>)bundles;
+        });
     }
 
     public void EnsureSchema(EntityCatalog catalog)

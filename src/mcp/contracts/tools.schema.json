@@ -143,7 +143,8 @@
       "items": {
         "enum": [
           "deployment-recorder",
-          "approval-writer"
+          "approval-writer",
+          "authorization-reporter"
         ]
       },
       "description": "Workload roles call no MCP tool."
@@ -225,7 +226,8 @@
         "writer-of-evidence-subject",
         "reviewer-of-review",
         "owner-of-data-domain",
-        "technical-owner-of-location"
+        "technical-owner-of-location",
+        "change-attester"
       ],
       "description": "Access that depends on the caller's relation to the record, not on a role alone."
     },
@@ -430,7 +432,7 @@
             },
             "idempotentHint": {
               "type": "boolean",
-              "description": "True for save_, record_ and link_ tools. It holds only when clientRequestId is set."
+              "description": "True for save_, record_ and link_ tools, among others. On a tool that takes clientRequestId it holds only when clientRequestId is set; record_deployment, record_deployment_correction and record_change_authorization require idempotencyKey. A key answers only the caller that sent it."
             }
           },
           "additionalProperties": false

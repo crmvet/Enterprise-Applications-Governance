@@ -12,6 +12,8 @@
 //   expiry(ask, now)                   a waiting request's expiry: its words and how urgent it is
 //   answerText(ask)                    "Approved 2 Dec 2026" for a recent answer
 //   ownerHolders(owners, roleKey)      who holds an owner role on an application now: the holders, then the deputies
+//   waitingOwners(holders, asked)      who an owner role request waits on: the people it asks now (wave 5), never a holder
+//                                      it no longer asks
 //   TEAM_SECTIONS, TEAM_AT             the team page's sections, which the list's figures open (?at=<section>)
 //   scopeText(scope)                   where a decision right or approval rule applies, in a sentence
 //   membersFigure(detail)              the team page's Members figure: the count, or "Not read" and why
@@ -192,6 +194,24 @@ export function answerText(ask: Pick<TeamAsk, 'outcome' | 'respondedOn'>): strin
 export function ownerHolders(owners: readonly OwnerAssignment[], ownerRoleKey: string): OwnerAssignment[] {
   const rows = owners.filter(o => o.ownerRoleKey === ownerRoleKey && o.startOn !== null);
   return [...rows.filter(o => !o.isDeputy), ...rows.filter(o => o.isDeputy)];
+}
+
+// Who a pending owner role request waits on (QA of wave 5). A request of wave 5 names the people it asks
+// (askedPeople): when it asks none of the main holders, as after a move to the deputy, those people are named alone,
+// so a holder who can no longer answer is never named. Otherwise the main holders it asks, and the deputies who may
+// answer for them. A request without askedPeople, from an earlier server, names the holders as before.
+export type WaitingOwners =
+  | { kind: 'asked'; people: PrincipalRef[] }
+  | { kind: 'holders'; main: OwnerAssignment[]; deputies: OwnerAssignment[] };
+
+export function waitingOwners(holders: readonly OwnerAssignment[], askedPeople: readonly PrincipalRef[] | undefined): WaitingOwners {
+  const main = holders.filter(h => !h.isDeputy);
+  const deputies = holders.filter(h => h.isDeputy);
+  if (!askedPeople?.length) return { kind: 'holders', main, deputies };
+  const asked = new Set(askedPeople.map(p => p.objectId.toLowerCase()));
+  const mainAsked = main.filter(h => asked.has(h.principal.objectId.toLowerCase()));
+  if (!mainAsked.length) return { kind: 'asked', people: [...askedPeople] };
+  return { kind: 'holders', main: mainAsked, deputies: deputies.filter(h => !mainAsked.some(m => m.principal.objectId.toLowerCase() === h.principal.objectId.toLowerCase())) };
 }
 
 // The kinds of a directory member that is not a person, in words.

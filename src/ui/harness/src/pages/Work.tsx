@@ -19,16 +19,17 @@ import { goTo, hrefTo, recordHref } from '../app/links';
 import type { AppRoute } from '../app/routes';
 import { DataStamp, Empty, KpiTile, Muted, PageHeader, Panel, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../components/blocks';
 import { Row, RowList } from '../components/rows';
+import { SentBackBadge } from '../components/sentBack';
 import { AiMark } from '../components/stamps';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import type { ApprovalItem, QueueItem } from '../data/contracts';
 import { addDays, fmtDate, todayInZone, utcDayRange } from '../data/format';
-import { dataOf, useTool } from '../data/toolClient';
+import { dataOf, readFailed, useTool } from '../data/toolClient';
 import { WorkDataSection } from './data-records';
 import { AskAgainSheet, askedWords, mayAskAgain, renewState } from './demo-admin';
-import { ageText, answerableTotal, groupQueue, isAiMade, keptFromAnswering, QUEUE_SECTIONS, splitMine, submittableKind, type QueueSection } from './work-approvals/logic';
+import { ageText, answerableTotal, groupQueue, isAiMade, keptFromAnswering, QUEUE_SECTIONS, queueWhy, splitMine, submittableKind, type QueueSection } from './work-approvals/logic';
 import { ApprovalRow, KeptFromAnswering, Sticky, SubmitSheet, useNow } from './work-approvals/parts';
 import { sessionOf, useWhoami, type Session } from './work-approvals/session';
 
@@ -94,6 +95,15 @@ export function MyWork() {
   };
   const mayRenew = (item: ApprovalItem) => mayAskAgain({ ...session, isPerson: session.who?.actorKind === 'person' }, item.decision.proposedBy);
   const approvalData = dataOf(approvals);
+  // Wave 5 (P08): a request that moved to the person says why it is theirs now ("Hugo Brandvold can no longer answer,
+  // and you are the deputy business owner."). get_my_queue words it; the page reads it only when such a request is listed.
+  const movedHere = (approvalData?.items ?? []).some(i => !!i.movedFrom && i.nextTool === 'answer_approval');
+  const movedQueue = useTool('get_my_queue', movedHere ? { kinds: ['approval'], top: QUEUE_TOP } : null);
+  const whyOf = (item: ApprovalItem): string | null => {
+    if (!item.movedFrom) return null;
+    const rows = (dataOf(movedQueue)?.items ?? []).filter(q => q.kind === 'approval' && q.subjectId.toLowerCase() === item.decision.decisionId.toLowerCase());
+    return rows.find(q => /can no longer answer/.test(q.why))?.why ?? null;
+  };
   // What waits for the person's answer (V1): a request a separation rule keeps them from answering is not their work.
   const answerable = answerableTotal(approvalData);
   const queueFailed = queue.status === 'done' && !queue.envelope.ok;
@@ -158,7 +168,9 @@ export function MyWork() {
       >
         <KpiTile
           label="Approvals"
-          value={answerable ?? (approvals.status === 'done' ? 0 : null)}
+          // A failed read says "Not read", never 0 (wave 5 verify round).
+          value={answerable}
+          failed={readFailed(approvals)}
           caption="Waiting for your answer"
           attention={!!answerable}
           onClick={() => jumpTo(SECTION_ID.approvals)}
@@ -194,7 +206,7 @@ export function MyWork() {
                 <>
                   {split.answerable.length > 0 ? (
                     <RowList label="Approvals asked of you">
-                      {split.answerable.map(item => <ApprovalRow key={item.approvalRecordId} item={item} now={now} view="mine" />)}
+                      {split.answerable.map(item => <ApprovalRow key={item.approvalRecordId} item={item} now={now} view="mine" why={whyOf(item)} />)}
                     </RowList>
                   ) : <Empty>No approval request waits for your answer.</Empty>}
                   {split.others.length > 0 && <KeptFromAnswering items={split.others} now={now} count={keptFromAnswering(data) || split.others.length} />}
@@ -413,9 +425,9 @@ function QueueRow({ item, section, session, now, submitted, onSubmitted }: { ite
     <Row
       lead={<span className="grid size-8 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden>{section === 'reviews' && item.dueOn ? <CalendarClock className="size-4" /> : SECTION_ICON[section]}</span>}
       primary={href ? <TextLink id={linkId} href={href}>{item.title}</TextLink> : item.title}
-      secondary={submitted ? 'Submitted from this page. The people the rules name are asked now.' : item.why}
+      secondary={submitted ? 'Submitted from this page. The people the rules name are asked now.' : queueWhy(item)}
       tertiary={details || undefined}
-      badges={ai || overdue ? <>{overdue && <ToneBadge tone="danger">Overdue</ToneBadge>}{ai && <AiMark isAiCreated={item.isAiCreated} performedBy={item.performedBy} />}</> : undefined}
+      badges={ai || overdue || item.sentBack ? <>{overdue && <ToneBadge tone="danger">Overdue</ToneBadge>}<SentBackBadge sentBack={item.sentBack} />{ai && <AiMark isAiCreated={item.isAiCreated} performedBy={item.performedBy} />}</> : undefined}
       end={submitted
         ? <ToneBadge tone="success" icon={<Send aria-hidden />}>Submitted</ToneBadge>
         : item.status ? <StatusBadge status={item.status} /> : undefined}

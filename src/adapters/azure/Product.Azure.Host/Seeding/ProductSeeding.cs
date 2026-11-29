@@ -110,9 +110,11 @@ public static class ProductSeeding
 
     /// <summary>
     /// Seeds a demo into an empty store: version 1 compiled from the preset, the overlays and the seed patch (principal
-    /// kinds taken from the seed rows' Principal References), then the seed rows. Refuses a store that already has a
-    /// version in force. Version 1's Published On is <paramref name="seededOnUtc"/>, the seed moment (the validation date
-    /// when none is given), so "in force since" and the configuration review date never move with the clock (wave 4b verify round).
+    /// kinds taken from the seed rows' Principal References), then the seed rows, and keeps the seed bundle version 1
+    /// came from (the preset and overlays only, never the seed patch) so a later upgrade can compare against it. Refuses
+    /// a store that already has a version in force. Version 1's Published On is <paramref name="seededOnUtc"/>, the seed
+    /// moment (the validation date when none is given), so "in force since" and the configuration review date never move
+    /// with the clock (wave 4b verify round). The bundle's Staged On is the same moment.
     /// </summary>
     public static SeedResult SeedDemo(
         IProductStore store,
@@ -135,9 +137,12 @@ public static class ProductSeeding
         }
 
         CompiledSnapshot snapshot = CompileVersion(catalog, presetKey, overlays, bindingOperations, PrincipalKinds(rows), validatedOnUtc);
-        store.SeedVersion(snapshot, seededOnUtc ?? validatedOnUtc);
+        DateTime seededOn = seededOnUtc ?? validatedOnUtc;
+        SeedBundle bundle = ProductSeedBundles.Compose(catalog, snapshot.ConfigurationSetKey, presetKey, overlays, SeedBundleSources.Seed, snapshot.VersionNumber, null, seededOn);
+        store.SeedVersion(snapshot, seededOn);
+        store.KeepSeedBundle(bundle);
         int seeded = rows == null ? 0 : SeedRows(store, rows);
-        return new SeedResult(snapshot.ConfigurationSetKey, snapshot.VersionNumber, snapshot.ContentHash, seeded);
+        return new SeedResult(snapshot.ConfigurationSetKey, snapshot.VersionNumber, snapshot.ContentHash, seeded, bundle.ContentHash);
     }
 
     /// <summary>The principal kinds of the Principal Reference rows of a seed file, for validation facts.</summary>
@@ -194,12 +199,13 @@ public static class ProductSeeding
 public sealed class SeedResult
 {
     /// <summary>Creates the result.</summary>
-    public SeedResult(string configurationSetKey, int versionNumber, string contentHash, int rowsSeeded)
+    public SeedResult(string configurationSetKey, int versionNumber, string contentHash, int rowsSeeded, string? seedBundleHash = null)
     {
         ConfigurationSetKey = configurationSetKey;
         VersionNumber = versionNumber;
         ContentHash = contentHash;
         RowsSeeded = rowsSeeded;
+        SeedBundleHash = seedBundleHash;
     }
 
     /// <summary>The configuration set in force.</summary>
@@ -213,4 +219,7 @@ public sealed class SeedResult
 
     /// <summary>How many seed rows were written.</summary>
     public int RowsSeeded { get; }
+
+    /// <summary>The Content Hash of the seed bundle kept with version 1.</summary>
+    public string? SeedBundleHash { get; }
 }

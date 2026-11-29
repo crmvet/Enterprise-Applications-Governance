@@ -169,7 +169,7 @@
         },
         "input": {
           "type": "object",
-          "description": "The tool's input. A value {\"$lookup\": {\"tool\", \"input\", \"list\", \"where\", \"pick\"}} is the field pick of the first item of that read that meets where, such as a portfolio's ID by its name."
+          "description": "The tool's input. A value {\"$lookup\": {\"tool\", \"input\", \"list\", \"where\", \"pick\"}} is the field pick of the first item of that read that meets where, such as a portfolio's ID by its name. A value {\"$day\": n} is the day n days from today (UTC) as YYYY-MM-DD, such as the from and to of a read of the next 14 days, so the precondition ages with the store as the page does."
         },
         "list": {
           "type": "string",
@@ -188,6 +188,10 @@
         "value": {
           "type": "string",
           "description": "The dot path of one value in the answer, such as data.ownerGaps, instead of a list: it meets expect, or, for an object such as data.counts, where."
+        },
+        "installOwnGroup": {
+          "type": "string",
+          "description": "The dot path of a group's object ID in each item of the list, such as group.objectId. With demo check --extra-binding <file>, an item whose group the file binds and the demo binding does not is the install's own: it is left out of the count, and the check names it by its role."
         },
         "needs": {
           "enum": [

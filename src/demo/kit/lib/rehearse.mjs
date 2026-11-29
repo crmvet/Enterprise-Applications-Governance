@@ -1,7 +1,8 @@
-// rehearse.mjs: "demo local age-request" and "demo local fail-card", two rehearsal and test aids for a local run only
-// (wave 4b QA). On a fresh local store every story request is days from its expiry and no approval card has failed,
-// so the web app rightly hides "Ask again" and "Send again". These commands edit the folder's SQLite store directly, past
-// the engine, so a presenter can rehearse those two actions and the end-to-end suite can perform them for real:
+// rehearse.mjs: "demo local age-request", "demo local fail-card" and "demo local itsm-report", three rehearsal and test
+// aids for a local run only (wave 4b QA; itsm-report in wave 5). On a fresh local store every story request is days
+// from its expiry and no approval card has failed, so the web app rightly hides "Ask again" and "Send again". The first
+// two commands edit the folder's SQLite store directly, past the engine, so a presenter can rehearse those two actions
+// and the end-to-end suite can perform them for real:
 //   age-request --decision <number> [--hours 40] [--role <key>]
 //       one pending request of that decision now expires in that many hours (1 to 47): inside the last 48 hours, in
 //       which the web app offers "Ask again" and the engine asks the request again;
@@ -12,13 +13,22 @@
 //       the closed outbox row of one request of that decision that is answered, canceled or expired is failed, so the
 //       Admin page offers "Close the card" for a card whose request needs no card any more. Live, the engine closes a card in the
 //       same commit as the answer, so only this aid reaches that state (wave 4b, S-23).
-// Both refuse anything but a local run: the folder's state.json must name the SQLite store "demo local up" created,
-// the base must be a loopback http URL, and a server that answers must offer the development sign-in, not a demo
-// install's persona switch. They never reach Azure SQL. The audit trail does not show these edits, and the changed row's
-// Modified On is later than its Engine Checked On, as for any write outside the engine. Not for a real install.
+// The third writes nothing to the store itself. It stands in for the change tool of the linked portfolio (Customer
+// services in the demo binding), whose step a real install runs in its own change tool:
+//   itsm-report --change <number> --state <authorized|not-authorized|cancelled> [--evidence-url <url>] [--note <text>]
+//       finds the change in linked mode by its number (CHG-0234) or the change tool's number (CHG0031742), reading the
+//       store only, and posts the change tool's report to the record endpoint (POST /api/change-authorizations) as the
+//       change tool's workload: the development identity change-tool, an app-only caller with the
+//       ChangeAuthorization.Record app role and the Workload Grant of the authorization reporter role. The engine checks
+//       and writes the fact, stamped as the change tool's workload (S-05.8).
+// All three refuse anything but a local run: the folder's state.json must name the SQLite store "demo local up"
+// created, the base must be a loopback http URL, and a server that answers must offer the development sign-in, not a
+// demo install's persona switch. They never reach Azure SQL. The audit trail does not show the edits of the first two,
+// and the changed row's Modified On is later than its Engine Checked On, as for any write outside the engine. Not for a
+// real install.
 import { existsSync } from 'node:fs';
 import { UsageError } from './args.mjs';
-import { isLoopback } from './client.mjs';
+import { isLoopback, plain } from './client.mjs';
 
 // The engine's window for asking a request again early (EngineRuntime.RenewWindow), and the approval runner's default
 // attempts before a card fails (Product:ApprovalRunner:MaxAttempts).
@@ -85,9 +95,9 @@ export async function localTarget(args, { folder, state }, { fetchImpl = fetch }
   return { db: state.db, base, serverAnswered: !!config };
 }
 
-async function openStore(file) {
+async function openStore(file, { readOnly = false } = {}) {
   const { DatabaseSync } = await loadSqlite();
-  const db = new DatabaseSync(file);
+  const db = new DatabaseSync(file, { readOnly });
   db.exec('PRAGMA busy_timeout = 10000');
   const tables = new Set(db.prepare('SELECT "name" FROM "sqlite_master" WHERE "type" = \'table\'').all().map(r => r.name));
   if (!tables.has('Row') || !tables.has('ApprovalOutbox')) {
@@ -247,7 +257,98 @@ async function failSettledCard(args, out, target, number, now) {
   }
 }
 
+// ---- itsm-report: the change tool of the linked portfolio reports an authorization (wave 5, S-05.8) ----
+
+// What a report says about a change in linked mode (OP-14): the contract's three states.
+export const AUTHORIZATION_STATES = ['authorized', 'not-authorized', 'cancelled'];
+// The development identity of the change tool's workload (Product.Azure.Server/appsettings.Development.json): an
+// app-only caller with the ChangeAuthorization.Record app role, granted the authorization reporter role in the demo
+// binding (seed/demo-binding.patch.json, Workload Grant change-tool).
+export const CHANGE_TOOL_IDENTITY = 'change-tool';
+export const CHANGE_AUTHORIZATION_PATH = '/api/change-authorizations';
+
+// "CHG-0234", "chg-0234" or "234" name the change by its own number; anything else is the change tool's number, such
+// as "CHG0031742".
+export function changeNumber(text) {
+  const t = String(text ?? '').trim();
+  if (!t) throw new UsageError('--change takes the change\'s number, such as CHG-0234, or the change tool\'s number, such as CHG0031742.');
+  if (/^\d{1,6}$/.test(t)) return { recordNumber: 'CHG-' + t.padStart(4, '0') };
+  if (/^CHG-\d{1,6}$/i.test(t)) return { recordNumber: t.toUpperCase() };
+  return { externalChangeNumber: t };
+}
+
+// The change in linked mode that the number names.
+function linkedChange(db, text) {
+  const wanted = changeNumber(text);
+  const changes = db.prepare('SELECT "Id", "Columns" FROM "Row" WHERE "Entity" = \'change-request\'').all().map(parsed);
+  const change = wanted.recordNumber
+    ? changes.find(c => String(c.columns.recordNumber ?? '').toUpperCase() === wanted.recordNumber)
+    : changes.find(c => String(c.columns.externalChangeNumber ?? '').toUpperCase() === wanted.externalChangeNumber.toUpperCase());
+  if (!change) throw new UsageError('The store has no change ' + (wanted.recordNumber ?? 'with the change tool\'s number ' + wanted.externalChangeNumber) + '.');
+  const name = (change.columns.recordNumber ?? 'The change') + ' "' + (change.columns.title ?? '') + '"';
+  if (change.columns.mode !== 'linked') throw new UsageError(name + ' is in built-in mode: the product asks its approvers, and no change tool reports on it. Pick a change of the linked portfolio.');
+  if (change.columns.statusMeaning === 'draft') throw new UsageError(name + ' is a draft: the change tool reports on a change once it is submitted.');
+  return change;
+}
+
+// "demo local itsm-report": the fictional change tool's step posts one report to the record endpoint.
+export async function itsmReport(args, out, target, { now = Date.now(), fetchImpl = fetch } = {}) {
+  const state = args.text('--state');
+  if (!AUTHORIZATION_STATES.includes(state)) throw new UsageError('--state is ' + AUTHORIZATION_STATES.join(', ') + '.');
+  if (!target.serverAnswered) throw new UsageError('No server answers at ' + target.base.origin + ': the change tool reports through the running server. Run "demo local up" first.');
+  const db = await openStore(target.db, { readOnly: true });
+  let change;
+  try {
+    change = linkedChange(db, args.text('--change'));
+  } finally {
+    db.close();
+  }
+  const c = change.columns;
+  const evidenceUrl = args.text('--evidence-url') ?? c.externalChangeUrl;
+  if (!evidenceUrl) throw new UsageError(c.recordNumber + ' records no link to the change tool. Pass --evidence-url <https link>.');
+  // A moment before now: the engine refuses a report from the future, and the two clocks are the same machine's.
+  const reportedOn = new Date(now - 1000).toISOString();
+  const body = {
+    idempotencyKey: args.text('--key') ?? 'demo-itsm-' + c.recordNumber + '-' + state + '-' + reportedOn,
+    changeRequestId: change.Id,
+    state,
+    evidenceUrl,
+    ...(c.externalChangeNumber ? { externalChangeNumber: c.externalChangeNumber } : {}),
+    reportedOn,
+    note: args.text('--note') ?? 'Reported by the demo kit, standing in for the change tool of a local run.',
+  };
+  let response;
+  try {
+    response = await fetchImpl(new URL(CHANGE_AUTHORIZATION_PATH, target.base), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Product-Dev-Identity': CHANGE_TOOL_IDENTITY },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (e) {
+    throw new Error('The server did not answer the change tool\'s report: ' + plain(e?.cause?.code ?? e?.message ?? e));
+  }
+  const envelope = await response.json().catch(() => null);
+  const result = {
+    command: 'itsm-report', change: { recordNumber: c.recordNumber ?? null, title: c.title ?? null, externalChangeNumber: c.externalChangeNumber ?? null },
+    changeRequestId: change.Id, state, reportedOn, status: response.status, ok: envelope?.ok === true,
+    summary: envelope?.summary ?? null, error: envelope?.ok ? null : envelope?.error ?? { code: 'no-envelope', message: 'HTTP ' + response.status },
+    authorization: envelope?.data?.authorization ?? null, created: envelope?.data?.created ?? null, serverAnswered: target.serverAnswered,
+  };
+  if (args.flag('--json')) {
+    out.log(JSON.stringify(result, null, 2));
+  } else {
+    out.log('Rehearsal aid, local run only: the change tool reports ' + c.recordNumber + ' "' + (c.title ?? '') + '"' + (c.externalChangeNumber ? ' (' + c.externalChangeNumber + ' in the change tool)' : '') + ' as ' + state + '.');
+    out.log(result.ok
+      ? '  ' + plain(result.summary)
+      : '  Refused (' + response.status + ', ' + (result.error?.code ?? 'no code') + '): ' + plain(result.error?.message ?? ''));
+    if (result.ok) out.log('  The change record now shows it. The engine wrote the fact, stamped as the change tool\'s workload.');
+  }
+  return result.ok ? 0 : 1;
+}
+
 export async function rehearse(verb, args, out, local, options = {}) {
   const target = await localTarget(args, local, options);
+  if (verb === 'itsm-report') return itsmReport(args, out, target, options);
   return verb === 'age-request' ? ageRequest(args, out, target, options) : failCard(args, out, target, options);
 }

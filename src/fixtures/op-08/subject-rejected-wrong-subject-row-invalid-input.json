@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-wrong-subject-row-invalid-input",
+  "description": "The facts name another change request than the decision's own Subject Change Request, so the write is invalid input: an adapter that builds the facts wrongly can never send another record back.",
+  "tags": [
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-51",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "change-authorization",
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-7"
+    },
+    "subject": {
+      "changeRequest": {
+        "id": "fixture-change-8",
+        "statusMeaning": "submitted",
+        "authorizationDecision": "fixture-decision-51",
+        "createdByPrincipal": "fixture-person-1"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "invalid-input",
+    "reasons": [
+      {
+        "code": "input.malformed",
+        "severity": "error",
+        "ref": "fixture-change-8"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

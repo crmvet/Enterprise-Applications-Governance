@@ -12,10 +12,11 @@
 //   DEMO_CAPTIONS=1  the caption bar: the step ID and title, and the persona with their role
 //   DEMO_RECORD=1    --record: a video of the scenario in the run folder's videos/
 //   E2E_READ_ONLY=1  --read-only: skip every write, for a deployed demo
+//   E2E_EXTRA_BINDING --extra-binding <file>: the install's own bindings, which the suite counts without (wave 5)
 // The projects are desktop-1280 and phone-390 (--phone). The suite uses the installed Chrome, never a download.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { UsageError } from './args.mjs';
 import { readScenarios } from './check.mjs';
 import { E2E } from './paths.mjs';
@@ -28,7 +29,7 @@ export function playRunId(id, now = new Date()) {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}-play-${id}`;
 }
 
-export function playPlan(scenario, { base, record = false, phone = false, slowMoMs = 600, holdMs = 4000, readOnly = false, runId = playRunId(scenario.id) }) {
+export function playPlan(scenario, { base, record = false, phone = false, slowMoMs = 600, holdMs = 4000, readOnly = false, extraBinding = null, runId = playRunId(scenario.id) }) {
   const config = join(E2E, 'playwright.config.ts');
   const cli = join(E2E, 'node_modules', '@playwright', 'test', 'cli.js');
   return {
@@ -45,6 +46,7 @@ export function playPlan(scenario, { base, record = false, phone = false, slowMo
       DEMO_CAPTIONS: '1',
       ...(record ? { DEMO_RECORD: '1' } : {}),
       ...(readOnly ? { E2E_READ_ONLY: '1' } : {}),
+      ...(extraBinding ? { E2E_EXTRA_BINDING: resolve(extraBinding) } : {}),
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1',
     },
     ready: existsSync(config) && existsSync(cli),
@@ -85,7 +87,7 @@ export async function play(args, out) {
   const scenario = (file.scenarios ?? []).find(s => s.id.toLowerCase() === id.toLowerCase());
   if (!scenario) throw new UsageError('No scenario, run or track ' + id + ' in scenarios.json. The runs and tracks: ' + Object.keys(file.runs ?? {}).join(', ') + '. "demo check --base <url>" lists the scenarios.');
   const plan = playPlan(scenario, {
-    base, record: args.flag('--record'), phone: args.flag('--phone'), readOnly: args.flag('--read-only'),
+    base, record: args.flag('--record'), phone: args.flag('--phone'), readOnly: args.flag('--read-only'), extraBinding: args.text('--extra-binding') ?? null,
     slowMoMs: args.number('--slow-mo', 600, { min: 0, max: 10000 }),
     holdMs: args.number('--hold', 4, { min: 0, max: 120 }) * 1000,
   });
@@ -127,7 +129,7 @@ async function playRun(id, run, scenarios, base, args, out) {
   let failed = 0;
   for (const g of groups) {
     const plan = playPlan({ id: g.id, spec: g.spec }, {
-      base, record: args.flag('--record'), phone: args.flag('--phone'), readOnly: args.flag('--read-only'),
+      base, record: args.flag('--record'), phone: args.flag('--phone'), readOnly: args.flag('--read-only'), extraBinding: args.text('--extra-binding') ?? null,
       slowMoMs: args.number('--slow-mo', 600, { min: 0, max: 10000 }),
       holdMs: args.number('--hold', 4, { min: 0, max: 120 }) * 1000,
       runId,

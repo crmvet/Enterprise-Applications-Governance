@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-on-built-in-change-refused",
+  "description": "The change tool's step reports a change that was created in built-in mode. Its approvals run in the product, so no fact is written for it.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-change-tool-1",
+      "principalKind": "service-principal",
+      "actorKind": "pipeline",
+      "roleKeys": [
+        "authorization-reporter"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Change tool report: authorized",
+      "evidenceLevel": "as-reported",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "itsm-step",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "built-in",
+      "attesterRoleKeys": [
+        "change-manager"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "change.not-linked",
+        "severity": "error",
+        "ref": "fixture-change-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

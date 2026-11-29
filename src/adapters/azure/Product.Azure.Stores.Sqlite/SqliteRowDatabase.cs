@@ -16,9 +16,12 @@ internal sealed class SqliteRowDatabase : IRowDatabase
 {
     // The schema this build creates. 2 adds the approval outbox; 3 adds the store keys; 4 builds the store keys again,
     // because the data location key now counts locations in service only (a withdrawn draft no longer holds its External
-    // Id; StoreKeyScope.InServiceRows). A file at an earlier version gets the new tables on first use, and its store keys
-    // are built from the rows it holds.
-    public const int SchemaVersion = 4;
+    // Id; StoreKeyScope.InServiceRows); 5 adds the seed bundles. A file at an earlier version gets the new tables on first
+    // use, and a file before version 4 gets its store keys built from the rows it holds.
+    public const int SchemaVersion = 5;
+
+    // The last schema version that changed how store keys are built. A file recorded below it builds them again.
+    private const int StoreKeysVersion = 4;
 
     // SQLite result codes for a constraint failure (19) on a unique index (2067) or on the primary key (1555).
     private const int ConstraintError = 19;
@@ -52,11 +55,25 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         // The record number counters (sql/0007-record-numbers.sql on Azure SQL): the last number given per entity. A file
         // of an earlier build gets the table empty on first use; the numbers its rows hold count all the same.
         "CREATE TABLE IF NOT EXISTS \"RecordNumber\" (\"Entity\" TEXT NOT NULL PRIMARY KEY, \"LastNumber\" INTEGER NOT NULL) WITHOUT ROWID",
+
+        // The seed bundles (sql/0010-seed-bundle.sql on Azure SQL): kept once, never changed. A file of an earlier build
+        // gets the table empty on first use, so its versions have no kept seed and an upgrade reads the rows' Origin.
+        "CREATE TABLE IF NOT EXISTS \"SeedBundle\" ("
+            + "\"SeedBundleId\" TEXT NOT NULL PRIMARY KEY, \"ConfigurationSetKey\" TEXT NOT NULL, "
+            + "\"Source\" TEXT NOT NULL CHECK (\"Source\" IN ('seed', 'bootstrap', 'upgrade')), "
+            + "\"VersionNumber\" INTEGER NULL CHECK (\"VersionNumber\" > 0), \"ConfigurationDraftId\" TEXT NULL, "
+            + "\"PresetKeys\" TEXT NOT NULL CHECK (json_valid(\"PresetKeys\")), \"ContentHash\" TEXT NOT NULL, "
+            + "\"Content\" TEXT NOT NULL CHECK (json_valid(\"Content\")), \"StagedOn\" TEXT NOT NULL, "
+            + "CHECK ((\"Source\" = 'upgrade' AND \"ConfigurationDraftId\" IS NOT NULL AND \"VersionNumber\" IS NULL) "
+            + "OR (\"Source\" <> 'upgrade' AND \"VersionNumber\" IS NOT NULL AND \"ConfigurationDraftId\" IS NULL))) WITHOUT ROWID",
+        "CREATE INDEX IF NOT EXISTS \"IX_SeedBundle_Set\" ON \"SeedBundle\" (\"ConfigurationSetKey\", \"StagedOn\")",
     };
 
     private const string RowColumns = "\"Id\", \"Key\", \"Columns\", \"Version\"";
 
     private const string OutboxColumns = "\"ApprovalRecordId\", \"DecisionId\", \"EnqueuedOn\", \"State\", \"ClaimId\", \"ClaimedUntil\", \"Attempts\", \"CardRef\", \"RunnerRunUrl\", \"UpdatedOn\", \"RowVersion\"";
+
+    private const string SeedBundleColumns = "\"SeedBundleId\", \"ConfigurationSetKey\", \"Source\", \"VersionNumber\", \"ConfigurationDraftId\", \"PresetKeys\", \"ContentHash\", \"Content\", \"StagedOn\"";
 
     private readonly string _connectionString;
     private readonly EntityCatalog _catalog;
@@ -320,6 +337,53 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         command.Parameters.AddWithValue("$version", next.RowVersion);
         command.Parameters.AddWithValue("$expected", next.RowVersion - 1);
         return command.ExecuteNonQuery() == 1;
+    }
+
+    public void SeedBundleAdd(SeedBundle bundle)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "INSERT INTO \"SeedBundle\" (" + SeedBundleColumns + ") VALUES ($id, $set, $source, $version, $draft, $presets, $hash, $content, $staged)");
+        command.Parameters.AddWithValue("$id", bundle.SeedBundleId);
+        command.Parameters.AddWithValue("$set", bundle.ConfigurationSetKey);
+        command.Parameters.AddWithValue("$source", bundle.Source);
+        command.Parameters.AddWithValue("$version", bundle.VersionNumber.HasValue ? bundle.VersionNumber.Value : (object)DBNull.Value);
+        command.Parameters.AddWithValue("$draft", (object?)bundle.ConfigurationDraftId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$presets", bundle.PresetKeysText);
+        command.Parameters.AddWithValue("$hash", bundle.ContentHash);
+        command.Parameters.AddWithValue("$content", bundle.ContentText);
+        command.Parameters.AddWithValue("$staged", ApprovalOutboxItem.FormatUtc(bundle.StagedOnUtc));
+        try
+        {
+            command.ExecuteNonQuery();
+        }
+        catch (SqliteException e) when (e.SqliteErrorCode == ConstraintError && e.SqliteExtendedErrorCode == PrimaryKeyError)
+        {
+            throw new StoreConflictException("Seed bundle " + bundle.SeedBundleId + " is kept already, and a kept bundle never changes.");
+        }
+    }
+
+    public IReadOnlyList<SeedBundle> SeedBundleList(string configurationSetKey)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT " + SeedBundleColumns + " FROM \"SeedBundle\" WHERE \"ConfigurationSetKey\" = $set ORDER BY \"StagedOn\", \"SeedBundleId\"");
+        command.Parameters.AddWithValue("$set", configurationSetKey);
+        var bundles = new List<SeedBundle>();
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            bundles.Add(SeedBundle.FromStored(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.IsDBNull(3) ? null : checked((int)reader.GetInt64(3)),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetString(5),
+                reader.GetString(6),
+                reader.GetString(7),
+                ApprovalOutboxItem.ParseUtc(reader.GetString(8))));
+        }
+
+        return bundles;
     }
 
     public void EnsureSchema(EntityCatalog catalog)
@@ -586,7 +650,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
                     using (SqliteCommand recorded = Command(connection, "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaVersion\""))
                     {
                         recorded.Transaction = transaction;
-                        if (Convert.ToInt64(recorded.ExecuteScalar(), CultureInfo.InvariantCulture) < SchemaVersion)
+                        if (Convert.ToInt64(recorded.ExecuteScalar(), CultureInfo.InvariantCulture) < StoreKeysVersion)
                         {
                             RebuildStoreKeys(connection, transaction);
                         }

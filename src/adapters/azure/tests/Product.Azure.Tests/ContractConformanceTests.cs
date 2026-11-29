@@ -35,7 +35,7 @@ public sealed class ContractConformanceTests
     {
         using JsonDocument index = JsonDocument.Parse(File.ReadAllText(Path.Combine(ContractsFolder, "tools.json")));
         string[] indexed = index.RootElement.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        Assert.Equal(102, indexed.Length);
+        Assert.Equal(103, indexed.Length);
         Assert.Equal(indexed, Disk.Tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(Disk.Tools.Select(t => t.Name), ContractSet.Embedded.Tools.Select(t => t.Name));
 

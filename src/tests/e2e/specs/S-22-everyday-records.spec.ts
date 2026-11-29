@@ -1,8 +1,10 @@
 // S-22 Everyday records: the work between the decisions (src/docs/demo/scenarios/S-22-everyday-records.md).
 // It plays last: every step writes a record that earlier scenarios would count, so it comes after S-21 on the same
 // store and changes no count an earlier step proves (product review, fix round 2). In read-only mode each step opens its page
-// and checks the control a person uses; the write is skipped.
-import { apiAll, appId, day, decisionByStatement, intakeByTitle, portfolioId } from '../lib/api';
+// and checks the control a person uses; the write is skipped. A step that stands on a record an earlier step writes
+// finds it first: when it is not on the store, demo.missing() skips the step on a read-only run and fails it on a local
+// writing run (wave 5).
+import { apiAll, apiData, appId, day, decisionByStatement, intakeByTitle, portfolioId } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 
 // The names this scenario writes. All fictional.
@@ -43,9 +45,34 @@ async function targetByName(name: string) {
   return (await apiAll<any>('owen', 'list_deployment_targets', {})).find(t => t.labelAsSeen === name || t.label === name) ?? null;
 }
 
+// True when a leave of Ines Varga is on record (S-22.4).
+async function inesLeaves() {
+  return (await apiAll<any>('owen', 'list_owner_assignments', { leaversOnly: true })).some(a => a.principal?.displayLabel === 'Ines Varga');
+}
+
+// True when Visit Report Agent depends on the application directly (S-22.2 records the Field Knowledge MCP Server link).
+async function visitAgentNeeds(name: string) {
+  const walk = await apiData<any>('elif', 'get_dependency_impact', { businessApplicationId: await appId('Visit Report Agent'), direction: 'dependencies' });
+  return (walk.nodes ?? []).some((n: any) => n.name === name && n.depth === 1);
+}
+
+// True when the pipeline map has a pipeline of this name (S-22.9 maps "Inspection Scheduler to training").
+async function pipelineNamed(name: string) {
+  return ((await apiData<any>('owen', 'get_pipeline_map', {})).pipelines ?? []).some((p: any) => p.label === name);
+}
+
 // A data location by its name.
 async function locationByName(name: string) {
   return (await apiAll<any>('hana', 'find_data_locations', { text: name })).find(l => l.label === name) ?? null;
+}
+
+// A moment some minutes into the window of the standard change ROTATE, as the store holds it. The kit moves the
+// estate's dates to the day the store is made (seed/estate-dates.mjs), so the window is read, never written here as a
+// date (fix round 3 of wave 5: a store made on another day put a fixed time outside the window).
+async function inRotateWindow(minutes: number) {
+  const change = await changeByTitle(ROTATE);
+  if (!change?.windowStart) throw new Error(`The change "${ROTATE}" has no window on this store.`);
+  return new Date(Date.parse(change.windowStart) + minutes * 60000).toISOString();
 }
 
 // A moment as a datetime-local field takes it, in the browser's time zone (the suite runs on the same machine).
@@ -149,6 +176,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     demo.writes('record_owner_leave@pages/owners-reviews/OwnerSheets#RecordLeaveSheet');
     await demo.open('owners', 'owen');
     await demo.see('Record a leave');
+    // The leave date as the page writes it ("28 Dec 2026", three-letter months): the check and the answer name it in one
+    // wording (fix round 3 of wave 5).
+    const [y, m, d] = day(30).split('-').map(Number);
+    const leaveDay = `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
     await demo.act('Owen records that Ines Varga leaves in 30 days', async () => {
       await demo.sheet({
         open: { text: 'Record a leave', scope: 'main' },
@@ -159,12 +190,17 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
           await demo.fill('Note', 'Ines moves to the head office. Her teams know.', 'dialog');
         },
         preview: 'Check first',
+        previewShows: [`Open approvals that wait only on Ines Varga would move on ${leaveDay}, through the daily check.`],
         submit: 'Record the leave',
         confirm: 'Record the leave',
         what: 'Record the leave',
         answerShows: [
           '7 owner roles are affected, and 1 owner role on data (Field operations); a successor needs an accepted ownership decision.',
           '12 owner check reviews cover this leave (9 new, 3 already open).',
+          // Wave 5 (P08): a leave the platform admin records counts, and a leave still ahead moves, on its day, the
+          // open approvals that wait only on the person. The check and the answer say it in one wording, pinned here
+          // (fix round 3 of wave 5).
+          `Open approvals that wait only on Ines Varga move on ${leaveDay}, through the daily check.`,
         ],
       });
     });
@@ -181,8 +217,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
           await pickIn(demo, 'Target', 'Field Ops Prod');
           await demo.fill('Artifact name', 'InspectionScheduler', 'dialog');
           await demo.fill('Version', '3.4.3', 'dialog');
-          // Inside the change's window (07:00 to 08:00 UTC on 25 Nov 2026), in the browser's own time zone.
-          await demo.setValue('Finished', localTime('2026-11-25T07:40:00Z'), 'dialog');
+          // Inside the change's window (07:00 to 08:00 UTC, three days before the day the store is made), in the
+          // browser's own time zone.
+          await demo.setValue('Finished', localTime(await inRotateWindow(40)), 'dialog');
         },
         preview: 'Check first',
         submit: 'Record it',
@@ -405,6 +442,8 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
         },
         submit: 'Propose',
         what: 'Propose the risk acceptance',
+        // She is the decider of her own proposal, so the answer says so instead of naming her (wave 4b QA walk).
+        proposalShows: ['You are the decider.'],
         sendShows: ['Submitted. 1 approval is asked.'],
       });
       await demo.open('approvals?view=mine');
@@ -514,6 +553,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.17 Reopen a claim and claim an item for a new application', async ({ demo }) => {
     await demo.open('gap-check?view=dismissed', 'owen');
+    const dismissed = (await apiAll<any>('owen', 'list_claims', { statusMeanings: ['dismissed'] })).some(c => c.labelAsSeen === TEST_FLOW);
+    if (!dismissed) {
+      demo.missing(`"${TEST_FLOW}" is not dismissed on this store (S-03.7)`);
+      return;
+    }
     await demo.see(TEST_FLOW);
     await demo.act(`Owen reopens "${TEST_FLOW}" and claims "${CANTEEN}" into a new draft application`, async () => {
       demo.writes('claim_resource@pages/Records#ClaimSheet', 'dismiss_claim@pages/Records#DismissSheet');
@@ -559,7 +603,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.19 Withdraw the draft application', async ({ demo }) => {
     const draft = (await apiAll<any>('priya', 'find_applications', { text: REGISTERED, registrationMeanings: ['draft'] })).find(a => a.name === REGISTERED);
-    if (!draft) throw new Error(`no draft application ${REGISTERED}: S-22.1 did not run on this store`);
+    if (!draft) {
+      demo.missing(`no draft application ${REGISTERED} on this store (S-22.1)`);
+      await demo.open('work', 'priya');
+      return;
+    }
     await demo.open(`records/business-application/${String(draft.businessApplicationId).toLowerCase()}`, 'priya');
     await demo.see('A draft application');
     await demo.act(`Priya withdraws the draft ${REGISTERED}`, async () => {
@@ -578,6 +626,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.20 Change a leave date', async ({ demo }) => {
     await demo.open(`records/business-application/${await appId('Crew Roster')}`, 'owen');
+    if (!(await inesLeaves())) {
+      demo.missing('no leave of Ines Varga is on record on this store (S-22.4)');
+      return;
+    }
     // She has a leave on record since S-22.4, so her owner row offers to change it, never a second leave (QA walk).
     demo.check(await demo.has({ text: 'Change the leave date of Ines Varga', scope: 'main' }), 'the owner row of Ines Varga on Crew Roster offers "Change the leave date"');
     demo.check(!(await demo.has({ text: 'Record a leave for Ines Varga', scope: 'main' })), 'the owner row of Ines Varga on Crew Roster no longer offers "Record a leave"');
@@ -602,6 +654,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.21 Propose a successor for a leaver', async ({ demo }) => {
     await demo.open('owners?view=leavers', 'owen');
+    if (!(await inesLeaves())) {
+      demo.missing('no leave of Ines Varga is on record on this store (S-22.4)');
+      return;
+    }
     await demo.see('Ines Varga');
     await demo.act('Owen proposes a successor to Ines Varga as business owner of Crew Roster and sends it for approval', async () => {
       demo.writes('propose_owner_change@pages/owners-reviews/OwnerSheets#ProposeOwnerChangeSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
@@ -660,6 +716,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.24 Change and end a dependency', async ({ demo }) => {
     await demo.open(`records/business-application/${await appId('Visit Report Agent')}/map`, 'elif');
+    if (!(await visitAgentNeeds('Field Knowledge MCP Server'))) {
+      demo.missing('Visit Report Agent has no link with Field Knowledge MCP Server on this store (S-22.2)');
+      return;
+    }
     await demo.see('Field Knowledge MCP Server');
     if (!demo.phone) await demo.click({ text: 'List', role: 'tab', scope: 'main' });
     await demo.act('Elif raises the criticality of the Field Knowledge MCP Server link, then ends the Field Data Lake link', async () => {
@@ -687,7 +747,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.25 Record a correction', async ({ demo }) => {
     const record = await handDeployment();
-    if (!record) throw new Error('no hand deployment of Inspection Scheduler 3.4.3: S-22.5 did not run on this store');
+    if (!record) {
+      demo.missing('no hand deployment of Inspection Scheduler 3.4.3 on this store (S-22.5)');
+      await demo.open(`records/change-request/${ROTATE_ID}`, 'hugo');
+      return;
+    }
     await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'hugo');
     await demo.see('Record a correction');
     await demo.see('Not this change?');
@@ -697,7 +761,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
         open: { text: 'Record a correction', scope: 'main' },
         fill: async () => {
           await demo.fill('What was wrong', 'The deployment finished five minutes later than recorded: the import took five more minutes.', 'dialog');
-          await demo.setValue('Finished', localTime('2026-11-25T07:45:00Z'), 'dialog');
+          await demo.setValue('Finished', localTime(await inRotateWindow(45)), 'dialog');
         },
         preview: 'Check first',
         submit: 'Record the correction',
@@ -710,7 +774,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.26 Propose an exception for the flagged deployment', async ({ demo }) => {
     const record = (await handDeployment(true)) ?? (await handDeployment());
-    if (!record) throw new Error('no hand deployment of Inspection Scheduler 3.4.3: S-22.5 did not run on this store');
+    if (!record) {
+      demo.missing('no hand deployment of Inspection Scheduler 3.4.3 on this store (S-22.5)');
+      await demo.open(`records/change-request/${ROTATE_ID}`, 'elif');
+      return;
+    }
     await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'elif');
     await demo.see('Came another way');
     await demo.act('Elif proposes an exception for the hand deployment and sends it for approval', async () => {
@@ -733,7 +801,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.27 Add evidence on the deployment', async ({ demo }) => {
     const record = (await handDeployment(true)) ?? (await handDeployment());
-    if (!record) throw new Error('no hand deployment of Inspection Scheduler 3.4.3: S-22.5 did not run on this store');
+    if (!record) {
+      demo.missing('no hand deployment of Inspection Scheduler 3.4.3 on this store (S-22.5)');
+      await demo.open(`records/change-request/${ROTATE_ID}`, 'hugo');
+      return;
+    }
     await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'hugo');
     await demo.see('Add evidence');
     await demo.act('Hugo links the deployment log as evidence', async () => {
@@ -852,7 +924,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.30 Withdraw a change', async ({ demo }) => {
     const change = await changeByTitle(CREW_CHANGE);
-    if (!change) throw new Error(`no change "${CREW_CHANGE}": S-05.3 did not run on this store`);
+    if (!change) {
+      demo.missing(`no change "${CREW_CHANGE}" on this store (S-05.3)`);
+      await demo.open('changes', 'hugo');
+      return;
+    }
     await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'hugo');
     await demo.see('Withdraw');
     await demo.act(`Hugo withdraws "${CREW_CHANGE}" and the draft of S-22.29`, async () => {
@@ -866,8 +942,8 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
         answerShows: ['Withdrawn. 1 waiting approval is canceled.'],
       });
       const draft = await changeByTitle(REMINDER_CHANGE);
-      if (!draft) throw new Error(`no draft change "${REMINDER_CHANGE}" to withdraw (S-22.29)`);
-      {
+      if (!draft) demo.missing(`no draft change "${REMINDER_CHANGE}" to withdraw on this store (S-22.29)`);
+      else {
         await demo.open(`records/change-request/${String(draft.changeRequestId).toLowerCase()}`);
         await demo.sheet({
           open: { text: 'Withdraw', scope: 'main' },
@@ -884,7 +960,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   step('S-22.31 Change a target, retire one and return it', async ({ demo }) => {
     const training = await targetByName(TARGET);
     const people = await targetByName(PEOPLE_TEST);
-    if (!training || !people) throw new Error(`no target ${TARGET} or ${PEOPLE_TEST}`);
+    if (!training || !people) {
+      demo.missing(`no target ${!training ? `${TARGET} (S-22.9)` : PEOPLE_TEST} on this store`);
+      await demo.open('places', 'owen');
+      return;
+    }
     await demo.open(`places/${String(training.deploymentTargetId).toLowerCase()}`, 'owen');
     await demo.see('Change the target');
     await demo.act(`Owen changes the change path of ${TARGET}, then retires ${PEOPLE_TEST} and returns it to service`, async () => {
@@ -919,6 +999,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.32 Change a pipeline map', async ({ demo }) => {
     await demo.open('places?view=pipelines', 'owen');
+    if (!(await pipelineNamed('Inspection Scheduler to training'))) {
+      demo.missing('no pipeline "Inspection Scheduler to training" on this store (S-22.9)');
+      return;
+    }
     await demo.see('Inspection Scheduler to training');
     await demo.act('Owen adds Route Planner to the training pipeline', async () => {
       demo.writes('map_pipeline@pages/deployments-places/sheets#MapPipelineSheet');
@@ -942,7 +1026,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.33 Confirm, change and add inside the new location', async ({ demo }) => {
     const location = await locationByName(LOCATION);
-    if (!location) throw new Error(`no location ${LOCATION}: S-22.10 did not run on this store`);
+    if (!location) {
+      demo.missing(`no location ${LOCATION} on this store (S-22.10)`);
+      await demo.open('data/locations', 'hana');
+      return;
+    }
     await demo.open(`records/data-location/${String(location.dataLocationId).toLowerCase()}`, 'hana');
     await demo.see('Confirm it is still there');
     await demo.act(`Hana confirms ${LOCATION} is still there, changes its link and adds a list inside it`, async () => {
@@ -997,7 +1085,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.35 Change and end the mapping, then retire the location', async ({ demo }) => {
     const location = await locationByName(LOCATION);
-    if (!location) throw new Error(`no location ${LOCATION}: S-22.10 did not run on this store`);
+    if (!location) {
+      demo.missing(`no location ${LOCATION} on this store (S-22.10)`);
+      await demo.open('data/locations', 'hana');
+      return;
+    }
     await demo.open(`records/data-location/${String(location.dataLocationId).toLowerCase()}`, 'hana');
     await demo.see('Field operations / Safety findings');
     await demo.act(`Hana changes the mapping at ${LOCATION}, ends it, and retires ${CHECKLISTS}`, async () => {
@@ -1027,7 +1119,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       // The record lists open mappings only, so once the mapping ends the page says so in place of it.
       await demo.see('The product lists open mappings only, and this one has ended or was withdrawn.');
       const inside = await locationByName(CHECKLISTS);
-      if (!inside) throw new Error(`no location ${CHECKLISTS}: S-22.33 did not run on this store`);
+      if (!inside) {
+        demo.missing(`no location ${CHECKLISTS} on this store (S-22.33)`);
+        return;
+      }
       await demo.open(`records/data-location/${String(inside.dataLocationId).toLowerCase()}`);
       await demo.sheet({
         open: { text: 'Retire', scope: 'main' },
@@ -1042,7 +1137,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.36 Withdraw the risk acceptance', async ({ demo }) => {
     const risk = await decisionByStatement('nadia', RISK);
-    if (!risk) throw new Error('no risk acceptance on Contractor Portal: S-22.13 did not run on this store');
+    if (!risk) {
+      demo.missing('no risk acceptance on Contractor Portal on this store (S-22.13)');
+      await demo.open('decisions', 'nadia');
+      return;
+    }
     await demo.open(`records/decision/${String(risk.decision.decisionId).toLowerCase()}`, 'nadia');
     await demo.see('Withdraw');
     await demo.act('Nadia withdraws her risk acceptance on Contractor Portal', async () => {
@@ -1062,7 +1161,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   step('S-22.37 Edit, retire and bring back the new portfolio', async ({ demo }) => {
     const all = await apiAll<any>('owen', 'list_portfolios', {});
     const depot = all.find(p => p.name === PORTFOLIO);
-    if (!depot) throw new Error(`no portfolio ${PORTFOLIO}: S-22.12 did not run on this store`);
+    if (!depot) {
+      demo.missing(`no portfolio ${PORTFOLIO} on this store (S-22.12)`);
+      await demo.open('overview', 'mateo');
+      return;
+    }
     const id = String(depot.portfolioId).toLowerCase();
     await demo.open(`portfolios/${id}`, 'mateo');
     await demo.see(PORTFOLIO);
@@ -1096,7 +1199,11 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.38 Answer the tier questions on the new request', async ({ demo }) => {
     const request = await intakeByTitle('owen', CANTEEN);
-    if (!request) throw new Error(`no request "${CANTEEN}": S-22.17 did not run on this store`);
+    if (!request) {
+      demo.missing(`no request "${CANTEEN}" on this store (S-22.17)`);
+      await demo.open('intake', 'owen');
+      return;
+    }
     await demo.open(`records/intake-request/${String(request.intakeRequestId).toLowerCase()}`, 'owen');
     await demo.see('Answer the tier questions', { scope: 'main', what: 'the draft request offers "Answer the tier questions"' });
     await demo.act(`Owen answers the tier questions of "${CANTEEN}"`, async () => {

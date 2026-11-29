@@ -173,6 +173,24 @@
           },
           "description": "Owners who are disabled, deleted or leaving."
         },
+        "movedApprovals": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/approvalMove"
+          },
+          "description": "The open requests of the owners found disabled, deleted or past a confirmed leave date that nobody they asked can answer, asked again of someone who can. With validateOnly, or for an AI client's run, the ones that would move: only a person's run moves them."
+        },
+        "notMovedApprovals": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/approvalMove"
+          },
+          "description": "The open requests of those owners that nobody else can answer now. They stay open."
+        },
+        "approvalsMoved": {
+          "type": "boolean",
+          "description": "True when this run moved requests; false for a check (validateOnly), an AI client's run, or a run with nothing to move."
+        },
         "more": {
           "type": "boolean",
           "description": "True when more pages remain."
@@ -185,7 +203,10 @@
         "gapCheckRunId",
         "principalsChecked",
         "findings",
-        "more"
+        "more",
+        "movedApprovals",
+        "notMovedApprovals",
+        "approvalsMoved"
       ],
       "unevaluatedProperties": false
     }
@@ -240,7 +261,10 @@
             ]
           }
         ],
-        "more": false
+        "more": false,
+        "movedApprovals": [],
+        "notMovedApprovals": [],
+        "approvalsMoved": false
       },
       "asOf": "2026-11-22T09:00:00Z",
       "configurationSetVersion": 3,

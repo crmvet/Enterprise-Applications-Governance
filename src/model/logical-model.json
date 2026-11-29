@@ -470,6 +470,29 @@
         "source": "document 20, section 2.4"
       },
       {
+        "key": "authorization-fact-source-kind",
+        "name": "Authorization fact source kind",
+        "values": [
+          "itsm step",
+          "attestation"
+        ],
+        "usedBy": "O20 Authorization Source Kind; OP-14",
+        "status": "proposal",
+        "source": "document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)"
+      },
+      {
+        "key": "authorization-state",
+        "name": "Authorization state",
+        "values": [
+          "authorized",
+          "not authorized",
+          "cancelled"
+        ],
+        "usedBy": "O20 Authorization State; OP-14",
+        "status": "proposal",
+        "source": "document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)"
+      },
+      {
         "key": "finding-kind",
         "name": "Finding kind",
         "values": [
@@ -6702,6 +6725,26 @@
           "description": "The planned leave date, when a leave is recorded or read from Entra (document 23, P08)"
         },
         {
+          "name": "Leave Reported By",
+          "type": "ref",
+          "required": "N",
+          "ref": "PR",
+          "target": "O05",
+          "status": "proposal",
+          "source": "document 25, B25-26; proposal of the engine runtime",
+          "description": "Who recorded Leaves On, as the engine wrote it on record_owner_leave. Empty on a row an earlier build or the seed wrote, which reads as confirmed"
+        },
+        {
+          "name": "Leave Confirmed By",
+          "type": "ref",
+          "required": "N",
+          "ref": "PR",
+          "target": "O05",
+          "status": "proposal",
+          "source": "document 25, B25-26; proposal of the engine runtime",
+          "description": "The person who recorded or confirmed the leave date: the leaving person or a platform admin, as a person. Written by the engine. Only a confirmed leave date stops the person from acting; a leave another owner or an AI client reports waits for it"
+        },
+        {
           "name": "Is Erased",
           "type": "bool",
           "required": "Y",
@@ -6721,7 +6764,24 @@
       "toolIds": [
         "Entra Object Id"
       ],
-      "relationships": []
+      "relationships": [
+        {
+          "id": "RX32",
+          "column": "Leave Reported By",
+          "target": "O05",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. Self. A proposal of wave 5 (document 25, B25-26)"
+        },
+        {
+          "id": "RX33",
+          "column": "Leave Confirmed By",
+          "target": "O05",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. Self. A proposal of wave 5 (document 25, B25-26)"
+        }
+      ]
     },
     {
       "id": "O06",
@@ -8009,6 +8069,24 @@
           "type": "bool",
           "required": "Y",
           "description": "Computed by the engine when the outcome is written: yes only for an approved outcome from a person who holds the required role and passes the separation rules (C40, document 21; 28, issue 5)"
+        },
+        {
+          "name": "Asked Principals Json",
+          "type": "json",
+          "required": "N",
+          "status": "proposal",
+          "source": "document 25, B25-26; proposal of the engine runtime",
+          "description": "Who the engine asked when it created the request, as Entra object IDs only: the person a by-name request asks; for an owner role, its main holders who can act, else its deputies who can act; empty for a product role, whose holders Entra decides. Written once by the engine at create and never changed. A request without it reads as asking today's main holders, else the deputies"
+        },
+        {
+          "name": "Moved From",
+          "type": "ref",
+          "required": "N",
+          "ref": "OPS",
+          "target": "O10",
+          "status": "proposal",
+          "source": "document 25, B25-26; proposal of the engine runtime",
+          "description": "The request this one was asked again from, because nobody that request asked can act any more (document 23, P08 step 3). Written once by the engine at create"
         }
       ],
       "keys": [
@@ -8072,6 +8150,14 @@
           "target": "O05",
           "cardinality": "0..1 to 0..n",
           "delete": "Restrict"
+        },
+        {
+          "id": "RX31",
+          "column": "Moved From",
+          "target": "O10",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. Self. A proposal of wave 5 (document 25, B25-26)"
         },
         {
           "id": "R74d",
@@ -8197,7 +8283,7 @@
           "type": "meaning",
           "meaning": "change-management-mode",
           "required": "Y",
-          "description": "Built in or linked, copied from the setting when the request was created (D-08)"
+          "description": "Built in or linked: the most specific change-management-mode row on the portfolio path of its application, copied when the request was created and never changed after (D-08; 28 Q2; document 25, B25-26)"
         },
         {
           "name": "External Change Number",
@@ -8722,7 +8808,7 @@
           "type": "text",
           "length": 200,
           "required": "Y",
-          "description": "The sender's run and stage identifier. Unique. A retry with the same key returns the existing record (I-189). Engine-generated for records entered by a person"
+          "description": "The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns the existing record (I-189); the same key from another caller is a conflict. Engine-generated for records entered by a person"
         },
         {
           "name": "Corrects Record",
@@ -9534,7 +9620,8 @@
       "source": "document 22, section 4.4",
       "notes": [
         "A link from a record to proof held elsewhere. Class A. Never deleted.",
-        "A wrong evidence link is never removed. A new evidence link with Evidence Level \"not read\" and a reason sits next to it."
+        "A wrong evidence link is never removed. A new evidence link with Evidence Level \"not read\" and a reason sits next to it.",
+        "An authorization fact (wave 5, document 25, B25-26) is an Evidence Link on a change request in linked mode with link kind itsm-authorization and the three Authorization columns set. The engine writes it only through the change authorization record step (record_change_authorization), never from another write, and OP-14 reads every such row of the change."
       ],
       "columnSets": [
         "common",
@@ -9638,6 +9725,32 @@
           "type": "hash",
           "required": "N",
           "description": "A hash of the evidence file, when available"
+        },
+        {
+          "name": "Authorization Source Kind",
+          "type": "meaning",
+          "meaning": "authorization-fact-source-kind",
+          "required": "C",
+          "status": "proposal",
+          "source": "document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)",
+          "description": "Set only on an authorization fact of a change request in linked mode (link kind itsm-authorization): itsm step when the change tool's step reported it, attestation when a person who holds an attester role attested it on the change page. Written once, with the next two columns, only by the engine's change authorization write; the guard refuses any other writer"
+        },
+        {
+          "name": "Authorization State",
+          "type": "meaning",
+          "meaning": "authorization-state",
+          "required": "C",
+          "status": "proposal",
+          "source": "document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)",
+          "description": "Set with Authorization Source Kind: authorized, not authorized or canceled, as the change tool or the attester reports it. A later fact never edits an earlier one: the latest counting fact by Reported On decides (OP-14)"
+        },
+        {
+          "name": "Reported On",
+          "type": "datetime",
+          "required": "C",
+          "status": "proposal",
+          "source": "document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)",
+          "description": "Set with Authorization Source Kind: when the change tool or the attester says the state held. A fact dated after the moment it is read never authorizes (OP-14)"
         }
       ],
       "keys": [],
@@ -10364,7 +10477,7 @@
           "length": 200,
           "required": "N",
           "new": true,
-          "description": "The caller's idempotency key for a write call. Unique together with Operation when set. A replay with the same key and hash returns the first result (document 25)"
+          "description": "The caller's idempotency key for a write call. Unique together with Operation when set. A replay from the same caller with the same key and hash returns the first result; a key another caller recorded first is kept in this caller's own form (document 25)"
         },
         {
           "name": "Request Hash",

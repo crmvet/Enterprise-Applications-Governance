@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "run_owner_check input",
-  "description": "The on-demand owner check. It runs live as the signed-in admin: the server reads, from Microsoft Graph, the account state and leave date of every principal with an active owner assignment. Disabled, deleted or leaving owners become findings, and the engine opens an owner check review for each affected application. No unattended job. Long runs come back in pages.",
+  "description": "The on-demand owner check. It runs live as the signed-in admin: the server reads, from Microsoft Graph, the account state and leave date of every principal with an active owner assignment. Disabled, deleted or leaving owners become findings, and the engine opens an owner check review for each affected application. No unattended job. Long runs come back in pages. A person's run also asks again, of someone who can answer, each open approval request of the owners it finds disabled, deleted or past a confirmed leave date that asks only people who can no longer answer; a consent and a product role request never move, and a check and an AI client's run say what would move.",
   "x-tool": "run_owner_check",
   "type": "object",
   "properties": {

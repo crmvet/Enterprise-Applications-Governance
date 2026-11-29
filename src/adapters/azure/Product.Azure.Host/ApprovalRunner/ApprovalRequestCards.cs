@@ -96,7 +96,7 @@ internal sealed class ApprovalRequestCards
             ("decisionId", JsonTreeNode.FromString(decision.Id)),
             ("title", JsonTreeNode.FromString(Title(consultation ? "Consultation" : "Approval requested", typeLabel, subject))),
             ("delivery", JsonTreeNode.FromString(_linkOnly ? LinkOnlyDelivery : CardDelivery)),
-            ("detailsMarkdown", JsonTreeNode.FromString(Details(decision, typeLabel, subject, typedReason, consultation, requested, expires, _linkOnly))),
+            ("detailsMarkdown", JsonTreeNode.FromString(Details(decision, typeLabel, subject, typedReason, consultation, requested, expires, _linkOnly, AskedAgain(record)))),
             ("recordUrl", _recordUrlBase == null ? JsonTreeNode.Null : JsonTreeNode.FromString(_recordUrlBase + "/decision/" + Uri.EscapeDataString(decision.Id))),
             ("requestedOn", requested.HasValue ? Js.Utc(requested.Value) : JsonTreeNode.Null),
             ("expiresOn", expires.HasValue ? Js.Utc(expires.Value) : JsonTreeNode.Null),
@@ -110,12 +110,14 @@ internal sealed class ApprovalRequestCards
     // ---- Who to ask (document 26, AN-04) ----
 
     // A person asked by name (O10 Asked Principal: a proposed owner, or a portfolio's Accountable Principal; document 25,
-    // B25-14): that person only, when they are an askable user.
-    // An owner role: the current holders in Owner Assignment for the decision's application, users only (a Principal
-    // Reference that records another kind, or an erased one, is left out), and not those whose approval already counts
-    // for the same requirement of this decision: the engine counts one person once per requirement, so a rule that needs
-    // two answers asks the others for the second. A product role: the Entra groups bound to it in the configuration in
-    // force; the runner lists their members and keeps users only.
+    // B25-14): that person only, when they are an askable user who can still act.
+    // An owner role: the people the engine recorded it asked (O10 Asked Principals Json), less anyone who can no longer
+    // act (document 23, P08 step 2), users only (a Principal Reference that records another kind, or an erased one, is
+    // left out), and not those whose approval already counts for the same requirement of this decision: the engine
+    // counts one person once per requirement, so a rule that needs two answers asks the others for the second. A record
+    // an earlier build made names no asked set, so its card asks the current holders in Owner Assignment for the
+    // decision's application who can act, else its deputies who can act. A product role: the Entra groups bound to it in
+    // the configuration in force; the runner lists their members and keeps users only.
     private JsonTreeNode Ask(StoredRow record, StoredRow decision, DateTime nowUtc)
     {
         string? ownerRole = record.Text("requiredOwnerRole");
@@ -125,7 +127,7 @@ internal sealed class ApprovalRequestCards
         var groups = new List<string>();
         if (asked != null)
         {
-            if (IsAskableUser(asked))
+            if (IsAskableUser(asked) && (role != null || !CannotAct(_records, asked, nowUtc)))
             {
                 principals.Add(asked);
             }
@@ -139,21 +141,11 @@ internal sealed class ApprovalRequestCards
 
         if (ownerRole != null)
         {
-            string? application = ApplicationOf(_records, decision);
-            if (application != null)
+            foreach (string principal in OwnerRolePeople(record, decision, ownerRole, nowUtc))
             {
-                HashSet<string> counted = CountedResponders(record, decision);
-                List<StoredRow> current = CurrentAssignments(_records, application, ownerRole, nowUtc)
-                    .Where(a => a.Text("principal") is not string principal || !counted.Contains(principal))
-                    .ToList();
-                List<StoredRow> holders = current.Where(a => !a.Flag("isDeputy")).ToList();
-                foreach (StoredRow assignment in holders.Count > 0 ? holders : current)
+                if (IsAskableUser(principal) && !principals.Contains(principal, StringComparer.OrdinalIgnoreCase))
                 {
-                    string? principal = assignment.Text("principal");
-                    if (principal != null && IsAskableUser(principal) && !principals.Contains(principal, StringComparer.OrdinalIgnoreCase))
-                    {
-                        principals.Add(principal);
-                    }
+                    principals.Add(principal);
                 }
             }
         }
@@ -195,6 +187,153 @@ internal sealed class ApprovalRequestCards
         }
 
         return counted;
+    }
+
+    // The people an owner role card asks (document 23, P08 step 2; document 25, B25-26): the stored asked set less anyone
+    // who can no longer act and anyone whose approval already counts. When everyone asked who can act already counts (a
+    // rule that needs two answers from one holder, say), or the record names no asked set (an earlier build made it), the
+    // card asks as before: the current holders who can act and do not count yet, else the deputies who can act. When
+    // nobody it asked can act, the card asks nobody: the claim's refresh has the engine move such a request before any
+    // card, and a request nobody else can answer stays open on the decision page.
+    private IReadOnlyList<string> OwnerRolePeople(StoredRow record, StoredRow decision, string ownerRole, DateTime nowUtc)
+    {
+        HashSet<string> counted = CountedResponders(record, decision);
+        IReadOnlyList<string> stored = StoredAsked(record);
+        if (stored.Count > 0)
+        {
+            List<string> acting = stored.Where(p => !CannotAct(_records, p, nowUtc)).ToList();
+            if (acting.Count == 0)
+            {
+                return acting;
+            }
+
+            List<string> open = acting.Where(p => !counted.Contains(p)).ToList();
+            if (open.Count > 0)
+            {
+                return open;
+            }
+        }
+
+        string? application = ApplicationOf(_records, decision);
+        if (application == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        List<StoredRow> current = CurrentAssignments(_records, application, ownerRole, nowUtc)
+            .Where(a => a.Text("principal") is string principal && !counted.Contains(principal) && !CannotAct(_records, principal, nowUtc))
+            .ToList();
+        List<StoredRow> holders = current.Where(a => !a.Flag("isDeputy")).ToList();
+        return (holders.Count > 0 ? holders : current).Select(a => a.Text("principal")!).ToList();
+    }
+
+    // O10 Asked Principals Json: the Entra object IDs the engine asked when it opened the record. Empty for a record an
+    // earlier build made.
+    private static IReadOnlyList<string> StoredAsked(StoredRow record)
+    {
+        JsonTreeNode? stored = record.Column("askedPrincipalsJson");
+        return stored == null || stored.Kind != JsonTreeKind.Array
+            ? Array.Empty<string>()
+            : stored.Items.Where(i => i.Kind == JsonTreeKind.String && i.GetString().Length > 0).Select(i => i.GetString()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
+    /// True when the person can no longer act on the day of <paramref name="onUtc"/> (document 23, P08 step 2; document 25,
+    /// B25-26): erased, disabled or deleted in the directory, or on or after a confirmed leave date, as their Principal
+    /// Reference records it. It is the engine's own rule (PrincipalFacts), so the card and the outcome route judge a person
+    /// as the engine does. A leave that is only reported, not confirmed, counts for nothing, and a person with no Principal
+    /// Reference can act.
+    /// </summary>
+    public static bool CannotAct(IRecordReader records, string objectId, DateTime onUtc)
+    {
+        if (records == null)
+        {
+            throw new ArgumentNullException(nameof(records));
+        }
+
+        if (string.IsNullOrEmpty(objectId))
+        {
+            return false;
+        }
+
+        StoredRow? reference = Reference(records, objectId);
+        string day = onUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return reference != null && Product.Engine.Core.Operations.PrincipalFacts.FromRow(objectId, reference.Columns).CannotAct(day);
+    }
+
+    // The Principal Reference of an Entra object ID, as stored or in lower or upper case, as the engine reads it.
+    private static StoredRow? Reference(IRecordReader records, string objectId)
+    {
+        foreach (string spelling in new[] { objectId, objectId.ToLowerInvariant(), objectId.ToUpperInvariant() }.Distinct(StringComparer.Ordinal))
+        {
+            StoredRow? row = records.Query(RowQuery.For("principal-reference").Where("entraObjectId", spelling)).FirstOrDefault();
+            if (row != null)
+            {
+                return row;
+            }
+        }
+
+        return null;
+    }
+
+    // How many people the request this one was asked again for had asked (O10 Moved From; document 23, P08 step 3): zero
+    // when the record is not a move.
+    private int AskedAgain(StoredRow record)
+    {
+        string? from = record.Text("movedFrom");
+        if (from == null)
+        {
+            return 0;
+        }
+
+        StoredRow? earlier = _records.Get("approval-record", from);
+        int asked = earlier == null ? 0 : earlier.Text("askedPrincipal") != null ? 1 : StoredAsked(earlier).Count;
+        return Math.Max(1, asked);
+    }
+
+    /// <summary>
+    /// The request a moved request was asked again as (O10 Moved From; document 23, P08 step 3), followed while that one
+    /// moved too, so the answer is the request to answer now. Null when nobody moved it.
+    /// </summary>
+    public static string? MovedTo(IRecordReader records, StoredRow record)
+    {
+        if (records == null)
+        {
+            throw new ArgumentNullException(nameof(records));
+        }
+
+        if (record == null)
+        {
+            throw new ArgumentNullException(nameof(record));
+        }
+
+        string? decision = record.Text("decision");
+        if (decision == null)
+        {
+            return null;
+        }
+
+        string? found = null;
+        string current = record.Id;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { current };
+        while (true)
+        {
+            StoredRow? next = records.Query(RowQuery.For("approval-record").Where("decision", decision).Where("movedFrom", current))
+                .OrderBy(r => string.Equals(r.Text("outcomeMeaning"), "pending", StringComparison.Ordinal) ? 0 : 1)
+                .ThenBy(r => r.Id, StringComparer.Ordinal)
+                .FirstOrDefault();
+            if (next == null || !seen.Add(next.Id))
+            {
+                return found;
+            }
+
+            found = next.Id;
+            current = next.Id;
+            if (!string.Equals(next.Text("outcomeMeaning"), "cancelled", StringComparison.Ordinal))
+            {
+                return found;
+            }
+        }
     }
 
     private bool IsAskableUser(string objectId)
@@ -309,7 +448,10 @@ internal sealed class ApprovalRequestCards
         return text.Length <= MaxTitle ? text : text.Substring(0, MaxTitle - 3) + "...";
     }
 
-    private static string Details(StoredRow decision, string typeLabel, string subject, bool typedReason, bool consultation, DateTime? requested, DateTime? expires, bool linkOnly = false)
+    // askedAgain: how many people the request this one replaces had asked, when the engine asked it again of someone who
+    // can answer (zero for any other request). The card says so in fixed words, never the date or the cause (document
+    // 24, B24-14).
+    private static string Details(StoredRow decision, string typeLabel, string subject, bool typedReason, bool consultation, DateTime? requested, DateTime? expires, bool linkOnly = false, int askedAgain = 0)
     {
         var text = new StringBuilder();
         text.Append("**Decision type:** ").Append(Markdown(typeLabel, 200)).Append("  \n");
@@ -336,6 +478,13 @@ internal sealed class ApprovalRequestCards
         if (decision.Flag("isAiCreated"))
         {
             text.Append("An AI client drafted this decision for a person. Read it before you answer.\n\n");
+        }
+
+        if (askedAgain > 0)
+        {
+            text.Append(askedAgain == 1
+                ? "This request is asked again, because the person first asked can no longer answer it.\n\n"
+                : "This request is asked again, because the people first asked can no longer answer it.\n\n");
         }
 
         if (consultation)

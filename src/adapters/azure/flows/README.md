@@ -34,10 +34,10 @@ Workload Grant for the `approval-writer` role in the configuration in force.
 
 | Step | Flow | Call |
 |---|---|---|
-| 1. Claim | Parent, every five minutes | `POST /engine/v1/approval-runner/claims` with `{"max": 10, "leaseSeconds": 900}`. Before it leases anything, the product has the engine expire the requests past their Expires On, open their restarts and cancel what settled decisions still hold open, as the runner. The answer lists each leased request: the Approval Record and Decision IDs, a claim ID, the card's title and Markdown details (text a person or an AI client wrote is escaped), an https record link, Requested On and Expires On, whether a typed reason is required, whether it is a consultation, the channel, who to ask, and the configuration keys to answer with |
+| 1. Claim | Parent, every five minutes | `POST /engine/v1/approval-runner/claims` with `{"max": 10, "leaseSeconds": 900}`. Before it leases anything, the product has the engine expire the requests past their Expires On, open their restarts, cancel what settled decisions still hold open, and move a request whose asked people can no longer answer to someone who can, as the runner. The answer lists each leased request: the Approval Record and Decision IDs, a claim ID, the card's title and Markdown details (text a person or an AI client wrote is escaped), an https record link, Requested On and Expires On, whether a typed reason is required, whether it is a consultation, the channel, who to ask, and the configuration keys to answer with |
 | 2. Start the child | Parent | One child run per request, up to five at a time |
 | 3a. Link only? | Child | With step-up sign-in on (`Product:WebApp:StepUp`), the claim says `"delivery": "link-only"`, on the claim and on every item. The child then sends each person an email (Office 365 Outlook, **Send an email (V2)**) whose subject is the product's title and whose body holds only fixed words and the record link, reports it as sent with the card reference `link-only:<recordId>`, and stops. It creates no approval and waits for nothing: the person answers on the product's decision page, where the fresh sign-in is checked (D-38). A failed email gives the request back (`send-failed`). With step-up off the claim says `"delivery": "card"` and the steps below run |
-| 3. Resolve who to ask | Child | For an owner role, the current holders the product lists (users only). For a product role, the members of each Entra group bound to it, through the Office 365 Groups connector, keeping only members whose type is `#microsoft.graph.user`. No one to ask: the child gives the request back (`release`, reason `no-approvers`) |
+| 3. Resolve who to ask | Child | For an owner role, the people the product lists (users only): those the engine asked when it opened the request, less anyone who can no longer answer. For a product role, the members of each Entra group bound to it, through the Office 365 Groups connector, keeping only members whose type is `#microsoft.graph.user`. No one to ask: the child gives the request back (`release`, reason `no-approvers`) |
 | 4. Send the card | Child | Approvals, **Create an approval**, type Basic (first to respond), assigned to the resolved users by object ID, reassignment off, with the product's title, details and record link |
 | 5. Report it | Child | `POST /engine/v1/approval-runner/items/{id}/sent` with the claim ID, the approval's name as the card reference and the run's link. The child then answers the parent, so the parent's run ends |
 | 6. Wait | Child, in parallel with step 5 | Approvals, **Wait for an approval**, at most 27 days |
@@ -75,6 +75,25 @@ answer, and a later answer to the same record is refused.
   the same requirement; that answer does not count, and the engine asks again.
 - When the decision is accepted or rejected, the engine cancels the records still pending, and their cards reach
   nothing (below).
+
+### When the person asked can no longer answer
+
+When an owner can no longer act (their confirmed leave date has come, or their account is disabled or deleted), the
+engine cancels each open request that asks only people who cannot act and asks it again of the deputy or another holder
+who can (document 23, P08). It does so when a leave is recorded or confirmed, in the owner check, in the daily due-state
+refresh, and in the claim's own refresh, before any card goes out. A consent is never moved, nor a product role request,
+nor a request nobody else can answer.
+
+- One commit cancels the old request and opens the new one, so the old request's outbox row settles as `cancelled` and
+  the new request gets its own pending row. The claim's `refresh` counts the new requests as `movedRecords` (they are
+  also counted in `cancelledRecords` and `openedRecords`).
+- The new card's details say, in fixed words, that the request is asked again because the person first asked can no
+  longer answer it. They never give a date or a cause.
+- For an owner role or a request by name, the product leaves out of the card anyone who can no longer answer, and an
+  answer relayed from such a person is recorded as from someone who does not hold the role: it never counts, and the
+  engine asks again.
+- The first card cannot be withdrawn (below). An answer to it is a 409 whose message names the request opened in its
+  place. The child does not give the request back for a 409.
 
 ### Pull, not push
 
@@ -206,14 +225,15 @@ So: create one flow group in the approvals environment, assign it one Process li
   so the child starts waiting right after it creates the card, in parallel with its sent report.
 - **No cancel from the product.** The engine expires and cancels records itself, but the Approvals connector lists no
   action that cancels an open approval ([its actions](https://learn.microsoft.com/connectors/approvals/#actions)). A
-  card for an expired or cancelled record can still be answered; the product then answers 409 and records nothing.
+  card for an expired or cancelled record can still be answered; the product then answers 409 and records nothing. For
+  a request the engine moved to someone who can answer it, the 409 names the new request.
 - **Expiry needs the poll.** The engine writes expired during a claim, so while the parent flow is off no record is
   written as expired (every read still judges a pending record past its Expires On as expired), and no restart goes
   out until the polls resume.
 - **Reassignment is off**, so only the people asked can answer. A person who answers without holding the role is
   recorded as not holding it, and the answer does not count. For an owner role the product checks the application's
-  Owner Assignments itself, whatever the flow reports, and it refuses an answer whose responder is the runner's own
-  identity or any other workload.
+  Owner Assignments itself, whatever the flow reports, and for an owner role or a request by name it also checks that
+  the responder can still act. It refuses an answer whose responder is the runner's own identity or any other workload.
 
 ## Not verified yet
 

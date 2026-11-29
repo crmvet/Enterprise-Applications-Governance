@@ -51,6 +51,7 @@
             "portfolio",
             "suggestedTier",
             "triageDecision",
+            "sentBack",
             "decisions",
             "isAiCreated",
             "performedBy",
@@ -325,6 +326,10 @@
                   "type": "null"
                 }
               ]
+            },
+            "sentBack": {
+              "$ref": "../common.schema.json#/$defs/sentBack",
+              "description": "When a rejection sent the request back to its draft: who rejected its triage decision and why. Null otherwise."
             },
             "decisions": {
               "type": "array",
@@ -683,6 +688,7 @@
               "pending": 1
             }
           },
+          "sentBack": null,
           "decisions": [
             {
               "decisionId": "60000000-0000-4000-8000-000000000013",

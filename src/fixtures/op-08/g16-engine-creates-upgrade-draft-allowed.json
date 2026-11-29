@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "g16-engine-creates-upgrade-draft-allowed",
+  "description": "The engine creates the upgrade draft itself, as a new draft, with the draft reason upgrade that only the upgrade-configuration command sets (document 21, section 4.9; document 26, B26-23). Allowed: no person instructs it, and configuration admins submit and accept it like any draft.",
+  "ruleIds": [
+    "G-16"
+  ],
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "00000000-0000-0000-0000-00000000e000",
+      "principalKind": "managed-identity",
+      "actorKind": "engine",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "configuration-draft",
+    "operation": "create",
+    "after": {
+      "changeJson": {
+        "schemaVersion": "1.0",
+        "manifest": {
+          "kind": "patch",
+          "baseVersionNumber": 4,
+          "summary": "Upgrade to the shipped presets: 0 updates and 1 addition."
+        },
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "tool/defender",
+            "values": {
+              "label": "Microsoft Defender"
+            }
+          }
+        ]
+      },
+      "proposalRationale": "The engine proposes this upgrade to the presets the release ships.",
+      "configurationSet": "working-set",
+      "draftStatus": "draft",
+      "baseVersionNumber": 4,
+      "instructedBy": "00000000-0000-0000-0000-00000000e000"
+    },
+    "draftReason": "upgrade"
+  },
+  "expected": {
+    "outcome": "allowed",
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

@@ -7,10 +7,12 @@ using Product.Engine.Configuration.Activation;
 using Product.Engine.Configuration.Composition;
 using Product.Engine.Configuration.Drafts;
 using Product.Engine.Configuration.Json;
+using Product.Engine.Configuration.Model;
 using Product.Engine.Configuration.Patches;
 using Product.Engine.Configuration.Presets;
 using Product.Engine.Configuration.Schema;
 using Product.Engine.Configuration.Snapshots;
+using Product.Engine.Configuration.Upgrades;
 using Product.Engine.Configuration.Validation;
 using Product.Engine.Core;
 using Product.Engine.Core.Canonical;
@@ -164,6 +166,8 @@ public sealed class FixtureRunner
                     return RunActivate(name, fixture!, caseName!);
                 case "bootstrap":
                     return RunBootstrap(name, fixture!, caseName!);
+                case "upgrade":
+                    return RunUpgrade(name, fixture!, caseName!);
                 case "proposal-right":
                     return RunEvaluation(name, fixture!, caseName!, operation, ProposalRight, guard: false);
                 case "approval-answer":
@@ -333,14 +337,99 @@ public sealed class FixtureRunner
         JsonTreeNode snapshot = JsonNodes.Get(fixture, "snapshot")!;
         JsonTreeNode input = JsonNodes.Get(fixture, "input") ?? JsonNodes.EmptyObject;
         string noHash = CanonicalHash.ComputeContentHash(JsonTreeNode.Null);
+        JsonTreeNode? binding = JsonNodes.Get(input, "clientBinding");
         var request = new BootstrapRequest(
             JsonNodes.GetString(input, "presetKey")!,
             StringList(JsonNodes.Get(input, "overlays")),
             JsonNodes.Get(input, "noVersionExists")?.Kind == JsonTreeKind.True,
-            JsonNodes.Get(input, "hasInstallRights")?.Kind == JsonTreeKind.True);
+            JsonNodes.Get(input, "hasInstallRights")?.Kind == JsonTreeKind.True,
+            Principals(JsonNodes.Get(fixture, "facts")),
+            clientBinding: binding == null ? null : ConfigurationPatch.FromOperations(binding, PatchKind.ClientBinding, caseName + " input.clientBinding"));
         EvaluationContext context = BuildContext(JsonNodes.Get(fixture, "context")!, snapshot, noHash, caseName);
         ActivationOutcome outcome = _activator.Bootstrap(context, request);
         return Judge(name, "bootstrap", fixture, snapshot, caseName, outcome.Outcome, outcome.ToJson(), noHash, ActivationReasons(outcome));
+    }
+
+    // The upgrade planner (document 21, section 4.9; B21-12): no version is in force for the case itself
+    // ("snapshot": { "none": true }); input.oldSeed, input.newSeed and input.workingSet are the three bundles the planner
+    // compares, each given as a seed source (SeedBundle), and input.baseVersionNumber the version in force. The outcome is
+    // planned when the plan proposes a change, unchanged when it proposes none. The payload is the plan, with the upgrade
+    // draft's patch document under "patch".
+    private FixtureResult RunUpgrade(string name, JsonTreeNode fixture, string caseName)
+    {
+        JsonTreeNode snapshot = JsonNodes.Get(fixture, "snapshot")!;
+        JsonTreeNode input = JsonNodes.Get(fixture, "input") ?? JsonNodes.EmptyObject;
+        string noHash = CanonicalHash.ComputeContentHash(JsonTreeNode.Null);
+        JsonTreeNode? oldNode = JsonNodes.Get(input, "oldSeed");
+        JsonTreeNode? oldSeed = oldNode == null || JsonNodes.Get(oldNode, "none") != null ? null : SeedBundle(oldNode, caseName, "input.oldSeed");
+        JsonTreeNode newSeed = SeedBundle(JsonNodes.Get(input, "newSeed")!, caseName, "input.newSeed");
+        JsonTreeNode workingSet = SeedBundle(JsonNodes.Get(input, "workingSet")!, caseName, "input.workingSet");
+        UpgradePlan plan = UpgradePlanner.Plan(oldSeed, newSeed, workingSet, TryGetInt(input, "baseVersionNumber") ?? 1);
+        JsonTreeNode payload = JsonNodes.With(plan.ToJson(), "patch", plan.PatchDocument);
+        return Judge(name, "upgrade", fixture, snapshot, caseName, plan.HasChanges ? "planned" : "unchanged", payload, noHash, new List<ActualReason>());
+    }
+
+    // A seed source of an upgrade case as a bundle: a preset selection composed as a working set (every row origin
+    // shipped), less the rows withoutRows names (a fictional older seed), then the client binding patch and the draft
+    // operations, whose rows become origin local; or a bundle given inline.
+    private JsonTreeNode SeedBundle(JsonTreeNode source, string caseName, string field)
+    {
+        JsonTreeNode? bundle = JsonNodes.Get(source, "bundle");
+        if (bundle == null)
+        {
+            ComposedConfiguration composed = _composer.Compose(ContentSource.Preset(JsonNodes.GetString(source, "presetKey")!, StringList(JsonNodes.Get(source, "overlays"))), ValidationMode.Activation, new ValidationIssues());
+            bundle = WithoutRows(composed.Bundle, JsonNodes.Get(source, "withoutRows"));
+        }
+
+        JsonTreeNode? binding = JsonNodes.Get(source, "clientBinding");
+        JsonTreeNode? operations = JsonNodes.Get(source, "operations");
+        if (binding == null && operations == null)
+        {
+            return bundle;
+        }
+
+        ContentSource patched = ContentSource.Bundle(bundle, caseName + " " + field);
+        if (binding != null)
+        {
+            patched = patched.WithPatch(ConfigurationPatch.FromOperations(binding, PatchKind.ClientBinding, caseName + " " + field + ".clientBinding"));
+        }
+
+        if (operations != null)
+        {
+            patched = patched.WithPatch(ConfigurationPatch.FromOperations(operations, PatchKind.Draft, caseName + " " + field + ".operations"));
+        }
+
+        return _composer.Compose(patched, ValidationMode.Draft, new ValidationIssues()).Bundle;
+    }
+
+    // The bundle without the rows named as [{ "entity", "key" }], a child row by "parent/child".
+    private static JsonTreeNode WithoutRows(JsonTreeNode bundle, JsonTreeNode? rows)
+    {
+        if (rows == null || rows.Kind != JsonTreeKind.Array || rows.Items.Count == 0)
+        {
+            return bundle;
+        }
+
+        JsonTreeNode entities = JsonNodes.Get(bundle, "entities")!;
+        foreach (JsonTreeNode row in rows.Items)
+        {
+            string entity = JsonNodes.GetString(row, "entity")!;
+            string key = JsonNodes.GetString(row, "key")!;
+            if (ConfigurationEntities.TryGet(entity, out ConfigurationEntity? info) && info.IsChild)
+            {
+                ConfigurationEntity parent = ConfigurationEntities.Get(info.ParentKey!);
+                string[] parts = key.Split('/');
+                JsonTreeNode parents = JsonNodes.Get(entities, parent.Key)!;
+                entities = JsonNodes.With(entities, parent.Key, JsonTreeNode.CreateArray(parents.Items.Select(p => JsonNodes.GetString(p, "key") != parts[0] ? p
+                    : JsonNodes.With(p, parent.ChildField!, JsonTreeNode.CreateArray(JsonNodes.Get(p, parent.ChildField!)!.Items.Where(c => JsonNodes.GetString(c, "key") != parts[1]))))));
+                continue;
+            }
+
+            JsonTreeNode list = JsonNodes.Get(entities, entity)!;
+            entities = JsonNodes.With(entities, entity, JsonTreeNode.CreateArray(list.Items.Where(r => JsonNodes.GetString(r, "key") != key)));
+        }
+
+        return JsonNodes.With(bundle, "entities", entities);
     }
 
     // The issues carry their rule IDs; the activation's own reasons come after them.

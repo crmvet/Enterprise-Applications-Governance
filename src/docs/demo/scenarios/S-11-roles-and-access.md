@@ -22,7 +22,7 @@
 - **Page and clicks:** More, Govern, Roles and access (`/app/roles`).
 - **Say:** "People hold a product role only through its Entra group. What each role may do comes from the configuration
   in force."
-- **Proof on screen:** the figures Product roles 15, No group bound 0, Workload grants 2, Separation rules 2. "Roles"
+- **Proof on screen:** the figures Product roles 15, No group bound 0, Workload grants 3, Separation rules 2. "Roles"
   with the count 19: Requester "Through Product requesters", Maker "Through Field ops makers", Application owner
   "Through 5 owner roles", Platform admin "You hold it", Auditor and Reader "Reads only".
 - **Reset:** nothing.

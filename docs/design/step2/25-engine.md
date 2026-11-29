@@ -37,7 +37,7 @@
 | How does it get configuration? | It reads only the active Configuration Set Version snapshot (C02 Content Json), never the live configuration rows. A change waits as a patch on a Configuration Draft (C46). The live rows and a new C02 row change only inside activation, after people accept the configuration change decision (section 6; working default, 28 issue 3) |
 | How fast is it? | One cached snapshot per version, one version check per call, and one to three fact reads per evaluation. The target is well under Microsoft's 2-second guidance for synchronous plug-ins [L3] |
 | How does it fail? | Rule outcomes are results, not exceptions. Refusals carry a reason code and map to `InvalidPluginExecutionException` on Dataverse and to problem details on Azure (section 7) |
-| How are retries safe? | Every write operation takes an idempotency key. A replay returns the first result. A reused key with a different payload is refused (section 8) |
+| How are retries safe? | Every keyed write takes an idempotency key: `clientRequestId` on most MCP writes, a required `idempotencyKey` on `record_deployment`, `record_deployment_correction` and `record_change_authorization`, and none on `run_due_state_refresh`, which keys its own notices. A replay from the same caller returns the first result. The same caller's `clientRequestId` or change authorization key with a different payload is refused; a deployment record tool returns its first record to the same caller whatever the payload, and only the record endpoint refuses a different body (409). A key answers only the caller that sent it, and `caller\|`, `approval-moved\|` and `due-state\|` are the engine's own forms (section 8; B25-26, G-15 per caller) |
 | How is it tested? | JSON fixtures per operation, every shipped preset validated in CI, invariant tests ("AI never counts"), and one fixture suite run against both adapters (binding parity, section 10) |
 | How does Dataverse call it? | Synchronous plug-in steps on Create, Update and Delete (PreValidation guard, PreOperation stamp and compute, PostOperation effects), run as the caller, and 16 global custom APIs with simple parameter types only (section 11) |
 | How does Azure call it? | One service on Azure Functions Flex Consumption (isolated worker, .NET 10) that hosts the API, the MCP server and the engine. Container Apps is the fallback if the on-behalf-of or MCP spike fails on Functions (working default, 28 issue 13). REST endpoints mirror the custom APIs one to one, over Azure SQL with the managed identity and session context for row-level security (section 12; working default, 28 Q20) |
@@ -531,7 +531,7 @@ The heart of D-10: every write, from any caller, passes through this rule set.
 | G-12 | A Role Group Binding must point to a principal of kind group (D-11) | `role.binding-not-group` |
 | G-13 | A Business Application's Tier, Stage, Tier Decision and Stage Decision change only as an effect of an accepted decision (engine-nested) | `register.decision-required` |
 | G-14 | A gate decision cannot be accepted while OP-07 says the gate is not ready | `gate.not-ready` |
-| G-15 | A reused idempotency key with a different payload is refused (section 8) | `request.idempotency-key-reused` |
+| G-15 | A reused idempotency key with a different payload from the same caller is refused (section 8; per caller since B25-26). A Deployment Record's key is the record's own column: a replay returns the first record, and only the record endpoint refuses a different body | `request.idempotency-key-reused` |
 | G-16 | A Configuration Draft (C46) is created, edited, submitted or withdrawn only for a person who holds a role with Can Change Configuration (C29), directly or through an AI client acting for that person. A submitted draft is frozen; only the engine writes its outcome columns | `config.not-configuration-admin`, `config.draft-frozen` |
 | G-17 | A decision is accepted only by an accept-decision effect: after OP-03 says satisfied, or when OP-02 returns `engine-accept` for an entry of the locked list (working default, open design question 8; see 28-working-defaults.md). No caller sets an accepted status directly | `decision.accept-by-engine-only` |
 
@@ -866,7 +866,7 @@ Document 21 keeps the one table of every setting, with its default and owner (wo
 | Invalid input | Missing or malformed parameter, unknown key | Reason `input.*` | `InvalidPluginExecutionException` with HTTP 400 | 400 problem details |
 | Refused | OP-08 refuses a write, or the caller lacks the role for an operation | WritePlan allowed false | `InvalidPluginExecutionException` in PreValidation: HTTP 403 for role refusals, HTTP 400 for rule refusals | 403 or 422 problem details |
 | Not found | A referenced row does not exist | Reason `ref.not-found` | HTTP 404 | 404 problem details |
-| Conflict | Idempotency key reused with a different payload; append-only violation by a race | Reason `request.*` or `audit.append-only` | HTTP 409 | 409 problem details |
+| Conflict | A key the same caller reused with a different payload (a deployment record tool returns its first record instead; only the record endpoint refuses another body), a deployment key another caller's record holds; append-only violation by a race | Reason `request.*` or `audit.append-only` | HTTP 409 | 409 problem details |
 | Unavailable | No valid snapshot in force; snapshot schema unknown; hash mismatch; a broken configuration at run time (a missing gate policy, an ambiguous rule group, no accountable holder). The engine never falls back to a built-in default (rule 10) | Reason `engine.unavailable`, `snapshot.*`, `gate-policy.missing`, `rule-group.ambiguous`, `decision-right.accountable` | HTTP 503 | 503 problem details |
 | Unexpected | A bug | Caught at the adapter edge, logged with the correlation ID | `InvalidPluginExecutionException` with a plain message, never a stack trace to users [L8] | 500 problem details |
 
@@ -885,8 +885,8 @@ Document 21 keeps the one table of every setting, with its default and owner (wo
 | Case | Design |
 |---|---|
 | Read operations | Naturally idempotent: pure functions over a fixed snapshot and fetched facts |
-| Record step (Deployment Record) | Upsert by Idempotency Key (glossary O14, pattern I-189). Dataverse: alternate key [S15]. Azure: unique constraint. A replay returns the existing record with `created` false |
-| Other write operations through custom APIs or endpoints | An optional `idempotencyKey` parameter. The adapter writes an Audit Entry with a Request Key and a Request Hash (new terms) under a unique key in the same transaction. A replay with the same hash returns the first result; a different hash is refused with `request.idempotency-key-reused` (409) |
+| Record step (Deployment Record) | Upsert by Idempotency Key (glossary O14, pattern I-189). Dataverse: alternate key [S15]. Azure: unique constraint. A replay from the same caller returns the existing record with `created` false, whatever the payload: the engine does not compare it with the record. The record endpoint compares the body with the record under the key first and refuses a different body (409) before the engine runs, so it writes nothing. The same key from another caller is refused (409), and nothing of the record is returned (B25-26) |
+| Other write operations through custom APIs or endpoints | An optional `idempotencyKey` parameter. The adapter writes an Audit Entry with a Request Key and a Request Hash (new terms) under a unique key in the same transaction. A replay from the same caller with the same hash returns the first result; the same caller's key with a different hash is refused with `request.idempotency-key-reused` (409). A key another caller used first is recorded under this caller's own form of it, so it never returns the other caller's result (B25-26, G-15 per caller) |
 | Concurrent duplicates | The unique key makes the second insert fail inside its transaction; the caller retries and receives the first result |
 | Generative pages | When a page call ends `indeterminate`, Learn says "don't automatically retry" because the server might have committed [L17]. With an idempotency key the page can retry safely; the product's page code always sends one for writes |
 | Stateless MCP | Each tool call carries its own key; the server keeps no session state (sweep proposal: stateless MCP specification) |
@@ -1520,10 +1520,10 @@ Sections 9 and 10 keep their text.
 Section 5.10 names the update-subject effect and gives one example: an accepted tier decision writes Tier and Tier Decision. B25-3 left the rest open. Under D-41 the build decided the rest, wrote it here, and built it. Nothing below lets an AI client, a pipeline or the approval runner change a subject by itself. Every write is an engine-nested write of the update-subject effect, planned by OP-08 when it accepts a decision (G-17) and guarded again by OP-08 like any other write (G-13, the effect-only columns, RA-04).
 
 - **When.** In the same transaction as the acceptance, after the decision's own effects (its Audit Entry, an activation, a supersede), on every path that accepts: the approval runner's answer, a person's answer on the decision page (`answer_approval`, D-38), and the engine's acceptance for the locked list. Each write restamps the row as performed by the engine, with the caller as On Behalf Of (B25-6), and names the decision as its basis in the subject's own decision column: Tier Decision, Stage Decision, Autonomy Decision, Ownership Decision, Triage Decision or Authorization Decision. One Audit Entry, operation `subject-updated`, names the decision and lists every row written.
-- **A rejected or withdrawn decision changes nothing but itself.** The same holds for an accepted decision with no outcome, and for the decision types and outcomes that change nothing on the subject (data use, risk acceptance, design, exception, acceptance, priority, portfolio).
+- **A rejected or withdrawn decision changes nothing but itself.** The same holds for an accepted decision with no outcome, and for the decision types and outcomes that change nothing on the subject (data use, risk acceptance, design, exception, acceptance, priority, portfolio). (Amended by B25-26, 2026-11-27: the rejection of the decision a submit opened sends an intake or change request back to its draft, and discards a configuration draft.)
 - **Any outcome's C19 Next Lifecycle Stage** moves the application there (document 21, C19: "the stage an accepted decision with this outcome moves the application to"). Balanced: go-live `go` to operate, retirement `complete` to retire (`retire` until document 21, B21-9). A stage whose meaning is retired also cancels the application's reviews that are still due (document 23, P09 step 7). Archiving the registration on retirement "when configured" waits for a setting; none exists.
 - **Intake** (document 23, P01 step 7). `accept` registers the application. A linked draft becomes registered, or a new application is created, registered, from the request (Title as Name, Need as Purpose, Proposed Kind as Application Kind, Uses AI), and the request names it. Its stage is the outcome's Next Lifecycle Stage, or else the first active stage after the Accept gate's After Stage (Balanced: prioritize and fund), because accepting the intake passes that gate. A linked application only moves forward. The request is then completed. `redirect` completes the request (the reuse answers it). `decline` rejects it. `park` keeps it open. Each names the decision as the request's Triage Decision. A request that is no longer open (withdrawn, cancelled, completed or rejected) does not change.
-- **Change authorization** (document 23, P03 step 4). `authorize` moves the change request to the meaning in progress, which Balanced labels Scheduled. `reject` moves it to rejected. **Choice:** no authorized status is added. The record status meanings are a fixed contract list (document 22, O07 and O11), and in progress already reads as authorized and scheduled. The authorization itself stays readable as the decision's state: `get_change_request` returns `authorization.status`, and `get_change_schedule` returns `authorized` and, new, `authorizationStatus`. A change whose authorization the approvers rejected therefore reads rejected in both, while its own status stays submitted, by the rule above.
+- **Change authorization** (document 23, P03 step 4). `authorize` moves the change request to the meaning in progress, which Balanced labels Scheduled. `reject` moves it to rejected. **Choice:** no authorized status is added. The record status meanings are a fixed contract list (document 22, O07 and O11), and in progress already reads as authorized and scheduled. The authorization itself stays readable as the decision's state: `get_change_request` returns `authorization.status`, and `get_change_schedule` returns `authorized` and, new, `authorizationStatus`. A change whose authorization the approvers rejected therefore reads rejected in both, while its own status stays submitted, by the rule above. (Amended by B25-26: it now goes back to its creator's draft, unless a deployment record names it or a result is recorded.)
 - **Tier** (document 23, P02 step 6). The tier the decision names in Proposed Changes Json (`tierKey`), or, for `confirm`, the tier the subject's latest assessment computed. The assessment takes the decision as its Tier Decision and is then final (document 22, O08). A raise or lower with no tier named changes nothing and says so.
 - **Autonomy level** (document 23, P02 step 8). `agree` stores the level named in Proposed Changes Json (`autonomyLevelKey`, a value of the `autonomy-level` list) as Agreed Autonomy Level.
 - **Ownership** (document 23, P08 steps 4 and 5). Each change in Proposed Changes Json (`owners`, the items of `propose_owner_change`) ends the assignment it names and starts the new holder, on the change's Start On when that is later than today, else today. A deputy covers the new main holder of its role in the same decision, or the current one. The deputies of an ended holder move to the successor. A role with Maximum Holders keeps that many main holders: when a new holder starts and nobody is ended, the earliest current holders end on the same day. A person who already holds the role is not added twice.
@@ -1982,3 +1982,401 @@ Each choice is the AI sessions' under D-41, with the reason. The tools' side is 
   the seed moment). A column, so no seeded ID or order changes.
 - **V38 requires `review-request-due-days`** (number; Balanced 14; document 21, section 3.6). Balanced grows from 650 to
   651 rows, and the replay records carry the new Balanced hashes (Balanced, and Balanced with linked change management).
+
+### B25-26 Wave 5: the work goes back after a rejection, approvals move when the person asked cannot act, linked change mode, the configured review trigger and the upgrade draft (built 2026-11-27, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. This note amends B25-8 where it says that a rejected
+decision changes nothing but itself: that still holds for every decision but the one a submit opened. The tools' side
+is document 24, B24-26; the processes, document 23, B23-15; the model, document 22, B22-17; the configuration,
+document 21, B21-12; the security side, document 26, B26-23. The fixtures are listed in `fixtures/README.md`, tagged
+`return-subject`, `status-move`, `owner-leave`, `linked-change` and `review-trigger`.
+
+**A rejection sends the work back to the draft** (document 23, P01 step 7, P03, P11).
+
+- **A rejection sends back; a decline is final.** A rejection means an approver said no to the proposal as it stands,
+  so the work goes back to whoever submitted it. An accepted decision whose outcome says no stays final: an intake
+  accepted as decline, a change authorization accepted as reject, a data use accepted as deny. Reason: the governed AI
+  build loop ("rejected: revise the draft") and the outcomes of B25-8.
+- **Only the submit's own decision sends the subject back, checked on both sides.** An intake goes back when the
+  decision's Subject Intake Request is the intake and the intake's Triage Decision is the decision; a change, by
+  Subject Change Request and Authorization Decision; a configuration draft, by Subject Configuration Draft and Change
+  Decision. Another decision about the same record leaves it alone, such as a priority decision or a PMO's decline
+  proposal (`ReturnToDraftTests.ARejectedPriorityDecisionAndAPmoDeclineProposalLeaveTheRequestSubmitted`). Reason: the
+  person who submitted revises their own work, and one link alone can name the wrong decision.
+- **The submit reuses only its own kind of decision.** `SubjectDecision` reuses a proposed decision only when it has the
+  submit's own type and outcome (accept for an intake, authorize for a change), was opened by the same requester or
+  creator, and has no approval records. Otherwise it opens a new one. Reason: after a return, the requester's resubmit
+  must never send a PMO's decline of their own request (`SentBackTests.AnIntakeSentBackIsRevisedAndSubmittedAgain`).
+- **An intake request** goes from submitted or in progress back to the active intake status whose meaning is draft.
+  Triage Decision keeps naming the rejected decision until the next submit replaces it, and the named business owner
+  and the tier assessment stay. A consent counts only from an intake decision that is not rejected or withdrawn
+  (`IntakeOwnerConsented`), so the owner is asked again about the revised request. Reason: the smallest write, the
+  history stays readable from the request, and the owner consents to what they see. Tests:
+  `ARejectedIntakeGoesBackToTheRequestersDraftAndASecondSubmitOpensANewDecision`, `ARejectedIntakeWithNoOutcomeStillReturns`,
+  `AConsentGivenToTheRejectedVersionIsNotCounted`, and `IntakeAndRecordNumberTests.TheBusinessOwnerAnIntakeNamesDeclinesAndTheDecisionIsRejected`.
+- **A change request** goes from submitted back to draft, unless work was already done: when a deployment record names
+  the change, or a Result is recorded, the change stays submitted, its authorization reads rejected, and the engine
+  warns `subject.change-skipped`. Reason: deployed work cannot be redrafted, and P05's missing-approval flag is the
+  signal for it (`AChangeDeployedBeforeItsAuthorizationStaysSubmittedWhenRejected`).
+- **A draft change can drop an affected application.** O12 takes the delete policy DraftOnly while its change request is
+  a draft, for the change's creator (`facts.parent`). Reason: a change rejected for being too broad must be narrowable,
+  and the affected count feeds OP-12 (`ADraftChangeDropsAnAffectedApplicationAndOp12CountsOneFewer`).
+- **A configuration change** is discarded: Draft Status discarded, Discarded On now, and Discard Reason the model value
+  `rejected`, which fits C46's text(20). Change Decision already names the decision. Revising means a new draft. A
+  withdrawal writes `withdrawn`, and the person's typed reason goes on the withdrawn decision's Reason. Reason: G-16
+  freezes a submitted draft and makes a discarded one final, and a typed reason over 20 characters broke C46. Tests:
+  `ARejectedConfigurationChangeDiscardsItsDraft`, `ARejectedGatePolicyChangeDiscardsItsDraft`,
+  `AWithdrawnDraftKeepsTheModelValueAsItsDiscardReason`.
+- **Data uses, copy mappings and application drafts do not move.** A rejected data use stays registered and its state
+  reads Needed again, so the Design gate's data uses decided stays unmet; an application draft is already the work in
+  progress. The engine writes nothing for them, and the reads say who rejected them and why (document 24, B24-26).
+  Every other decision type keeps B25-8's rule (`subject-rejected-go-live-changes-nothing`). Reason: a return to draft
+  would let the Design gate pass while the use is undecided, and a rejected decision is final (G-05).
+- **How the return is written.** OP-08 plans it while it guards the engine's own rejection write (nested, effect
+  recompute-approvals), in the same transaction, as update-subject writes restamped as performed by the engine with the
+  caller as On Behalf Of. Its Audit Entry operation is `subject-returned`, never `subject-updated`, and names the
+  decision, the rows and the person the work goes back to. A store failure rolls the rejection back with the return,
+  and when a withdrawal and a rejection race, whichever commits first wins
+  (`AStoreFailureOnTheReturnRollsBackTheRejection`, `ARequesterWithdrawsWhileAnApproverRejects`). Reason: the same
+  machinery as acceptance, and a timeline never shows a rejection's write as an applied decision.
+- **Facts.** OP-08 takes `facts.subject` on a rejection too, with two more members: `configurationDraft` and
+  `changeDeployed`. Missing facts on a rejection that would send a subject back are invalid input. Reason: the core
+  stays pure and the adapter reads the rows.
+- **Skip, never refuse.** A subject no longer in the expected state, or no longer naming the decision, is left as it is
+  with `subject.change-skipped`, and the rejection is still written. Reason: an approver's answer must never fail
+  because of its subject.
+- **One transition table for O07 and O11.** `rejected`, `completed`, `withdrawn` and `cancelled` are final for every writer
+  (`record.final`). A caller moves draft to submitted, an open request to withdrawn, and a change in progress (or a
+  submitted one whose type Allows Authorization After, or one in linked mode) to completed. Only the update-subject
+  effect moves an open request to in progress, completed or rejected, and only the engine's return moves submitted or
+  in progress back to draft. Any other move is `engine.effect-only`. Reason: no rule covered these moves, so a direct
+  write could take a request back from its approvers or reopen a final one
+  (`FullWriteTests.NoCallerMovesASubmittedRequestBackToDraft`, a person and an AI client).
+- **No delete of a request a decision names.** The guard refuses deleting an O07 or O11 row whose Triage Decision or
+  Authorization Decision is set: "A decision names this request; withdraw it instead." Reason: a returned draft would
+  otherwise be deletable, and its rejected decision would point at nothing (`ASentBackDraftIsNeverDeleted`).
+- **A warning on an unchanged resubmit.** submit_record warns `submit.unchanged-since-rejection` when nobody edited the
+  row after the return, and still submits. Reason: the warning tells a looping AI client and a person alike.
+- **Old stores.** The due-state refresh, running as the engine, sends back a request an earlier build left submitted
+  under its rejected submit decision, and discards a configuration draft left the same way, with the same planner and
+  one Audit Entry each. A rerun writes nothing, and a record whose submit decision is still proposed is never touched
+  (`DueStateRefreshTests.TheRefreshSendsBackRecordsAnEarlierBuildLeftUnderARejectedDecision`).
+
+**When the person asked can no longer act** (document 23, P08 steps 2 and 3).
+
+- **One "can act" rule.** `PrincipalFacts` (engine core) says a person cannot act from their confirmed leave date (the
+  first day the deputy acts), once the directory state is disabled or deleted, and once erased. OP-15, the approval
+  answer check, the runtime and the host use it. Reason: OP-15 already had the rule for data owners, and one rule keeps
+  data owners and application owners alike (`PrincipalFactsTests`).
+- **Only a confirmed leave counts.** O05 gains Leave Reported By and Leave Confirmed By, written by the engine on
+  record_owner_leave. A leave counts when the leaving person or a platform admin recorded or confirmed it, as a person.
+  A leave that a co-owner, the data governance lead or an AI client records is reported, not confirmed: it opens the
+  owner check as before, and moves nothing and refuses nobody until a platform admin confirms it. A disabled or deleted
+  account counts at once, because it comes from the directory. Rows from earlier builds and the demo seed read as
+  confirmed. Reason: otherwise a co-owner could lock a fellow owner out of an approval and move it to a friendlier
+  deputy, and an AI client could do the same (`ALeaveACoOwnerRecordsWaitsForThePlatformAdmin`,
+  `ALeaveAnAiClientReportsMovesNothingUntilAPersonConfirmsIt`).
+- **The engine records who it asked.** O10 gets Asked Principals Json, Entra object IDs only, written once at create:
+  the person of a by-name request; the main holders who can act, else the deputies who can act, for an owner role;
+  empty for a product role. An older record reads as asking the person it names, else today's main holders, else their
+  deputies. Reason: a move must know who got the card, and Directory State On is only a last-read date.
+- **When a request moves.** A pending request of a proposed decision moves when nobody it asked can act and someone else
+  can. The engine cancels it, and the recompute opens a new pending request for the same requirement, resolved as a
+  first request is, with fresh dates and Moved From naming the old one; a consultation is opened again from OP-02, as
+  "Ask again" does. One Audit Entry per move, operation `approval-moved`, Request Key `approval-moved|<canceled record
+  ID>`, holds IDs and keys only (the decision, the requirement, both records, who cannot act, who is asked now and the
+  trigger), so a rerun writes nothing. A move never settles the decision. Reason: P08 step 3, O10's rule that a
+  restarted approval is a new row, and a cancel is never a no (`ALeaveTodayMovesAnOwnerRoleRequestToTheDeputy`).
+- **Nothing moves while someone asked can still act** (`WhileOneAskedPersonCanActNothingMoves`). **Never moved:** a
+  proposed owner's or a named business owner's consent (consent is personal), a product role request (Entra decides
+  who holds the role), and a request nobody else can answer, which stays with `approval.no-one-else-to-ask`
+  (`AConsentAndAProductRoleRequestNeverMove`, `NobodyElseCanAnswerSoTheRequestStaysAndSaysWhy`).
+- **When a move runs:** in record_owner_leave when the confirmed leave date is today or past, in run_owner_check for
+  each owner found disabled, deleted or past a confirmed leave date, in the daily due-state refresh and its "Run it
+  now", and in the approval runner's claim refresh before it leases. A check (validateOnly) says what would move and
+  writes nothing. Reason: every path that brings approvals up to date also covers a leave date that arrives with no call
+  (`AFutureLeaveMovesNothingUntilItsDayAndTheRefreshMovesItOnce`, `TheRunnersClaimRefreshMovesARequestBeforeItsCard`,
+  `ACheckShowsWhatWouldMoveAndWritesNothing`).
+- **Answer step 4a.** A person who cannot act is refused on a by-name or owner role request
+  (`approval.answer-cannot-act`), never on a product role request. A deputy may still answer while the holder can act.
+  Reason: P08 step 2, and the deputy rule stays as it was (`ThePersonWhoCannotActIsRefusedOnTheirOwnRequest`; the four
+  `approval-answer` fixtures tagged `owner-leave`).
+- **Who is told, and the Ask chain.** Reminders go to the holders who can act, else the deputies who can act; an
+  escalation to the deputies who can act, else the people behind the accountable letter who can act. A portfolio's
+  Accountable Principal who cannot act is skipped for the next portfolio up. Both are built in the due-state refresh and
+  in `DecisionScope` (`DueStateRefreshTests.RemindersForAHolderWhoCannotActGoToTheDeputy`,
+  `OwnerLeaveApprovalTests.AnAccountablePersonWhoCannotActIsSkipped`). Reason: P08 step 2, and the Ask chain must end at
+  someone who can act.
+- **The successor** answers a request that stayed with nobody to answer it once their ownership decision is accepted:
+  the next move (the owner check, the daily refresh) asks them as a current holder of the role
+  (`TheSuccessorAnswersOnceTheOwnershipDecisionIsAccepted`). **The deputy acts for a data owner who cannot:** a data use
+  request named to the data owner is asked again of the deputy data owner, by name
+  (`ADataOwnerRequestNamedToALeaverIsAskedAgainOfTheDeputyByName`), and a consultation is asked again of the acting
+  deputy (`AConsultationIsAskedAgainOfTheActingDeputy`).
+
+**Linked change mode** (document 23, P03 linked mode; OP-14).
+
+- **The mode per portfolio.** The mode in force for a change is the most specific `change-management-mode` row on the
+  portfolio path of the change's application, copied onto O11 Mode at create and never changed after
+  (`change.mode-fixed`). Reason: document 28, Q2, and one linked portfolio must sit beside built-in ones
+  (`TheMostSpecificModeRowOnThePortfolioPathWins`, `TheMostSpecificModeRowOnThePortfolioPathGivesANewChangeItsMode`).
+- **Where a fact lives.** An authorization fact is an Evidence Link (O20) on the change request, link kind
+  `itsm-authorization`, with three new columns: Authorization Source Kind (`itsm-step`, `attestation`), Authorization
+  State (`authorized`, `not-authorized`, `cancelled`) and Reported On. O20 stays class A: a new fact never edits an old one.
+  The runtime reads these links as OP-14's facts (`AStoredEvidenceLinkReadsAsAnOp14Fact`). Reason: OP-14 already took
+  facts as evidence links, and class A keeps every fact.
+- **The change authorization step** (`Operations/ChangeAuthorization.cs`, `EngineRuntime.LinkedChanges.cs`) is the only
+  writer of such a link (`facts.changeAuthorization`): the guard refuses the three columns and the reserved link kind
+  from any other write, and an engine write too. The change tool's step needs a pipeline workload with a current grant
+  for `authorization-reporter` (`actor.workload-grant-missing`). An attestation needs a person on their own entry who
+  holds an attester role now (`change.attester-not-in-role`): the accountable holder of change authorization in the
+  change's scope, or the change manager. An AI client, or a person posing as the step, is `change.authorization-source`;
+  a built-in change is `change.not-linked`; another change's number is `change.external-number-mismatch`. The same
+  idempotency key from the same caller returns the first fact, and the same key with another body is a conflict (since
+  fix round 3, a key another caller recorded is never replayed and never blocks; below). Reason: a step must not report
+  another change's state, and a retry must be safe. Tests: `LinkedChangeTests` (twelve at first; twenty after fix
+  round 3 and its settle rounds) and `TheAttestersAreTheAccountableHolderAndTheChangeManager`.
+- **The attestation counts only when the person wrote it.** OP-14's fact field `answeredOnConfirmationCard` is renamed
+  `attestedByThePerson`. Reason: D-38 made the web page the place an answer is written, and the old name named a card the
+  product no longer uses by default.
+- **What a fact changes.** No workflow runs. The change's authorization reads from OP-14. A deployment record that arrives
+  later takes its missing-approval flag from the facts; a record already written keeps its flag. A `cancelled` report after
+  an `authorized` one takes the authorization away, and a recorded number alone never counts. Reason: a deployment record
+  is evidence of what was known when it arrived (`AFactOnTheChangeFeedsTheMissingApprovalFlagOfTheNextDeployment`,
+  `ACancelledReportAfterAuthorizedRemovesTheAuthorization`, `ARecordedNumberAloneNeverCounts`).
+- **Linked changes are never sent back.** A linked change has no authorization decision, and a "not authorized" fact
+  does not move it. The transition table gains the linked rows: submitted with no decision, and completed from
+  submitted (`ALinkedChangeClosesWithoutADecisionKeepsItsModeAndTakesNoDirectFact`). Reason: the change tool owns the
+  workflow (D-08).
+
+**The configured review trigger** (document 23, P04 step 1).
+
+- **When.** The engine opens the triggered reviews when a decision that fixes an application's tier answers is accepted:
+  a tier decision about a registered application, and an accepted intake that registers an application with its tier
+  assessment. Never on answer_tier_questions, and never for a draft application. Reason: draft answers change, and an
+  AI client must not be able to open reviews by answering (`ATierDecisionWithARestrictedDataAnswerOpensTheArchitectureReview`,
+  `AnAcceptedIntakeOpensTheReviewsItsAnswersTrigger`, `AnswersOnADraftOpenNothing`).
+- **How.** A new effect kind, `open-review`, planned by OP-08 on that acceptance (nested, same transaction): one per
+  review type the counted answers name (C10 Triggers Json) with no due review of that type on the application. The
+  review takes Trigger `tier-answer-trigger`, Due On the person's day plus `review-request-due-days`, and a Description
+  naming the question and answer labels, and one Audit Entry `review-triggered` names the decision, the review and the
+  answer keys. `facts.subject` gains `dueReviews` and `personDay`. Only this effect writes that Trigger. Reason: an
+  effect keeps the write guard-checked and atomic, and the due date matches a requested review
+  (`ThePersonsDayGivesTheDueDate`, `ATriggeredReviewFallsDueAsARequestedReviewAndNamesItsAnswers`,
+  `AnAgentAnswerOpensTheSecurityAndArchitectureReviews`).
+- **A due review of the type is reused,** and nothing new is written (`ADueReviewIsReusedAndNothingNewIsWritten`). A
+  retired or unknown review type is skipped with `review.trigger-skipped`; the engine never falls back to another.
+- **No repair of old stores.** A tier decision accepted before this build opens nothing later. Reason: a review opened
+  weeks late from an old answer is noise, and the Design gate already shows the missing review.
+- **The engine contract** lists seven effect kinds with `open-review` (`EngineContractTests.TheEffectKindsAreTheContractsSeven`).
+  The other P04 triggers (a change to a shared component with dependants, an exception) are designed only.
+
+**The bootstrap and the upgrade draft** (document 21, sections 4.8 and 4.9; B21-12).
+
+- **The bootstrap takes the client binding patch** after the presets, so version 1 binds the product roles and a
+  person in the configuration admin group makes the second change through an ordinary draft. Binding operations only:
+  draft operations with the binding are refused before anything is written
+  (`InstallAndUpgradeTests.AnEmptyStoreBootstrapsVersion1WithTheBindingAndTheFirstChangeNeedsAPerson`,
+  `TheBootstrapRefusesDraftOperationsWithTheBinding`).
+- **The upgrade draft** (`EngineRuntime.ProposeUpgrade`): the engine compares the seed the version in force came from,
+  the release's seed for the same presets and the version in force (`UpgradePlanner`, document 21, B21-12), and
+  proposes the result as one Configuration Draft it creates itself, actor kind engine, Draft Reason `upgrade`,
+  validated in draft mode. Only the engine's own caller reaches it; no tool and no route calls it. A dry run plans,
+  validates and rolls back, and with nothing to change no draft is created. Nothing is accepted on its own:
+  configuration admins submit and accept the draft like any change, and the client's local changes are kept and listed
+  (`AnUpgradeDraftKeepsLocalRowsAndListsConflicts`). Reason: section 4.9, and a client's local changes are never lost.
+- **Wired in fix round 1** (below): the local server's `bootstrap` command passes the client binding patch to this
+  bootstrap, and its `upgrade-configuration` command calls `ProposeUpgrade` (`src/adapters/azure/STATUS.md`).
+
+**Fix round 1 of wave 5: the QA and security review findings** (2026-11-28, D-41). Each choice is the AI
+sessions' under D-41, with the reason.
+
+- **The engine sets a change's mode.** OP-08 takes a new fact, `facts.applicationChangeMode`: for a create of a change
+  request, or an update that names its Business Application, the mode that application's portfolio path gives now. A
+  create takes that mode (built-in when the fact is absent), and a mode the caller names must be it. An update that
+  moves a change to an application whose path gives the other mode is refused with `change.mode-fixed` ("Start a new
+  change for that application"). Reason: a draft drafted on a linked portfolio's application and moved to a built-in
+  one asked nobody and could be closed from submitted, and a direct table write could choose linked mode
+  (`TheEngineSetsTheModeAndALinkedDraftNeverMovesToABuiltInApplication`; fixtures `change-mode-create-names-another-mode-refused`,
+  `change-mode-create-takes-the-portfolio-mode-allowed`, `change-mode-move-to-application-with-another-mode-refused`,
+  `change-mode-move-to-application-with-the-same-mode-allowed`).
+- **An attestation is judged by the separation rules.** `facts.changeAuthorization` gains `proposerPrincipalIds` (the
+  change's creator and the person it was drafted for), `tierKey` and `targetStageKey`. The guard judges the attester
+  against the separation rules in force for change authorization at the change's tier and target stage, as OP-03 judges
+  an approver; a refusing row, or an exception row (no exception decision applies to an attestation), refuses it with
+  the new `change.attester-separation`, and a flagging row lets it through. Reason: in built-in mode Balanced's no
+  self-approval at tier 3 refuses the creator, so linked mode must not grant what built-in mode denies
+  (`TheCreatorOfATierThreeChangeDoesNotAttestIt`; fixtures `change-authorization-attestation-by-creator-at-tier-3-refused`,
+  `-at-tier-1-allowed`, `-in-regulated-refused`).
+- **The change tool's report decides once it has reported** (OP-14 rule 5a, a proposal). Once a counting ITSM step fact
+  exists, an attestation that says authorized does not count (`authorization.step-reports`, listed in ignoredFacts); an
+  attestation that removes the authorization still counts. Chosen over refusing the attestation at write: the fact
+  stays on record, the rule lives where OP-14 reads every fact, and the engine never guesses in favor. Reason: 28 Q22,
+  the attester attests where no change tool step reports, and an attester must never turn the change tool's not
+  authorized or canceled into authorized (`AnAttestationNeverOverridesTheChangeToolsReport`; fixtures
+  `attestation-after-a-step-report-does-not-authorize`, `attestation-removal-after-a-step-report-still-removes`).
+- **The change tool's report names the number.** An ITSM step fact on a linked change that names no number is refused
+  with `change.external-number-mismatch`, as one that names another number is; the record endpoint's schema requires
+  externalChangeNumber. Reason: a workload grant is not scoped to a portfolio, so a report by ID alone could authorize
+  another portfolio's change (`change-authorization-itsm-step-without-number-refused`). A portfolio scope on the grant
+  stays a later design item.
+- **An owner who cannot act does not attest.** An attester owner role counts only for a holder who can act
+  (`PrincipalFacts`), and the refusal says why without the date (`attesterCannotAct`; `AnOwnerWhoCannotActNoLongerAttests`,
+  `change-authorization-owner-who-cannot-act-refused`). Reason: an attestation is judged like an approval answer, and
+  answer step 4a refuses such a person.
+- **A confirmed leave stays.** A report nobody confirms (a co-owner's, the data governance lead's, an AI client's, or an
+  owner check an AI client runs) never changes a confirmed leave or clears its confirmation, and says so with the new
+  warning `leave.confirmed-kept` when its date differs. The leaving person may only bring a confirmed date earlier; only
+  a platform admin, as a person, moves it later. run_owner_check writes a leave date only when the directory's differs.
+  Reason: otherwise any later report undid a confirmation, step 4a stopped refusing the leaver, and a leaver could
+  extend their own rights (`AnUnconfirmedReportNeverClearsAConfirmedLeave`, `TheLeaverCannotPushAConfirmedDateLater`).
+- **The upgrade draft keeps the engine's plan, and its submitter is the instructing admin.** G-16 refuses any edit of the
+  change or the rationale of a draft whose Instructed By is the engine's own identity (`config.upgrade-engine-only`), and
+  the separation facts count the person behind the change decision the submit opened as the instructing admin. Reason:
+  `config-accepter-differs` compared the approver with the engine, so one admin could submit and accept a release
+  alone, or put their own rows into it (`TheAdminWhoSubmitsTheUpgradeDraftDoesNotAcceptItUnderSeparationAndNobodyEditsIt`;
+  fixtures `g16-admin-edits-upgrade-draft-refused`, `g16-admin-submits-upgrade-draft-allowed`).
+- **The tier check names a tier by its label** ("Tier 4 has none of these rows of its own"), its key only when it has no
+  label. Reason: the other lines name tiers by label (QA of wave 5).
+- **A move asks whoever a first request would ask.** The deputy business owner who is also the person an ownership
+  decision names is asked again for the business owner, as a first request asks a holder who is also named. Kept as it
+  is: no separation subject in C40 names a decision's proposed owner, and the proposed owner's own consent is a request
+  of its own. A rule that the person a decision names may not answer for an owner role on it is a design change to C40
+  for a later round, the same for a first request and a move.
+
+**Fix round 3 of wave 5: the remaining security review findings** (2026-11-28, D-41). Each
+choice is the AI sessions' under D-41, with the reason.
+
+- **G-15 per caller.** A recorded idempotency key answers only the caller identity that recorded it: the same principal
+  and actor kind as the Audit Entry that holds the key, or as a Deployment Record's Performed By stamps
+  (`EngineRuntime.SameCaller`). Another caller's entry is never replayed to anyone else. Reason: a change tool step that
+  sent the key of a person's attestation was handed that attestation as its own report.
+- **Every caller has keys of their own** (settle round of fix round 3). The store keeps one Audit Entry per Request
+  Key, so the first round's fix refused a key another caller held. Any caller who makes a keyed write could then take a
+  predictable key first, such as the change tool step's default `itsm-<number>-<state>-<reportedOn>` sent by an AI
+  client as the `clientRequestId` of `save_intake_draft`: the step's later report got 409, the sample does not retry,
+  and an earlier "authorized" fact kept deciding. Now `ApiReplay` (composed calls, configuration proposals, request
+  approvals and change authorizations) and the table write path read the key as sent and the caller's own form of it,
+  `caller|` and the SHA-256 of the actor kind, the principal in lower case and the key (`EngineRuntime.CallerKey`,
+  `OwnPriorRequest`). The caller's own entry under either one replays, or is a conflict for another body. A key
+  nobody holds is recorded as sent; a key another caller holds is recorded under the caller's own form, so the call
+  goes ahead as the caller's own. No caller may send a key that starts with `caller|` (`input.malformed`), so nobody
+  can take another caller's own form first. Choice: the caller's own form only when the key is taken, not on every
+  call, so every Audit Entry, fixture, replay and transcript that holds a key as sent stays as it is. Tests:
+  `FullWriteTests.AKeyAnotherCallerRecordedIsNeverReplayedAndNeverBlocks`,
+  `FullWriteTests.AKeyInTheCallersOwnFormIsRefused`,
+  `LinkedChangeTests.AnotherCallersKeyIsNeverReplayedAndNeverBlocks`,
+  `LinkedChangeTests.AnAiClientThatTakesTheStepsKeyFirstDoesNotStopItsReport`,
+  `LinkedChangeToolTests.TheChangeToolNeverReplaysAPersonsAttestation`. Left as it is: a Deployment Record keeps its key
+  in a column of its own (O14 Idempotency Key), not in an Audit Entry, so a report under a key another caller's record
+  holds is still refused with `request.idempotency-key-reused` (conflict) and reads nothing back. A maker's or an
+  owner's AI client that records a deployment may send a pipeline's key first, so a pipeline's key should hold
+  something hard to guess. The `itsm-steps` samples keep their predictable default key, so their retries replay.
+- **The engine's own keys are reserved too** (third settle round of fix round 3). The engine writes Audit Entries
+  under keys of its own in the same Request Key: one approval move (`approval-moved|` and the canceled request's ID)
+  and the due-state refresh's notices and the review it opens (`due-state|` and the item). "Every caller has keys of
+  their own" covered callers only. A caller who sent `approval-moved|<record>` first, as the `clientRequestId` of
+  any keyed write (51 characters, under the 64 maximum), made the leave that moves that request fail with a store
+  conflict, with nothing recorded, and the runner's claim and the daily refresh hit the same move. A caller who sent
+  a due-state key first, such as `due-state|overdue|review|<review>` (61 characters) or any due-state key through a
+  change authorization's 200-character `idempotencyKey`, meant that notice was never sent, and a taken opened-review
+  key stopped that cadence review on every run. Now `OwnPriorRequest` refuses a key that starts with any of
+  `EngineRuntime.ReservedKeyPrefixes` (`caller|`, `approval-moved|`, `due-state|`) with `input.malformed`, and nothing
+  is written, on the table write path and in every `ApiReplay` call. Choice: refuse the engine's
+  forms rather than move the engine's own keys to a form of their own, so every Audit Entry, fixture and replay that
+  holds an engine key stays as it is; the prefix check is ordinal, as the store's Request Key is (`Latin1_General_BIN2`
+  on Azure SQL). Left as it is: a Deployment Record's key lives in its own column, so it reserves nothing. Tests:
+  `OwnerLeaveApprovalTests.AKeyInTheMovesOwnFormIsRefusedAndTheLeaveStillMoves`,
+  `DueStateRefreshTests.AKeyInTheRefreshsOwnFormIsRefusedAndTheRunStillOpensAndSends`,
+  `LinkedChangeTests.AKeyInTheEnginesOwnFormIsRefusedOnAnAttestationAndAReport`. The contracts' `clientRequestId`
+  and `idempotencyKey` texts name the three forms.
+- **`canAttest` applies the write's own rules.** `LinkedChanges.AttesterSeparationRuleKeys`, a public Core helper, is
+  the one separation check that the write guard and `get_change_request`'s `canAttest` both call, and `CanAttest`
+  reads the write's own facts (`EngineRuntime.AuthorizationFactOf`: the attester role, whether an owner-role holder can
+  still act, creator and drafted-for, tier and target stage). A product role held through a group counts as long as
+  the binding stands: no can-act check applies to it, as for an approval asked through a product role. Reason: the
+  change page offered "Attest the authorization" to the creator of a tier 3 change, and the engine then refused it
+  with `change.attester-separation`. Tests:
+  `LinkedChangeTests.TheCreatorOfATierThreeChangeDoesNotAttestIt`,
+  `LinkedChangeToolTests.TheCreatorOfATierThreeLinkedChangeIsNotOfferedTheAttestation`.
+- **An owner who cannot act does not attest,** checked again: `HoldsAttesterRole` counts an owner-role assignment only
+  when the holder can act, and the refusal (`change.attester-not-in-role`) does not give the date
+  (`LinkedChangeTests.AnOwnerWhoCannotActNoLongerAttests`). No change was needed.
+- **G-16, the draft's own admin.** A new write guard rule, `config.draft-instructor-only` (refused role, so
+  `not_authorized`): only the admin a configuration draft names as Instructed By revises its Change Json or Proposal
+  Rationale, directly or through their own AI client. Submitting and withdrawing are not revisions, the upgrade draft
+  stays under its own rule, and a submitted draft stays frozen (document 26, B26-23).
+- **The bootstrap names its operator.** `BootstrapRequest.InstallOperator` and the `installOperator` parameter of
+  `EngineRuntime.Bootstrap`: an install command that names its decider passes who ran it, and the
+  `configuration-activated` Audit Entry records `decider`, `deciderNamedNotSignedIn` and `installOperator` (document 21,
+  B21-12; `ConfigurationFlowTests.ABootstrapForANamedDeciderRecordsWhoRanIt`).
+
+**Fix round 4 of wave 5: the last leftovers** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with
+the reason.
+
+- **A refused key names its field, not its value.** `OwnPriorRequest` takes the name of the input field that carried
+  the key, and the reserved-form refusal (`input.malformed`) gives that name as the reason's reference, so the
+  envelope's `error.field` reads `clientRequestId` for a composed call (an MCP tool, or a product route that runs one)
+  and `idempotencyKey` for an engine API call (`RequestApprovals`, `ProposeConfigurationChange`), a table write and a
+  change authorization report (`EngineRuntime.ClientRequestIdField`, `EngineRuntime.IdempotencyKeyField`). The message
+  names the field too. Reason: the envelope contract says `field` is the input field at fault, and the refusal
+  returned the key's value instead, such as `"field":"due-state|x"` for `POST /api/save_intake_draft`. Tests: the
+  reserved-form tests of fix round 3 now also check the field (`FullWriteTests.AKeyInTheCallersOwnFormIsRefused`,
+  `LinkedChangeTests.AKeyInTheEnginesOwnFormIsRefusedOnAnAttestationAndAReport`,
+  `OwnerLeaveApprovalTests.AKeyInTheMovesOwnFormIsRefusedAndTheLeaveStillMoves`,
+  `DueStateRefreshTests.AKeyInTheRefreshsOwnFormIsRefusedAndTheRunStillOpensAndSends`), and
+  `RefusalTests.AReservedClientRequestIdNamesTheFieldNotTheValue` checks `error.field` through the MCP server core.
+- **The approval outcome route reads keys per caller** (document 26, B26-23): its own check before the engine takes
+  an answer as a replay only when the runner itself wrote the Audit Entry under its key.
+- **Residual, accepted: an older store with a caller's row under an engine key.** A store written before the engine's
+  own key forms were refused (fix round 3) could hold a caller's Audit Entry under an `approval-moved|` or
+  `due-state|` key. The engine's own write under that key then meets the store's unique Request Key.
+  `EngineRuntime.Run` retries a store conflict once and has no catch for a second one, and `ProcessDueItems` does not
+  catch it either, so the call that makes that move, or the refresh run that sends that notice, fails with the
+  conflict. Nothing finds or moves such a row. Reason: there is no release and no
+  migration yet, so no store outside this build's own test and demo stores was written before the rule, and a demo
+  store is made again from its seed. The first release's upgrade path is where a check for such rows would go.
+- **Residual, accepted: a Deployment Record's key stays global.** The key is the record's own unique column (O14
+  Idempotency Key), not an Audit Entry key, so it has no per-caller form. An AI client whose person may record a
+  deployment (the shipped Tool Policy: maker, application owner or change manager, as reported) can send a
+  pipeline's guessable key first, such as `gh-<repository ID>-<run ID>-<job>-<run attempt>`; the pipeline's report
+  then gets 409 and fails soft, with a warning in the run log. Nothing of the first record is returned to the other
+  caller, so the rule that a key answers only its own caller still holds. Reason: a per-caller form needs a new column
+  and a migration, and the record step's design already fails soft; the samples' READMEs say the keys can be guessed.
+
+**Fix round 4 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason.
+
+- **The refusal of a person who can no longer act says what happens to the request** (step 4a of the answer check,
+  `ApprovalAnswerOperation`). On a consent asked by name (the intake's business owner consent, or a rule with
+  `approverProposedOwners`): "A consent is never asked of anyone else, so it stays open." On any other by-name or owner
+  role request: "When nobody else it asked can answer it, the engine asks someone who can, if there is someone." The
+  reason code and the opening words stay. Reason: the refusal promised a move ("The engine asks someone who can answer
+  it."), and `MoveUnanswerableRequests` never moves a consent and leaves a request nobody else can answer where it is
+  (`approval.no-one-else-to-ask`). Tests: `OwnerLeaveApprovalTests.ThePersonWhoCannotActIsRefusedOnTheirOwnRequest`
+  and `OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove` check both texts.
+- **The summary table, section 8 and G-15 say the per-caller rule.** "How are retries safe?" names the keyed writes
+  (`clientRequestId`, the three tools with a required `idempotencyKey`, and `run_due_state_refresh` with none), the
+  record step's row says that another caller's key is a conflict, and the other writes' row and G-15 say "from the same
+  caller". Reason: the rows said that every write takes a key and that a replay returns the first result, which this
+  note's "G-15 per caller" changed.
+
+**Fix round 5 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason.
+
+- **A deployment report under the same caller's key returns the first record, whatever the body** (the summary table,
+  section 8's record step row and G-15). `record_deployment` and `record_deployment_correction`, on MCP or as an engine
+  call, run `RecordDeploymentIn`, which compares no payload: for the caller that wrote the record it returns that
+  record and writes nothing. Only the record endpoint compares the body first (`SameRun`) and refuses another one as a
+  conflict (409), before the engine runs. The same caller's `clientRequestId` or change authorization key with a
+  different payload is still refused (`ApiReplay`, G-15). Reason: the summary table said that the same caller's key
+  with a different payload is refused for all three tools that take `idempotencyKey`. Tests:
+  `FlowTests.ADeploymentReportUnderTheSameKeyFromTheSameCallerReturnsTheFirstRecordWhateverTheBody` (new) and
+  `RecordEndpointTests.ARetryWithTheSameKeyReturns200AndAnotherBodyIs409`.
+- **A relayed answer from someone who can no longer act, as the code handles it** (the Azure adapter's STATUS and the
+  outcome route's comment). The answer is recorded as from someone who does not hold the role, so it does not count,
+  and the record is answered. The recompute then opens a new request for any requirement still unmet, as for any answer
+  that does not count, whether or not someone else the first request asked can answer: for an owner role, of the
+  holders who can act (`OpenApprovalRecords`), and for a consent, a new consent request of the same person. Reason:
+  STATUS said the engine asks again only when nobody else the request asked can answer, and never for a consent; that
+  is the move's rule (`MoveUnanswerableRequests`), not the recompute's
+  (`ApprovalRunnerTests.AnOwnerRoleAnswerRelayedFromALeaverNeverCounts`).

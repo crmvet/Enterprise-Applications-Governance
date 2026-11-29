@@ -392,7 +392,8 @@ public static class EngineContract
         P(EffectKind.AcceptDecision, "accept-decision"),
         P(EffectKind.ActivateConfiguration, "activate-configuration"),
         P(EffectKind.RecomputeApprovals, "recompute-approvals"),
-        P(EffectKind.WriteAuditEntry, "write-audit-entry"));
+        P(EffectKind.WriteAuditEntry, "write-audit-entry"),
+        P(EffectKind.OpenReview, "open-review"));
 
     public static readonly ContractList<ApprovalOverall> ApprovalOveralls = new(
         "approval-overall", "Approval overall", ContractGroup.OperationVocabulary, Doc25Records + ".5, OP-03",

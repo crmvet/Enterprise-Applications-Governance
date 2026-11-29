@@ -16,6 +16,13 @@ sign-in page or in the account menu's Development persona list.
 
 **Reset.** Nothing to reset: every step only reads.
 
+**Dates.** The demo kit moves the estate's dates to the day the store is made (or to `--demo-day`), so on that day the
+estate reads as on the day it is told from: the invoice-matching deployment finished six days before, inside the
+30-day flagged range. The two windows S-01.5 names are the director's, 8 and 9 days after the day it first ran on the
+store. As real days pass after that, both move toward the past, so a store made more than a week before the demo no
+longer shows them. `demo check --scenario S-01` names each one, and the flagged invoice-matching deployment, once it
+has left the page's range.
+
 ## Steps
 
 ### S-01.1 The whole register
@@ -24,7 +31,7 @@ sign-in page or in the account menu's Development persona list.
 - **Page and clicks:** Overview (`/app/overview`), with Portfolio set to "All portfolios".
 - **Say:** "One register for every business application, whatever it is built on. The tiles count what needs a person now."
 - **Proof on screen:** the line "All portfolios. 48 applications in the register." The tiles Applications 48, Owner
-  gaps 6, Reviews overdue 4, Documents missing or stale 5, Approvals waiting, AI drafts waiting, Exceptions, Old drafts
+  gaps 6, Reviews overdue 4, Documents missing or stale 6, Approvals waiting, AI drafts waiting, Exceptions, Old drafts
   and Data gaps.
 - **Reset:** nothing.
 
@@ -66,7 +73,8 @@ sign-in page or in the account menu's Development persona list.
 - **Say:** "Deployments the engine flagged, and the change windows of the next two weeks, sit on the same page."
 - **Proof on screen:** under FLAGGED DEPLOYMENTS, "route-planner 2.0.0-rc.1 to Field Ops Test" with "AI-only code
   approval" (local run) and "invoice-matching 1.12.1 to Finance Prod" with "Missing approval" and "AI-only code
-  approval". Under Coming up, "Release 3.5: inspector workload view" and "Retire the old export flow".
+  approval". Under Coming up, "Supplier Onboarding go-live" (Supplier Onboarding to Finance Prod) and "Retire the old
+  export flow" (Inspection Scheduler to Field Ops Prod).
 - **Reset:** nothing.
 
 ## On a demo install

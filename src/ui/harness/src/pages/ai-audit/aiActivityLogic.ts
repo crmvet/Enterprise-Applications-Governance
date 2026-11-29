@@ -126,6 +126,19 @@ export function scopeInput(scope: AiScope): GetAiActivityInput {
   };
 }
 
+// The count a sub-filter of the drafts shows: the tool's figure for it, the same one the story's step names (wave 5:
+// "Recorded as facts" counted the AI client's submits, so it read 0 beside step 1's "1 recorded as facts").
+export function draftOnlyCount(counts: AiActivity['counts'], only: DraftOnly): number {
+  switch (only) {
+    case 'edited':
+      return counts.editedByPersonFirst;
+    case 'ai-submitted':
+      return counts.submittedByAi;
+    case 'recorded':
+      return counts.recorded ?? 0;
+  }
+}
+
 // The drafts a sub-filter keeps.
 export function filterDrafts(items: AiActivityItem[], only: DraftOnly | undefined): AiActivityItem[] {
   if (!only) return items;

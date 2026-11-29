@@ -1,7 +1,15 @@
-// S-20 Requester: a request from the web app, with no AI (src/docs/demo/scenarios/S-20-requester.md).
+// S-20 Requester: a request from the web app, with no AI (src/docs/demo/scenarios/S-20-requester.md). S-20.6 and
+// S-20.7 play a rejection that sends the request back: Owen rejects Lena's other request, and she revises it and
+// submits it again. S-22.11 withdraws it later.
 import { appId, hasApp, intakeByTitle } from '../lib/api';
 import { scenario, shows, type Demo } from '../lib/demo';
 import { FIRST_AID, STATEMENT, waitingFor } from '../lib/story';
+
+// Lena's request the director submits, and what Owen and Lena write about it. All fictional.
+const SPARE = 'Spare parts returns from field vans';
+const SPARE_STATEMENT = `Accept the intake request: ${SPARE}`;
+const SPARE_NEED = 'Technicians return unused parts by email, and the stores team cannot see what is coming back or when.';
+const SEND_BACK = 'Say which depots and van routes it covers, so the architect can check reuse with the stores app.';
 
 async function wizardAt(demo: Demo, step: number) {
   const draft = await intakeByTitle('lena', FIRST_AID, 'mine');
@@ -22,7 +30,9 @@ scenario('S-20', 'Requester: a request from the web app, with no AI', step => {
     await demo.see('Suggested Tier 2');
     const draft = await intakeByTitle('lena', FIRST_AID, 'mine');
     if (draft?.status?.meaning === 'draft') {
-      await demo.see(new RegExp(`${FIRST_AID}.{0,300}Draft\\. Last saved today\\.`), { what: `"${FIRST_AID}" is a draft, last saved today` });
+      // The director saved it when the store was made. A run that crosses midnight after that reads "1 day ago", which
+      // is right too, so the proof never depends on the hour (fix round 3 of wave 5).
+      await demo.see(new RegExp(`${FIRST_AID}.{0,300}Draft\\. Last saved (today|1 day ago)\\.`), { what: `"${FIRST_AID}" is a draft, last saved today (or 1 day ago after midnight)` });
       await demo.see('Continue');
     }
   });
@@ -81,7 +91,7 @@ scenario('S-20', 'Requester: a request from the web app, with no AI', step => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
     await demo.as('nadia');
     if (!(await waitingFor('nadia')).includes(STATEMENT.firstAidIntake)) {
-      if (!demo.readOnly) throw new Error('no intake card waits for Nadia: S-20.4 did not run on this store');
+      demo.missing('no intake card waits for Nadia on this store (S-20.4)');
       await demo.open('approvals?view=mine');
       return;
     }
@@ -96,6 +106,62 @@ scenario('S-20', 'Requester: a request from the web app, with no AI', step => {
       await demo.open(`records/business-application/${await appId(FIRST_AID)}`);
       await demo.see('Prioritize and fund');
       await demo.see(/Owners.{0,120}Nadia Ferreira.{0,20}Business owner/, { what: 'Nadia Ferreira is its business owner' });
+    });
+  });
+
+  step('S-20.6 The platform admin sends a request back', async ({ demo }) => {
+    await demo.as('owen');
+    if (!(await waitingFor('owen')).includes(SPARE_STATEMENT)) {
+      demo.missing(`no intake card of "${SPARE}" waits for Owen on this store (the director submits it)`);
+      await demo.open('approvals?view=mine');
+      return;
+    }
+    await demo.openCard(SPARE_STATEMENT);
+    await demo.see('Your answer is asked');
+    await demo.act(`Owen rejects "${SPARE}" with a reason, which sends it back to Lena`, async () => {
+      demo.writes('answer_approval@components/actions#AnswerSheet');
+      await demo.answer(SEND_BACK, { answer: 'reject', preview: true, answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the request goes back to Lena Okoro as a draft\./] });
+      await demo.api(`"${SPARE}" is Lena's draft again`, async () => {
+        const back = await intakeByTitle('lena', SPARE, 'mine');
+        demo.check(back?.status?.meaning === 'draft' && !!back?.sentBack, 'list_intake_requests: the request is a draft again, and sent back', JSON.stringify({ status: back?.status?.meaning, sentBack: !!back?.sentBack }));
+      });
+    });
+  });
+
+  step('S-20.7 The requester revises and submits again', async ({ demo }) => {
+    await demo.open('intake?view=mine', 'lena');
+    const back = await intakeByTitle('lena', SPARE, 'mine');
+    if (!back || back.status?.meaning !== 'draft' || !back.sentBack) {
+      demo.missing(`"${SPARE}" is not sent back to Lena on this store (S-20.6)`);
+      return;
+    }
+    await demo.see(new RegExp(`${SPARE}.{0,400}Sent back`), { what: `"${SPARE}" reads Sent back` });
+    await demo.see(/Sent back: Owen Achterberg rejected DEC-\d+ on .{6,24}\. Change it and submit it again\./, { what: 'the list says who rejected it, and what to do next' });
+    await demo.act(`Lena reads why, changes the need of "${SPARE}", saves it and submits it again`, async () => {
+      demo.writes('save_intake_draft@pages/intake/Wizard#Wizard', 'submit_record@pages/intake/sheets#SubmitSheet');
+      await demo.click({ text: 'Continue', near: SPARE, scope: 'main' });
+      await demo.at(/\/records\/intake-request\/[0-9a-f-]+\/edit$/, 'Continue opens the wizard');
+      await demo.see('Sent back to its draft', { scope: 'main' });
+      await demo.see(SEND_BACK, { scope: 'main', what: 'the alert gives the reason Owen typed' });
+      await demo.fill('The need', `${SPARE_NEED} It covers the north and east depots and their van routes, and the stores app keeps the stock.`, 'page');
+      await demo.sheet({ open: { text: 'Save draft', scope: 'main' }, submit: 'Save draft', what: 'Save the revised draft', answerShows: ['The intake request is saved as a draft. It goes nowhere until it is submitted.'] });
+      await demo.page.locator('nav[aria-label="Steps of the request"] button').nth(4).click();
+      await demo.settle();
+      await demo.see(/WHO DECIDES NEXT/i);
+      await demo.sheet({
+        open: { text: 'Submit', scope: 'main' },
+        submit: 'Submit',
+        confirm: 'Submit',
+        what: 'Submit the request again',
+        answerShows: ['Submitted. 2 approvals are asked, and 3 people are consulted.'],
+      });
+      await demo.open(`records/intake-request/${String(back.intakeRequestId).toLowerCase()}`);
+      await demo.see(/Intake decision.{0,200}Proposed/, { scope: 'main', what: 'the new intake decision is proposed' });
+      await demo.see(/Decisions about this request.{0,400}Rejected/, { scope: 'main', what: 'the rejected decision stays on record' });
+      await demo.api('the submit opened a new intake decision', async () => {
+        const again = await intakeByTitle('lena', SPARE, 'mine');
+        demo.check(again?.status?.meaning !== 'draft' && again?.triageDecision?.status?.meaning === 'proposed' && again?.triageDecision?.decisionId !== back.triageDecision?.decisionId, 'list_intake_requests: submitted, with a new proposed intake decision', JSON.stringify({ status: again?.status?.meaning, decision: again?.triageDecision?.status?.meaning }));
+      });
     });
   });
 });

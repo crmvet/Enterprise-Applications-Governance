@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "upgrade",
+  "case": "same-seed-unchanged",
+  "description": "The release ships the seed the version in force came from. However much the client changed, the plan proposes nothing and lists nothing: the release changes no row.",
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "oldSeed": {
+      "presetKey": "balanced"
+    },
+    "newSeed": {
+      "presetKey": "balanced"
+    },
+    "workingSet": {
+      "presetKey": "balanced",
+      "clientBinding": [
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "configuration-admins",
+          "values": {
+            "label": "configuration admins",
+            "roleKey": "configuration-admin",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000901",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role configuration-admin"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "readers",
+          "values": {
+            "label": "readers",
+            "roleKey": "reader",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000902",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role reader"
+          }
+        }
+      ],
+      "operations": [
+        {
+          "op": "upsert",
+          "entity": "link-kind",
+          "key": "evidence-url",
+          "values": {
+            "label": "Our evidence page"
+          }
+        }
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "unchanged",
+    "payload": {
+      "counts": {
+        "updates": 0,
+        "additions": 0,
+        "conflicts": 0,
+        "noLongerShipped": 0,
+        "operations": 0
+      },
+      "patch": {
+        "operations": []
+      }
+    },
+    "payloadMatch": "subset"
+  }
+}

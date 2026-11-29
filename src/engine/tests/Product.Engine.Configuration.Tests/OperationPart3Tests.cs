@@ -488,7 +488,7 @@ public sealed class OperationPart3Tests
 
         return fact.SourceKind == AuthorizationFactSourceKind.ItsmStep
             ? fact.ActorKind == ActorKindMeaning.Pipeline && (fact.PrincipalKind == PrincipalKind.ServicePrincipal || fact.PrincipalKind == PrincipalKind.ManagedIdentity)
-            : fact.ActorKind == ActorKindMeaning.Person && fact.PrincipalKind == PrincipalKind.User && fact.AnsweredOnConfirmationCard && fact.AttesterHoldsRole;
+            : fact.ActorKind == ActorKindMeaning.Person && fact.PrincipalKind == PrincipalKind.User && fact.AttestedByThePerson && fact.AttesterHoldsRole;
     }
 
     // Rules 5 and 6, worked out on their own: the latest counting fact decides, and at the same moment a removal wins.

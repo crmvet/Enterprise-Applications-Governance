@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "operation": "OP-14",
   "case": "attestation-by-change-manager-authorizes",
-  "description": "Where no ITSM step exists, the change manager attests on a confirmation card, with an evidence link: the change is authorized by attestation.",
+  "description": "Where no ITSM step exists, the change manager attests on the change page, with an evidence link: the change is authorized by attestation.",
   "snapshot": {
     "presetKey": "balanced",
     "overlays": [
@@ -27,7 +27,7 @@
         "actorKind": "person",
         "principalKind": "user",
         "attesterHoldsRole": true,
-        "answeredOnConfirmationCard": true
+        "attestedByThePerson": true
       }
     ],
     "attesterRoleKeys": [

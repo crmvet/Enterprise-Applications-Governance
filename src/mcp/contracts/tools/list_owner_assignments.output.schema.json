@@ -175,6 +175,17 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "leaveConfirmed": {
+                    "description": "For a leave shown: true when the leaving person or a platform admin recorded or confirmed it, so it counts; false for a leave reported, not confirmed, which moves nothing until the platform admin confirms it. Null when no leave is shown.",
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false

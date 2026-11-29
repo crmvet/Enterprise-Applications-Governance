@@ -9,6 +9,7 @@ import { hrefTo, recordHrefOf, useQueryParam } from '../../app/links';
 import { DataStamp, Empty, PageHeader, Panel, StatusBadge, TextLink } from '../../components/blocks';
 import { ClassificationBadge, DataOriginBadge, DataRuleChip, DataUseStateBadge, DomainLink } from '../../components/dataChips';
 import { Row, RowList } from '../../components/rows';
+import { SentBackAlert } from '../../components/sentBack';
 import { AiMark, StampLine } from '../../components/stamps';
 import { Button } from '../../components/ui/button';
 import type { DataDomainDetail, DataMappingItem, Success } from '../../data/contracts';
@@ -140,6 +141,8 @@ function MappingBody({ mapping, detail }: { mapping: DataMappingItem; detail: Su
                   <DataUseStateBadge state={mapping.copyState} approvalsNeeded={mapping.approvalsNeeded} />
                   <span className="text-sm text-navy-2">{copyStateHelp(mapping.copyState)}</span>
                 </span>
+                {/* Wave 5: a copy decided again reads its last rejection. */}
+                <SentBackAlert sentBack={mapping.lastRejection} kind="data-mapping" className="m-0" />
                 <h3 className={subhead}>The copy rule</h3>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <DataRuleChip name="copy" rule={domain.rules.copy} />

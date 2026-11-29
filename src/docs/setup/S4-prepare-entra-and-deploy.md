@@ -1,6 +1,6 @@
 # Guide S4. Prepare Microsoft Entra ID and deploy the product to Azure
 
-- **Status:** 0.2 draft, 2026-11-23. Nothing here was run against a tenant or a subscription. The azd template in `src/adapters/azure/infra/` compiles with `az bicep build` and has never been provisioned.
+- **Status:** 0.3 draft, 2026-11-28 (part F: the `bootstrap` command). The steps of this guide have not been run against an organization's own tenant or subscription. The azd template in `src/adapters/azure/infra/` compiles with `az bicep build`; it has deployed the demo install with fictional data, and no real install.
 - **Guide set:** setup guides S1 to S7 and admin guides A1 to A4. Index: [README](../README.md).
 - **See also:** [install.md](../install.md), [admin.md](../admin.md#roles-and-access); [`src/adapters/azure/README.md`](../../adapters/azure/README.md) and [`src/adapters/azure/infra/README.md`](../../adapters/azure/infra/README.md).
 - **Open design questions that touch this guide:** 12 (marker below).
@@ -9,7 +9,7 @@
 
 The first release is designed to run in the client's own Azure subscription: one Azure Functions app on the Flex Consumption plan hosts the API, the product's MCP server, the engine and the product's web app, over Azure SQL Database, behind Microsoft Entra ID sign-in. This guide puts the work in order: the role groups, the app registrations, the deployment and the first checks. The click-by-click steps live in `src/adapters/azure/infra/README.md`; this guide points to its sections instead of copying them, and adds what the product needs from each step.
 
-At the end of this guide the service answers, but no configuration version is in force yet. Version 1 comes from guide [S1](S1-pick-presets-and-overlays.md), step 7, and that step is not built yet (part F).
+At the end of this guide the service answers, but no configuration version is in force yet. Version 1 comes from guide [S1](S1-pick-presets-and-overlays.md), step 7, through the local server's `bootstrap` command, which is tested on the SQLite store and has not run against a real install yet (part F).
 
 ## Who
 
@@ -102,9 +102,9 @@ Use the base URL azd prints (`azd env get-values` lists `PRODUCT_PUBLIC_BASE_URL
 5. With the web app on, `GET https://<host>/app/config.json` names the tenant's sign-in, the web app's client ID and the API scope, and holds no secret.
 6. In the Azure portal: the function app has publishing passwords off and HTTPS only; the SQL server has Microsoft Entra-only authentication; the storage account has shared key access off.
 
-### Part F. Version 1 and the client binding patch (not built yet)
+### Part F. Version 1 and the client binding patch (built; not yet run against a real install)
 
-The engine has the bootstrap operation (version 1 accepted directly by the installing person, recorded as a configuration change decision), but no route and no MCP tool calls it yet, so a deployed install cannot reach version 1 today. The local server's `seed` command is not a way around this: it refuses every environment but Development, and it writes version 1 and its rows past the engine for local runs and tests only. Guide S1, steps 7 and 8, describes the designed steps and their open points.
+The engine has the bootstrap operation (version 1 accepted directly by the installing person, recorded as a configuration change decision), and it takes the client binding patch, so version 1 binds the roles. Its entry point is the local server's `bootstrap` command, run against the install's database by whoever can run the migrations, with no HTTP route ([install.md](../install.md#install-from-version-1)). The command checks the presets and the binding patch, records the Principal Reference of each group the patch binds, and passes the patch to the engine, so version 1 binds the roles. It is built and tested on the SQLite store and has not run against a real install yet. The local server's `seed` command is not a way around this: it refuses every environment but Development and the environment named `Demo` (a demo install with fictional data), and it writes version 1 and its rows past the engine, for local runs, tests and demo installs only. Guide S1, steps 7 and 8, describes the designed steps and their open points.
 
 ## Checks
 
@@ -116,7 +116,7 @@ The engine has the bootstrap operation (version 1 accepted directly by the insta
 
 ## Open points
 
-1. **The bootstrap of version 1 has no entry point** (guide S1, open points 1 and 2). Until one exists, this guide ends at part E.
+1. **The bootstrap command has not run against a real install yet** (guide S1, open points 1 and 2). It writes version 1 with the binding patch on the SQLite store in the host tests; on an install's Azure SQL database it is untested, so part F is the first step to check there.
 2. **Without Entra ID P1.** `infra/README.md` offers "Security groups" in the groups claim and people assigned one by one. The engine still reads roles from group IDs, so people still get roles only through groups, but `check_role_bindings` then reports every person as holding a role directly (it lists every user app role assignment with no Workload Grant), the finding for a role assigned to a person directly. Either the product states that P1 is required, or the check learns to tell a "Default Access" assignment from a role assignment. Proposal: state P1 as a requirement of the Azure binding.
 3. **Who runs later migrations** once the SQL administrator is a break-glass group (guide A2, part B, step 3). The post-provision hook runs the migrations as the person who runs azd, and creating the app's database user needs the SQL administrator. Proposal: a deployment group, PIM-eligible, that is the SQL administrator only while a migration runs, separate from the break-glass accounts; the security design would need to say so.
 4. **The private data tier option** (private endpoints for Azure SQL, storage and Key Vault) is not in the template. Until it is, the SQL server allows Azure services and every hop uses Microsoft Entra authentication over public endpoints (the security design recommends the hybrid option).

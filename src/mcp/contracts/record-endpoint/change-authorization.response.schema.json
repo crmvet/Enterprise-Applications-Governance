@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Record endpoint: change authorization response",
+  "description": "The response body of the record endpoint for a change authorization: the record_change_authorization response envelope. performedBy carries actor kind pipeline and the source kind is itsm-step. A failure carries one of the fixed error codes; the HTTP status follows errors.json.",
+  "$comment": "WORKING DEFAULT (open design question 12). The change tool's step does not use MCP. It calls the record endpoint with this contract, as a workload identity that holds the authorization reporter role through a Workload Grant (C42).",
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "$ref": "../tools/record_change_authorization.output.schema.json#/$defs/factResult",
+      "properties": {
+        "sourceKind": {
+          "const": "itsm-step"
+        },
+        "performedBy": {
+          "properties": {
+            "actorKind": {
+              "const": "pipeline"
+            }
+          }
+        },
+        "isAiCreated": {
+          "const": false
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "ok": true,
+      "summary": "The change tool's report is recorded. Authorized: reported by the change tool.",
+      "data": {
+        "recordId": "d5000000-0000-4000-8000-000000000012",
+        "status": null,
+        "performedBy": {
+          "actorKind": "pipeline",
+          "principal": {
+            "objectId": "e1000000-0000-4000-8000-000000000003",
+            "displayLabel": "Change tool step identity",
+            "principalKind": "service-principal"
+          },
+          "onBehalfOf": null,
+          "clientApp": null
+        },
+        "isAiCreated": false,
+        "engineStamp": {
+          "engineVersion": "0.1.0",
+          "engineCheckedOn": "2026-11-27T09:00:00Z"
+        },
+        "created": true,
+        "evidenceLinkId": "d5000000-0000-4000-8000-000000000012",
+        "changeRequestId": "d0000000-0000-4000-8000-000000000007",
+        "sourceKind": "itsm-step",
+        "state": "authorized",
+        "reportedOn": "2026-11-27T08:50:00Z",
+        "authorization": {
+          "authorized": true,
+          "basis": "itsm-step",
+          "decidingFactId": "d5000000-0000-4000-8000-000000000012"
+        }
+      },
+      "links": {
+        "recordUrl": "https://product.example.org/records/change-request/d0000000-0000-4000-8000-000000000007"
+      },
+      "asOf": "2026-11-27T09:00:00Z",
+      "configurationSetVersion": 3,
+      "couldNotRead": [],
+      "warnings": [],
+      "untrustedFields": [],
+      "nextSteps": [],
+      "correlationId": "corr-0003"
+    },
+    {
+      "ok": false,
+      "summary": "The report names another change number. The step warns and the change tool goes on.",
+      "error": {
+        "code": "rule_violation",
+        "message": "The report names change CHG0043, and the change records CHG0042."
+      },
+      "asOf": "2026-11-27T09:00:00Z",
+      "configurationSetVersion": 3,
+      "correlationId": "corr-0004"
+    }
+  ]
+}

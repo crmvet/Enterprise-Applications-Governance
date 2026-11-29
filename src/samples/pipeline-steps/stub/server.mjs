@@ -13,6 +13,8 @@
 // - It fakes the two token hops of the GitHub sample (GitHub's OIDC request URL and the Microsoft Entra token
 //   endpoint), and refuses any token request that carries a client secret. So the test never leaves this
 //   machine and proves that no secret is sent.
+// - It also serves the change tool's step of linked change mode (samples/itsm-steps): POST /api/change-authorizations
+//   with the change authorization contract. Its answers are fixed stub values too: no change is looked up.
 // - It runs no engine: route, flags and gate level in its answers are fixed stub values.
 // - On request it answers with a redirect (redirectNext), so the test can prove that no redirect is followed.
 //
@@ -47,11 +49,16 @@ const SCHEMAS = {
     request: 'record-endpoint/deployment-correction.request.schema.json',
     response: 'record-endpoint/deployment-correction.response.schema.json',
   },
+  authorization: {
+    request: 'record-endpoint/change-authorization.request.schema.json',
+    response: 'record-endpoint/change-authorization.response.schema.json',
+  },
 };
 
 const ROUTES = [
   { re: /^\/api\/deployments$/, operation: 'deployment', binding: 'azure' },
   { re: /^\/api\/deployments\/corrections$/, operation: 'correction', binding: 'azure' },
+  { re: /^\/api\/change-authorizations$/, operation: 'authorization', binding: 'azure' },
   { re: /^\/api\/data\/v9\.\d+\/[^/]+_RecordDeployment$/, operation: 'deployment', binding: 'dataverse' },
   { re: /^\/api\/data\/v9\.\d+\/[^/]+_RecordDeploymentCorrection$/, operation: 'correction', binding: 'dataverse' },
 ];
@@ -312,6 +319,28 @@ export async function startStub({ port = 0, host = '127.0.0.1', log = () => {} }
     };
   }
 
+  // The change tool's report as a fact on the change (fixed stub values: no change is looked up). The source kind is
+  // itsm-step, as the engine sets it for the change tool's workload.
+  function recordAuthorization(body) {
+    const n = ++state.seq;
+    const factId = idFor('d5000000', n);
+    const authorized = body.state === 'authorized';
+    return {
+      recordId: factId,
+      status: null,
+      performedBy: performedBy(),
+      isAiCreated: false,
+      engineStamp: { engineVersion: '0.0.0-stub', engineCheckedOn: nowUtc() },
+      created: true,
+      evidenceLinkId: factId,
+      changeRequestId: body.changeRequestId,
+      sourceKind: 'itsm-step',
+      state: body.state,
+      reportedOn: body.reportedOn,
+      authorization: { authorized, basis: authorized ? 'itsm-step' : 'none', decidingFactId: factId },
+    };
+  }
+
   async function handleRecord(req, route, text) {
     const headers = {
       authorization: req.headers.authorization ? req.headers.authorization.replace(/^(\S+)\s+.*$/, '$1 ***') : undefined,
@@ -364,6 +393,11 @@ export async function startStub({ port = 0, host = '127.0.0.1', log = () => {} }
       return success(route, 200, { ...known.data, created: false }, 'A retry matched the idempotency key. Nothing new was written.');
     }
     let data;
+    if (route.operation === 'authorization') {
+      data = recordAuthorization(body);
+      state.records.set(key, { operation: route.operation, canonicalBody: canonical(body), data });
+      return success(route, 201, data, "The change tool's report is recorded. Local stub: no engine ran, so the authorization is a fixed value.");
+    }
     if (route.operation === 'deployment') {
       data = recordDeployment(body);
     } else {
@@ -465,5 +499,6 @@ if (invokedDirectly()) {
   console.log(`Record endpoint stub on ${stub.url} (Ctrl+C stops it)`);
   console.log(`  Azure binding:     POST ${stub.url}/api/deployments and ${stub.url}/api/deployments/corrections`);
   console.log(`  Dataverse binding: POST ${stub.url}/api/data/v9.2/<prefix>_RecordDeployment and ..._RecordDeploymentCorrection`);
+  console.log(`  Change tool step:  POST ${stub.url}/api/change-authorizations`);
   console.log(`  Accepted token:    ${STUB.accessToken} (set RECORD_AUTH=token and RECORD_ACCESS_TOKEN to it)`);
 }

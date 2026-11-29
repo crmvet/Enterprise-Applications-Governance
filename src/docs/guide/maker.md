@@ -16,7 +16,12 @@ is refused, with the rule named, when it reaches for something only a person may
   or sends it with Accept and submit, or withdraws it.
 - **Plans changes.** **Changes**, New change (`/app/changes/new`) drafts a change request (`save_change_request_draft`)
   with its window. The standard change check says whether it fits a pre-approved model, and the preview names who will
-  be asked.
+  be asked. In a portfolio that keeps its own change tool, the change also takes the change tool's number and link,
+  and nobody is asked here.
+- **Revises what was sent back.** A rejected change or intake comes back to the maker as a draft, marked "Sent back",
+  with who rejected it and why; **My work** lists it first among the drafts. The maker, or Claude Code for the maker,
+  changes it (a change can drop an affected application) and submits it again, which opens a new decision. Sending it
+  again unchanged is warned and still goes. The approver who rejected it cannot send it for the maker.
 - **Records deployments** that did not come through a pipeline (`record_deployment`, **Deployments**, Record a
   deployment), and corrects one that was wrong (`record_deployment_correction`).
 - **Keeps documents current.** **Documents** lists missing, stale and draft documents; the maker links a document
@@ -51,6 +56,10 @@ Priya Castell plays the maker, with Claude Code beside the browser:
 
 - **S-22:** she registers "Depot key register", an app built before the product came, and sends its ownership for
   confirmation.
+- **S-23.33:** Claude Code's change "Field Data Lake 1.4: fleet table refresh" comes back to her as a draft after the
+  change manager rejects it; she moves the window and submits it again.
+- **S-05.7:** she drafts a change in Customer services, the portfolio that keeps its own change tool, with the change
+  tool's number and link, and submits it; nobody is asked here.
 
 Priya is also a member of the Field Apps Support team.
 

@@ -4,6 +4,7 @@
 // no row but stay on the audit trail, so read-only mode skips them.
 import { apiAll, appId, mcpCall } from '../lib/api';
 import { scenario } from '../lib/demo';
+import { ownTeams, teamsText } from '../lib/install-own';
 
 const CHANGE_BOARD = '00000000-0000-4000-8000-000000000111';
 
@@ -38,7 +39,11 @@ scenario('S-21', 'Claude Code over MCP: what an AI client may do, and what it ma
     await demo.mcpRead('list_teams and get_team for Priya Castell', async () => {
       const r = await mcpCall('list_teams', {});
       const summary = String(r.summary ?? '');
-      demo.check(r.ok && summary.includes('19 teams: 9 committees, 4 support teams and 6 role groups.'), 'list_teams: "19 teams: 9 committees, 4 support teams and 6 role groups."', summary || JSON.stringify(r.error));
+      // The install's own groups (E2E_EXTRA_BINDING) are teams too: the summary counts them.
+      const own = await ownTeams();
+      const teams = `${19 + own.all} teams: ${9 + own.committee} committees, ${4 + own.supportTeam} support teams and ${6 + own.roleGroup} role groups.`;
+      if (own.all) demo.note(`The install's own groups add ${teamsText(own)}.`);
+      demo.check(r.ok && summary.includes(teams), `list_teams: "${teams}"`, summary || JSON.stringify(r.error));
       demo.check(summary.includes("Members are the demo's fictional people."), `list_teams: "Members are the demo's fictional people."`, summary);
       const team = await mcpCall('get_team', { teamId: CHANGE_BOARD });
       demo.check(team.ok && JSON.stringify(team.data ?? {}).includes('Tomas Rendel') && JSON.stringify(team.data ?? {}).includes('Ines Varga'), "get_team: the Change board's members include Tomas Rendel and Ines Varga", JSON.stringify(team.error ?? team.data?.members ?? null).slice(0, 400));

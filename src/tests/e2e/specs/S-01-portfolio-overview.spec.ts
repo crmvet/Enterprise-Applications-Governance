@@ -11,7 +11,8 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
     await demo.count('Applications', 48);
     await demo.count('Owner gaps', 6);
     await demo.count('Reviews overdue', 4);
-    await demo.count('Documents missing or stale', 5);
+    // Contract Clause Finder's architecture decision record is missing since the director raised it to tier 3 (S-06.7).
+    await demo.count('Documents missing or stale', 6);
     for (const tile of ['Approvals waiting', 'AI drafts waiting', 'Exceptions', 'Old drafts', 'Data gaps']) await demo.see(tile, { what: `the tile "${tile}" shows` });
   });
 
@@ -72,10 +73,14 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
     if (demo.seeded('route-planner 2.0.0-rc.1, made from Claude Code')) {
       await demo.see(/route-planner 2\.0\.0-rc\.1 to Field Ops Test.{0,120}AI-only code approval/, { what: 'route-planner 2.0.0-rc.1 is flagged for an AI-only code approval' });
     }
+    // The kit moves the estate's dates to the day the store is made (seed/estate-dates.mjs), so this deployment always
+    // finished six days before that day, inside the 30-day range, whatever day the store is made (fix round 3 of wave 5).
     await demo.see(/invoice-matching 1\.12\.1 to Finance Prod.{0,160}Missing approval/, { what: 'invoice-matching 1.12.1 is flagged for a missing approval' });
     await demo.see(/invoice-matching 1\.12\.1 to Finance Prod.{0,200}AI-only code approval/, { what: 'invoice-matching 1.12.1 is flagged for an AI-only code approval' });
     await demo.see('Coming up');
-    await demo.see('Release 3.5: inspector workload view');
-    await demo.see('Retire the old export flow');
+    // Two windows the director plans, counted from the day it ran (8 and 9 days ahead), so they are in the 14 days on
+    // any store the kit makes. demo check names both.
+    await demo.see(/Supplier Onboarding go-live.{0,120}Supplier Onboarding to Finance Prod/, { scope: 'main', what: 'Coming up lists "Supplier Onboarding go-live", Supplier Onboarding to Finance Prod' });
+    await demo.see(/Retire the old export flow.{0,120}Inspection Scheduler to Field Ops Prod/, { scope: 'main', what: 'Coming up lists "Retire the old export flow", Inspection Scheduler to Field Ops Prod' });
   });
 });

@@ -61,10 +61,17 @@ public sealed class AnswerApprovalTests
         McpHarness h = McpHarness.Create();
         (string decision, string record) = SubmittedRetirement(h, McpHarness.TokenOwner, McpHarness.Expense);
 
-        JsonTreeNode data = McpHarness.Data(h.Ok(McpHarness.TokenDeputyWeb, "answer_approval", Answer(record, "reject", "Still used by the finance team."), server: h.PersonServer()));
+        JsonTreeNode envelope = h.Ok(McpHarness.TokenDeputyWeb, "answer_approval", Answer(record, "reject", "Still used by the finance team."), server: h.PersonServer());
+        JsonTreeNode data = McpHarness.Data(envelope);
 
         Assert.Equal("rejected", McpHarness.Text(data, "status.meaning"));
         Assert.Equal("rejected", McpHarness.Text(data, "decisionStatus.meaning"));
+
+        // A retirement is no submit's decision, so its rejection changes nothing else (document 25, B25-26).
+        Assert.Equal("false", McpHarness.Text(data, "subjectReturned.returned"));
+        Assert.Equal("null", McpHarness.Text(data, "subjectReturned.subjectKind"));
+        Assert.Contains("Nothing else changed.", Js.Text(envelope, "summary"));
+        Assert.Equal("registered", h.Store.Get("business-application", McpHarness.Expense)!.Text("statusMeaning"));
         StoredRow row = h.Store.Get("approval-record", record)!;
         Assert.Equal(McpHarness.Deputy, row.Text("approver"));
         Assert.Equal("Still used by the finance team.", row.Text("typedReason"));

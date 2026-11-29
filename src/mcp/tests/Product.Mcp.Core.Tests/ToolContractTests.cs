@@ -78,6 +78,7 @@ public sealed class ToolContractTests
         ["get_change_schedule"] = (Reader, h => { Scenarios.Change(h); return "{\"from\":\"2026-11-27\",\"to\":\"2026-11-29\"}"; }),
         ["record_change_result"] = (Owner, h => "{\"changeRequestId\":\"" + Scenarios.Change(h) + "\",\"resultKey\":\"failed\"}"),
         ["complete_change"] = (McpHarness.TokenOwnerWeb, h => "{\"changeRequestId\":\"" + Scenarios.ScheduledChange(h) + "\",\"resultKey\":\"succeeded\"}"),
+        ["record_change_authorization"] = (McpHarness.TokenOwnerWeb, h => "{\"changeRequestId\":\"" + Scenarios.LinkedChange(h) + "\",\"state\":\"authorized\",\"evidenceUrl\":\"https://itsm.example.org/change/CHG0042\",\"externalChangeNumber\":\"CHG0042\",\"idempotencyKey\":\"attest-contract-1\"}"),
         ["record_deployment"] = (Owner, h => Scenarios.DeploymentArguments("run-1")),
         ["record_deployment_correction"] = (Owner, h => "{\"correctsDeploymentRecordId\":\"" + Scenarios.Deployment(h) + "\",\"idempotencyKey\":\"run-1-fix\",\"reason\":\"The version was wrong\",\"artifactVersion\":\"1.0.1\"}"),
         ["get_deployments"] = (Reader, h => { Scenarios.Deployment(h); return "{}"; }),
@@ -145,8 +146,8 @@ public sealed class ToolContractTests
     public void EveryR1ToolHasACaseAndAHandler()
     {
         var r1 = ContractSet.Embedded.Tools.Where(t => t.IsR1).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        Assert.Equal(101, r1.Count);
-        Assert.Equal(new[] { "answer_approval", "complete_change", "complete_review", "renew_approval_request", "retry_approval_card", "run_due_state_refresh", "save_deployment_target", "save_portfolio" }, ContractSet.Embedded.Tools.Where(t => t.IsPersonOnly).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
+        Assert.Equal(102, r1.Count);
+        Assert.Equal(new[] { "answer_approval", "complete_change", "complete_review", "record_change_authorization", "renew_approval_request", "retry_approval_card", "run_due_state_refresh", "save_deployment_target", "save_portfolio" }, ContractSet.Embedded.Tools.Where(t => t.IsPersonOnly).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(r1, Cases.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
         Assert.Equal(r1, ToolHandlers.All.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
         Assert.False(ToolHandlers.All.ContainsKey("check_change_approval"));
@@ -316,6 +317,17 @@ internal static class Scenarios
         const string change = "00000000-0000-4000-8000-000000000613";
         h.Store.Seed("change-request", "{\"title\":\"Add an approval step\",\"businessApplication\":\"" + McpHarness.Expense + "\",\"changeType\":\"normal\",\"description\":\"Adds a manager step\","
             + "\"mode\":\"built-in\",\"windowStart\":\"2026-11-21T06:00:00Z\",\"windowEnd\":\"2026-11-21T08:00:00Z\",\"status\":\"change-in-progress\",\"statusMeaning\":\"in-progress\"}", id: change);
+        return change;
+    }
+
+    // A normal change of the expense app in linked mode, submitted with the change tool's number and link (seeded, as
+    // submit_record leaves a linked change): nobody is asked, and it has no authorization decision.
+    public static string LinkedChange(McpHarness h)
+    {
+        const string change = "00000000-0000-4000-8000-000000000614";
+        h.Store.Seed("change-request", "{\"title\":\"Route urgent claims first\",\"businessApplication\":\"" + McpHarness.Expense + "\",\"changeType\":\"normal\",\"description\":\"Adds a priority queue\","
+            + "\"mode\":\"linked\",\"externalChangeNumber\":\"CHG0042\",\"externalChangeUrl\":\"https://itsm.example.org/change/CHG0042\",\"plannedTarget\":\"" + McpHarness.Production + "\","
+            + "\"windowStart\":\"2026-11-22T06:00:00Z\",\"windowEnd\":\"2026-11-22T10:00:00Z\",\"status\":\"change-submitted\",\"statusMeaning\":\"submitted\"}", id: change);
         return change;
     }
 

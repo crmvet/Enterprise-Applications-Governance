@@ -14,6 +14,7 @@ applied in file order by `SqlServerMigrations`, which records each one in `host.
 | `0007-record-numbers.sql` | By hand | `host.RecordNumber`, the last record number the engine gave per entity (document 25, B25-9). The store reserves the next number in a transaction of its own: it locks the entity's counter row, reads the highest number with the prefix that the entity's table holds, and moves the counter one above the larger. Entity keys and numbers only. The app reads, inserts and updates it and never deletes from it. Builds nothing from existing rows: the first number counts what the table holds |
 | `0008-data-taxonomy.sql` | Generated | The data taxonomy (D-37; document 22, B22-14): the seven tables of C47 to C50 and O25 to O27 as system-versioned temporal tables in the shape of `0001`; `CK_OwnerAssignment_OneSubject`, a check on the row's JSON that exactly one of Business Application, Subject Data Domain and Subject Data Location holds a value and Subject Kind names it (an empty kind means the application, so every existing row passes `WITH CHECK`); the one security policy dropped and created again over every table; and the app's reads of the new history tables denied, as `0003` does for the others. `SqlServerSchemaScript.LaterTables` says which migration creates each table that came after the first release |
 | `0009-location-key-in-service.sql` | By hand | The Data Location key (Data Platform and External Id) counts the locations in service: no Retired On, and not archived, as the engine counts them (wave 4b). Removes the key rows of archived locations, so a draft location withdrawn under an earlier build gives its External Id back. Changes no engine row |
+| `0010-seed-bundle.sql` | By hand | `host.SeedBundle`, the seed each version of the working set came from: the shipped presets and overlays composed as one bundle (never the client binding patch), its preset keys, its Content Hash and when it was staged, written by the local server's `seed`, `bootstrap` and `upgrade-configuration` commands. A row names either the version it gave (seed and bootstrap) or its upgrade draft (upgrade). The app reads and inserts rows and never updates or deletes them. Builds nothing from existing rows: a version from an earlier build has no kept seed |
 
 ## Who runs them
 
@@ -95,6 +96,18 @@ commit or a rollback. The approval runner's routes in the host (`/engine/v1/appr
 lease, mark them sent and give them back, each as a compare and set on `RowVersion`. A row holds IDs, states and times
 only, never a name or text a person wrote. The SQLite store keeps the same table for local runs and tests.
 
+## The seed bundles
+
+`host.SeedBundle` is not an engine table and is not in the entity catalog; the engine never reads it, and engine dumps
+leave it out. A product upgrade compares three things (document 21, section 4.9): the seed the client's version came
+from, the seed this build's presets give for the same selection, and the working set in force. The first is the kept
+bundle, so each one is written once and never changed: the bootstrap writes the bundle of version 1 after the engine
+commits, the seed command writes the bundle of a local or demo version 1, and the upgrade writes the bundle its upgrade
+draft proposes, which counts once that draft is activated (the draft's Resulting Version). The store checks on every
+read that a bundle's content still hashes to its Content Hash (SHA-256 over canonical JSON, as for a version) and
+refuses a row that does not. A bundle holds shipped preset content only, so the table needs no row-level security. The
+SQLite store keeps the same table.
+
 ## Session context
 
 The store sets these keys on every connection it opens, read-only for the connection's life: `PrincipalId`, `Entry`
@@ -111,13 +124,26 @@ its generator. A change to a table that already exists in a database needs a new
 only new nullable columns, and the security policies are schema-bound, so a new script drops and recreates them as
 `0002-security.sql` does.
 
-## Not verified on a live database yet
+## Run against a live database
 
-No Azure SQL database was available when these scripts were written. The store tests check the scripts' text, and the
-same store logic runs against SQLite. To run the store suite and the migrations against a real database, set
-`PRODUCT_TEST_SQLSERVER` to the connection string of a new, empty Azure SQL Database (or SQL Server 2022) database whose
-identity owns it, and optionally `PRODUCT_TEST_SQLSERVER_APP_IDENTITY`. Use a new database for each run: ledger rows can
-never be deleted. Points to confirm there: filtered unique indexes and `ISJSON` checks on ledger tables, block
-predicates on ledger tables, filter predicates on temporal history tables, the cost of the row-level security
-predicates per request, the cost of the store key rows on a bootstrap, and the error numbers a failover returns to the
-store's transient retries (`SqlTransientRetry`).
+The scripts were written without a database; the store tests check their text, and the same store logic runs against
+SQLite. In the counted run of 2026-11-28 the store suite ran against a new, empty Azure SQL Database (serverless,
+Microsoft Entra only authentication, the test identity as its admin). The tests applied every migration, 0001 to 0010,
+from empty, then ran every Azure SQL case of the store conformance, engine parity, approval outbox and seed bundle
+tests. 240 of 264 cases passed, none failed, and 24 were skipped: 23 cases of the in-memory store that do not apply to
+it, and one Azure SQL case that needs a database of its own. An earlier run, on another new and empty database, found
+one fault, in a test: it wrote live configuration rows outside an activation, which the `fn_ConfigWriter` block
+predicate refuses. The test now writes them inside an activation, and on Azure SQL it also checks that a plain write of
+one is refused. Each database was deleted after its run.
+
+To run the store suite and the migrations against a database again, set `PRODUCT_TEST_SQLSERVER` to the connection
+string of a new, empty Azure SQL Database (or SQL Server 2022) database whose identity owns it, and optionally
+`PRODUCT_TEST_SQLSERVER_APP_IDENTITY`. Use a new database for each run: ledger rows can never be deleted. The tests
+apply every migration once, from empty, before the first Azure SQL case. Every class with Azure SQL cases runs in one
+collection, one case at a time, because the cases share the database and a version one case seeds moves the version
+another case reads; each is marked with the trait `Store=SqlServer`, so
+`dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServer` runs them alone.
+
+Not measured yet: the cost of the row-level security predicates per request, the cost of the store key rows on a
+bootstrap, and the error numbers a failover returns to the store's transient retries (`SqlTransientRetry`). The run used
+one database and no failover.

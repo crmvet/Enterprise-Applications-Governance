@@ -2,6 +2,7 @@
 // (src/docs/demo/scenarios/S-16-teams-and-committees.md).
 import { apiAll } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
+import { isInstallOwn, ownTeams, teamsText } from '../lib/install-own';
 import { decisionStatus, STATEMENT } from '../lib/story';
 
 // The Change board's group, a fictional ID of the demo binding (seed/demo-binding.patch.json).
@@ -16,10 +17,13 @@ async function openTeam(demo: Demo, name: string, tab: string | null = null) {
 scenario('S-16', 'Teams and committees: who answers, who supports, what waits', step => {
   step('S-16.1 Every team the product knows', async ({ demo }) => {
     await demo.open('teams', 'owen');
-    await demo.count('All', 19);
-    await demo.count('Committees', 9);
-    await demo.count('Support teams', 4);
-    await demo.count('Role groups', 6);
+    // The install's own groups (E2E_EXTRA_BINDING) are teams too: the counts add them, and the note says how many.
+    const own = await ownTeams();
+    if (own.all) demo.note(`The install's own groups add ${teamsText(own)}.`);
+    await demo.count('All', 19 + own.all);
+    await demo.count('Committees', 9 + own.committee);
+    await demo.count('Support teams', 4 + own.supportTeam);
+    await demo.count('Role groups', 6 + own.roleGroup);
     await demo.see("The members are the demo's fictional people in each group: the personas and the estate's other people. A real install reads them live from Entra and never stores them.");
     await demo.see('Change board');
     await demo.see('Architects');
@@ -27,7 +31,7 @@ scenario('S-16', 'Teams and committees: who answers, who supports, what waits', 
     await demo.see(/Service Desk.{0,400}6 applications,? 7 owner roles held/, { what: 'Service Desk holds 7 owner roles on 6 applications' });
     await demo.see(/Service Desk.{0,600}1 gap/, { what: 'Service Desk has 1 gap' });
     await demo.api('the committees work waits on', async () => {
-      const committees = await apiAll<any>('owen', 'list_teams', { kind: 'committee' });
+      const committees = (await apiAll<any>('owen', 'list_teams', { kind: 'committee' })).filter(t => !isInstallOwn(t.teamId));
       const waiting = committees.filter(t => (t.waitingCount ?? 0) > 0).map(t => t.team?.displayLabel);
       // After S-10 the Configuration admins have nothing waiting (Jonah accepted their change); played alone, 8.
       const expected = waiting.includes('Configuration admins') ? 8 : 7;
@@ -73,7 +77,7 @@ scenario('S-16', 'Teams and committees: who answers, who supports, what waits', 
     // Marcus Oyelaran, a change board member who did not propose it, answers (wave 4b product review).
     await demo.as('marcus');
     if ((await decisionStatus('marcus', STATEMENT.deskBooking)) !== 'proposed') {
-      if (!demo.readOnly) throw new Error('the Desk Booking exception is not waiting on the Change board');
+      demo.missing('the Desk Booking exception is not waiting on the Change board on this store (the director)');
       await demo.open(`teams/${CHANGE_BOARD}`);
       return;
     }

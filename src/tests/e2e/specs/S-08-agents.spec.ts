@@ -60,8 +60,7 @@ scenario('S-08', 'AI lead and security reviewer: agents', step => {
     await demo.as('noor');
     const card = (await waitingFor('noor')).find(s => s.startsWith(STATEMENT.autonomy));
     if (!card) {
-      if (!demo.readOnly) throw new Error('no autonomy card waits for the security reviewer: S-08.2 did not run on this store');
-      demo.note('The autonomy card exists once S-08.2 has run.');
+      demo.missing('no autonomy card waits for the security reviewer on this store (S-08.2)');
       await demo.open('approvals?view=mine');
       return;
     }

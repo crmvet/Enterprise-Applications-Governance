@@ -87,7 +87,18 @@ internal static partial class ToolHandlers
                 ("evidenceLevel", ListValue(s, "evidence-level", l.Text("evidenceLevel"))),
                 ("capturedOn", ToolScope.MomentOrNull(l.Text("capturedOn"))))));
 
-        JsonTreeNode data = Js.Obj(("decision", decision), ("subject", subject), ("approvals", approvals), ("evidence", evidence), ("gate", gate), ("data", DataDecisionView(s, d)));
+        // What a rejection did to the subject, and the earlier decisions of the same type about the same subject, so the
+        // page shows a revised request's history (document 25, B25-26).
+        JsonTreeNode data = Js.Obj(
+            ("decision", decision), ("subject", subject), ("approvals", approvals), ("evidence", evidence), ("gate", gate), ("data", DataDecisionView(s, d)),
+            ("subjectReturned", SubjectReturned(s, d)),
+            ("earlierDecisions", Arr(EarlierDecisions(s, d, subjectId).Select(e => Js.Obj(
+                ("decisionId", JsonTreeNode.FromString(e.Id)),
+                ("recordNumber", Js.Str(e.Text("recordNumber"))),
+                ("statement", JsonTreeNode.FromString(e.Text("statement") ?? string.Empty)),
+                ("status", s.StatusValue(e) is JsonTreeNode est && est.Kind != JsonTreeKind.Null ? est : ToolScope.StatusValue("proposed", null)),
+                ("decidedOn", ToolScope.MomentOrNull(e.Text("decidedOn"))),
+                ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("decision", e.Id))))))));
         string status = d.Text("statusMeaning") ?? "proposed";
         bool held = gate.Kind == JsonTreeKind.Object && Js.Flag(gate, "ready") == false;
         string summary = proposed
@@ -98,6 +109,35 @@ internal static partial class ToolHandlers
             : "The " + s.Label("decision-type", d.Text("decisionType")).ToLowerInvariant() + " decision is " + status + ".";
         return s.Answer(data, summary, s.RecordUrl("decision", d.Id),
             proposed ? new[] { ToolScope.Next("get_approval_status", ("subjectKind", JsonTreeNode.FromString("decision")), ("subjectId", JsonTreeNode.FromString(d.Id))) } : Array.Empty<NextStep>());
+    }
+
+    // The other decisions of the same type about the same subject, newest first: for a request sent back and submitted
+    // again, the rejected decision beside the new one (document 25, B25-26). A decision about an application lists only
+    // those of its own type, so a tier decision never lists the application's ownership decisions.
+    private static IReadOnlyList<StoredRow> EarlierDecisions(ToolScope s, StoredRow d, string subjectId)
+    {
+        string kind = d.Text("subjectKind") ?? "business-application";
+        string column = kind switch
+        {
+            "intake-request" => "subjectIntakeRequest",
+            "change-request" => "subjectChangeRequest",
+            "deployment-record" => "subjectDeploymentRecord",
+            "technical-component" => "subjectComponent",
+            "claim" => "subjectClaim",
+            "configuration-draft" => "subjectConfigurationDraft",
+            "data-use" => "subjectDataUse",
+            "data-mapping" => "subjectDataMapping",
+            "data-domain" => "subjectDataDomain",
+            "data-location" => "subjectDataLocation",
+            "business-application" => "subjectApplication",
+            _ => string.Empty,
+        };
+        if (column.Length == 0 || subjectId == d.Id)
+        {
+            return Array.Empty<StoredRow>();
+        }
+
+        return NewestFirst(s.Query("decision", (column, subjectId)).Where(e => e.Id != d.Id && e.Text("decisionType") == d.Text("decisionType"))).Take(20).ToList();
     }
 
     // What the decision writes once accepted, as people read it (Proposed Changes Json; document 25, B25-8; document 24,
@@ -446,7 +486,7 @@ internal static partial class ToolHandlers
         }
 
         string? applicationId = detailed && s.Rows.Get("decision", decisionId) is StoredRow decisionRow ? ApplicationOf(s, decisionRow) : null;
-        JsonTreeNode recordList = Arr(records.Select(r => ApprovalRecordItem(s, r, counts != null ? Js.Flag(counts, r.Id) == true : r.Flag("countsTowardRequirement"), detailed, applicationId)));
+        JsonTreeNode recordList = Arr(records.Select(r => ApprovalRecordItem(s, r, counts != null ? Js.Flag(counts, r.Id) == true : r.Flag("countsTowardRequirement"), detailed, applicationId, records)));
         bool ready = status == null ? required.Outcome == "engine-accept" : status.Outcome == "satisfied";
         var members = new List<(string, JsonTreeNode?)>
         {
@@ -473,14 +513,14 @@ internal static partial class ToolHandlers
         return Js.Obj(
             ("decisionId", JsonTreeNode.FromString(decision.Id)),
             ("required", Js.EmptyArray),
-            ("records", Arr(records.Select(r => ApprovalRecordItem(s, r, r.Flag("countsTowardRequirement"), detailed, detailed ? ApplicationOf(s, decision) : null)))),
+            ("records", Arr(records.Select(r => ApprovalRecordItem(s, r, r.Flag("countsTowardRequirement"), detailed, detailed ? ApplicationOf(s, decision) : null, records)))),
             ("missing", Js.EmptyArray),
             ("ready", JsonTreeNode.FromBoolean(decision.Text("statusMeaning") == "accepted")),
             ("settledBy", Js.Str(SettledBy(decision, records.Count))),
             ("evaluated", JsonTreeNode.False));
     }
 
-    private static JsonTreeNode ApprovalRecordItem(ToolScope s, StoredRow r, bool counts, bool detailed, string? applicationId = null)
+    private static JsonTreeNode ApprovalRecordItem(ToolScope s, StoredRow r, bool counts, bool detailed, string? applicationId = null, IReadOnlyList<StoredRow>? siblings = null)
     {
         var members = new List<(string, JsonTreeNode?)>
         {
@@ -495,6 +535,7 @@ internal static partial class ToolHandlers
             ("countsTowardRequirement", JsonTreeNode.FromBoolean(counts)),
             ("refusedBySeparationRuleKey", JsonTreeNode.Null),
         };
+        members.AddRange(MoveFacts(s, r, siblings));
         if (detailed)
         {
             members.Add(("askedRole", s.LabelledKey("role", r.Text("requiredRole"))));
@@ -646,7 +687,7 @@ internal static partial class ToolHandlers
             int pending = pendingByDecision.TryGetValue(d.Id, out int p) ? p : 0;
             bool asksMe = r.Text("outcomeMeaning") == "pending" && AskedOfMe(s, r, m.App);
             (JsonTreeNode canAnswer, JsonTreeNode cannotAnswer) = Check(m);
-            return Js.Obj(
+            return Js.With(Js.Obj(
                 ("approvalRecordId", JsonTreeNode.FromString(r.Id)),
                 ("decision", Js.Obj(
                     ("decisionId", JsonTreeNode.FromString(d.Id)),
@@ -679,7 +720,8 @@ internal static partial class ToolHandlers
                 ("data", DataDecisionBrief(s, d)),
                 ("canAnswer", canAnswer),
                 ("cannotAnswer", cannotAnswer),
-                ("nextTool", asksMe && !s.IsAiCaller && canAnswer.Kind == JsonTreeKind.True ? JsonTreeNode.FromString("answer_approval") : JsonTreeNode.Null));
+                ("nextTool", asksMe && !s.IsAiCaller && canAnswer.Kind == JsonTreeKind.True ? JsonTreeNode.FromString("answer_approval") : JsonTreeNode.Null)),
+                MoveFacts(s, r).ToArray());
         }));
         string blockedText = (separated > 0 ? " " + Count(separated, "more asks", "more ask") + " you, but a separation rule keeps you from answering." : string.Empty)
             + (otherwiseBlocked > 0 ? " " + Count(otherwiseBlocked, "more asks", "more ask") + " you, but cannot be answered now." : string.Empty);
@@ -932,6 +974,7 @@ internal static partial class ToolHandlers
                 ("fromApplication", JsonTreeNode.FromBoolean(intake.Text("portfolio") == null)))),
             ("suggestedTier", s.LabelledKey("tier", assessment?.Text("computedTier"))),
             ("triageDecision", triage == null ? JsonTreeNode.Null : DecisionBrief(s, triage)),
+            ("sentBack", SentBack(s, intake)),
             ("decisions", Arr(NewestFirst(s.Query("decision", ("subjectIntakeRequest", intake.Id))).Take(5).Select(d => DecisionBrief(s, d)))),
             ("isAiCreated", AiCreated(intake)),
             ("performedBy", Stamp(s, intake)),
@@ -993,7 +1036,11 @@ internal static partial class ToolHandlers
             next.Add(ToolScope.Next("get_decision", ("decisionId", JsonTreeNode.FromString(triageId))));
         }
 
-        return s.Answer(data, "The intake request " + (intake.Text("title") ?? intake.Id) + " is " + (intake.Text("statusMeaning") ?? "draft") + ".", s.RecordUrl("intake-request", intake.Id), next.ToArray());
+        JsonTreeNode? sentBack = fields.FirstOrDefault(f => f.Item1 == "sentBack").Item2;
+        string summary = sentBack != null && sentBack.Kind == JsonTreeKind.Object
+            ? "The intake request " + (intake.Text("title") ?? intake.Id) + " was sent back to its draft: " + RejectedWords(sentBack) + ". Change it and submit it again."
+            : "The intake request " + (intake.Text("title") ?? intake.Id) + " is " + (intake.Text("statusMeaning") ?? "draft") + ".";
+        return s.Answer(data, summary, s.RecordUrl("intake-request", intake.Id), next.ToArray());
     }
 
     // ---- 57. list_reviews ----
@@ -1054,6 +1101,9 @@ internal static partial class ToolHandlers
             : inState.OrderBy(r => r.Review.Text("dueOn") ?? "~", StringComparer.Ordinal))
             .ThenBy(r => r.App == null ? string.Empty : AppName(r.App), StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Review.Id, StringComparer.Ordinal).ToList();
         var page = s.Page(ordered, out string? next);
+
+        // The trigger entries of the page's reviews the rules opened, and their decisions, in two reads (openedBy).
+        PrefetchOpenedBy(s, page.Select(r => r.Review));
         JsonTreeNode items = Arr(page.Select(r => ReviewItemJson(s, r.Review, r.App, r.Mine, r.Overdue)));
         JsonTreeNode counts = Js.Obj(
             ("overdue", JsonTreeNode.FromInt64(filtered.Count(r => r.Overdue))),
@@ -1078,6 +1128,7 @@ internal static partial class ToolHandlers
             ("portfolio", portfolioRow == null ? JsonTreeNode.Null : Js.Obj(("portfolioId", JsonTreeNode.FromString(portfolioRow.Id)), ("name", JsonTreeNode.FromString(portfolioRow.Text("name") ?? portfolioRow.Id)))),
             ("status", s.StatusValue(review) is JsonTreeNode st && st.Kind != JsonTreeKind.Null ? st : ToolScope.StatusValue("due", null)),
             ("trigger", Js.Str(review.Text("trigger"))),
+            ("openedBy", OpenedBy(s, review)),
             ("dueOn", ToolScope.DateOrNull(review.Text("dueOn"))),
             ("doneOn", ToolScope.DateOrNull(review.Text("doneOn"))),
             ("nextDueOn", ToolScope.DateOrNull(review.Text("nextDueOn"))),
@@ -1091,6 +1142,94 @@ internal static partial class ToolHandlers
             ("isAiCreated", AiCreated(review)),
             ("performedBy", Stamp(s, review)),
             ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("review", review.Id))));
+    }
+
+    // How the configured trigger opened a review (common.schema.json reviewOpenedBy; document 23, P04 step 1): for a review
+    // with Trigger tier answer trigger, its review-triggered Audit Entry names the accepted decision and the answer keys,
+    // and the words come from the configuration's labels only ("Opened by the rules: Sensitive data: Restricted."). A
+    // review the engine holds no entry for (seeded or imported data) says only that a tier answer named it. JSON null for
+    // any other review.
+    private static JsonTreeNode OpenedBy(ToolScope s, StoredRow review)
+    {
+        if (review.Text("trigger") != EngineKeys.TierAnswerTrigger)
+        {
+            return JsonTreeNode.Null;
+        }
+
+        StoredRow? entry = s.Query("audit-entry", ("rowId", review.Id))
+            .Where(e => e.Text("operation") == ReviewTriggeredOperation && Js.Flag(e.Column("changedValuesJson"), "foundOpen") != true)
+            .OrderBy(e => e.Text("occurredOn") ?? string.Empty, StringComparer.Ordinal)
+            .FirstOrDefault();
+        JsonTreeNode? changed = entry?.Column("changedValuesJson");
+        var answers = new List<JsonTreeNode>();
+        var parts = new List<string>();
+        foreach (string keyPath in Js.Strings(changed, "answers"))
+        {
+            int slash = keyPath.IndexOf('/');
+            if (slash <= 0 || slash == keyPath.Length - 1)
+            {
+                continue;
+            }
+
+            string question = keyPath.Substring(0, slash);
+            string answer = keyPath.Substring(slash + 1);
+            string questionLabel = s.Label("tier-question", question);
+            string answerLabel = s.Label("tier-answer-option", keyPath);
+            parts.Add(questionLabel + ": " + answerLabel);
+            answers.Add(Js.Obj(
+                ("questionKey", JsonTreeNode.FromString(question)),
+                ("question", JsonTreeNode.FromString(questionLabel)),
+                ("answerKey", JsonTreeNode.FromString(answer)),
+                ("answer", JsonTreeNode.FromString(answerLabel))));
+        }
+
+        string? decisionId = Js.Text(changed, "basisDecision");
+        StoredRow? decision = decisionId == null ? null : s.Rows.Get("decision", decisionId);
+        string words = parts.Count > 0 ? "Opened by the rules: " + string.Join("; ", parts) + "." : OpenedByWords(review)!;
+        return Js.Obj(
+            ("words", JsonTreeNode.FromString(words)),
+            ("decisionId", decision == null ? JsonTreeNode.Null : JsonTreeNode.FromString(decision.Id)),
+            ("recordNumber", Js.Str(decision?.Text("recordNumber"))),
+            ("answers", Arr(answers)),
+            ("recordUrl", decision == null ? JsonTreeNode.Null : JsonTreeNode.FromString(s.RecordUrl("decision", decision.Id))));
+    }
+
+    // The line of a review the configured trigger opened, from the review alone, with no other read (My work): the
+    // engine's Description, which names the question and answer labels ("Opened by the rules: Sensitive data:
+    // Restricted."), else that a tier answer named it. Null for any other review.
+    private static string? OpenedByWords(StoredRow review)
+    {
+        if (review.Text("trigger") != EngineKeys.TierAnswerTrigger)
+        {
+            return null;
+        }
+
+        string? described = review.Text("description");
+        return described != null && described.StartsWith("Opened by the rules: ", StringComparison.Ordinal) ? described : "Opened by the rules: a tier answer named this review.";
+    }
+
+    // The Audit Entry operation the configured trigger writes for each review it opens or finds open (document 25,
+    // B25-26; WriteGuard's open-review effect).
+    private const string ReviewTriggeredOperation = "review-triggered";
+
+    // The trigger entries of reviews the rules opened, and the decisions they name, in two reads (openedBy on a list).
+    private static void PrefetchOpenedBy(ToolScope s, IEnumerable<StoredRow> reviews)
+    {
+        if (!s.Call.ReadsAreCached)
+        {
+            return;
+        }
+
+        var triggered = reviews.Where(r => r.Text("trigger") == EngineKeys.TierAnswerTrigger).Select(r => r.Id).ToList();
+        if (triggered.Count == 0)
+        {
+            return;
+        }
+
+        s.Call.Prefetch("audit-entry", "rowId", triggered);
+        s.Call.PrefetchIds("decision", triggered.SelectMany(id => s.Query("audit-entry", ("rowId", id)))
+            .Where(e => e.Text("operation") == ReviewTriggeredOperation)
+            .Select(e => Js.Text(e.Column("changedValuesJson"), "basisDecision")));
     }
 
     // ---- 63. get_review ----
@@ -1326,7 +1465,10 @@ internal static partial class ToolHandlers
             ("holder", Js.Obj(
                 ("directoryState", Js.Str(m.Holder?.Text("directoryState"))),
                 ("directoryStateOn", ShowsLeave(m.Holder) ? ToolScope.MomentOrNull(m.Holder?.Text("directoryStateOn")) : JsonTreeNode.Null),
-                ("leavesOn", ShowsLeave(m.Holder) ? ToolScope.DateOrNull(m.Holder?.Text("leavesOn")) : JsonTreeNode.Null))),
+                ("leavesOn", ShowsLeave(m.Holder) ? ToolScope.DateOrNull(m.Holder?.Text("leavesOn")) : JsonTreeNode.Null),
+                // A leave counts only once the leaving person or a platform admin confirmed it (document 25, B25-26):
+                // the Owners page shows "Leave reported, not confirmed" until then. Null when no leave is shown.
+                ("leaveConfirmed", ShowsLeave(m.Holder) && m.Holder?.Text("leavesOn") != null ? JsonTreeNode.FromBoolean(s.Call.LeaveConfirmed(m.Holder.Id)) : JsonTreeNode.Null))),
             ("pendingApprovalCount", JsonTreeNode.FromInt64(pending.TryGetValue(m.App.Id + "|" + m.Row.Text("ownerRole"), out int n) ? n : 0)),
             ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("business-application", m.App.Id))))));
 

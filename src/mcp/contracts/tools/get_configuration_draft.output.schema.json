@@ -552,6 +552,7 @@
           ]
         },
         "discardReason": {
+          "description": "Why the draft was discarded, as the engine records it: withdrawn (its admin withdrew it; the typed reason is on the withdrawn decision), rejected (its change decision was rejected, so it is revised as a new draft). Drafts discarded by an earlier build may hold a typed reason instead.",
           "anyOf": [
             {
               "type": "string"

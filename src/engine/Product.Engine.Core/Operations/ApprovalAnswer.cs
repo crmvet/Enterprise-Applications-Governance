@@ -173,7 +173,8 @@ public sealed class ApprovalAnswerRequest
         SeparationFacts? parties = null,
         IEnumerable<string>? acceptedExceptionDecisionTypeKeys = null,
         IEnumerable<string>? ownerRoleKeys = null,
-        IEnumerable<ApprovalAnswerEarlier>? earlierAnswers = null)
+        IEnumerable<ApprovalAnswerEarlier>? earlierAnswers = null,
+        bool responderCannotAct = false)
     {
         if (string.IsNullOrEmpty(approvalRecordId))
         {
@@ -202,6 +203,7 @@ public sealed class ApprovalAnswerRequest
         AcceptedExceptionDecisionTypeKeys = new ReadOnlyCollection<string>((acceptedExceptionDecisionTypeKeys ?? Enumerable.Empty<string>()).ToList());
         OwnerRoleKeys = new ReadOnlyCollection<string>((ownerRoleKeys ?? Enumerable.Empty<string>()).Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal).ToList());
         EarlierAnswers = new ReadOnlyCollection<ApprovalAnswerEarlier>((earlierAnswers ?? Enumerable.Empty<ApprovalAnswerEarlier>()).ToList());
+        ResponderCannotAct = responderCannotAct;
     }
 
     public string ApprovalRecordId { get; }
@@ -232,6 +234,10 @@ public sealed class ApprovalAnswerRequest
     // The decision's other answered records.
     public IReadOnlyList<ApprovalAnswerEarlier> EarlierAnswers { get; }
 
+    // True when the person can no longer act (PrincipalFacts: disabled, deleted, erased, or on or after a confirmed leave
+    // date), as the runtime reads it from their Principal Reference (document 25, B25-26).
+    public bool ResponderCannotAct { get; }
+
     public static ApprovalAnswerRequest FromJson(JsonTreeNode input)
     {
         var wire = new WireObject(
@@ -246,7 +252,8 @@ public sealed class ApprovalAnswerRequest
             "parties",
             "acceptedExceptionDecisionTypeKeys",
             "ownerRoleKeys",
-            "earlierAnswers");
+            "earlierAnswers",
+            "responderCannotAct");
         string answer = wire.RequiredString("answer");
         if (answer != Approve && answer != Reject)
         {
@@ -269,7 +276,8 @@ public sealed class ApprovalAnswerRequest
             SeparationFacts.FromJson(wire.OptionalObject("parties", "proposerPrincipalId", "instructingAdminPrincipalId", "deployerPrincipalIds", "ownerRoleHolders", "roleHolders")),
             wire.Keys("acceptedExceptionDecisionTypeKeys"),
             wire.Keys("ownerRoleKeys"),
-            wire.Objects("earlierAnswers", required: false, ApprovalAnswerEarlier.WireFields).Select(ApprovalAnswerEarlier.FromJson));
+            wire.Objects("earlierAnswers", required: false, ApprovalAnswerEarlier.WireFields).Select(ApprovalAnswerEarlier.FromJson),
+            wire.Bool("responderCannotAct", false));
     }
 }
 
@@ -355,6 +363,10 @@ public sealed class ApprovalAnswerResult : IOperationPayload
 //  4. the person holds the role the record asks for, now, or the owner role on the decision's application, now, a
 //     deputy's included (approval.answer-not-asked; document 26, AN-03 and RA-02); a record that asks a person by name
 //     (Asked Principal; document 25, B25-14) is answered by that person only, whatever roles they hold;
+//  4a. the person can still act (approval.answer-cannot-act; document 23, P08 step 2; document 25, B25-26): a person who
+//     is disabled, deleted, erased, or on or after a confirmed leave date answers no by-name or owner role request. A
+//     product role request is never refused here, because Entra decides who holds the role. A deputy still answers while
+//     the holder can act;
 //  5. the person's earlier approval does not already count for the same requirement (approval.answer-already-given):
 //     OP-03 counts one person once, so a second approval would not count;
 //  6. no separation rule (C40) in force keeps the person's answer from counting (approval.answer-separation), judged
@@ -507,6 +519,24 @@ public static class ApprovalAnswerOperation
                 "This approval request asks for " + asked + ", and the person signed in does not hold it now. Nothing is recorded.",
                 record.RequiredRoleKey != null ? "Role" : "Owner Role",
                 record.RequiredRoleKey ?? record.RequiredOwnerRoleKey);
+        }
+
+        // 4a. A person who can no longer act answers no request asked by name or through an owner role. The words never name
+        // the date or the cause beyond what the person knows of themselves (document 24, B24-14). They say what happens to
+        // the request as P08 step 3 does: a consent (the named business owner's on an intake, or a proposed owner's) is
+        // never asked of anyone else, and any other request is asked again only when nobody else it asked can answer and
+        // someone else can, else it stays open.
+        if (request.ResponderCannotAct && record.RequiredRoleKey == null && (byName || record.RequiredOwnerRoleKey != null))
+        {
+            bool consent = byName && (proposedOwner || string.Equals(record.ApprovalRuleKey, "intake-business-owner-consent", StringComparison.Ordinal));
+            return Refuse(
+                ReasonCodes.ApprovalAnswerCannotAct,
+                "You can no longer answer this request: a leave or account change is on record for you. Nothing is recorded. "
+                    + (consent
+                        ? "A consent is never asked of anyone else, so it stays open."
+                        : "When nobody else it asked can answer it, the engine asks someone who can, if there is someone."),
+                "Approval Record",
+                id);
         }
 
         // 5. One person counts once within a requirement. On a data-use decision one person counts once across all of

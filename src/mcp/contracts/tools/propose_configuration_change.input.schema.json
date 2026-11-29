@@ -13,7 +13,7 @@
     "configurationDraftId": {
       "$ref": "../common.schema.json#/$defs/id",
       "x-entity": "C46 Configuration Draft",
-      "description": "Edit this draft. Only a draft not yet submitted."
+      "description": "Edit this draft. Only a draft not yet submitted, and only by the admin who instructed it, directly or through their own AI client. Another admin starts a new draft."
     },
     "baseVersionNumber": {
       "type": "integer",

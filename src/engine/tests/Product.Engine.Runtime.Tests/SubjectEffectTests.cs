@@ -9,7 +9,8 @@ namespace Product.Engine.Runtime.Tests;
 // The update-subject effect (document 25, B25-8): when a decision is accepted, the engine writes its effect on the
 // subject record in the same transaction, as engine-nested writes stamped by the engine, each naming the decision as its
 // basis. The acceptance comes from the approval runner's answer (the card path) or from the engine itself for the locked
-// list; a rejected decision changes nothing but itself.
+// list. A rejected decision changes nothing but itself, unless it is the decision a request's submit opened: that request
+// goes back to its draft (document 25, B25-26; ReturnToDraftTests).
 public sealed class SubjectEffectTests
 {
     // ---- Ownership ----
@@ -137,9 +138,10 @@ public sealed class SubjectEffectTests
     // ---- Change authorization ----
 
     // The business owner authorizes a normal change on the card: the change moves to in progress (Balanced: Scheduled).
-    // Another change the owner rejects stays submitted, and only its decision says rejected.
+    // Another change the owner rejects goes back to its creator's draft in the same transaction (document 25, B25-26),
+    // stamped by the engine, with a subject-returned Audit Entry; its decision says rejected.
     [Fact]
-    public void AnAuthorizedChangeIsScheduledAndARejectedOneIsNotMoved()
+    public void AnAuthorizedChangeIsScheduledAndARejectedOneGoesBackToItsDraft()
     {
         Harness h = Harness.Create();
         (string authorized, string first) = SubmittedChange(h, "Add an approval step");
@@ -156,9 +158,15 @@ public sealed class SubjectEffectTests
         Assert.Equal("engine", Harness.Text(scheduled, "performedByActorKind"));
 
         Assert.Equal("rejected", Harness.Text(h.Row("decision", second), "statusMeaning"));
-        StoredRow notMoved = h.Row("change-request", rejected);
-        Assert.Equal("submitted", Harness.Text(notMoved, "statusMeaning"));
-        Assert.Equal("person", Harness.Text(notMoved, "performedByActorKind"));
+        StoredRow back = h.Row("change-request", rejected);
+        Assert.Equal("draft", Harness.Text(back, "statusMeaning"));
+        Assert.Equal("change-draft", Harness.Text(back, "status"));
+        Assert.Equal(second, Harness.Text(back, "authorizationDecision"));
+        Assert.Equal("engine", Harness.Text(back, "performedByActorKind"));
+        StoredRow audit = Assert.Single(h.Store.Rows("audit-entry"), a => Harness.Text(a, "operation") == "subject-returned");
+        Assert.Equal(rejected, Harness.Text(audit, "rowId"));
+        Assert.Equal(second, RuntimeJsonTestHelpers.Text(audit.Column("changedValuesJson"), "basisDecision"));
+        Assert.Equal(Harness.Person1, RuntimeJsonTestHelpers.Text(audit.Column("changedValuesJson"), "returnedTo"));
     }
 
     // ---- Tier ----

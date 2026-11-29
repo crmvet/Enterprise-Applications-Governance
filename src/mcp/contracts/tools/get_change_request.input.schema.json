@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "get_change_request input",
-  "description": "One change with its state: type, mode, window, authorization, approvals, affected applications, deployments and their flags, result and links. Writes nothing.",
+  "description": "One change with its state: type, mode, window, authorization, approvals, affected applications, deployments and their flags, result and links. Writes nothing. A change a rejection sent back is a draft again, and sentBack says who rejected it and why.",
   "x-tool": "get_change_request",
   "type": "object",
   "required": [

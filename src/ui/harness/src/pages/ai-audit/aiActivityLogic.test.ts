@@ -10,6 +10,7 @@ import {
   clientSentence,
   clientStanding,
   draftedLine,
+  draftOnlyCount,
   draftState,
   filterDrafts,
   foldDeploymentDrafts,
@@ -254,4 +255,16 @@ test('the scope passes the portfolio the Overview tile opens with', () => {
   const PORTFOLIO = '00000000-0000-4000-8000-000000000a31';
   assert.deepEqual(scopeInput({ portfolioId: PORTFOLIO }), { portfolioId: PORTFOLIO });
   assert.deepEqual(scopeInput({ portfolioId: PORTFOLIO, applicationId: APP }), { businessApplicationId: APP, portfolioId: PORTFOLIO });
+});
+
+test('each drafts sub-filter counts its own figure, so "Recorded as facts" agrees with step 1, wave 5', () => {
+  const counts: AiActivity['counts'] = { ...COUNTS, drafts: 6, recorded: 1 };
+  assert.equal(draftOnlyCount(counts, 'edited'), 1);
+  assert.equal(draftOnlyCount(counts, 'ai-submitted'), 1);
+  assert.equal(draftOnlyCount({ ...counts, submittedByAi: 0 }, 'recorded'), 1);
+  const step = storySteps(counts)[0].more.find(f => f.key === 'recorded');
+  assert.equal(step?.value, draftOnlyCount(counts, 'recorded'));
+  // A server before the recorded count sends none: the filter counts 0, and step 1 leaves the figure out.
+  assert.equal(draftOnlyCount(COUNTS, 'recorded'), 0);
+  assert.equal(storySteps(COUNTS)[0].more.some(f => f.key === 'recorded'), false);
 });

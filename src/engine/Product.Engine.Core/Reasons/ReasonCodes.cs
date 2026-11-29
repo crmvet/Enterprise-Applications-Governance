@@ -200,6 +200,10 @@ public static class ReasonCodes
     public const string ApprovalRenewNotAllowed = "approval.renew-not-allowed";
     public const string ApprovalNotRenewable = "approval.not-renewable";
 
+    // An older request of an ask that was asked again already is not asked again: the newer request is the one to answer
+    // or ask again (wave 4b carried item; document 24, B24-26).
+    public const string ApprovalAlreadyRenewed = "approval.already-renewed";
+
     // The due-state refresh (document 23, S2; document 25, B25-18): only the engine's own scheduled work or
     // a person holding the platform admin role runs it; an item that fails is reported and the others go on.
     public const string DueStateRefreshNotAllowed = "due-state.refresh-not-allowed";
@@ -209,9 +213,42 @@ public static class ReasonCodes
     // B25-18): the business owner an intake names.
     public const string DecisionConsentWaiting = "decision.consent-waiting";
 
+    // A request sent back to its draft by a rejection is submitted again with nothing changed since the return (document
+    // 25, B25-26): the submit still goes ahead, and the warning tells a person and a looping AI client alike.
+    public const string SubmitUnchangedSinceRejection = "submit.unchanged-since-rejection";
+
+    // When an owner can no longer act (document 23, P08; document 25, B25-26): their answer to a request asked of them by
+    // name or through an owner role is refused, each open request that asks only people who can no longer act is asked
+    // again of someone who can (a consent and a product role request never move), and a request with nobody else to ask
+    // stays and says so.
+    public const string ApprovalAnswerCannotAct = "approval.answer-cannot-act";
+    public const string ApprovalMoved = "approval.moved";
+    public const string ApprovalNoOneElseToAsk = "approval.no-one-else-to-ask";
+
+    // A confirmed leave stays as it is (security review of wave 5): a report nobody confirms changes nothing, and
+    // only a platform admin moves a confirmed date later.
+    public const string LeaveConfirmedKept = "leave.confirmed-kept";
+
     // A deployment is recorded only to a target in service (document 24, B24-18; document 25, B25-19): a retired target keeps
     // its records and takes no new one.
     public const string DeploymentTargetRetired = "deployment.target-retired";
+
+    // Linked change mode (document 23, P03 linked mode; document 25, OP-14 and B25-26): an authorization fact is written only
+    // for a change in linked mode, with the change's own number, from the change tool's step holding the authorization
+    // reporter role or from a person who holds an attester role now. A change keeps the mode it was created with.
+    public const string ChangeNotLinked = "change.not-linked";
+    public const string ChangeExternalNumberMismatch = "change.external-number-mismatch";
+    public const string ChangeAttesterNotInRole = "change.attester-not-in-role";
+    public const string ChangeAuthorizationSource = "change.authorization-source";
+    public const string ChangeModeFixed = "change.mode-fixed";
+
+    // The separation rules in force for change authorization keep the attester from attesting a change they created or
+    // that was drafted for them (security review of wave 5).
+    public const string ChangeAttesterSeparation = "change.attester-separation";
+
+    // A configured trigger opens a review (document 23, P04 step 1; document 25, B25-26): a review type a counted tier answer
+    // names that is retired or unknown is skipped, and the engine never falls back to another.
+    public const string ReviewTriggerSkipped = "review.trigger-skipped";
 
     // ---- Activation and the bootstrap of version 1: proposed codes ----
     public const string ActivationDiscarded = "activation.discarded";
@@ -272,6 +309,16 @@ public static class ReasonCodes
     public const string StandardModelConditionKind = "standard-model.condition-kind";
     public const string VocabularySource = "vocabulary.source";
 
+    // A proposal of the build (document 21, B21-12): a tier has none of the tier-scoped rows a lower tier has.
+    public const string TierRowsMissing = "tier.rows-missing";
+
+    // A proposal of the build (document 26, B26-23): only the engine creates an upgrade draft, from the upgrade-configuration command.
+    public const string ConfigUpgradeEngineOnly = "config.upgrade-engine-only";
+
+    // A proposal of the build (document 26, B26-23): only the admin a configuration draft names as Instructed By revises it,
+    // directly or through their own AI client. Another admin starts a new draft.
+    public const string ConfigDraftInstructorOnly = "config.draft-instructor-only";
+
     // ---- OP-10 impact ----
     public const string ImpactCycleDetected = "impact.cycle-detected";
     public const string ImpactDepthCapped = "impact.depth-capped";
@@ -302,6 +349,10 @@ public static class ReasonCodes
 
     // A fact dated after the evaluation moment never authorizes.
     public const string AuthorizationReportedLater = "authorization.reported-later";
+
+    // Once the change tool's step has reported, its report decides: an attestation that says authorized does not count
+    // (security review of wave 5; document 25, B25-26).
+    public const string AuthorizationStepReports = "authorization.step-reports";
 
     // ---- Error model, section 7 ----
     public const string InputRequired = "input.required";

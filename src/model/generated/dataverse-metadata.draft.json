@@ -7,7 +7,7 @@
     "model": "model/logical-model.json",
     "modelVersion": "0.1.0",
     "modelDate": "2026-11-24",
-    "modelSha256": "daa0a13f61d9425ab80cf1b1ae19d8fa998f064d4adc8edfc737c844cb6d5efb",
+    "modelSha256": "40df9f09fae9908d55514975c9e544b6d22310e19945a57beba362ab8ce33e2e",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "binding": "Document 22, section 10 (Dataverse). Names: document 20, section 3.4",
@@ -32,12 +32,12 @@
   ],
   "counts": {
     "tables": 76,
-    "columns": 2135,
-    "lookups": 589,
-    "choiceColumns": 177,
-    "globalChoices": 32,
+    "columns": 2142,
+    "lookups": 592,
+    "choiceColumns": 179,
+    "globalChoices": 34,
     "alternateKeys": 80,
-    "relationships": 589,
+    "relationships": 592,
     "autonumberColumns": 7
   },
   "globalChoices": [
@@ -569,6 +569,37 @@
       "options": [
         {"order":0,"label":"built in","contracts":["change-management-mode"],"derived":false,"status":"adopted"},
         {"order":1,"label":"linked","contracts":["change-management-mode"],"derived":false,"status":"adopted"}
+      ],
+      "workingDefault": null
+    },
+    {
+      "schemaName": "<prefix>_AuthorizationFactSourceKind",
+      "logicalName": "<prefix>_authorizationfactsourcekind",
+      "contract": "authorization-fact-source-kind",
+      "contractStatus": "proposal",
+      "members": null,
+      "usedBy": [
+        "O20 Authorization Source Kind"
+      ],
+      "options": [
+        {"order":0,"label":"itsm step","contracts":["authorization-fact-source-kind"],"derived":false,"status":"adopted"},
+        {"order":1,"label":"attestation","contracts":["authorization-fact-source-kind"],"derived":false,"status":"adopted"}
+      ],
+      "workingDefault": null
+    },
+    {
+      "schemaName": "<prefix>_AuthorizationState",
+      "logicalName": "<prefix>_authorizationstate",
+      "contract": "authorization-state",
+      "contractStatus": "proposal",
+      "members": null,
+      "usedBy": [
+        "O20 Authorization State"
+      ],
+      "options": [
+        {"order":0,"label":"authorized","contracts":["authorization-state"],"derived":false,"status":"adopted"},
+        {"order":1,"label":"not authorized","contracts":["authorization-state"],"derived":false,"status":"adopted"},
+        {"order":2,"label":"cancelled","contracts":["authorization-state"],"derived":false,"status":"adopted"}
       ],
       "workingDefault": null
     },
@@ -3956,6 +3987,8 @@
         {"logicalColumnName":"Directory State","set":null,"schemaName":"<prefix>_DirectoryState","logicalName":"<prefix>_directorystate","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_directorystate","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"Enabled, disabled, deleted or unknown, as last read from Entra (a fixed list, new). The owner check reads it (28, Q18; document 23, P08)"},
         {"logicalColumnName":"Directory State On","set":null,"schemaName":"<prefix>_DirectoryStateOn","logicalName":"<prefix>_directorystateon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"When Directory State was last read from Entra"},
         {"logicalColumnName":"Leaves On","set":null,"schemaName":"<prefix>_LeavesOn","logicalName":"<prefix>_leaveson","kind":"column","attributeType":"DateTime","format":"DateOnly","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The planned leave date, when a leave is recorded or read from Entra (document 23, P08)"},
+        {"logicalColumnName":"Leave Reported By","set":null,"schemaName":"<prefix>_LeaveReportedById","logicalName":"<prefix>_leavereportedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"Who recorded Leaves On, as the engine wrote it on record_owner_leave. Empty on a row an earlier build or the seed wrote, which reads as confirmed"},
+        {"logicalColumnName":"Leave Confirmed By","set":null,"schemaName":"<prefix>_LeaveConfirmedById","logicalName":"<prefix>_leaveconfirmedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"The person who recorded or confirmed the leave date: the leaving person or a platform admin, as a person. Written by the engine. Only a confirmed leave date stops the person from acting; a leave another owner or an AI client reports waits for it"},
         {"logicalColumnName":"Is Erased","set":null,"schemaName":"<prefix>_IsErased","logicalName":"<prefix>_iserased","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes after an erasure request was carried out (section 2.7)"}
       ],
       "alternateKeys": [
@@ -3967,7 +4000,9 @@
         {"id":"R00c","schemaName":"<prefix>_principalreference_principalreference_onbehalfofid","lookup":"<prefix>_onbehalfofid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R00d","schemaName":"<prefix>_configurationsetversion_principalreference_configurationsetversionid","lookup":"<prefix>_configurationsetversionid","referencedTable":"<prefix>_configurationsetversion","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R00f","schemaName":"<prefix>_principalreference_principalreference_draftedforprincipalid","lookup":"<prefix>_draftedforprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
-        {"id":null,"schemaName":"<prefix>_systemuser_principalreference_platformuserid","lookup":"<prefix>_platformuserid","referencedTable":"systemuser","cardinality":null,"behaviour":"Referential, Restrict Delete"}
+        {"id":null,"schemaName":"<prefix>_systemuser_principalreference_platformuserid","lookup":"<prefix>_platformuserid","referencedTable":"systemuser","cardinality":null,"behaviour":"Referential, Restrict Delete"},
+        {"id":"RX32","schemaName":"<prefix>_principalreference_principalreference_leavereportedbyid","lookup":"<prefix>_leavereportedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX33","schemaName":"<prefix>_principalreference_principalreference_leaveconfirmedbyid","lookup":"<prefix>_leaveconfirmedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
       ]
     },
     {
@@ -4346,7 +4381,9 @@
         {"logicalColumnName":"Decision Right","set":null,"schemaName":"<prefix>_DecisionRightId","logicalName":"<prefix>_decisionrightid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_decisionright","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"proposal of the engine runtime","description":"The requirement key of an accountable card, which has no Approval Rule (28, issue 1: every decision type goes on at least one card, to the holder of its accountable letter). Written by the engine at creation"},
         {"logicalColumnName":"Is Consultation","set":null,"schemaName":"<prefix>_IsConsultation","logicalName":"<prefix>_isconsultation","kind":"column","attributeType":"Boolean","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"proposal of the engine runtime","description":"Yes when the card is a consultation (C32 Is Consultation): its answer is stored as recommendation only and never counts. Written by the engine at creation"},
         {"logicalColumnName":"Approver Holds Required Role","set":null,"schemaName":"<prefix>_ApproverHoldsRequiredRole","logicalName":"<prefix>_approverholdsrequiredrole","kind":"column","attributeType":"Boolean","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, section 5.5 (ApprovalFact responderHoldsRequiredRole: \"from the approval runner's record\"); proposal of the engine runtime","description":"The approval runner's record of whether the responder held the required role or owner role when answering. Written only by the approval runner, with the answer, and never by the engine. Required once answered"},
-        {"logicalColumnName":"Counts Toward Requirement","set":null,"schemaName":"<prefix>_CountsTowardRequirement","logicalName":"<prefix>_countstowardrequirement","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Computed by the engine when the outcome is written: yes only for an approved outcome from a person who holds the required role and passes the separation rules (C40, document 21; 28, issue 5)"}
+        {"logicalColumnName":"Counts Toward Requirement","set":null,"schemaName":"<prefix>_CountsTowardRequirement","logicalName":"<prefix>_countstowardrequirement","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Computed by the engine when the outcome is written: yes only for an approved outcome from a person who holds the required role and passes the separation rules (C40, document 21; 28, issue 5)"},
+        {"logicalColumnName":"Asked Principals Json","set":null,"schemaName":"<prefix>_AskedPrincipalsJson","logicalName":"<prefix>_askedprincipalsjson","kind":"column","attributeType":"Memo","format":"Text","maxLength":1048576,"logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"Who the engine asked when it created the request, as Entra object IDs only: the person a by-name request asks; for an owner role, its main holders who can act, else its deputies who can act; empty for a product role, whose holders Entra decides. Written once by the engine at create and never changed. A request without it reads as asking today's main holders, else the deputies"},
+        {"logicalColumnName":"Moved From","set":null,"schemaName":"<prefix>_MovedFromId","logicalName":"<prefix>_movedfromid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_approvalrecord","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"The request this one was asked again from, because nobody that request asked can act any more (document 23, P08 step 3). Written once by the engine at create"}
       ],
       "alternateKeys": [],
       "keysCheckedByEngine": [
@@ -4370,7 +4407,8 @@
         {"id":"R74d","schemaName":"<prefix>_actorkind_approvalrecord_approveractorkindid","lookup":"<prefix>_approveractorkindid","referencedTable":"<prefix>_actorkind","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R74e","schemaName":"<prefix>_status_approvalrecord_outcomeid","lookup":"<prefix>_outcomeid","referencedTable":"<prefix>_status","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R74f","schemaName":"<prefix>_listvalue_approvalrecord_channelid","lookup":"<prefix>_channelid","referencedTable":"<prefix>_listvalue","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
-        {"id":"RX28","schemaName":"<prefix>_decisionright_approvalrecord_decisionrightid","lookup":"<prefix>_decisionrightid","referencedTable":"<prefix>_decisionright","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
+        {"id":"RX28","schemaName":"<prefix>_decisionright_approvalrecord_decisionrightid","lookup":"<prefix>_decisionrightid","referencedTable":"<prefix>_decisionright","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX31","schemaName":"<prefix>_approvalrecord_approvalrecord_movedfromid","lookup":"<prefix>_movedfromid","referencedTable":"<prefix>_approvalrecord","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
       ]
     },
     {
@@ -4419,7 +4457,7 @@
         {"logicalColumnName":"Standard Change Model","set":null,"schemaName":"<prefix>_StandardChangeModelId","logicalName":"<prefix>_standardchangemodelid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_standardchangemodel","logicalRequired":"C","requiredLevel":"None","audited":true,"description":"Required when the change type is a standard type"},
         {"logicalColumnName":"Status","set":null,"schemaName":"<prefix>_StatusId","logicalName":"<prefix>_statusid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_status","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Status label"},
         {"logicalColumnName":"Status Meaning","set":null,"schemaName":"<prefix>_StatusMeaning","logicalName":"<prefix>_statusmeaning","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_statusmeaning","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Meaning copy, as for O07"},
-        {"logicalColumnName":"Mode","set":null,"schemaName":"<prefix>_Mode","logicalName":"<prefix>_mode","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_changemanagementmode","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Built in or linked, copied from the setting when the request was created (D-08)"},
+        {"logicalColumnName":"Mode","set":null,"schemaName":"<prefix>_Mode","logicalName":"<prefix>_mode","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_changemanagementmode","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Built in or linked: the most specific change-management-mode row on the portfolio path of its application, copied when the request was created and never changed after (D-08; 28 Q2; document 25, B25-26)"},
         {"logicalColumnName":"External Change Number","set":null,"schemaName":"<prefix>_ExternalChangeNumber","logicalName":"<prefix>_externalchangenumber","kind":"column","attributeType":"String","format":"Text","maxLength":100,"logicalRequired":"C","requiredLevel":"None","audited":true,"description":"Linked mode: the ITSM tool's change number. Required in linked mode. A recorded number alone never counts as authorization (28, Q22)"},
         {"logicalColumnName":"External Change Url","set":null,"schemaName":"<prefix>_ExternalChangeUrl","logicalName":"<prefix>_externalchangeurl","kind":"column","attributeType":"String","format":"Url","maxLength":2000,"logicalRequired":"C","requiredLevel":"None","audited":true,"description":"Linked mode: the link to the ITSM change"},
         {"logicalColumnName":"Window Start","set":null,"schemaName":"<prefix>_WindowStart","logicalName":"<prefix>_windowstart","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"C","requiredLevel":"None","audited":true,"description":"When the change may start (D-13). Required to submit when the change type requires authorization"},
@@ -4630,7 +4668,7 @@
         {"logicalColumnName":"Is Other Path","set":null,"schemaName":"<prefix>_IsOtherPath","logicalName":"<prefix>_isotherpath","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes when the route is not allowed by the target's change path (D-19)"},
         {"logicalColumnName":"Is Missing Approval","set":null,"schemaName":"<prefix>_IsMissingApproval","logicalName":"<prefix>_ismissingapproval","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes when the change lacked the approvals its policy requires, at write time"},
         {"logicalColumnName":"Is AI Only Code Approval","set":null,"schemaName":"<prefix>_IsAIOnlyCodeApproval","logicalName":"<prefix>_isaionlycodeapproval","kind":"column","attributeType":"Boolean","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"proposal of the deployment build (document 22, B22-10)","description":"Yes when the sender reported that the only code review approval came from an AI and the gate policy flags it (C33 AI Only Code Approval Handling, flag or stop). Computed by the engine at write time, as the other flags. Records written before this column read as no"},
-        {"logicalColumnName":"Idempotency Key","set":null,"schemaName":"<prefix>_IdempotencyKey","logicalName":"<prefix>_idempotencykey","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The sender's run and stage identifier. Unique. A retry with the same key returns the existing record (I-189). Engine-generated for records entered by a person"},
+        {"logicalColumnName":"Idempotency Key","set":null,"schemaName":"<prefix>_IdempotencyKey","logicalName":"<prefix>_idempotencykey","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns the existing record (I-189); the same key from another caller is a conflict. Engine-generated for records entered by a person"},
         {"logicalColumnName":"Corrects Record","set":null,"schemaName":"<prefix>_CorrectsRecordId","logicalName":"<prefix>_correctsrecordid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_deploymentrecord","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The earlier record this one corrects. The earlier record stays, and views show the latest correction"},
         {"logicalColumnName":"Tested In","set":null,"schemaName":"<prefix>_TestedInId","logicalName":"<prefix>_testedinid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_deploymentrecord","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"Later: the test deployment this production deployment came from (I-180)"}
       ],
@@ -5029,7 +5067,10 @@
         {"logicalColumnName":"Label","set":null,"schemaName":"<prefix>_Label","logicalName":"<prefix>_label","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"A short label"},
         {"logicalColumnName":"Evidence Level","set":null,"schemaName":"<prefix>_EvidenceLevelId","logicalName":"<prefix>_evidencelevelid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_listvalue","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Read, checked, as reported, proven, designed, or not read with a reason, from the `evidence-level` list (I-44)"},
         {"logicalColumnName":"Captured On","set":null,"schemaName":"<prefix>_CapturedOn","logicalName":"<prefix>_capturedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"When the evidence was linked"},
-        {"logicalColumnName":"Digest","set":null,"schemaName":"<prefix>_Digest","logicalName":"<prefix>_digest","kind":"column","attributeType":"String","format":"Text","maxLength":64,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"A hash of the evidence file, when available"}
+        {"logicalColumnName":"Digest","set":null,"schemaName":"<prefix>_Digest","logicalName":"<prefix>_digest","kind":"column","attributeType":"String","format":"Text","maxLength":64,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"A hash of the evidence file, when available"},
+        {"logicalColumnName":"Authorization Source Kind","set":null,"schemaName":"<prefix>_AuthorizationSourceKind","logicalName":"<prefix>_authorizationsourcekind","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_authorizationfactsourcekind","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)","description":"Set only on an authorization fact of a change request in linked mode (link kind itsm-authorization): itsm step when the change tool's step reported it, attestation when a person who holds an attester role attested it on the change page. Written once, with the next two columns, only by the engine's change authorization write; the guard refuses any other writer"},
+        {"logicalColumnName":"Authorization State","set":null,"schemaName":"<prefix>_AuthorizationState","logicalName":"<prefix>_authorizationstate","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_authorizationstate","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)","description":"Set with Authorization Source Kind: authorized, not authorized or canceled, as the change tool or the attester reports it. A later fact never edits an earlier one: the latest counting fact by Reported On decides (OP-14)"},
+        {"logicalColumnName":"Reported On","set":null,"schemaName":"<prefix>_ReportedOn","logicalName":"<prefix>_reportedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, OP-14 and B25-26; proposal of wave 5 (linked change mode)","description":"Set with Authorization Source Kind: when the change tool or the attester says the state held. A fact dated after the moment it is read never authorizes (OP-14)"}
       ],
       "alternateKeys": [],
       "rulesCheckedByEngine": [
@@ -5305,7 +5346,7 @@
         {"logicalColumnName":"Actor Kind","set":null,"schemaName":"<prefix>_ActorKind","logicalName":"<prefix>_actorkind","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_actorkind","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The actor kind"},
         {"logicalColumnName":"Occurred On","set":null,"schemaName":"<prefix>_OccurredOn","logicalName":"<prefix>_occurredon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"When it happened"},
         {"logicalColumnName":"Correlation Id","set":null,"schemaName":"<prefix>_CorrelationId","logicalName":"<prefix>_correlationid","kind":"column","attributeType":"String","format":"Text","maxLength":64,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"A value that ties together the events of one call or one multi-step tool"},
-        {"logicalColumnName":"Request Key","set":null,"schemaName":"<prefix>_RequestKey","logicalName":"<prefix>_requestkey","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The caller's idempotency key for a write call. Unique together with Operation when set. A replay with the same key and hash returns the first result (document 25)"},
+        {"logicalColumnName":"Request Key","set":null,"schemaName":"<prefix>_RequestKey","logicalName":"<prefix>_requestkey","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The caller's idempotency key for a write call. Unique together with Operation when set. A replay from the same caller with the same key and hash returns the first result; a key another caller recorded first is kept in this caller's own form (document 25)"},
         {"logicalColumnName":"Request Hash","set":null,"schemaName":"<prefix>_RequestHash","logicalName":"<prefix>_requesthash","kind":"column","attributeType":"String","format":"Text","maxLength":64,"logicalRequired":"C","requiredLevel":"None","audited":true,"description":"A hash of the request payload. A reused key with a different hash is refused. Required when Request Key is set"}
       ],
       "alternateKeys": [

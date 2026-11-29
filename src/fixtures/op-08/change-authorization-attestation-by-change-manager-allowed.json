@@ -1,0 +1,64 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-attestation-by-change-manager-allowed",
+  "description": "Where no change tool step reports, the change manager attests the authorization on the change page, signed in as a user, holding an attester role for the change now. The fact is written as the person.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-7",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "change-manager"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Attestation: authorized",
+      "evidenceLevel": "checked",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "attestation",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "business-owner",
+        "change-manager"
+      ],
+      "attesterHoldsRole": true
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "performedByActorKind": "person",
+        "isAiCreated": false
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

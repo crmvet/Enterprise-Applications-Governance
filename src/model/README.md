@@ -46,6 +46,11 @@ Exit code: 0 clean, 1 problems, 2 setup error (ajv missing, a file does not pars
   AI client that created a row and the person it acted for, set once on create and never changed (relationship R00f).
 - O15 Deployment Target gains Retired On and Retired Reason (proposals, document 22, B22-16): a person retires a target
   instead of deleting it, and the record step refuses a new deployment to it.
+- O20 Evidence Link gains Authorization Source Kind, Authorization State and Reported On (proposals of wave 5, linked
+  change mode; document 25, OP-14 and B25-26), with the two meaning contracts `authorization-fact-source-kind` and
+  `authorization-state`. A linked change's authorization fact is an Evidence Link with these three columns, written once
+  by the engine's change authorization step and never edited (class A). O11 Mode is the most specific
+  change-management-mode row on the portfolio path when the change is created, and never changes.
 - C41 Tool Policy (document 24) and C43 Column Protection Rule, C44 Portfolio Access and C45 Known Client (document 26) are proposals, marked `"status": "proposal"`.
 - L02 to L05 are later entities, marked `"status": "later"`. L01 Data Area was withdrawn by the data taxonomy (D-37).
 - C03 Preset has no table. It is stored as a C01 row (`"storedIn": "C01"`).

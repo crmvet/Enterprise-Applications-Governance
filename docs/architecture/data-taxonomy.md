@@ -12,7 +12,7 @@ Decision records: [D-37](../decisions/D-37-business-data-domains-mapped-to-techn
 4. **Words are configuration, facts are records.** The domain tree, its levels, the classifications and the vendor platforms are configuration rows. They change through a configuration change, with versions. Owners, locations, mappings and data uses are records with history.
 5. **A data decision goes to the owner of the data,** not to one data owner per application.
 6. **Rules sit on classifications.** A domain may make a rule stricter, never looser.
-7. **A "never" rule cannot be broken.** A use or a copy that a never rule forbids is refused when it is saved, for a person and an AI client alike. The refusal names the rule, the domain and where the rule is set.
+7. **A "never" rule refuses the save.** A use or a copy that a never rule forbids is refused when it is saved, for a person and an AI client alike. The refusal names the rule, the domain and where the rule is set.
 8. **The AI builder asks first.** While it builds, an AI client such as Claude Code can ask which domain a table belongs to, who owns it, and whether a use needs a decision.
 9. **Not a data catalog.** Assets, columns, lineage, glossary terms and quality stay in Microsoft Fabric's OneLake catalog. The product links to the catalog and never copies it.
 
@@ -97,7 +97,7 @@ A new product role, the **data governance lead**, appoints the owners of top-lev
 
 ### Who answers
 
-For an owner role that inherits down, the engine looks for a current holder on the domain itself, then on its parent, up to the top. The answer names the holder, the holder's deputies, and where the role was inherited from. If the holder is disabled, deleted or leaving, the design lets the deputy act. The engine already works out who would act, but no test checks that yet; the data checks report the inactive holder as a gap (DC-04). A deputy is never inherited apart from the holder, and a steward inherits on its own. This is engine operation OP-15, and the tree walk runs in memory from the configuration snapshot.
+For an owner role that inherits down, the engine looks for a current holder on the domain itself, then on its parent, up to the top. The answer names the holder, the holder's deputies, and where the role was inherited from. If the holder can no longer act, the deputy acts: once the holder's account is disabled or deleted, once they are erased, or from a leave date that the leaving person or a platform admin recorded or confirmed. A leave another owner or an AI client only reported does not count. The engine's test cases show the acting deputy for a disabled account and for a confirmed leave whose day has come, and a leave still ahead keeps the holder; the shared rule's tests cover a deleted or erased account; the data checks report the inactive holder as a gap (DC-04). An open data request that asks only a person who can no longer act is asked again of the acting deputy, by name, as other owner approvals are ([P08](processes/p08-owner-leaves.md)). An engine test checks this for a data-use request once the owner's confirmed leave has begun. A deputy is never inherited apart from the holder, and a steward inherits on its own. This is engine operation OP-15, and the tree walk runs in memory from the configuration snapshot.
 
 **Example, from the fictional demo.** Timesheets has no owner of its own. Its parent, People, has Hana Lindqvist as data owner and Rosa Tamaki as deputy. So Timesheets resolves to Hana, inherited from People one level up, with Rosa as deputy.
 
@@ -190,8 +190,9 @@ The state of a use is worked out when it is read (engine operation OP-16), never
 - **The governing rule:** for a use without AI, the use rule. For a use with AI, the stricter of the use rule and the AI use rule. For a copy outside production, the copy rule.
 - **One decision per use.** Each data owner decides only about their own data. An application with uses in three domains gets three decisions, one per owner, and My work lists them together.
 - **Widening a confirmed use** (it starts to write, starts to reach AI, or points at other data) ends it and starts a new one, so it needs a new decision. The earlier decision stays with the earlier row.
+- **After a rejection** the use, or the copy mapping, stays registered and reads Needed again, and its item says who rejected it and why (`lastRejection`). It is not sent back to a draft, so the Design gate's "data uses decided" stays unmet until a new decision is accepted.
 
-### A never rule cannot be broken
+### A "never" rule refuses the save
 
 A data use, or a copy mapping outside production, whose governing rule is never is refused when it is saved, for a person and an AI client alike (guard rule G-25, reason `data.rule-never`). The refusal names the rule, the domain path and where the rule is set. Ending or archiving a row is never refused, so a use that a later rule change leaves breaking can always be ended. An AI builder hears the answer before it builds: `check_data_use` says the rule is never and that a save would be refused.
 

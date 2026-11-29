@@ -4,9 +4,11 @@
 each. The Demo guide in the web app (`/app/demo-guide`) lists the same scenarios by ID (there S-16 comes after S-15;
 here it plays at 12:00, after S-10) and opens each page as its persona.
 
-**Set up.** A fresh store after the director, `demo check` all GO and `demo refresh` run if the store is older than a
-day ([preparing.md](preparing.md)). Claude Code is open beside the browser, connected as Priya Castell
-([claude-code.md](claude-code.md)). The browser starts on the Demo guide, or on the Overview as Mateo Brandt.
+**Set up.** A fresh store made for the demo day (with `--demo-day` when it is made a day or more before), the director
+run and `demo check` all GO ([preparing.md](preparing.md)). `demo refresh` asks expired and soon-expiring story requests
+again and reruns the director, but it moves no dates, so it does not make an older store read as today's. Claude Code
+is open beside the browser, connected as Priya Castell ([claude-code.md](claude-code.md)). The browser starts on the
+Demo guide, or on the Overview as Mateo Brandt.
 
 **Rhythm.** One sentence of why, then the screen proves it. Switch persona with the Demo guide's links, the "Acting
 as" menu (demo install) or the account menu (local run).

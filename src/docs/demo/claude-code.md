@@ -43,6 +43,12 @@ writes are stamped with the persona and "Claude Code, demo operator". Any person
 Type `Call whoami.` Claude Code should answer for Priya Castell: "You hold maker, requester and may use 73 tools." on a
 local run. A persona with no product role gets `whoami` and nothing else.
 
+Claude Code itself is not run in the product's checks, because it needs a signed-in account. The same MCP endpoint
+is tested with two official MCP SDK clients over Streamable HTTP: the C# SDK client in the Azure adapter's tests, and
+the TypeScript SDK client in [the second client check](../../tests/mcp-clients/README.md). It calls `whoami`, finds
+an application, saves an intake draft stamped as an AI draft, and is refused a made-up approve tool, as Claude Code is
+in S-02.
+
 ## The prompts, step by step
 
 ### S-02.1 The maker asks for an app
@@ -127,7 +133,7 @@ locations and mappings). On stage, ask in Claude Code as Priya, then as Owen:
 | Step | Prompt | What comes back |
 |---|---|---|
 | S-23.1 | `Draft tier decisions confirming tier 2 for Warehouse Stock Count and for Customer Feedback Bot.` | `save_decision_proposal`, twice: "The decision is recorded as proposed. Nobody is asked yet" |
-| S-23.1 | `Draft the change "Field Data Lake 1.4: fleet table refresh" for ten days from now.` | `save_change_request_draft`: a draft, "Drafted by Claude Code for Priya Castell" on its record |
+| S-23.1 | `Draft the change "Field Data Lake 1.4: fleet table refresh" for ten days from now, with Asset Register affected.` | `save_change_request_draft`: a draft with one affected application, "Drafted by Claude Code for Priya Castell" on its record |
 | S-23.1 | `Draft the data uses: Mileage Claims reads the personnel records; Customer Self-Service Hub reads the client orders.` | `save_data_use`, twice: drafts for Priya to confirm |
 | S-23.1 | As Owen: `Draft the SharePoint locations "Depot key cabinet" and "Depot canteen menu", and map their data.` | `save_data_location` and `save_data_mapping`: drafts for Owen to confirm |
 

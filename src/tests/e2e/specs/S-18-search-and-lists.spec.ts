@@ -1,5 +1,5 @@
 // S-18 Reader: search, filters and what a reader may do (src/docs/demo/scenarios/S-18-search-and-lists.md). Reads only.
-import { apiAll, appId } from '../lib/api';
+import { appId, decisionByStatement } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 import { STATEMENT } from '../lib/story';
 
@@ -47,8 +47,10 @@ scenario('S-18', 'Reader: search, filters and what a reader may do', step => {
 
   step('S-18.3 Search by record number', async ({ demo }) => {
     await demo.as('theo');
-    const hotfix = (await apiAll<any>('theo', 'get_decision_log', {})).find(d => d.statement === STATEMENT.hotfix);
-    const number = hotfix?.recordNumber ?? 'DEC-0221';
+    // The decision log names no record number, so the number comes from the decision itself (wave 5: the linked change
+    // of Customer services opens no authorization decision, so the numbers after it moved down by one).
+    const hotfix = await decisionByStatement('theo', STATEMENT.hotfix);
+    const number = hotfix?.decision?.recordNumber ?? 'DEC-0220';
     await demo.open('overview');
     await search(demo, number);
     if (!/\/records\/decision\//.test(demo.url())) await demo.click({ text: number, prefix: true, role: 'link', scope: 'main' });

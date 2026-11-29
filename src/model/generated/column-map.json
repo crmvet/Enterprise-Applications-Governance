@@ -7,7 +7,7 @@
     "model": "model/logical-model.json",
     "modelVersion": "0.1.0",
     "modelDate": "2026-11-24",
-    "modelSha256": "daa0a13f61d9425ab80cf1b1ae19d8fa998f064d4adc8edfc737c844cb6d5efb",
+    "modelSha256": "40df9f09fae9908d55514975c9e544b6d22310e19945a57beba362ab8ce33e2e",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "purpose": "Maps every logical entity and column name of the model to its Dataverse schema name and its Azure SQL name. The engine core uses logical names only; adapters use this map (document 25, sections 3.2 and 11.1)",
@@ -26,7 +26,7 @@
   "counts": {
     "entities": 81,
     "inDrafts": 76,
-    "columns": 2280
+    "columns": 2287
   },
   "entities": [
     {
@@ -2536,6 +2536,8 @@
         {"name":"Directory State","set":null,"type":"meaning","dataverse":{"schemaName":"<prefix>_DirectoryState","logicalName":"<prefix>_directorystate","kind":"choice","globalChoice":"<prefix>_directorystate"},"azureSql":{"column":"DirectoryState","sqlType":"varchar(32)","nullable":true}},
         {"name":"Directory State On","set":null,"type":"datetime","dataverse":{"schemaName":"<prefix>_DirectoryStateOn","logicalName":"<prefix>_directorystateon","kind":"column"},"azureSql":{"column":"DirectoryStateOn","sqlType":"datetime2(3)","nullable":true}},
         {"name":"Leaves On","set":null,"type":"date","dataverse":{"schemaName":"<prefix>_LeavesOn","logicalName":"<prefix>_leaveson","kind":"column"},"azureSql":{"column":"LeavesOn","sqlType":"date","nullable":true}},
+        {"name":"Leave Reported By","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_LeaveReportedById","logicalName":"<prefix>_leavereportedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_principalreference_leavereportedbyid"},"azureSql":{"column":"LeaveReportedById","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Leave Confirmed By","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_LeaveConfirmedById","logicalName":"<prefix>_leaveconfirmedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_principalreference_leaveconfirmedbyid"},"azureSql":{"column":"LeaveConfirmedById","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
         {"name":"Is Erased","set":null,"type":"bool","dataverse":{"schemaName":"<prefix>_IsErased","logicalName":"<prefix>_iserased","kind":"column"},"azureSql":{"column":"IsErased","sqlType":"bit","nullable":false}}
       ]
     },
@@ -2812,7 +2814,9 @@
         {"name":"Decision Right","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_DecisionRightId","logicalName":"<prefix>_decisionrightid","kind":"lookup","target":"<prefix>_decisionright","relationship":"<prefix>_decisionright_approvalrecord_decisionrightid"},"azureSql":{"column":"DecisionRightId","sqlType":"uniqueidentifier","nullable":true,"references":"[config].[DecisionRight]"}},
         {"name":"Is Consultation","set":null,"type":"bool","status":"proposal","dataverse":{"schemaName":"<prefix>_IsConsultation","logicalName":"<prefix>_isconsultation","kind":"column"},"azureSql":{"column":"IsConsultation","sqlType":"bit","nullable":true}},
         {"name":"Approver Holds Required Role","set":null,"type":"bool","status":"proposal","dataverse":{"schemaName":"<prefix>_ApproverHoldsRequiredRole","logicalName":"<prefix>_approverholdsrequiredrole","kind":"column"},"azureSql":{"column":"ApproverHoldsRequiredRole","sqlType":"bit","nullable":true}},
-        {"name":"Counts Toward Requirement","set":null,"type":"bool","dataverse":{"schemaName":"<prefix>_CountsTowardRequirement","logicalName":"<prefix>_countstowardrequirement","kind":"column"},"azureSql":{"column":"CountsTowardRequirement","sqlType":"bit","nullable":false}}
+        {"name":"Counts Toward Requirement","set":null,"type":"bool","dataverse":{"schemaName":"<prefix>_CountsTowardRequirement","logicalName":"<prefix>_countstowardrequirement","kind":"column"},"azureSql":{"column":"CountsTowardRequirement","sqlType":"bit","nullable":false}},
+        {"name":"Asked Principals Json","set":null,"type":"json","status":"proposal","dataverse":{"schemaName":"<prefix>_AskedPrincipalsJson","logicalName":"<prefix>_askedprincipalsjson","kind":"column"},"azureSql":{"column":"AskedPrincipalsJson","sqlType":"json","nullable":true}},
+        {"name":"Moved From","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_MovedFromId","logicalName":"<prefix>_movedfromid","kind":"lookup","target":"<prefix>_approvalrecord","relationship":"<prefix>_approvalrecord_approvalrecord_movedfromid"},"azureSql":{"column":"MovedFromId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[ApprovalRecord]"}}
       ]
     },
     {
@@ -3302,7 +3306,10 @@
         {"name":"Label","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_Label","logicalName":"<prefix>_label","kind":"column"},"azureSql":{"column":"Label","sqlType":"nvarchar(200)","nullable":false}},
         {"name":"Evidence Level","set":null,"type":"ref","dataverse":{"schemaName":"<prefix>_EvidenceLevelId","logicalName":"<prefix>_evidencelevelid","kind":"lookup","target":"<prefix>_listvalue","relationship":"<prefix>_listvalue_evidencelink_evidencelevelid"},"azureSql":{"column":"EvidenceLevelId","sqlType":"uniqueidentifier","nullable":false,"references":"[config].[ListValue]"}},
         {"name":"Captured On","set":null,"type":"datetime","dataverse":{"schemaName":"<prefix>_CapturedOn","logicalName":"<prefix>_capturedon","kind":"column"},"azureSql":{"column":"CapturedOn","sqlType":"datetime2(3)","nullable":false}},
-        {"name":"Digest","set":null,"type":"hash","dataverse":{"schemaName":"<prefix>_Digest","logicalName":"<prefix>_digest","kind":"column"},"azureSql":{"column":"Digest","sqlType":"char(64)","nullable":true}}
+        {"name":"Digest","set":null,"type":"hash","dataverse":{"schemaName":"<prefix>_Digest","logicalName":"<prefix>_digest","kind":"column"},"azureSql":{"column":"Digest","sqlType":"char(64)","nullable":true}},
+        {"name":"Authorization Source Kind","set":null,"type":"meaning","status":"proposal","dataverse":{"schemaName":"<prefix>_AuthorizationSourceKind","logicalName":"<prefix>_authorizationsourcekind","kind":"choice","globalChoice":"<prefix>_authorizationfactsourcekind"},"azureSql":{"column":"AuthorizationSourceKind","sqlType":"varchar(32)","nullable":true}},
+        {"name":"Authorization State","set":null,"type":"meaning","status":"proposal","dataverse":{"schemaName":"<prefix>_AuthorizationState","logicalName":"<prefix>_authorizationstate","kind":"choice","globalChoice":"<prefix>_authorizationstate"},"azureSql":{"column":"AuthorizationState","sqlType":"varchar(32)","nullable":true}},
+        {"name":"Reported On","set":null,"type":"datetime","status":"proposal","dataverse":{"schemaName":"<prefix>_ReportedOn","logicalName":"<prefix>_reportedon","kind":"column"},"azureSql":{"column":"ReportedOn","sqlType":"datetime2(3)","nullable":true}}
       ]
     },
     {

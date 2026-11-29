@@ -33,7 +33,7 @@ The design is in documents 22 (logical data model, section 11 for Azure SQL), 24
 | `Product.Azure.Stores.Sqlite` | The ports over one SQLite file, for local runs, demos and tests |
 | `Product.Azure.Stores.SqlServer` | The ports over Azure SQL Database (Microsoft.Data.SqlClient) with the app's managed identity, the caller in `SESSION_CONTEXT`, retries of transient failures (`SqlTransientRetry.cs`), and the scripts in `sql/` with their migration runner |
 | `Product.Azure.Host` | What both hosts share: `AddProduct`, `AddProductStore`, Entra sign-in with app roles, the claims-to-caller mapping, `UseProductPipeline` and `MapProduct` (MCP endpoint, REST API, record endpoint, approval outcome endpoint, health, protected resource metadata), the web app under `/app` (`WebApp/`), the approval runner's routes over the approval outbox (`ApprovalRunner/`), the directory reads on behalf of the signed-in admin (`Directory/`), the request limits per caller and the response headers (`Pipeline/CallerRequestLimits.cs`, `ProductPipeline.cs`), the health probes (`Endpoints/HealthEndpoints.cs`), and endpoint modules (`ProductModules.cs`) |
-| `Product.Azure.Server` | The Kestrel host for local runs and containers, with the commands `seed`, `migrate`, `schema-script` and `refresh-due-states` (the engine's daily due-state refresh, once, now), and the development identity (local runs only) |
+| `Product.Azure.Server` | The Kestrel host for local runs and containers, with the commands `seed`, `migrate`, `bootstrap` (version 1 of an install, accepted by the person named), `upgrade-configuration` (the comparison with the presets the build ships), `schema-script` and `refresh-due-states` (the engine's daily due-state refresh, once, now), and the development identity (local runs only) |
 | `Product.Azure.Functions` | The Azure Functions wrapper (isolated worker, ASP.NET Core integration): one catch-all HTTP function that hands each request to the same pipeline as the local server, and the timer `due-state-refresh` (five past every hour) that runs the engine's daily due-state refresh in the hour `Product:DueStateRefresh:HourUtc` names; off while that setting is unset |
 | `tests/Product.Azure.Stores.Tests` | Store semantics and parity with the in-memory store, SQLite across restarts, the same engine calls giving the same rows in memory and in SQLite, the entity catalog, the SQL scripts against their generator and against the logical model on disk (every table, history class and store key), and the Azure SQL cases when a test database is configured |
 | `tests/Product.Azure.Tests` | The local server over the in-memory HTTP test server: the web app's files, configuration and person entry, the approval loop with a fake runner, the directory reads over recorded fictional responses and the on-behalf-of exchange with a fake token endpoint, the flow template, the sign-in refusals, the Microsoft Entra JWT path in Production with an in-memory test signing key (expired, foreign, unsigned and mis-addressed tokens, caller kinds per route), the security probes (path spellings of the MCP endpoint on both transports, browser preflights, proxy headers, response headers), the development identity guards, the demo persona switch in the Demo environment and its startup refusals elsewhere (D-39), the MCP endpoint, the REST API, the record and approval endpoints, the engine's refusals, persistence across a restart, the tool list against the contracts on disk (names, schemas, annotations) through both MCP transports, the same routes and answers from the Functions wrapper's request delegate as from the local server, and the walkthrough transcript replayed over HTTP and through the official MCP SDK client, compared with an in-process run |
@@ -64,6 +64,7 @@ section 12.1).
 | `GET /app/`, `GET /app/{path}` | Browsers | None: the page signs in itself | The web app's built files; every page route answers the page. Only when `Product:WebApp:Enabled` |
 | `GET /app/config.json` | The web app | None | The page's runtime configuration, written from the host's settings: the API base and the sign-in (no secret) |
 | `POST /api/deployments`, `POST /api/deployments/corrections` | Pipeline record steps | App-only, app role `Deployment.Record` | `EngineRuntime.RecordDeployment` as the pipeline's workload identity (document 24, section 4.6) |
+| `POST /api/change-authorizations` | The change tool's step, for a change in linked change mode (`../../samples/itsm-steps`) | App-only, app role `ChangeAuthorization.Record` | `EngineRuntime.RecordChangeAuthorization` as the step's workload identity: one authorization fact on the change (document 23, P03 linked mode, step 3). 201 new, 200 for a retry with the same key or `validateOnly`, 409 for the same key with another body |
 | `POST /engine/v1/approval-records/{id}/outcome` | The approval runner | App-only, app role `Approval.Write` | The engine's guarded write as the approval runner (document 25, section 12.2), with the runner's `Idempotency-Key` |
 | `POST /engine/v1/approval-runner/claims`, `.../items/{id}/sent`, `.../items/{id}/release` | The approval runner | App-only, app role `Approval.Write` | Lease waiting approval requests from the outbox, report a card as sent, give a request back. Only when `Product:ApprovalRunner:Enabled` |
 | `GET /health/live`, `GET /health/ready` | Platform probes | None | Process up; store reachable within `Product:Health:ReadyTimeoutSeconds` (default 5), else 503. The answer is a status word only |
@@ -78,8 +79,9 @@ scopes, app roles, app-only or not), then:
 |---|---|---|
 | `/mcp` | `CallerIdentity.AiClient` through the in-process backend | AI client for a person, on behalf of the person |
 | `/api/{tool-name}`, `/api/me`, from the web app (`azp` in `Product:WebApp:ClientIds`) | The person entry through the in-process backend | Person, with no On Behalf Of, on every write. Reads stamp nothing; `SESSION_CONTEXT` names the person, and for `answer_approval` also the record answered (`AnsweredApprovalId`) |
-| `/api/{tool-name}`, from any other client | The AI client entry, as on `/mcp`, with the Known Client check. Read tools only: a write tool answers `not_found`, and the person-only tools (`answer_approval`, `complete_review`, `complete_change`) answer `ai_cannot_do_this` | AI client for a person |
+| `/api/{tool-name}`, from any other client | The AI client entry, as on `/mcp`, with the Known Client check. Read tools only: a write tool answers `not_found`, and the person-only tools (`answer_approval`, `record_change_authorization`, `complete_review`, `complete_change`) answer `ai_cannot_do_this` | AI client for a person |
 | `/api/deployments` | `CallerIdentity.Workload` | Pipeline, when the identity holds a current Workload Grant for `deployment-recorder` |
+| `/api/change-authorizations` | `CallerIdentity.Workload` | Pipeline, when the identity holds a current Workload Grant for `authorization-reporter`; the engine sets the fact's source kind `itsm-step` |
 | `/engine/v1/approval-records/{id}/outcome` | `CallerIdentity.Workload` | Approval runner, when the identity holds a current Workload Grant for `approval-writer` |
 
 The engine resolves product roles itself, from the configuration in force, on every call (document 26, RA-01). It
@@ -237,19 +239,25 @@ runner offers no card for it afterwards. The runner pulls work:
    the engine writes the record's final outcome (an answer, expired or cancelled), the same transaction settles the row.
 2. The runner claims waiting requests with a lease (`/engine/v1/approval-runner/claims`). Each claim first has the
    engine bring the due approvals up to date, as the approval runner: the engine writes expired on records past their
-   Expires On and opens a new record for each restart, and cancels the records a settled decision still holds, at most
-   `Product:ApprovalRunner:MaxRefresh` decisions a claim (default 50). The claim's answer counts what it did
-   (`refresh`). Each item carries a title and details the product builds (text people wrote is escaped), the record
-   link, who to ask (the owner role's current holders, leaving out those whose approval already counts for the same
-   requirement, or the role groups bound to the role) and the configuration keys to answer with.
+   Expires On and opens a new record for each restart, cancels the records a settled decision still holds, and moves a
+   request nobody it asked can answer any more (disabled, deleted or erased, or on or after a confirmed leave date) to
+   someone who can, never a consent or a product role request, at most `Product:ApprovalRunner:MaxRefresh` decisions
+   a claim (default 50). The claim's answer
+   counts what it did (`refresh`, with `movedRecords` for the moves). Each item carries a title and details the product
+   builds (text people wrote is escaped; a moved request says, in fixed words, that it is asked again because the person
+   first asked can no longer answer it), the record link, who to ask (for an owner role, the people the engine recorded
+   it asked, less anyone who can no longer act and those whose approval already counts for the same requirement; for a
+   product role, the role groups bound to it) and the configuration keys to answer with.
 3. It sends one first-to-respond card per request, reports it as sent, and posts the first answer to the approval
    outcome endpoint with `Idempotency-Key: <recordId>:<responderId>:<respondedOn>`. The engine stores the key as the
    Audit Entry's request key, so the same answer sent again returns the first result. The engine then counts the answer
-   (one person once per requirement, only a person signed in as a user who holds the role, only an answer given before
-   Expires On), accepts or rejects the decision, cancels the records it no longer needs, and opens a new record for a
-   requirement the answer did not meet. The endpoint's answer names the records opened and cancelled. A different answer
-   for a record that already holds a final outcome is a 409: the engine's conflict for a different outcome, and the
-   endpoint's own for the same outcome from another responder (`ENGINE-CHANGES-NEEDED.md`, item 17).
+   (one person once per requirement, only a person signed in as a user who holds the role and can still act, only an
+   answer given before Expires On), accepts or rejects the decision, cancels the records it no longer needs, and opens a
+   new record for a requirement the answer did not meet. A rejection of the decision a submit opened also sends the
+   request back to its draft in the same transaction. The endpoint's answer names the records opened and cancelled. A
+   different answer for a record that already holds a final outcome is a 409: the engine's conflict for a different
+   outcome, and the endpoint's own for the same outcome from another responder (`ENGINE-CHANGES-NEEDED.md`, item 17).
+   For a request the engine moved, the 409 names the request opened in its place.
 4. A request the runner cannot send or wait for is given back (`release`), and becomes failed after
    `Product:ApprovalRunner:MaxAttempts`.
 
@@ -267,8 +275,8 @@ expired.
 Every signed-in caller's requests are counted per route group in a fixed UTC minute, in the store
 (`ICounterStore`, the same counter as the Tool Policy limit), never in a server's memory, so every instance sees the
 same count (document 26). Over a limit the answer is 429 with `Retry-After`. The defaults (`Product:Limits`): 120
-requests a minute on the MCP endpoint, 300 on the REST API, 60 on the record endpoint and 600 on the approval runner's
-routes; 0 sets no limit for a group, and `Product:Limits:Enabled` false turns the counting off. The Tool Policy limit per
+requests a minute on the MCP endpoint, 300 on the REST API, 60 on the record endpoint (the deployment routes and
+`/api/change-authorizations`) and 600 on the approval runner's routes; 0 sets no limit for a group, and `Product:Limits:Enabled` false turns the counting off. The Tool Policy limit per
 person and tool still applies to every tool call.
 
 Every answer carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`,
@@ -431,13 +439,16 @@ domain tree that `seed/demo-estate.gen.mjs` writes) and the
 walkthrough estate (`seed/walkthrough-world.json`: people, a portfolio, four applications with owners, two targets,
 components and dependencies). The store is `Product.Azure.Server/data/product.db`: `dotnet run` starts the program in
 its project folder, and the store goes in a `data` folder under the folder the program starts in. Git ignores it. Seeding
-refuses a store that already has a version in force, so delete the file to start over. It runs only in the Development
+refuses a store that already has a version in force, so delete the file to start over. It also keeps the seed bundle
+version 1 came from (the preset and overlays, never the binding patch) in the store's `SeedBundle` table, so
+`upgrade-configuration` can compare it with the presets of a later build. It runs only in the Development
 environment, or in the environment named `Demo` for a demo install with the demo badge on (`infra/README.md`, "After
 deployment").
 
 Options: `--preset <key>`, `--overlay <key>` (repeatable), `--binding <file>`, `--rows <file>`, `--validated-on <date>`,
 and `--Product:Store:Sqlite:ConnectionString="Data Source=<file>"` for another file (pass the same setting to the
-server; a relative path is relative to `Product.Azure.Server`). The command runs only in the Development environment.
+server; a relative path is relative to `Product.Azure.Server`). The command runs only in the Development environment,
+or in the environment named `Demo` for a demo install, as above.
 
 ### Run the server
 
@@ -464,6 +475,7 @@ fictional persona in the `X-Product-Dev-Identity` header; the personas live in
 | `demo-lena`, `demo-priya`, `demo-nadia` and the rest: `demo-` and each name of `seed/demo-personas.json` | The seventeen demo personas (one per human role, a second configuration admin, and Marcus Oyelaran, architect and change board, as in "The demo persona switch" above) signed in to the web app | each persona's role, as the person entry. The demo director acts as them. The web app offers all of them except `demo-nadia`, `demo-priya` and `demo-owen`, which are the same people and roles as `nadia-web`, `priya-web` and `owen-web` (`demo-mateo` is Mateo Brandt as PMO; `mateo-web` is a reader) |
 | `runner` | The approval runner, app-only, app role `Approval.Write` | the approval outcome endpoint only |
 | `pipeline` | The release pipeline, app-only, app role `Deployment.Record` | the record endpoint only |
+| `change-tool` | The change tool's step of a portfolio in linked change mode, app-only, app role `ChangeAuthorization.Record` | `/api/change-authorizations` only, once the configuration holds its Workload Grant for `authorization-reporter` |
 
 Try it from a second terminal (bash quoting shown):
 
@@ -697,8 +709,9 @@ demo install, the tool list, what an AI client may do and the refusals.
 ### Restart and keep the data
 
 Stop the server (Ctrl+C) and start it again with the same command. The file keeps every row: reads answer as before,
-the configuration version is the same, and a write sent again with the same `clientRequestId` (MCP) or idempotency key
-(record endpoint) returns the first result instead of writing a second row.
+the configuration version is the same, and a write the same caller sends again with the same `clientRequestId` (MCP)
+or idempotency key (record endpoint) returns the first result instead of writing a second row. A key answers only the
+caller that sent it.
 
 ### Run the tests
 
@@ -735,14 +748,18 @@ built elsewhere, start them from `src/`, for example
 - No expiry on the local clock by hand: an Approval Record expires when a claim or the daily due-state refresh finds it
   past its Expires On, and the demo's rules wait five or ten days or have no timeout. The tests move a manual clock
   instead; before a demo held days later, `demo refresh` (the demo kit) asks the story's expired requests again.
-- No real install yet. The template in `infra/` has been provisioned as a demo install with fictional data; a real
-  install cannot reach version 1, because the bootstrap has no entry point
-  ([`../../docs/install.md`](../../docs/install.md#a-real-install)). The rest is under "Not in this release" below.
+- No real install yet. The template in `infra/` has been provisioned as a demo install with fictional data. The
+  `bootstrap` command that writes a real install's version 1 is built and tested on the SQLite store, and has not run
+  against a real install yet ([`../../docs/install.md`](../../docs/install.md#a-real-install)). The rest is under "Not
+  in this release" below.
 
 ## Not in this release
 
-- Step-up sign-in covers a person's approval answer only (`Product:WebApp:StepUp`, off by default and in the demo);
-  step-up for tier 3 and configuration changes is not built (`ENGINE-CHANGES-NEEDED.md`, item 15).
+- Step-up sign-in covers a person's approval answer and a person's attestation of a linked change's authorization
+  only (`Product:WebApp:StepUp`, off by default and in the demo); step-up for tier 3 and configuration changes is not
+  built (`ENGINE-CHANGES-NEEDED.md`, item 15).
+- The `ChangeAuthorization.Record` app role on a real app registration: the host takes it and the tests sign the change
+  tool's step in with the test token issuer and the development identity, but no tenant has the role assigned yet.
 - A flow that sends the reminders and escalations the daily due-state refresh records. The template does not set
   `Product:DueStateRefresh:HourUtc` yet, so the Functions timer runs no refresh on a deployed install until it is set.
 - The bootstrap of version 1 through the API in a real subscription, the engine endpoints of document 25, section 12.2

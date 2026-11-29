@@ -77,7 +77,7 @@ The matrix is a hybrid, hub-and-spoke default. A more central organization moves
 
 ## Processes this chapter uses
 
-- **P08 Owner leaves.** The deputy holds the owner role and may answer its requests, and reminders escalate to the deputy. The product is designed to let the deputy act for the leaver and to move open approvals. A successor accepts on the decision page.
+- **P08 Owner leaves.** The deputy holds the owner role and may answer its requests, and reminders escalate to the deputy. The product is designed to let the deputy act for the leaver and to move the open approvals that wait only on people who can no longer act, never a consent or a product role request. A successor accepts on the decision page.
 - **P11 Configuration change.** Roles, their group bindings and the decision rights are configuration. Changing them is a recorded configuration change, accepted by the configuration admin.
 
 ## How the product is designed to support it

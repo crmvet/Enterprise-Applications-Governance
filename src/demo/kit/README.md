@@ -30,6 +30,7 @@ has an "In the demo" section with the scenarios its persona plays.
 | `demo local status` | Says whether that server runs and is ready |
 | `demo local age-request --decision <number>` | Rehearsal and test aid, local run only: one pending request of that decision now expires within 48 hours, so "Ask again" shows for it |
 | `demo local fail-card --decision <number> [--settled]` | Rehearsal and test aid, local run only: the approval card of one pending request of that decision fails, so the Admin page offers "Send again"; with `--settled`, the closed card of a request already answered, canceled or expired fails, so the Admin page offers "Close the card" |
+| `demo local itsm-report --change <number> --state <state>` | Rehearsal and test aid, local run only: the fictional change tool of the linked portfolio reports a change in linked mode as authorized, not authorized or canceled, through the record endpoint, so the change record reads "Authorized: reported by the change tool" |
 | `demo refresh --base <url>` | Asks again every story approval request that expired or expires within 48 hours, then reruns the director. Prints what it renewed |
 | `demo check --base <url>` | Go or no-go: health, config, personas, pending counts, the story's requests and every scenario's preconditions. Exit 1 if any scenario is not ready |
 | `demo play <id> --base <url>` | Plays one scenario, a run (`run-5`, `run-15`) or a role track (`scenarios.json` "runs") in a visible browser through the Playwright suite |
@@ -50,7 +51,13 @@ What it does, in order:
    builds both anyway; `--no-build` and `--no-web-build` use what is built.
 2. **A fresh store.** It deletes `<folder>/data/demo.db` and seeds it with the Balanced preset, the demo binding
    (`seed/demo-binding.patch.json`) and the demo estate (`seed/demo-estate.json`). `--keep-store` keeps the store
-   as it is.
+   as it is. The estate is told from one day, 2026-11-28 (`seed/estate-dates.mjs`), and the product reads with the
+   real clock, so the kit seeds a copy of both files in `<folder>/seed/` whose dates are moved by whole days: on the
+   demo day the estate reads as on that day, with the same deployments flagged in the last 30 days, the same change
+   windows coming up and the same reviews overdue, whatever day the store is made. The demo day is today (the
+   calendar day of the machine that makes the store) or `--demo-day <YYYY-MM-DD>` for a store made before the demo.
+   `--fixed-dates` seeds the files as written, and the story then ages as real days pass. Only a whole date or date
+   and time moves; names and running text keep their words.
 3. **The server.** It starts the server on `http://127.0.0.1:<port>` in the Development environment, with the
    development identity, the demo flag (`--Product:WebApp:Demo=true`, the "Demo, fictional data" badge and the demo's
    own reads) and the directory mode Demo (`--Product:Directory:Mode=Demo`: role holders, the binding check and team
@@ -68,7 +75,7 @@ What it does, in order:
 
 Options: `--port <n>` (default 5080), `--folder <dir>` (the work folder), `--timeout <s>` (the director's wait for
 one answer, default 180), `--ready-timeout <s>` (default 180), `--rebuild`, `--no-build`, `--no-web-build`,
-`--no-director`, `--keep-store`.
+`--no-director`, `--keep-store`, `--demo-day <date>`, `--fixed-dates`.
 
 ### From Windows: it drives WSL
 
@@ -130,6 +137,29 @@ demo` is refused, and a server that answers must offer the development sign-in, 
 They never reach Azure SQL, and they are not for a real install. From Windows they run in WSL with this checkout's
 kit. They need Node.js 22.13 or later (the built-in `node:sqlite` module).
 
+## demo local itsm-report: the change tool of the linked portfolio
+
+```
+node src/demo/kit/demo.mjs local itsm-report --change CHG0031742 --state authorized [--evidence-url <url>] [--note <text>] [--json]
+```
+
+The demo binding puts the portfolio Customer services in linked change mode: it keeps its own change tool, so a change
+there records the change tool's number and link, and the product asks nobody to authorize it. The change tool's step
+reports the authorization through the record endpoint (`POST /api/change-authorizations`). A local run has no change
+tool, so `local itsm-report` stands in for it (S-05.8):
+
+- It finds the change by its number (`CHG-0234`, or `234`) or by the change tool's number (`CHG0031742`), reading
+  the store only. The change must be in linked mode and past its draft.
+- It posts one report as the change tool's workload: the development identity `change-tool`, an app-only caller with
+  the `ChangeAuthorization.Record` app role, which the demo binding grants the authorization reporter role (Workload
+  Grant `change-tool`). The state is `authorized`, `not-authorized` or `cancelled`; the link is the change's own
+  link to the change tool unless `--evidence-url` names another; the report holds when it was sent.
+- The engine checks the report and writes the fact, as for a real change tool: the change record then reads
+  "Authorized: reported by the change tool", and the fact is stamped as the change tool's workload. Each run reports a
+  new fact with its own idempotency key; `--key` sends a given one, to show that a retry returns the first fact.
+- It refuses what age-request and fail-card refuse, and a folder whose server does not answer. On a demo install the
+  change tool's app role waits for a tenant change, so S-05.8 is skipped there.
+
 ## demo refresh
 
 ```
@@ -155,13 +185,18 @@ not longer expiries:
 4. `get_demo_freshness` again. The kit prints each request it renewed, with who is asked and until when, and the
    state after.
 
+Refresh moves no dates. The estate keeps the dates of the day its store was made for, so a store made days before
+the demo reads that many days older; make it again with `--demo-day` (`demo local up` or `demo sandbox rebuild`) when
+the dates must read as on the demo day.
+
 `--dry-run` sends each "Ask again" with `validateOnly` and skips the director: nothing is written. `--json` prints the
 result as JSON. Exit 1 when a request could not be asked again, the director failed, or the demo is still not fresh.
 
 ## demo check
 
 ```
-node src/demo/kit/demo.mjs check --base http://127.0.0.1:5080 [--scenario S-04 | --track data-governance] [--json]
+node src/demo/kit/demo.mjs check --base http://127.0.0.1:5080 [--scenario S-04 | --track data-governance]
+                             [--extra-binding <file>] [--json]
 ```
 
 `--track` takes a run or a track of `scenarios.json` (`runs`), such as `run-15` or `pmo`, and checks only the
@@ -180,6 +215,13 @@ It writes nothing. It prints a table of the global checks, each persona's pendin
 - **Pending work by persona:** approvals asked of them (their own proposals counted), waiting on others, drafts (by
   AI), reviews, documents, owner gaps, claims and the length of My work.
 - **Scenarios:** each scenario of `scenarios.json` with its preconditions met or not, and what is missing.
+
+`--extra-binding <file>` names the install's own bindings: the same file `demo sandbox rebuild` took, such as the
+install's real admin groups. Their groups are not the demo's, so the demo directory does not know them. The check
+prints one line about them (how many bindings, groups and configuration rows the file adds, and the roles of its own
+groups, never a group's ID or name), and a precondition that names `installOwnGroup` leaves the items of those groups
+out of its count and names them by their role. S-11's binding check is one: with the file, it stays GO on an install
+that binds its own groups too.
 
 Exit 1 when a global check fails or any scenario checked is not ready. On a demo install the preconditions marked
 `"needs": "ai-client"` (Claude Code's seeded work) are checked only when the operator's Claude Code token is set
@@ -210,11 +252,20 @@ kit's tests check each tool's contract):
   `none` (an array with an element that meets, or none that meets, a nested `where`), and `length`.
 - **Lookups:** an input value `{"$lookup": {"tool", "input", "list", "where", "pick"}}` is the field `pick` of the
   first item of that read that meets `where`, such as a portfolio's ID by its name.
+- **Days:** an input value `{"$day": n}` is the day `n` days from today (UTC) as `YYYY-MM-DD`, such as the `from` and
+  `to` of a read of the next 14 days, anywhere in the input, a `$lookup`'s own input included. The kit moves the
+  estate's dates to the day the store is made, and the director's work counts from the day it ran, so a precondition
+  on what a page shows in the coming or the last days ages with the store, as the page does. No precondition names a
+  calendar date.
+- **The install's own groups:** `installOwnGroup` is the dot path of a group's object ID in each item of a list, such
+  as `group.objectId`. With `--extra-binding`, an item whose group the file binds and the demo binding does not is
+  left out of the count and named by its role.
 
 ## demo play
 
 ```
 node src/demo/kit/demo.mjs play S-04 --base http://127.0.0.1:5080 [--record] [--phone] [--slow-mo 600] [--read-only]
+                            [--extra-binding <file>]
 ```
 
 It plays one scenario in a visible browser at human pace, with a caption bar naming the step and the persona, using
@@ -226,27 +277,28 @@ so and exits 2. A scenario that writes needs a fresh store, as any writing run o
 
 The settings the suite reads in play mode (`lib/play.mjs`, `playPlan`): `E2E_BASE_URL`, `DEMO_PLAY=1`,
 `DEMO_SLOW_MO_MS`, `DEMO_CAPTIONS=1`, `DEMO_RECORD=1` for `--record` (one video of the scenario in the run
-folder's `videos/`), and `E2E_READ_ONLY=1` for `--read-only`. The suite uses the installed Chrome, with no browser
-download.
+folder's `videos/`), `E2E_READ_ONLY=1` for `--read-only`, and `E2E_EXTRA_BINDING` for `--extra-binding` (the steps
+that count bindings, rules or teams count without the install's own). The suite uses the installed Chrome, with no
+browser download.
 
 ## demo sandbox rebuild
 
 ```
 node src/demo/kit/demo.mjs sandbox rebuild --dry-run
-node src/demo/kit/demo.mjs sandbox rebuild --yes [--steps seed,director,check] [--extra-binding <file>] [--extra-rows <file>]
+node src/demo/kit/demo.mjs sandbox rebuild --yes [--steps seed,director,check] [--extra-binding <file>] [--extra-rows <file>] [--demo-day <date>]
 ```
 
 The rebuild of a demo install on Azure, from `src/adapters/azure` (the azd project), in seven steps:
 
 | Step | What it runs |
 |---|---|
-| `files` | Writes the role binding patch and the rows the seed writes into `--folder` (default `src/adapters/azure/.azure/demo-kit`, which git ignores): the demo's own files, plus `--extra-binding` (a file with `bindingOperations`, such as the install's own admin groups) and `--extra-rows` (a file with `rows`, which may not reuse a demo row's ID) |
+| `files` | Writes the role binding patch and the rows the seed writes into `--folder` (default `src/adapters/azure/.azure/demo-kit`, which git ignores): the demo's own files, plus `--extra-binding` (a file with `bindingOperations`, such as the install's own admin groups) and `--extra-rows` (a file with `rows`, which may not reuse a demo row's ID). The demo's own files get the estate's dates moved to the demo day, as `local up` does (`--demo-day <date>`, default today; `--fixed-dates` keeps them as written); the extras keep theirs. It says how many bindings are the install's own |
 | `reset` | `az sql db delete`: the database, so the provision creates it empty |
 | `provision` | `azd env set PRODUCT_DEMO_PERSONAS true`; `azd provision --no-prompt --no-state` (after a reset the templates are unchanged, and a plain provision would skip the deployment that creates the database). `--client-ip <address>` sets `SQL_CLIENT_IP_ADDRESS` first |
 | `deploy` | `azd deploy --no-prompt` (its prepackage hook builds the web app), then `/health/ready` and `/app/config.json` (demo true, every persona offered) |
 | `seed` | Builds the Release server and seeds the demo estate in the Demo environment over the install's database, signed in as the person signed in to the Azure CLI |
 | `director` | Starts a local server on loopback (`--local-port`, default 5099) over the install's database, in Development with the development identity, the demo flag and the directory mode Demo, and runs the director through it in dev mode (`--timeout`, default 240). The development personas carry the same fictional object IDs and groups as the demo personas, and no person's token is handled. Claude Code's seeded work is done too, as `priya` over the local MCP endpoint. The rows say "Web app" ("Claude Code" for Claude Code's); only a live persona switch on the install stamps "Web app, demo operator" |
-| `check` | The install's health and config.json, then `demo check` through the same local server, which stops after the last step that uses it |
+| `check` | The install's health and config.json, then `demo check` through the same local server, which stops after the last step that uses it. With `--extra-binding`, the check gets the same file (printed as `<extra-binding-file>`), so it names the install's own groups and leaves them out of its counts |
 
 Every value comes from the azd environment (`azd env get-values`: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`,
 `AZURE_SQL_SERVER_FQDN`, `AZURE_SQL_DATABASE_NAME`, `PRODUCT_PUBLIC_BASE_URL`, `PRODUCT_DEMO`), or from `--env-file`.
@@ -275,7 +327,9 @@ into WSL, the scenario file (unique IDs, known personas, read-only tools), the p
 (every step and command printed with `$NAME`, no value and no absolute path printed, no file written, no real run
 without `--yes`, and no command at all on an install whose `PRODUCT_DEMO` is not true), the `play` hook (a scenario,
 and a run or track grouped by scenario) and the two rehearsal aids on a small SQLite store (the request and the card
-they change, and their refusals of a demo install, a non-loopback base and `--mode demo`). From `src/`:
+they change, and their refusals of a demo install, a non-loopback base and `--mode demo`), and the install's own
+bindings (what an `--extra-binding` file adds, the binding check that leaves its groups out and stays GO, the sandbox
+dry run that counts them and passes the file to its check, and `play` that hands it to the suite). From `src/`:
 
 ```
 node --test demo/kit/test/kit.test.mjs
@@ -313,7 +367,7 @@ Recorded when the kit was built:
   Why: the reset deletes a database and the director writes through the persona switch; a selected production
   environment must never reach either (security review, fix round 1).
 - **`local up` saves the store after the director, and `local reset` puts it back.** Why: a fresh demo for the next
-  audience in seconds, instead of the seed and 64 director steps again; the server stops first, so SQLite has written
+  audience in seconds, instead of the seed and 65 director steps again; the server stops first, so SQLite has written
   everything to the file.
 - **`demo play` holds the end of each step, and the caption moves beside an open sheet.** Why: a step with nothing to
   click went by in three seconds in a video, and the caption hid a sheet's final button.
@@ -342,3 +396,25 @@ Recorded in wave 4B (2026-11-25):
   "3 attempts to send" matches what a real failure shows.
 - **From Windows the rehearsal aids run this checkout's kit in WSL, not the copy `local up` made.** Why: a folder
   started by an older kit has a copy without these commands, and the store is the same either way.
+
+Recorded in wave 5 (2026-11-27):
+
+- **`demo check`, the sandbox rebuild's check and `demo play` take the install's own bindings as the same
+  `--extra-binding` file the rebuild seeds.** Why: on a demo install that binds its own admin groups too, S-11 was NO GO
+  and three counts of the suite were too high, by design of that install, not by a fault in it. The file is the one
+  record of what the install adds, so the kit and the suite read it instead of guessing which groups are the demo's.
+- **The check names the install's own groups by their role, never by their ID or name.** Why: they are a real
+  organization's groups, and the check's output is meant for a shared screen.
+- **Only a precondition that says `installOwnGroup` leaves them out.** Why: every other count is the demo's own and
+  must stay exact; S-11's binding check is the one that reads the groups.
+- **The change tool of the linked portfolio is played by a kit command, `local itsm-report`, that posts through the
+  record endpoint as the change tool's workload.** Why: linked mode needs a change tool to report an authorization,
+  and a local run has none. The command goes through the same route, token check and Workload Grant as a real change
+  tool's step, so the engine's checks and the audit trail are the real ones; it refuses any install but a local run,
+  because a demo install's change tool needs its app role on a real app registration first.
+- **Customer services is the linked portfolio.** Why: every portfolio of the demo has changes in the director's story
+  or the specs, so none could switch to linked mode with nothing else moving. Customer services was the design's
+  choice, and its two open changes (the Contractor Portal sign-in page update, submitted, and the Customer Feedback Bot
+  pilot, a draft) take the change tool's fictional numbers. No step of the suite counted either: the submitted one now
+  asks nobody, and it is the seeded linked change that S-05.9 attests. It opens no authorization decision, so the
+  decision numbers after it are one lower (S-18.3 searches DEC-0220 for the hotfix exception).

@@ -8,7 +8,7 @@ JSON Schemas, draft 2020-12. They check shape only. Meaning, such as orphan keys
 |---|---|
 | `config-bundle.schema.json` | The seed format of document 21, sections 3 and 8: bundles, patches, preset source files, and the engine records C01, C02 and C46 |
 | `client-binding-patch.schema.json` | The client binding patch (document 21, section 6.8): upsert and retire by stable key, for role group bindings, workload grants, portfolio-scoped rows and the portfolio narrowing of `change-management-mode` |
-| `fixture.schema.json` | One engine test case, `fixtures/<operation>/<case>.json` (document 25, section 10). The operation is OP-01 to OP-14, or `rebase` (document 21, section 4.5), whose name, input and outcome words are proposals of this schema |
+| `fixture.schema.json` | One engine test case, `fixtures/<operation>/<case>.json` (document 25, section 10). The operation is OP-01 to OP-14, or `rebase` (document 21, section 4.5) and the other configuration operations, such as `upgrade` (the upgrade planner, section 4.9), whose names, input and outcome words are proposals of this schema |
 | `replay-record.schema.json` | One recorded engine call for the replay tool (document 25, section 9): the snapshot version, the context, the request and the recorded result. `fixtures/replay/` holds the records. A proposal of this schema: document 25 names the tool, not its format |
 | `examples/` | The document 21 examples word for word (`doc21-*.json`), and four example fixtures |
 

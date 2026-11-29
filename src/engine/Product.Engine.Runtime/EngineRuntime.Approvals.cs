@@ -126,7 +126,8 @@ public sealed partial class EngineRuntime
             ("parties", scope.SeparationParties()),
             ("acceptedExceptionDecisionTypeKeys", JsonTreeNode.CreateArray()),
             ("ownerRoleKeys", RuntimeJson.Strings(ownerRoles.Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal))),
-            ("earlierAnswers", JsonTreeNode.CreateArray(earlier)));
+            ("earlierAnswers", JsonTreeNode.CreateArray(earlier)),
+            ("responderCannotAct", CanAct(call, forThePerson && call.Actor.ActorKind == ActorKindMeaning.AiClientForPerson ? call.Actor.OnBehalfOfPrincipalId ?? person : person) ? null : JsonTreeNode.True));
 
         // For the person an AI client acts for (a read-only pre-check, never an answer): the same check with the person as
         // the actor, so a separation rule that keeps the person from answering shows behind "AI never approves".
@@ -235,6 +236,9 @@ public sealed partial class EngineRuntime
                 ?? throw CallFailure.Of(RuntimeOutcome.NotFound, ReasonCodes.RefNotFound, "Decision " + decisionId + " does not exist.", "Decision", decisionId);
             if (decision.Text("statusMeaning") == "proposed")
             {
+                // Before any card leaves, a request nobody it asked can answer is asked again of someone who can, never a
+                // consent or a product role request, and one nobody else can answer stays (document 25, B25-26).
+                MoveUnanswerableRequests(call, decisionId, "runner-claim", preview: false);
                 RecomputeApprovals(call, decisionId);
             }
             else
@@ -268,11 +272,12 @@ public sealed partial class EngineRuntime
 
             FactSet decisions = FactSet.Run(call.Tx, f => new[] { FactPlan.Of(byDecision.Select(g => FactQuery.ById("decision " + g.Key, "decision", g.Key))) });
             call.FactRounds += decisions.Rounds;
+            bool someoneCannotAct = AnyoneCannotAct(call);
             List<string> due = byDecision
                 .Where(g =>
                 {
                     StoredRow? row = decisions.One("decision " + g.Key);
-                    return row != null && (row.Text("statusMeaning") != "proposed" || g.Any(r => IsDue(r, call.AsOfUtc)));
+                    return row != null && (row.Text("statusMeaning") != "proposed" || g.Any(r => IsDue(r, call.AsOfUtc)) || (someoneCannotAct && NeedsMove(call, g.Key)));
                 })
                 .Select(g => g.Key)
                 .OrderBy(id => id, StringComparer.Ordinal)
@@ -460,11 +465,17 @@ public sealed partial class EngineRuntime
     }
 
     // One pending Approval Record for a requirement or consultation, as the engine's nested create (G-06). ask names the
-    // role, the owner role and the person asked by name (Asked Principal), as the scope resolved them.
+    // role, the owner role and the person asked by name (Asked Principal), as the scope resolved them. The engine records
+    // who it asked (Asked Principals Json) and, for a request asked again because nobody it first asked can act, the
+    // request it moves from (Moved From), both once, at create (document 25, B25-26).
     private string OpenApprovalRecord(RuntimeCall call, string decisionId, JsonTreeNode requirement, AskTarget ask, string pendingStatus, EffectKind? effect)
     {
         long? timeout = RuntimeJson.Number(requirement, "timeoutDays");
+        string moveKey = MoveKey(RequirementKey(requirement), RuntimeJson.Flag(requirement, "isConsultation"));
+        string? movedFrom = call.MovedFrom.TryGetValue(moveKey, out Queue<string>? waiting) && waiting.Count > 0 ? waiting.Dequeue() : null;
         JsonTreeNode after = RuntimeJson.Object(
+            ("askedPrincipalsJson", RuntimeJson.Strings(AskedFor(call, decisionId, ask))),
+            ("movedFrom", RuntimeJson.OptionalText(movedFrom)),
             ("decision", JsonTreeNode.FromString(decisionId)),
             ("approvalRule", RuntimeJson.OptionalText(RuntimeJson.Text(requirement, "ruleKey"))),
             ("decisionRight", RuntimeJson.OptionalText(RuntimeJson.Text(requirement, "decisionRightKey"))),
@@ -586,11 +597,13 @@ public sealed partial class EngineRuntime
                 return RenewPayload(record, decisionId, false, outcome, new[] { newest.Id }, RuntimeJson.Utc(newest.Columns, "expiresOn"));
             }
 
+            // An older request of an ask that was asked again already (wave 4b carried item; document 24, B24-26): the newer
+            // request is the one to answer or ask again. The MCP tool refuses the pending branch above with the same code.
             string? newestOutcome = newest.Text("outcomeMeaning");
             bool askable = newestOutcome == "expired" || newestOutcome == "pending";
             throw CallFailure.Of(
                 OperationOutcomes.Refused,
-                ReasonCodes.ApprovalNotRenewable,
+                ReasonCodes.ApprovalAlreadyRenewed,
                 "Approval request " + approvalRecordId + " was asked again as " + newest.Id + (askable ? "; ask that one again." : ", which is " + (newestOutcome == "cancelled" ? "canceled" : newestOutcome ?? "closed") + ", so nothing is asked again."),
                 "Approval Record",
                 approvalRecordId);

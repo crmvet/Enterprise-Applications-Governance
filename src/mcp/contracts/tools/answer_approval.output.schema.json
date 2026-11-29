@@ -117,6 +117,18 @@
             "x-entity": "O10 Approval Record"
           },
           "description": "Approval records still pending that the engine cancelled because the decision settled."
+        },
+        "subjectReturned": {
+          "$ref": "../common.schema.json#/$defs/subjectReturned",
+          "description": "When the answer rejected the decision: what the rejection did to its subject. Null otherwise."
+        },
+        "openedReviewIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/id",
+            "x-entity": "O21 Review"
+          },
+          "description": "The reviews the configured trigger opened when this call's acceptance fixed an application's tier answers (document 23, P04 step 1). Empty when the decision was not accepted, its answers name no review, or a review of each type was already due."
         }
       },
       "required": [
@@ -128,7 +140,9 @@
         "countsTowardRequirement",
         "decisionStatus",
         "openedApprovalRecordIds",
-        "cancelledApprovalRecordIds"
+        "cancelledApprovalRecordIds",
+        "subjectReturned",
+        "openedReviewIds"
       ],
       "unevaluatedProperties": false
     }
@@ -175,7 +189,9 @@
           "meaning": "accepted"
         },
         "openedApprovalRecordIds": [],
-        "cancelledApprovalRecordIds": []
+        "cancelledApprovalRecordIds": [],
+        "subjectReturned": null,
+        "openedReviewIds": []
       },
       "links": {
         "recordUrl": "https://product.example.org/records/decision/d2000000-0000-4000-8000-000000000001"

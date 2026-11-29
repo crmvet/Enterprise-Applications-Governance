@@ -147,7 +147,7 @@ Inputs in section 6 use a short notation instead of full JSON Schema. The server
 
 | Field | Applies to | Description |
 |---|---|---|
-| `clientRequestId?: text(64)` | Every write | The caller's own ID for this request. A retry with the same value returns the first result and writes nothing new |
+| `clientRequestId?: text(64)` | Every write but four: `record_deployment`, `record_deployment_correction` and `record_change_authorization` take a required `idempotencyKey` instead, and `run_due_state_refresh` takes neither | The caller's own ID for this request. A retry from the same caller with the same value returns the first result and writes nothing new. Nothing from another caller's call under the same value is returned, and a value may not start with `caller\|`, `approval-moved\|` or `due-state\|`, the engine's own forms (document 25, B25-26) |
 | `validateOnly?: bool = false` | Every write | Runs every rule and returns what would be written, without writing. Lets an AI client show the person the result first |
 | `top?: int = 25` | Every list | Page size, at most the `mcp-page-size-max` setting (100 by default) |
 | `skipToken?: text(500)` | Every list | The token from the previous page. It encodes the query, not server state |
@@ -645,7 +645,7 @@ Tools 46 to 51 were added in the alignment pass for process steps that had no to
 - **Purpose:** records a planned leave or role change for a person who holds owner roles, with a date (P08, announced trigger; 28, issue 11). The engine opens an owner check review for each application where the person holds an owner role. From the leave date, that role's reminders and cards go to the deputy. A successor still needs an accepted ownership decision (`propose_owner_change`).
 - **In:** `{ principalObjectId: guid, leavesOn: date, kind: enum[leave|role-change], note?: text(1000), clientRequestId?, validateOnly? }`
 - **Out:** the write envelope, plus `{ affected: [{ applicationId, ownerRoleKey, hasDeputy }], ownerCheckReviewIds: [id(O21)], reusedOwnerCheckReviewIds: [id(O21)], pendingApprovals: int }`, with `nextSteps` pointing to `propose_owner_change`. `ownerCheckReviewIds` lists every owner check that covers the leave; `reusedOwnerCheckReviewIds` names the ones that were already due. A check already due stays the one check, and its due date moves to the leave date when it was later.
-- **Reads:** O05, O06, C28, O10. **Writes:** O05 Leaves On (as reported); O21 Review of type owner check (the engine creates them). The engine moves pending approvals on the leave date (document 23, P08 step 3).
+- **Reads:** O05, O06, C28, O10. **Writes:** O05 Leaves On (as reported); O21 Review of type owner check (the engine creates them). The engine moves pending approvals on the leave date (document 23, P08 step 3). (Built 2026-11-27, B24-26: once the leave is confirmed by the leaving person or a platform admin; the answer adds `movedApprovals`, `notMovedApprovals`, `approvalsMoveOn` and `leaveConfirmed`.)
 - **Default roles:** the leaving person, whatever their role; an owner of an application the person owns; platform-admin.
 - **Optional sample:** where a client has Entra ID Governance, a Lifecycle Workflows leaver task can call the same contract through the API (28, Q18). The sample's setup names its workload identity and its Workload Grant (C42). The sample is not part of the core.
 
@@ -1590,7 +1590,7 @@ Settled as a working default in 28-working-defaults.md (Q20); a later decision c
 - **The decisions `submit_record` opens** name the outcome their statement says: `accept` for the intake triage and `authorize` for a change authorization, so their acceptance registers the application or schedules the change.
 - **`submit_record` reports the caller's act.** When the engine accepts an intake or a standard change under the locked list in the same call and the effect moves the record on, the tool still reports the record as submitted, as it reports a decision as proposed, and `engineAccepted` carries the engine's act. The record's read shows the result.
 - **Reads.** `get_change_schedule` adds `authorizationStatus`. The other reads already show the effect: `get_application_owners`, `get_application_card`, `find_applications`, `get_intake_request` and `get_change_request` read the rows the effect wrote.
-- **Choice:** a change whose authorization the approvers rejected keeps the status submitted (a rejected decision changes nothing but itself; document 25, B25-8), and both change reads say rejected through the decision's state. A change authorized moves to in progress, which Balanced labels Scheduled. No authorized status is added.
+- **Choice:** a change whose authorization the approvers rejected keeps the status submitted (a rejected decision changes nothing but itself; document 25, B25-8), and both change reads say rejected through the decision's state. A change authorized moves to in progress, which Balanced labels Scheduled. No authorized status is added. (Amended by B24-26, 2026-11-27: a rejected change now goes back to its creator's draft, with `sentBack` on `get_change_request`, unless a deployment record names it or a result is recorded.)
 - **Built since (B24-9):** `get_decision` returns the proposed changes, so the decision page shows what acceptance will write before a person answers.
 
 ### B24-9 Intake, PMO and decision fixes (built 2026-11-24, D-41)
@@ -2335,3 +2335,410 @@ reason. No new tool and no contract change.
    scope, the commit that frees the value, and a SQLite file from version 3), `SqlScriptTests` (0009),
    `WaveFourBFixTwoTests` (MCP core: the binding words, passing and changed), and the web app's logic tests.
 
+### B24-26 Wave 5 in the tools: work sent back, approvals moved, tool 103, reviews the rules open, a second MCP client and the carried items (built 2026-11-27, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-26; the processes,
+document 23, B23-15. The catalog grows to 103 tools: 62 read and 41 write. Nine are served only to a person in the web
+app, and an AI client is served the same 93 tools as before (`PolicyTests.TheCatalogHolds103ToolsAndAnAiClientIsServedTheSame93`).
+
+**Work sent back** (B25-26).
+
+1. **`sentBack`, derived and never stored,** on `get_intake_request`, the items of `list_intake_requests`,
+   `get_change_request`, the draft items of `get_my_queue` and `get_application_card` for a draft: the rejected
+   decision's ID and number, Decided On, who rejected it and each counted rejection's typed reason. Data use and
+   mapping items get the same shape as `lastRejection`. `answer_approval` and `get_decision` return `subjectReturned`,
+   and `get_decision` adds `earlierDecisions` about the same subject. Each typed reason is listed in `untrustedFields`,
+   and only people who may read the decision see the reasons. Reason: no data model change.
+2. **The words.** The approver's answer says that the engine rejected the decision and the request goes back to the
+   requester as a draft, by name. My work lists a sent-back draft first among drafts: "Sent back: <who> rejected
+   <decision> on <date>. Change it and submit it again." The item kind stays draft, so the input of `get_my_queue` does
+   not change. The audit trail's "what" text is "Sent back to its draft".
+3. **Who revises.** `RequireCreator` matches the requester, Created By Principal or Drafted For Principal, and no longer
+   On Behalf Of. Reason: the engine's return write stamps the approver who rejected as On Behalf Of, so the approver
+   could otherwise resubmit or withdraw the requester's draft.
+4. **`removeAffected`** on `save_change_request_draft` (a list of business application IDs) drops affected
+   applications from a draft change, for its creator. **`withdraw_record`** writes Discard Reason `withdrawn` on a
+   configuration draft and puts the typed reason on the withdrawn decision.
+5. **Tests:** `SentBackTests` (an intake sent back and submitted again, never with the PMO's decline; an AI client that
+   redrafts a sent-back change and resubmits it for the person, warned when unchanged, then narrowed with
+   `removeAffected`; a configuration change discarded and revised as a new draft; a data use that reads Needed again
+   with its rejection; an ownership proposal of a draft application that the proposed owner rejects), and
+   `SubjectEffectToolTests.ARejectedChangeGoesBackToItsDraftAndAnAuthorizedOneIsScheduled`.
+
+**Approvals moved when the person asked can no longer act** (B25-26).
+
+6. **`record_owner_leave`** gains `movedApprovals`, `notMovedApprovals`, `approvalsMoveOn` (the day a confirmed leave
+   still ahead moves them) and `leaveConfirmed`. The false sentences are gone: the summary no longer says "Pending
+   approvals move to the deputy." for a leave that has not moved them. `run_owner_check` and `run_due_state_refresh`
+   report the moves; an AI client's owner check says what would move and moves nothing.
+7. **`get_decision`, `list_approvals` and `get_approval_status`** show `askedPeople`, `movedFrom`, `movedTo` and
+   `nobodyCanAnswer` ("Nobody can answer this request now. Propose a successor." on the decision page). `get_my_queue`
+   says why a moved request is the person's now, for example "Hugo Brandvold can no longer answer, and you are the
+   deputy business owner." A person who can no longer act reads "You can no longer answer this request: a leave or
+   account change is on record for you." No decision page, card, My work line or audit entry shows the leave date or
+   its cause (B24-14).
+8. **No new tool and no setting.** Reason: P08 is core behavior, and a setting would let an install leave requests with
+   people who cannot answer.
+9. **Tests:** `OwnerLeaveToolTests` (a leave today moves the open approvals and says where; a leave ahead says when, and
+   the refresh moves them on its day; a check writes nothing; a leave an AI client reports waits for the platform
+   admin; an owner check that finds a disabled owner moves the approvals that wait only on them).
+
+**Tool 103, `record_change_authorization`, and linked change mode** (document 23, P03 linked mode).
+
+10. **Person-only.** The tool is served on the person entry only, like `answer_approval`: AI never attests. The policy
+    roles are `application-owner` and `change-manager`, through the new relation `change-attester`. Reason: in Balanced
+    the attesters are the business owner (accountable for change authorization) and the change manager, and the engine
+    checks the exact role. The change tool's step sends the same contract to the record endpoint,
+    `POST /api/change-authorizations` (the route, document 26, B26-23).
+11. **`reportedOn`** is optional on the tool (default now) and refused when later than now; it is required on the
+    route. Reason: a person attests what holds now, and a step knows when the state held.
+12. **`record-endpoint.json`** endpoints can name their own authentication (`appRole`, `workloadRole`). Reason: the new
+    route takes another app role and workload role than the deployment routes.
+13. **`get_change_request`** gains `authorization.linked`: fixed words, the deciding fact, every fact with its
+    standing, the attester roles and `canAttest`. Reason: one place for the web app, AI clients and the docs to read.
+    **`get_change_schedule`** items gain `mode` and `linkedSource`, as optional fields. Reason: the web harness fixtures
+    stay valid. `check_change_approval` stays disabled, with no handler.
+14. **A submitted linked change is closable** with `complete_change`. **An edit keeps the draft's mode,** and in linked
+    mode the preview lists no approvals. Reason: the change tool owns the workflow (D-08; `change.mode-fixed`).
+15. **Tests:** `LinkedChangeToolTests` (a change in the linked portfolio takes the change tool's number and asks
+    nobody; a change in a built-in portfolio beside it keeps its approvals; the change manager's attestation counts;
+    the change tool's report reads as reported by the change tool; a person without an attester role is refused; an AI
+    client is never served the tool; a number mismatch and a fact on a built-in change are refused; the same key
+    returns the first fact).
+
+**Reviews the rules open** (document 23, P04 step 1).
+
+16. **`list_reviews` and `get_review`** give a review the rules opened `openedBy` (`reviewOpenedBy`), read from its
+    `review-triggered` Audit Entry: "Opened by the rules: <question>: <answer>". A review with the trigger and no entry
+    reads "Opened by the rules: a tier answer named this review." Reason: honest for seeded and imported data.
+17. **My work** uses the review's own engine-written description. Reason: no extra store read under the ceiling of 34
+    store calls of `get_my_queue`.
+18. **`answer_approval` and `submit_record`** gain `openedReviewIds` and a summary sentence that names the opened
+    review. Every write call passes the web app's local day to the engine, which gives the review its due date.
+19. **The decision a submit opens takes Context and Reason:** a `submit_record` note becomes the Reason, and a change's
+    description its Context. Reason: the maker holds no proposal right to add them later.
+20. **Audit words:** "Review opened by the rules" and "Change authorization recorded".
+21. **Tests:** `ReviewTriggerToolTests` (the architect sees the triggered review in My work; the due date counts from
+    the person's day; a due review is reused; a review with no trigger entry says only that a tier answer named it).
+
+**Four and two tiers** (document 21, B21-12). `FlowTests.AFourTierInstallRunsAnIntakeToGoLiveAtTier4` and
+`ATwoTierInstallRunsTheSame` run the tools on the fixture presets, and `TierListsFollowTheRankNotTheKey` holds the
+tier lists to rank order. **Microsoft's evidence link kinds:** `EvidenceLinkKindTests` (a Defender URL saves as a
+Defender finding; another host is refused with the pattern's reason; an AI client adds one as reported).
+
+**A second MCP client.**
+
+22. **The official MCP TypeScript SDK client** runs in `src/tests/mcp-clients/`, its own package with one `node:test`
+    script, pinned exactly with a lock file and listed in `THIRD-PARTY.md`. It starts the local server itself (a fresh
+    SQLite store seeded with the fictional demo estate, the development identity of an AI client for a person) and
+    checks, with the SDK's default protocol version and with 2025-06-18: the handshake, `tools/list` as an AI client
+    (`answer_approval` and `record_change_authorization` absent), `whoami`, `find_applications`, `save_intake_draft`
+    stamped as an AI client's draft, a made-up approve tool answering `not_found`, and `resources/read` of
+    `configuration://in-force`, with every structured content validated against its output schema. `tools/ci.mjs` runs
+    it as the check `mcp-clients`. Reason: a second official SDK on another runtime, with no tenant.
+23. **The handshake.** Asked for a version it serves, the server answers that version; asked for a newer or an older one
+    it does not serve, or for none, it answers its own newest, and the client decides whether to go on. Never an error.
+    No change to the server was needed (`RefusalTests.TheHandshakeAnswersTheVersionAskedForWhenServedAndItsOwnOtherwise`).
+    Reason: the MCP lifecycle's version negotiation. No test can prove "any MCP client"; the tests show two official
+    SDK clients over Streamable HTTP.
+
+**The carried items of wave 4b.**
+
+24. **The server's rule lines.** "AI never approves: only a person sets this state, on the decision page." replaces the
+    approval runner line, and the unknown tool line is "No tool has this name. No tool an AI client is served can
+    approve." The walkthrough transcript is written again from the tree.
+25. **An older request asked again already is not renewed.** `renew_approval_request` refuses it with
+    `approval.already-renewed`, names the newer request, and writes nothing but the refused call's record
+    (`EngineLeftoverToolTests`).
+26. **A binding proposed unchanged is no change** in a configuration draft's diff, and an absent field equals an
+    explicit null (`DraftDiffTests`).
+27. **S-23.14** reads who a by-name request asked from `askedPeople`.
+
+**The web app's open layout and wording items.** Each choice is the AI sessions' under D-41, with the reason.
+
+28. **The top bar at phone width.** The name wraps "Enterprise Applications" over "Governance", and the marks and the
+    demo persona switch take their own line under it. Reason: the name needs 146 px, and with the marks and the switch
+    in the same row it had 74 to 120 px at 360 to 390 px wide, so it showed "Enterprise Appli...".
+29. **Record numbers and step IDs never break.** A span that does not wrap holds each one, in the shared links, rows,
+    page headers, panels and chart labels. Reason: a non-breaking hyphen character would break find-in-page and
+    on-screen text matching.
+30. **Chart labels wrap at every width** and never end in an ellipsis. Reason: a cut target name reads as another
+    target.
+31. **The AI mark follows who created the row.** The mark, the AI drafts section of My work and the decision log's AI
+    filter read `isAiCreated`, or the drafted by pair. Reason: a person's row that an AI client wrote to later read
+    "Drafted by Claude Code".
+32. **Measures say when there is no row to open.** A measure with a value and nothing counted against it says so, and
+    "No rows behind it yet." shows only when the measure has no value. Reason: the rows behind every measure except
+    lead time are the records that count against it, so a measure at 100% has none.
+33. **The AI activity "Recorded as facts" filter counts `counts.recorded`.** Reason: its count matched another member
+    before, so it differed from the summary line.
+34. **The intake page drops Approve and Reject** on a request that the list read again no longer shows as pending.
+    Reason: the buttons would answer a request that is settled.
+35. **Time ranges in list lines name the zone at their own moment.** Reason: a range across a daylight saving change
+    named the zone of today.
+36. **Checked and already right:** the follow-up after a submit is the same on every sheet; the approvals list, the AI
+    activity and the decision log harness fixtures have rows in `src/tools/schema-map.json`; the new proposal sheet
+    passes the engine's answer on before its follow-up opens; and the setting `review-request-due-days` is read on both
+    the tool path and the page path.
+
+**Fix round 1 of wave 5: the QA and security review findings** (2026-11-28, D-41). Each choice is the AI
+sessions' under D-41, with the reason.
+
+- **save_change_request_draft keeps a draft with its mode.** An edit that names an application whose portfolio uses the
+  other mode is refused as a rule violation: "This draft is in linked mode, and the portfolio of ... uses built-in mode,
+  so the draft cannot move to it. Start a new change for this application." The write guard refuses it too
+  (`change.mode-fixed`). Reason: a linked draft moved to a built-in application asked nobody
+  (`LinkedChangeToolTests.ALinkedDraftMovedToABuiltInApplicationIsRefused`).
+- **The record endpoint requires the change's number.** `change-authorization.request.schema.json` lists
+  externalChangeNumber as required; a body without it is a validation error before the engine reads it. Reason: a
+  workload grant is not scoped to a portfolio (`RecordEndpointTests.AReportTheRulesRefuseWritesNothing`).
+- **submit_record and withdraw_record take the upgrade draft from any configuration admin.** A draft whose Instructed By
+  is the engine's own identity has no person behind it, so the creator check gives way to G-16's role check; the engine
+  counts the submitter as the instructing admin. Reason: no served tool could submit or withdraw it, while admin.md said
+  configuration admins do.
+- **record_owner_leave says when a confirmed leave stays.** "A confirmed leave for <name> is already on record, so this
+  report changes nothing. Only a platform admin moves a confirmed leave date later." with the warning
+  `leave.confirmed-kept`, and never the date on record (B24-14). run_owner_check passes the directory's leave date only
+  when it differs from the one on record (`OwnerLeaveToolTests.AnUnconfirmedReportAndAnAiClientsOwnerCheckKeepAConfirmedLeave`).
+  The daily refresh's moves are counted on run_due_state_refresh (`RunDueStateRefreshCountsTheMovedApprovals`).
+- **The audit trail names a configuration draft by its number and change** ("CFG-0002: Add the data domain Desk
+  bookings"), never its row ID, and a rejection's return reads "Discarded by a rejection" for a configuration draft, "Sent
+  back to its draft" for the rest (`SentBackTests.ARejectedConfigurationChangeIsDiscardedAndRevisedAsANewDraft`).
+- **An ignored attestation says why:** "The change tool has reported on this change, so its report decides and an
+  attestation does not authorize it." (OP-14 rule 5a, document 25, B25-26).
+- **The demo's change tool grant** no longer claims a portfolio scope the engine does not enforce.
+- **The owner check and the daily check in the demo.** On a fresh demo store no open request waits only on the disabled
+  Amara Quist, so S-22.18 shows no move; the moves of these two paths are proven by the tests named above and
+  `OwnerLeaveToolTests.RunOwnerCheckThatFindsADisabledOwnerMovesTheirApprovals`, `DueStateRefreshTests` and
+  `OwnerLeaveApprovalTests.AFutureLeaveMovesNothingUntilItsDayAndTheRefreshMovesItOnce`, not by an e2e step.
+
+**Fix round 2 of wave 5: the verify round's findings** (2026-11-28, D-41). Each choice is the AI sessions' under D-41,
+with the reason. No contract changed and no tool was added.
+
+- **S-01.5 names two windows the director plans.** "What needs attention" now shows "Supplier Onboarding go-live" and
+  "Retire the old export flow" under Coming up, 8 and 9 days after the day the director first ran on the store. Reason:
+  the demo estate has fixed dates, and its "Release 3.5: inspector workload view" window (27 November) left the 14 days
+  as real days passed, so the step failed on every fresh store from 28 November while the demo check still said GO.
+  Moving a seeded window later only moves the day it fails.
+- **The demo check reads dates that move with the store.** A precondition input `{"$day": n}` is the day n days from
+  today (UTC). S-01 checks both windows over the next 13 days, and the flagged "invoice-matching 1.12.1" deployment over
+  the last 29 days, a day inside the page's own ranges of 14 and 30 days, which count days in the display zone.
+  Reason: a precondition the store's age can break must age with it, as the page does.
+- **A role not shown the leave date reads words that hold either way.** The person page's approvals figure reads
+  "Pending, asking their roles" for a viewer who is neither the person nor a platform admin, and the Leave and account
+  panel says "A leave date is shown only to the person and to platform admins." before what a leave does to the
+  approvals, on every person's page. Reason: the server sends no leave date to that viewer, so "would move if they
+  leave" was shown after the leave had moved the approvals, and a note shown only on a leaver's page would tell that
+  viewer a leave is on record.
+- **The Approvals header names the cause of the requests kept from the person only when they share it.** "5 more ask
+  you, but you can no longer answer them: a leave or account change is on record for you." when every kept request is
+  on the first page of Waiting for me and has that cause; "... but a separation rule keeps you from answering." when
+  each has a separation rule; otherwise "... but you cannot answer them. Each request says why." The page's text says
+  a request you cannot answer shows apart and says why. The requests a person can no longer answer sit under their own
+  heading, "Asked of you, but you can no longer answer", and the person page's own approvals list uses the same row
+  words. Reason: after a leave the header said a separation rule kept the person out, while each row said a leave or
+  account change was on record. The cause comes from the same read as the tab's list, so the shared read client
+  answers both from one call there.
+- **A figure tile whose read is refused says "Not read".** Every tile on Owners, the person page, Reviews, Retirement,
+  the audit trail's figures, the gap check's runs and the Agents page's autonomy decisions now passes its reads'
+  failure; on Agents and My work a refused read no longer shows 0. The other pages either put the read's failure in
+  place of the tiles or draw each tile from data already read. Reason: a refused or limited read (429) left the tile
+  marked as loading for good.
+- **The accessibility check keeps under the request limit.** `src/ui/harness/scripts/a11y.mjs --app` waits before a page until the
+  persona's REST API requests of the last minute, plus the most one page has made, fit under `--api-per-minute`
+  (default 240, below the server's 300; 0 turns it off). Reason: each persona is one caller, and the check's own pace
+  met the limit and read the refused tiles as issues.
+
+**Fix round 3 of wave 5: the remaining review findings, and the second verify round's last items** (2026-11-28,
+D-41). Each choice is the AI sessions' under D-41, with the reason. The contracts changed only in descriptions and in
+one more reason under `not_authorized`; the generated docs were written again with `node tools/docs-gen.mjs`, and the
+walkthrough transcript with its documented command (17 `schemaCharacters` values moved; no preset or replay hash moved).
+
+- **The contracts say what the code does** (linked change mode). `step_up_required` names both calls that ask for a fresh sign-in,
+  an approval answer (`answer_approval`) and an attestation (`record_change_authorization`), in its meaning and its
+  client action. Tool 103's `defaultRoles.text` says that `application-owner` attests only through the
+  `change-attester` relation; `roleKeys` stays `[change-manager]`, the pattern tools 26 and 64 follow against their
+  policy rows. Reason: the error said only an approval answer asks for step-up, and the role keys read as if every
+  application owner could attest.
+- **`canAttest` applies the write's own rules** (document 25, B25-26). `get_change_request` offers the
+  attestation only to a person the write would take, so the creator of a tier 3 linked change in Balanced reads
+  `canAttest` false and the attestation is refused if sent
+  (`LinkedChangeToolTests.TheCreatorOfATierThreeLinkedChangeIsNotOfferedTheAttestation`).
+- **A key answers only its own caller** (document 25, B25-26). Reason: the change tool's step that sent the key of
+  a person's attestation was handed that attestation as its own report
+  (`LinkedChangeToolTests.TheChangeToolNeverReplaysAPersonsAttestation`).
+- **Each caller's keys are their own** (settle round, document 25, B25-26). The `clientRequestId` text says another
+  caller's use of a value is never returned and never blocks, and that no value may start with `caller|`. The shared
+  `idempotencyKey` text says a deployment report under a key another caller's record holds is a conflict, and a change
+  authorization report is recorded as the caller's own. The change authorization route's 409 is only the same caller's
+  other body; the two deployment routes keep "or by another caller". Reason: an AI client that sent the change tool
+  step's predictable key first, as a `clientRequestId`, made the step's report a 409.
+- **The engine's own key forms are named** (third settle round, document 25, B25-26). The `clientRequestId` text
+  now says no value may start with `caller|`, `approval-moved|` or `due-state|`, the forms the engine keeps for its own
+  keys, and the shared `idempotencyKey` text says the same of a change authorization report's key. The old
+  `idempotencyKey` line said "a key may not start with caller|" for every route that shares it, but only a change
+  authorization report's key reaches that check: a Deployment Record keeps its key in a column of its own. Reason: a
+  caller who sent the key of an approval move or a due-state notice first made the move fail or the notice go unsent.
+  The generated docs hold neither text, so `node tools/docs-gen.mjs` changed nothing; the walkthrough transcript was
+  written again with its documented command, and 16 `schemaCharacters` values moved.
+- **`canAttest` scopes "can still act" to an owner role** (security review, settle round). The text now reads "holds
+  an attester role (for an owner role, can still act)". Reason: `HoldsAttesterRole` checks can-act only for an owner
+  role; a change manager through a group whose confirmed leave has begun still reads `canAttest` true, and the write
+  takes the attestation, as an approval answer through a product role is taken.
+- **The walkthrough page is rendered again.** The transcript was regenerated with its documented command after the
+  contract texts above (`schemaCharacters` values moved; no outcome changed),
+  and the page was rendered from it (`node demo/walkthrough/render-page.mjs`; `--check` now passes). The check stays out of `tools/ci.mjs`: the page lives outside `src/` and is a
+  working file that is not published, and CI runs on `src/` alone.
+- **Only the draft's own admin revises it** (document 26, B26-23). `propose_configuration_change` with a
+  `configurationDraftId` is refused with `not_authorized` (`config.draft-instructor-only`) for any caller but the admin
+  the draft names as Instructed By, or that admin's AI client, and the refusal is recorded as a `call-refused` Audit
+  Entry (`ConfigurationDraftOwnerTests.AnotherAdminsAiClientDoesNotReviseTheDraftAndTheRefusalIsRecorded`).
+- **One wording for a leave still ahead** (document 23, P08 step 3). `record_owner_leave` says "Open approvals that wait only on
+  <person> move on <day>, through the daily check.", and a check says "would move". The web app's check line shows the
+  engine's own sentence, and after the write the summary alone says it. Reason: the check and the answer said the same
+  fact two ways (`OwnerLeaveToolTests` pins both; e2e step S-22.4 pins the one wording).
+- **The second MCP client, as tested.** Both clients run the handshake, the tool list, whoami, a read and a
+  resource read; only the TypeScript check also saves a draft stamped as an AI client's and is refused a made-up approve
+  tool. `record_change_authorization` is served only to a person in the web app; the change tool's step uses the record
+  endpoint (`src/tests/mcp-clients/README.md`, `src/docs/mcp.md`). Reason: the pages said both clients get the same
+  refusals, and that the tool was served to the change tool.
+- **The demo estate's dates move to the demo day** (the demo kit). The demo kit seeds a copy of the estate and the
+  demo binding with every date moved by whole days to the demo day (`seed/estate-dates.mjs`, `ESTATE_DAY` 2026-11-28;
+  `demo/kit/lib/estate.mjs`; `local up` and `sandbox rebuild` take `--demo-day <date>`, default today, and
+  `--fixed-dates`). Only a whole date or date and time moves, so every age stays as it was. The director's two fixed
+  dates are relative (the 1.12.1 exception's review is six days after its run; the refresh step finds the access check
+  by the done review's Next Due On). No precondition names a calendar date, and `demo check` resolves a `$day` inside a
+  `$lookup`'s own input. Reason: the product reads with the real clock, so a store seeded with fixed dates on a later
+  day aged every count the scenarios name: S-01.5's invoice-matching 1.12.1 deployment would leave the 30-day range on
+  2026-12-22, and Reviews overdue would grow on 2026-11-30. Kit tests: a store made on any day reads as on the estate
+  day (four demo days, 2026-11-28 to 2028-07-15), and no precondition or spec names a calendar date. A store used days
+  after it was made still ages.
+- **No e2e proof depends on the hour or on the day the store was made** (the browser suite). The suite's API calls send
+  `X-Product-Local-Day`, and `day(n)` counts the local calendar day, as the web app does. S-20.1 accepts "1 day ago";
+  S-14.3 runs a new day's daily check through the API first; S-22.5 and S-22.25 read the change window from the store.
+  `demo.click` finds a control again when its first click fails: S-22.32 timed out once on an option list that redrew.
+  S-22.4 pins the one wording of the leave check and answer. Reason: a run that crossed midnight failed S-20.1, and a
+  fixed moment would fall outside the moved window. Evidence: the browser suite at 390 px and at 1280 px, 214 of 214
+  each, with 75 side sheets and 41 write tools at each width.
+- **A key-figure tile never shows a figure from a read that failed** (the web app). On Agents, No autonomy level,
+  Security review and Go-live gate say "Not read" when the lifecycle-stage configuration read fails, and Go-live gate
+  also when the gate read fails (`useLabels` returns failed). On Portfolios, Owner gaps shows only
+  `get_portfolio_summary`'s register-wide count and says "Not read" when that read fails. Reason: the totals left out
+  applications in no portfolio, under a caption that says "across the register".
+
+**Fix round 4 of wave 5: the last leftovers** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason. The contracts changed in descriptions only: `record_owner_leave` and `run_owner_check` name the requests that
+never move, the `conflict` code's meaning names both kinds of key, and `idempotentHint` names the tools that require
+`idempotencyKey`. The generated docs were written again with `node tools/docs-gen.mjs`, the walkthrough transcript with
+its documented command (one `schemaCharacters` value moved, `record_owner_leave`'s; no outcome changed), and the
+walkthrough page from it (`node demo/walkthrough/render-page.mjs`; the page did not change, and `--check` passes).
+
+- **A refused key names its field** (document 25, B25-26). A `clientRequestId` that starts with `caller|`,
+  `approval-moved|` or `due-state|` answers `validation` with `error.field` `clientRequestId`, and a change
+  authorization report's key in one of those forms answers it with `idempotencyKey`, never the key's value. Reason: the
+  envelope contract says `field` is the input field at fault
+  (`RefusalTests.AReservedClientRequestIdNamesTheFieldNotTheValue`).
+- **The idempotency pages say what the code does.** The MCP and REST API pages, the MCP tools page and the contracts
+  README name the three tools that take `idempotencyKey` (`record_deployment`, `record_deployment_correction` and
+  `record_change_authorization`), and the REST API page names the three record routes (`POST /api/deployments`,
+  `POST /api/deployments/corrections` and `POST /api/change-authorizations`). The MCP, REST API, MCP tools and data
+  model pages, the Azure adapter's README and the pipeline step samples' README say that a key answers only the caller
+  that sent it, and the rules engine page that nothing of another caller's is returned. The MCP page and the rules
+  engine page say that a `clientRequestId` or change authorization key another caller used first never blocks this
+  caller; the MCP, REST API, MCP tools, data model and rules engine pages and the pipeline step samples' README, that a
+  deployment report under a key another caller's record holds is a conflict; and the MCP, REST API and rules engine
+  pages, that `caller|`, `approval-moved|` and `due-state|` are the engine's own forms. Reason: the pages named the two
+  deployment tools only, and said that a repeat returns the first result without saying "from the same caller".
+- **What moves, in the tools' own words** (document 23, B23-15). `record_owner_leave` and `run_owner_check` say that
+  a consent and a product role request never move, and `run_owner_check` that a request moves only when it asks only
+  people who can no longer answer. Reason: `run_owner_check` said every open request of the owners it finds is asked
+  again.
+- **`demo refresh` moves no dates.** The Demo preparation page said that the sandbox rebuild and `demo refresh` both
+  move the estate's dates; `demo/kit/lib/refresh.mjs` only asks the story's requests again and reruns the director.
+  The page now says that `demo local up` and the sandbox rebuild move them, that refresh does not, and that a store
+  made for an earlier day still reads that many days older on the demo day.
+- **Where the `seed` command runs.** Guides S1 and S4, the Azure adapter's README and the infrastructure README say
+  Development, or the environment named `Demo` for a demo install, as `ServerCommands.Seed` checks. Reason: three of
+  them said Development only. The Azure adapter's README no longer says the bootstrap has no entry point: the
+  `bootstrap` command is built and tested on the SQLite store, and has not run against a real install yet.
+- **The demo kit runs its WSL commands without the shell.** `wsl()` in `demo/kit/lib/local.mjs` calls
+  `wsl.exe --exec` (`wslArgs`) instead of `wsl.exe --`, so every argument reaches the command as given. Reason: with
+  `--`, wsl.exe hands the rest of its command line to the shell, so `demo local itsm-report --key "approval-moved|..."`
+  from Windows ran the `|` as a pipe. Quoting each argument for the shell was tried first and does not work: Node still
+  wraps an argument that holds a space in its own Windows quotes, and with `--` those reach the shell too. With
+  `--exec`, a run on this build's Windows machine passed 16 arguments with `|`, `;`, `$`, a backtick, both quotes, a
+  backslash, spaces and an empty one, and each arrived unchanged, and the kit's own `wslArgs` passed ten such
+  arguments the same way; `node` is found on the same PATH as before. Kit test:
+  `from Windows, a command runs in WSL without its shell, so an argument with a shell character arrives as given`.
+- **The CI runs the change tool's step samples.** The `samples` check of `tools/ci.mjs` runs
+  `samples/itsm-steps/test/itsm-steps.test.mjs` after the pipeline step samples' test. It needs no network beyond
+  127.0.0.1: its bash cases run where bash and curl are, and on a Linux machine without `pwsh` its PowerShell cases are
+  reported as skipped, never as passed. In WSL (Ubuntu, no `pwsh`) its 8 bash cases passed and its 8 PowerShell cases
+  were skipped. Reason: the samples' own test ran only by hand, so a change to the record endpoint contract could break
+  the change tool's step unseen.
+- **The second MCP client's comments** (`tests/mcp-clients/check.mjs`) say what the C# SDK test runs (the handshake,
+  the tool list, whoami, a read and a resource read) and which two calls only this check makes, and that
+  `record_change_authorization` is served only to a person in the web app. Reason: the header said both checks prove
+  the same reads and refusals, and a comment said no tool served only to a change tool is listed.
+
+**Fix round 4 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason. The contracts changed in descriptions only: `record_owner_leave`'s output (`approvalsMoveOn`,
+`movedApprovals`) names what never moves, and the `idempotencyKey` of `record_deployment` and
+`record_deployment_correction` says that a retry returns the first record to the same caller only and that a key
+another caller's record holds is a conflict. The walkthrough transcript was written again with its documented command
+and its page rendered again, so `render-page --check` is current.
+
+- **Section 3.3 says which writes take `clientRequestId`.** Every write but four:
+  `record_deployment`, `record_deployment_correction` and `record_change_authorization` take a required
+  `idempotencyKey`, and `run_due_state_refresh` takes neither. A retry returns the first result to the same caller only,
+  and `caller|`, `approval-moved|` and `due-state|` are the engine's own forms. Reason: the row said every write takes
+  it, and a retry returns the first result with no word on who sends it.
+- **The leave's words** (`record_owner_leave`, `NeverMoveWords`) are document 23, B23-15.
+- **Code comments cite no number the repository does not define.** Code comments and a fixture description named
+  numbers defined nowhere in the repository; each now says the rule in plain words or names the process step (P08
+  step 2 or 3).
+- **The README's checks table** says that the `samples` check also runs the change tool's step samples, with the
+  PowerShell sample reported as skipped where `pwsh` is missing. Reason: `tools/ci.mjs` runs both, and the table named
+  the pipeline samples only.
+- **`demo refresh` moves no dates, in every place that says what it does.** The 15-minute run's setup, the install
+  guide's demo steps, the kit README's `demo refresh` section, the Demo preparation page's "Fresh before a meeting" and
+  the sandbox rebuild's last line now say that refresh asks expired and soon-expiring story requests again and reruns
+  the director, and that a store made days before the demo is made again with `--demo-day` when its dates must hold.
+  Reason: the 15-minute run sent a store older than a day to `demo refresh`, which moves no date
+  (`demo/kit/lib/refresh.mjs`).
+
+**Fix round 5 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason. The
+contracts changed in one description only, the `conflict` code's meaning in `errors.json`; the generated docs were
+written again with `node tools/docs-gen.mjs`, which changed the REST API page's error row. No tool schema changed.
+
+- **The `conflict` code says which key with another payload is a conflict.** It names the same caller's
+  `clientRequestId` or change authorization key with a different payload, and a deployment report that the record
+  endpoint gets under a recorded key with a different body; a deployment record tool on MCP returns its first record
+  to the same caller whatever the body, as the MCP page says. Reason: the meaning said that any `idempotencyKey` reused
+  by the same caller with a different payload is a conflict, which `record_deployment` and
+  `record_deployment_correction` never answer (document 25, B25-26, fix round 5).
+- **The web app's comments name the keys each write takes** (`data/contracts.ts`, `components/actions.tsx`): most take
+  `clientRequestId`, the two deployment writes and `record_change_authorization` take `idempotencyKey`, and
+  `run_due_state_refresh` takes neither, as `RETRY_KEY_FIELD` maps them. Reason: the comments said every write takes
+  `clientRequestId`, and that only the deployment writes take `idempotencyKey`.
+- **S-23.37 is titled "A leave today moves the approvals that wait only on the leaver"**, in the presenter script and
+  its e2e step. Reason: the title said every open approval moves, while its Say and Proof lines are scoped.
+- **Where the `seed` command runs, in the infrastructure README's demo install.** It runs only in the environment
+  named `Demo` or in Development, as `ServerCommands.Seed` checks. Reason: the bullet said the seed refuses every other
+  environment name.
+- **This note's first part of fix round 4 is corrected.** It named the pages that name the three `idempotencyKey`
+  tools and the three record routes too widely; it now says which page says what.
+
+**Fix round 5 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason. No contract changed.
+
+- **The content check finds the source pointers file by its first line, not by its name.** `tools/content-check.mjs`
+  skips its hygiene checks and reads the working default anchors only in the one file under `content/` whose first
+  line is `<!-- content-check: source pointers -->`. It fails when more than one file starts with that line, and when
+  none does and `--no-sources` is not given. Its comments and those of `tools/ci.mjs` do not name the pointers file. Reason: the
+  check found the file by its name, and its comments named a file that is not published. The non-ASCII check runs
+  before that skip, so it still reads the pointers file.
+- **The build log and D-27 say what is not published, in plain words.** The build log's documents table, its scrub
+  gate row and its D-27 line, and D-27's third option, decision, public pass and consequences, now say that working
+  files, internal notes, goals and plans are not published, and that the scrub gate runs a list of terms. Reason: the
+  lines used one word for all of them that says less than "not published".

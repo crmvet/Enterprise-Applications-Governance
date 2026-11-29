@@ -209,6 +209,62 @@ public abstract class ApprovalOutboxStoreTests
         Assert.Equal(ApprovalOutboxStates.Answered, outbox.Get(record)!.State);
     }
 
+    // A move (document 23, P08 step 3; document 25, B25-26): when nobody a request asked can answer it any more, the engine
+    // cancels it and opens a request for the same requirement that names it as Moved From, in one transaction. The commit
+    // hook settles the old row as cancelled, even after its card went out, and opens the new row, in the same commit; a
+    // move that rolls back leaves both rows as they were.
+    [Fact]
+    public void ACancelAndAReaskInOneCommitSettleOneRowAndOpenAnother()
+    {
+        using RowStoreUnderTest store = Create();
+        using IDisposable caller = TestCaller.Enter();
+        string decision = Id();
+        string first = Id();
+        Commit(store, tx => tx.Create("approval-record", first, null, Pending(decision, Now)));
+        var outbox = new ApprovalOutbox(store.Store);
+        ApprovalOutboxItem claimed = outbox.TryClaim(outbox.Get(first)!, "claim-a", Now, TimeSpan.FromMinutes(5), 3)!;
+        Assert.Equal(ApprovalOutboxResultKind.Done, outbox.MarkSent(first, claimed.ClaimId!, "card-1", "https://flows.example/run/1", Now).Kind);
+        long sentVersion = outbox.Get(first)!.RowVersion;
+
+        // A move that rolls back: neither row changes.
+        string discarded = Id();
+        using (IStoreTransaction tx = store.Records.Begin())
+        {
+            tx.Update("approval-record", first, CanonicalJson.Parse("{\"outcome\":\"approval-cancelled\",\"outcomeMeaning\":\"cancelled\"}"));
+            tx.Create("approval-record", discarded, null, Moved(decision, first, Now.AddDays(1)));
+        }
+
+        Assert.Equal(ApprovalOutboxStates.Sent, outbox.Get(first)!.State);
+        Assert.Equal(sentVersion, outbox.Get(first)!.RowVersion);
+        Assert.Null(outbox.Get(discarded));
+
+        // The move that commits: the old row settles as cancelled, and the new one is pending and claimable.
+        string second = Id();
+        Commit(store, tx =>
+        {
+            tx.Update("approval-record", first, CanonicalJson.Parse("{\"outcome\":\"approval-cancelled\",\"outcomeMeaning\":\"cancelled\"}"));
+            tx.Create("approval-record", second, null, Moved(decision, first, Now.AddDays(1)));
+        });
+
+        ApprovalOutboxItem settled = outbox.Get(first)!;
+        Assert.Equal(ApprovalOutboxStates.Cancelled, settled.State);
+        Assert.Equal(sentVersion + 1, settled.RowVersion);
+        Assert.Equal("card-1", settled.CardRef);
+        ApprovalOutboxItem opened = outbox.Get(second)!;
+        Assert.Equal(ApprovalOutboxStates.Pending, opened.State);
+        Assert.Equal(decision, opened.DecisionId);
+        Assert.Equal(Now.AddDays(1), opened.EnqueuedOnUtc);
+        Assert.Equal(1, opened.RowVersion);
+        IReadOnlyList<ApprovalOutboxItem> claimable = store.Store.ClaimableOutboxItems(Now.AddDays(1), 1000);
+        Assert.Contains(claimable, i => i.ApprovalRecordId == second);
+        Assert.DoesNotContain(claimable, i => i.ApprovalRecordId == first);
+        Assert.Equal(first, store.Records.Get("approval-record", second)!.Text("movedFrom"));
+
+        // The old card's row stays settled: a runner's late sent report or release of it is a stale claim.
+        Assert.Equal(ApprovalOutboxResultKind.StaleClaim, outbox.Release(first, claimed.ClaimId!, Now.AddDays(1), 3).Kind);
+        Assert.Equal(ApprovalOutboxStates.Cancelled, outbox.Get(first)!.State);
+    }
+
     [Fact]
     public void SeedingNeverTouchesTheOutbox()
     {
@@ -243,6 +299,14 @@ public abstract class ApprovalOutboxStoreTests
     {
         return CanonicalJson.Parse("{\"decision\":\"" + decision + "\",\"approvalRule\":\"fixture-rule\",\"requiredRole\":\"platform-admin\",\"outcome\":\"approval-pending\","
             + "\"outcomeMeaning\":\"pending\",\"requestedOn\":\"" + CanonicalJson.FormatUtc(requestedOn) + "\",\"countsTowardRequirement\":false}");
+    }
+
+    // The request a move opens: the same requirement, asked of someone who can answer, naming the canceled one.
+    protected static JsonTreeNode Moved(string decision, string movedFrom, DateTime requestedOn)
+    {
+        return CanonicalJson.Parse("{\"decision\":\"" + decision + "\",\"approvalRule\":\"fixture-rule\",\"requiredOwnerRole\":\"business-owner\",\"outcome\":\"approval-pending\","
+            + "\"outcomeMeaning\":\"pending\",\"requestedOn\":\"" + CanonicalJson.FormatUtc(requestedOn) + "\",\"countsTowardRequirement\":false,"
+            + "\"askedPrincipalsJson\":[\"" + Id() + "\"],\"movedFrom\":\"" + movedFrom + "\"}");
     }
 
     private protected static void Commit(RowStoreUnderTest store, Action<IStoreTransaction> write)
@@ -303,6 +367,9 @@ public sealed class SqliteApprovalOutboxTests : ApprovalOutboxStoreTests
     }
 }
 
+// Skipped unless PRODUCT_TEST_SQLSERVER is set. In the one Azure SQL collection, so its cases never run beside another
+// class's on the shared database.
+[Collection(SqlServerCollection.Name)]
 [Trait("Store", "SqlServer")]
 public sealed class SqlServerApprovalOutboxTests : ApprovalOutboxStoreTests
 {

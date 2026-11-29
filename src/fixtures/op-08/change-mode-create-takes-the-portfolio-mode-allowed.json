@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-mode-create-takes-the-portfolio-mode-allowed",
+  "description": "A person creates a change request without a mode for an application whose portfolio keeps its own change tool. The engine writes the mode the portfolio path gives, linked.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "maker"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "create",
+    "after": {
+      "title": "Fixture change",
+      "businessApplication": "fixture-app-1",
+      "changeType": "normal",
+      "status": "change-draft",
+      "externalChangeNumber": "CHG0042",
+      "externalChangeUrl": "https://itsm.example.test/change/CHG0042"
+    }
+  },
+  "facts": {
+    "applicationChangeMode": "linked"
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "statusMeaning": "draft",
+        "mode": "linked"
+      }
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

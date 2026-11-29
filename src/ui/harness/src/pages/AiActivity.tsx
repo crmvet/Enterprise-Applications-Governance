@@ -58,6 +58,7 @@ import {
   clientStanding,
   DRAFT_ONLY,
   DRAFT_ONLY_TEXT,
+  draftOnlyCount,
   draftedLine,
   draftState,
   filterDrafts,
@@ -216,7 +217,7 @@ export function AiActivity({ route }: { route: RouteOf<'ai-activity'> }) {
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     {DRAFT_ONLY_TEXT[o].tab}
-                    {!estateFigures && <TabCount value={data ? (o === 'edited' ? data.counts.editedByPersonFirst : data.counts.submittedByAi) : null} noun="drafts" />}
+                    {!estateFigures && <TabCount value={data ? draftOnlyCount(data.counts, o) : null} noun="drafts" />}
                   </span>
                 ),
               })),

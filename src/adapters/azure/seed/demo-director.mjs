@@ -12,6 +12,10 @@
 //   - demand: the PMO scores four requests and proposes the priority of one, so the Demand page has scored rows and a
 //     priority waiting (the maker's own request stays unscored for the live demo);
 //   - change requests drafted and submitted for the coming windows (business owners and the change manager are asked);
+//     the maker adds the plan of "Retire the old export flow" as evidence on its change authorization (DEC-0206), so
+//     its decision page shows what the change rests on, and gives the approvers a note with the submit; Customer
+//     services keeps its own change tool (linked change mode, the narrowing row of seed/demo-binding.patch.json), so
+//     its two changes carry the change tool's fictional number and link, and the submitted one asks nobody here;
 //   - decision proposals submitted so that approval requests wait for other personas: go-live, ownership, risk
 //     acceptance, autonomy level, portfolio (one keep, one replace), exception, design and a flagged agent, and an
 //     exception about a normal change, which waits on the Change board (the Teams page);
@@ -29,6 +33,9 @@
 //   - work finished before the demo: the architect completes Quote Builder's architecture review with its accepted
 //     design decision (the review shows the Design gate met), and the change manager closes the Legacy Timesheet App
 //     removal change with its evidence (a completed change, and steps 4 and 5 of the Retirement tracker);
+//   - a tier decision taken to its acceptance (wave 5): the AI lead raises Contract Clause Finder to tier 3 from its tier
+//     answers, the platform admin and the security reviewer answer it, and the restricted-data answer makes the rules
+//     open its architecture review (the configured review trigger, document 23 P04 step 1), for the architect;
 //   - documents recorded as drafts, for their owners to confirm;
 //   - a deployment target the platform admin registers (Places);
 //   - a gap check from a recorded Power Platform inventory, by the platform admin: the whole inventory, as one final
@@ -43,7 +50,9 @@
 //     only to a person) and a risk acceptance outside her decision rights. Then its data work: a draft data use on
 //     Mileage Claims, a draft mapping for Nadia Ferreira (data owner of Customers), and an AI use of bank details on
 //     Expense Assistant that the never rule refuses when it is saved (G-25). In a demo install Claude Code works live.
-// It never answers an approval and never accepts a decision: the people in the demo do that on the decision page.
+// It answers no approval but the two of that tier decision, which the review needs before the demo starts, and it never
+// accepts a decision itself: the engine does, on the people's answers, and the people in the demo answer every other
+// approval on the decision page.
 // It needs no packages: Node.js 22 or later.
 //
 // How it acts as a persona (--mode):
@@ -353,10 +362,19 @@ const AI_REFUSALS = [
   },
 ];
 
-// Change requests, drafted by a maker or the change manager. Days count from today; hours are UTC.
+// Change requests, drafted by a maker or the change manager. Days count from today; hours are UTC. note goes to the
+// approvers with the submit; evidence is linked to the change authorization the submit opens, by its proposer. A
+// fictional link whose label names no host (a screen review of the demo). linked: the change tool's number and link
+// of a change in the linked portfolio (Customer services; wave 5), which save_change_request_draft requires
+// there; its submit asks nobody, since the change tool authorizes it.
 const CHANGES = [
-  { key: 'chg-is-export', who: 'priya', app: 'Inspection Scheduler', title: 'Retire the old export flow', start: [9, 18], end: [9, 19], target: 'Field Ops Prod', description: 'The inspector workload view replaces the spreadsheet export, so the old export flow is turned off and removed.', submit: true },
-  { key: 'chg-cp-sign-in', who: 'priya', app: 'Contractor Portal', title: 'Contractor Portal sign-in page update', start: [10, 22], end: [11, 1], target: 'Customer Prod', description: 'Brings the in-portal sign-in fix of November 19 into the release pipeline.', submit: true },
+  {
+    key: 'chg-is-export', who: 'priya', app: 'Inspection Scheduler', title: 'Retire the old export flow', start: [9, 18], end: [9, 19], target: 'Field Ops Prod', description: 'The inspector workload view replaces the spreadsheet export, so the old export flow is turned off and removed.', submit: true,
+    note: 'Nobody has opened the spreadsheet export since the workload view went live in release 3.5, and the inspectors tested the view last week.',
+    evidence: { linkKindKey: 'evidence-url', url: 'https://dev.example.org/field-ops/_wiki/wikis/ops/retire-the-old-export-flow', label: 'Plan to retire the old export flow' },
+  },
+  { key: 'chg-cp-sign-in', who: 'priya', app: 'Contractor Portal', title: 'Contractor Portal sign-in page update', start: [10, 22], end: [11, 1], target: 'Customer Prod', description: 'Brings the in-portal sign-in fix of November 19 into the release pipeline.', submit: true,
+    linked: { externalChangeNumber: 'CHG0031742', externalChangeUrl: 'https://itsm.example.org/change/CHG0031742' } },
   { key: 'chg-ar-72', who: 'priya', app: 'Asset Register', title: 'Asset Register 7.2: warranty dates', start: [22, 18], end: [22, 21], target: 'Field Ops Prod', description: 'Shows warranty end dates and warns 90 days before.', submit: true },
   { key: 'chg-cr-53', who: 'priya', app: 'Crew Roster', title: 'Crew Roster 5.3: skills matrix', start: [16, 18], end: [16, 20], target: 'Field Ops Prod', description: 'Adds a skills matrix so planners can see who can do which job.', submit: true },
   { key: 'chg-fml-tires', who: 'priya', app: 'Fleet Maintenance Log', title: 'Fleet Maintenance Log: tire check reminders', start: [14, 18], end: [14, 19], target: 'Field Ops Prod', description: 'Reminds drivers to log a tire check every two weeks, and shows overdue checks to the depot lead.', submit: true },
@@ -365,7 +383,8 @@ const CHANGES = [
   { key: 'chg-db-calendar', who: 'hugo', app: 'Desk Booking', title: 'Desk Booking calendar connector update', start: [17, 6], end: [17, 8], target: 'Desk Booking tenant', description: 'Moves the calendar connector to the vendor\'s new API.', submit: true },
   { key: 'chg-im-113', who: 'hugo', app: 'Invoice Matching', title: 'Invoice Matching 1.13', start: [51, 15], end: [51, 17], target: 'Finance Prod', description: 'Matches invoices in other currencies.', submit: true },
   { key: 'chg-ea-pilot', who: 'hugo', app: 'Expense Assistant', title: 'Expense Assistant pilot in test', start: [15, 9], end: [15, 12], target: 'Finance Test', description: 'Pilot with the finance team in test.', submit: false },
-  { key: 'chg-cfb-pilot', who: 'priya', app: 'Customer Feedback Bot', title: 'Customer Feedback Bot pilot', start: [22, 9], end: [23, 17], target: null, description: 'Two-day pilot with one region. The target is not chosen yet.', submit: false },
+  { key: 'chg-cfb-pilot', who: 'priya', app: 'Customer Feedback Bot', title: 'Customer Feedback Bot pilot', start: [22, 9], end: [23, 17], target: null, description: 'Two-day pilot with one region. The target is not chosen yet.', submit: false,
+    linked: { externalChangeNumber: 'CHG0031755', externalChangeUrl: 'https://itsm.example.org/change/CHG0031755' } },
 ];
 
 // Decision proposals, each by a persona who holds the decision right (the engine checks it) and submitted, so the
@@ -418,7 +437,7 @@ const DECISIONS = [
       { option: 'Grant the exception, with a person reviewing the code this week.', whyNot: 'Chosen.' },
     ],
     reason: 'The fix stops a real loss, and a person reviews the code within the week.',
-    exception: { standard: 'A person reviews and approves the code of every release before it goes live.', reviewOn: '2026-12-04' },
+    exception: { standard: 'A person reviews and approves the code of every release before it goes live.', reviewIn: 6 },
   },
   {
     // Work for the Change board on the Teams page (wave 4): an exception about a normal change. Under Balanced only the
@@ -532,6 +551,25 @@ const CHANGE_DONE = {
   evidence: [{ linkKindKey: 'evidence-url', url: 'https://wiki.example.org/people/legacy-timesheet-app/removal-check', label: 'Removal check: the app no longer opens in People Prod' }],
 };
 
+// Work finished before the demo, wave 5 (S-06.7, the configured review trigger of document 23, P04 step 1). The AI lead,
+// who built Contract Clause Finder, records its tier answers (the supplier contracts it reads are restricted data) and
+// proposes raising it to tier 3. The platform admin and the security reviewer answer, as Balanced asks at tier 3, and
+// the engine accepts the decision. The restricted-data answer names the architecture review, so the rules open it: the
+// architect finds it in Reviews and My work, "Opened by the rules". These two answers are the only approvals the
+// director answers, because the review exists only once a tier decision is accepted; every other approval waits for the
+// people in the demo. The application is in no other scenario, so no other count moves with it.
+const TRIGGERED_TIER = {
+  key: 'tier-ccf-trigger', who: 'dmitri', app: 'Contract Clause Finder', outcome: 'raise', tierKey: 'tier-3',
+  answers: [['data-change', 'reads-only'], ['sensitivity', 'restricted'], ['reach', 'department'], ['failure-impact', 'team-slowed']],
+  statement: 'Raise Contract Clause Finder to tier 3: the supplier contracts it reads hold restricted commercial terms.',
+  context: 'Contract Clause Finder reads every supplier contract to find its payment, liability and renewal clauses. Its tier answers suggest tier 3.',
+  reason: 'The contracts hold restricted commercial terms, so a wrong summary or a leak hits the business.',
+  answeredBy: [
+    { who: 'owen', reason: 'Agreed: restricted contract terms need the tier 3 controls.' },
+    { who: 'noor', reason: 'The contract text is restricted data. Tier 3 is right, and the architecture review checks where the text goes.' },
+  ],
+};
+
 const LEAVE = {
   key: 'leave-wren', who: 'owen', person: 'Wren Abernathy', knownFrom: 'Claims Triage Agent', leavesIn: 24,
   note: 'Moves to the partner team at the end of the year.',
@@ -626,8 +664,10 @@ const CONFIGURATION_CHANGE = {
 };
 
 // The daily due-state refresh, run now by the platform admin as the timer runs it (UC-08). The estate's done access
-// check of Identity Directory Sync came due again on November 23, so the run opens the next one.
-const DUE_STATE_REFRESH = { key: 'refresh', who: 'owen', app: 'Identity Directory Sync', reviewType: 'access-check', dueOn: '2026-11-23' };
+// check of Identity Directory Sync came due again five days before the day the estate is told from (its Next Due On),
+// so the run opens the next one, due that day. The day is read from the done review, never written here: the kit moves
+// the estate's dates to the day the store is made (seed/estate-dates.mjs).
+const DUE_STATE_REFRESH = { key: 'refresh', who: 'owen', app: 'Identity Directory Sync', reviewType: 'access-check' };
 
 // A security review request for an agent (the Agents page, tool 94): a request, never a decision.
 const SECURITY_REVIEW = {
@@ -991,6 +1031,55 @@ async function changeDoneStep(spec) {
   });
 }
 
+// A tier decision taken to its acceptance, so the configured trigger opens the review its tier answers name: the builder
+// records the answers and proposes the tier, and the people the rules ask answer on the decision page (answer_approval, a
+// person's tool), each a fixed write a rerun returns as the first result. Then it reads the review the rules opened.
+async function triggeredTierStep(spec) {
+  const p = persona(spec.who);
+  return step('tier decision on ' + spec.app + ', accepted, and the review its tier answers name', p.name, async () => {
+    const app = await application(p, spec.app);
+    const sameId = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+    const done = [];
+    const existing = (await all(p, 'get_decision_log', { businessApplicationId: app.businessApplicationId, decisionTypeKeys: ['tier'] }))
+      .find(d => d.statement === spec.statement);
+    let id = existing?.decisionId;
+    if (!existing) {
+      const answers = spec.answers.map(([questionKey, answerKey]) => ({ questionKey, answerKey }));
+      const tier = await call(p, 'answer_tier_questions', { businessApplicationId: app.businessApplicationId, answers, clientRequestId: requestId(spec.key + ':tier') });
+      done.push('tier answers (' + (tier.data?.computedTier?.label ?? 'saved') + ')');
+      const env = await call(p, 'save_decision_proposal', {
+        decisionTypeKey: 'tier', subjectKind: 'business-application', subjectId: app.businessApplicationId, statement: spec.statement,
+        context: spec.context, proposedOutcomeKey: spec.outcome, tierKey: spec.tierKey, reason: spec.reason, clientRequestId: requestId(spec.key),
+      });
+      id = env.data.recordId;
+      done.push('proposed');
+    }
+    if (!existing || existing.status?.meaning === 'proposed') {
+      if (!(await submitted(p, id))) {
+        const env = await call(p, 'submit_record', { subjectKind: 'decision', subjectId: id, clientRequestId: requestId(spec.key + ':submit') });
+        done.push('submitted, ' + asked(env, spec.app));
+      }
+      for (const answer of spec.answeredBy) {
+        const q = persona(answer.who);
+        const waiting = (await all(q, 'list_approvals', { view: 'mine' }))
+          .filter(r => sameId(r.decision?.decisionId, id) && r.outcome?.meaning === 'pending' && r.canAnswer !== false);
+        for (const r of waiting) {
+          await call(q, 'answer_approval', { approvalRecordId: r.approvalRecordId, answer: 'approve', reason: answer.reason, clientRequestId: requestId(spec.key + ':' + answer.who) });
+          done.push(q.person + ' approved');
+        }
+      }
+    }
+    const status = (await call(p, 'get_decision', { decisionId: id })).data?.decision?.status?.meaning;
+    if (status !== 'accepted') throw new Error('The tier decision on ' + spec.app + ' is ' + status + ', not accepted.');
+    const review = (await all(p, 'list_reviews', { state: 'all', businessApplicationId: app.businessApplicationId }))
+      .find(r => r.trigger === 'tier-answer-trigger');
+    if (!review) throw new Error('The tier decision on ' + spec.app + ' is accepted, and the rules opened no review.');
+    const words = (review.openedBy?.words ?? 'Opened by the rules').replace(/\.$/, '');
+    const opened = roleText(review.reviewType?.key) + ' review, ' + words[0].toLowerCase() + words.slice(1) + ', due ' + review.dueOn;
+    return done.length ? { outcome: 'created', note: done.join('; ') + '; accepted; ' + opened } : { outcome: 'present', note: 'accepted; ' + opened };
+  });
+}
+
 // The platform admin registers a deployment target (save_deployment_target, a person's tool).
 async function targetStep(spec) {
   const p = persona(spec.who);
@@ -1017,15 +1106,26 @@ async function changeStep(spec) {
       const env = await call(p, 'save_change_request_draft', {
         title: spec.title, businessApplicationId: app.businessApplicationId, changeTypeKey: 'normal', description: spec.description,
         windowStart: at(...spec.start), windowEnd: at(...spec.end), ...(targetId ? { plannedTargetId: targetId } : {}),
-        clientRequestId: requestId(spec.key),
+        ...(spec.linked ?? {}), clientRequestId: requestId(spec.key),
       });
       id = env.data.recordId;
-      done.push('drafted for ' + day(spec.start[0]));
+      done.push('drafted for ' + day(spec.start[0]) + (spec.linked ? ', linked to ' + spec.linked.externalChangeNumber + ' in the change tool' : ''));
     }
     if (spec.submit && status === 'draft') {
-      const env = await call(p, 'submit_record', { subjectKind: 'change-request', subjectId: id, clientRequestId: requestId(spec.key + ':submit') });
+      const env = await call(p, 'submit_record', { subjectKind: 'change-request', subjectId: id, ...(spec.note ? { note: spec.note } : {}), clientRequestId: requestId(spec.key + ':submit') });
       status = 'submitted';
-      done.push('submitted, ' + asked(env, spec.app));
+      done.push('submitted, ' + (spec.linked ? 'nobody asked here: the change tool authorizes it' : asked(env, spec.app)));
+    }
+    if (spec.evidence && status !== 'draft') {
+      // The change authorization the submit opened ("Authorize the change: <title>"), as its proposer reads it.
+      const decision = (await all(p, 'get_decision_log', { businessApplicationId: app.businessApplicationId, decisionTypeKeys: ['change-authorization'] }))
+        .find(d => d.statement === 'Authorize the change: ' + spec.title);
+      if (!decision) throw new Error('No change authorization of "' + spec.title + '" to add the evidence to.');
+      const detail = (await call(p, 'get_decision', { decisionId: decision.decisionId })).data;
+      if (!(detail?.evidence ?? []).some(e => e.label === spec.evidence.label)) {
+        await call(p, 'save_link', { linkCategory: 'evidence', subjectKind: 'decision', subjectId: decision.decisionId, ...spec.evidence, clientRequestId: requestId(spec.key + ':evidence') });
+        done.push('evidence "' + spec.evidence.label + '" on its authorization');
+      }
     }
     return done.length ? { outcome: 'created', note: done.join('; ') } : { outcome: 'present', note: status };
   });
@@ -1060,7 +1160,7 @@ async function subjectOf(p, spec, app) {
 }
 
 // An exception's standard and review date: reviewIn counts days from the day the director runs, so the review date is
-// always ahead; reviewOn is a fixed date.
+// always ahead (a fixed reviewOn of 2026-12-04 fell into the past on later stores; fix round 3 of wave 5).
 function exceptionOf({ reviewIn, ...rest }) {
   return reviewIn === undefined ? rest : { ...rest, reviewOn: day(reviewIn) };
 }
@@ -1412,8 +1512,10 @@ async function dueStateRefreshStep(spec) {
   const p = persona(spec.who);
   return step('daily due-state refresh, run now (it opens the ' + roleText(spec.reviewType) + ' of ' + spec.app + ')', p.name, async () => {
     const app = await application(p, spec.app);
-    const opened = (await all(p, 'list_reviews', { state: 'all', reviewTypeKeys: [spec.reviewType], businessApplicationId: app.businessApplicationId }))
-      .find(r => r.dueOn === spec.dueOn);
+    const known = await all(p, 'list_reviews', { state: 'all', reviewTypeKeys: [spec.reviewType], businessApplicationId: app.businessApplicationId });
+    // The next one is due on the day the done review named; a run opened it when a review is due that day.
+    const nextDue = known.map(r => r.nextDueOn).filter(Boolean).sort().pop() ?? null;
+    const opened = nextDue ? known.find(r => r.dueOn === nextDue && r.status?.meaning !== 'done') : null;
     if (opened) return { outcome: 'present', note: roleText(spec.reviewType) + ' due ' + opened.dueOn };
     const report = (await call(p, 'run_due_state_refresh', {})).data ?? {};
     const reviews = report.reviewsOpened ?? [];
@@ -1482,6 +1584,9 @@ async function pendingWork() {
 
 function printPending(rows) {
   console.log('\nPending work by persona (My work and Approvals):');
+  // The label column fits the longest label, with two spaces after it ("Marcus Oyelaran, architect and change board" ran
+  // into its figures in a fixed 38-character column; fix round 3 of wave 5).
+  const width = Math.max(0, ...rows.map(r => String(r.label).length)) + 2;
   for (const r of rows) {
     const parts = [];
     if (r.approvalsAskedOfThem) parts.push(r.approvalsAskedOfThem + ' asked of them' + (r.ofWhichTheirOwnProposal ? ' (' + r.ofWhichTheirOwnProposal + ' their own proposal)' : ''));
@@ -1492,7 +1597,7 @@ function printPending(rows) {
     if (r.ownerGaps) parts.push(r.ownerGaps + ' owner gaps');
     if (r.claims) parts.push(r.claims + ' claims');
     const own = parts.length ? parts.join(', ') : 'nothing of their own';
-    console.log('  ' + r.label.padEnd(38) + own + '; ' + r.openApprovalsInTheEstate + ' open approvals in the estate');
+    console.log('  ' + String(r.label).padEnd(width) + own + '; ' + r.openApprovalsInTheEstate + ' open approvals in the estate');
   }
 }
 
@@ -1549,6 +1654,10 @@ async function main() {
     await aiDataUseStep(AI_DATA_USE);
     await aiDataMappingStep(AI_DATA_MAPPING);
     await aiRefusalStep(AI_NEVER);
+    // After every other step, so the record numbers before it stay as they were, and before the daily refresh, which
+    // then finds the accepted decision's work done.
+    section('A tier decision the rules act on');
+    await triggeredTierStep(TRIGGERED_TIER);
     // The daily refresh runs after everything else, Claude Code's deployment included, so the day's flag notices are
     // sent and a run in the demo finds nothing to do (e2e step 14).
     section('The daily due-state refresh');

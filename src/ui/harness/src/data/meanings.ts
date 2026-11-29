@@ -3,6 +3,7 @@
 // WORKING DEFAULT (open design question 1): the pages pick a tone and an icon from the fixed engine meaning,
 // never from the label. The label a person reads always comes from configuration (the status row's label).
 // If that question is answered no, this table is the one place the pages would change.
+import type { Labels } from './configRows';
 import type { DeploymentFlags, LifecycleMeaning, StatusMeaning } from './contracts';
 
 export type Tone = 'success' | 'warning' | 'danger' | 'brand' | 'informative' | 'subtle';
@@ -82,3 +83,33 @@ export const flagHelp: Record<keyof DeploymentFlags, string> = {
 export function activeFlags(flags: DeploymentFlags): (keyof DeploymentFlags)[] {
   return (Object.keys(flagText) as (keyof DeploymentFlags)[]).filter(k => flags[k]);
 }
+
+// The link kinds a person never picks (wave 5): itsm-authorization holds a linked change's authorization fact, and only
+// the change authorization step writes it (the change tool's step, or a person's attestation on the change page through
+// its own sheet). The evidence pickers leave it out, so a plain evidence link never reads as an authorization.
+export const STEP_ONLY_LINK_KINDS: ReadonlySet<string> = new Set(['itsm-authorization']);
+
+export function isPickableLinkKind(key: string): boolean {
+  return !STEP_ONLY_LINK_KINDS.has(key);
+}
+
+// The evidence link kinds a person picks from, in configured order: under Balanced the evidence link, the Purview Audit
+// record and the Defender finding (wave 5). The change authorization kind is never among them.
+export function evidenceLinkKinds(kinds: Pick<Labels, 'keys' | 'field'>): string[] {
+  return kinds.keys().filter(k => kinds.field<string>(k, 'linkCategory') === 'evidence' && isPickableLinkKind(k));
+}
+
+// The kind an evidence sheet starts on: the only one there is, else the one kind with no URL pattern, which takes any
+// https address (the evidence link under Balanced). A kind with a pattern, such as a Defender finding, is the person's
+// choice: get_configuration lists rows by key, so the first kind in the list is not the general one (wave 5). Null
+// when no kind is clear, and the person chooses.
+export function startingLinkKind(keys: readonly string[], kinds: Pick<Labels, 'field'>): string | null {
+  if (keys.length === 1) return keys[0];
+  const open = keys.filter(k => !kinds.field<string>(k, 'urlPattern'));
+  return open.length === 1 ? open[0] : null;
+}
+
+// What never moves when a person can no longer act (P08 step 3), in the words of the engine's record_owner_leave
+// answer (NeverMoveWords): a consent and a product role request are never asked of anyone else, and a request nobody
+// else can answer stays open. The Owners page, the person page, the leave sheet and the leave check say it.
+export const NEVER_MOVES = 'A consent and a product role request never move, and a request nobody else can answer stays open.';

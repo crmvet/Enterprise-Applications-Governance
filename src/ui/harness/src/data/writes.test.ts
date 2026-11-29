@@ -273,7 +273,7 @@ test('an owner leave counts the owner checks that cover it, new and already open
   assert.ok(answer.kind === 'ok');
   if (answer.kind !== 'ok') return;
   assert.deepEqual(answer.facts, [
-    '1 of them has no deputy.',
+    '1 of the 2 owner roles has no deputy.',
     '6 owner check reviews cover this leave (5 new, 1 already open).',
   ]);
 });

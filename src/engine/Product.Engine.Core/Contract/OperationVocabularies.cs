@@ -84,6 +84,10 @@ public enum EffectKind
     ActivateConfiguration,
     RecomputeApprovals,
     WriteAuditEntry,
+
+    // A review a counted tier answer names, opened when the decision that fixes the answers is accepted (document 23, P04
+    // step 1; document 25, B25-26). A contract addition of wave 5.
+    OpenReview,
 }
 
 // The overall state of a decision's approvals (document 25, OP-03, ApprovalStatusResult).

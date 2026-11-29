@@ -27,11 +27,19 @@ import {
   missingRequired,
   settingShape,
   sortRows,
+  tierNeeds,
+  tierNeedsLines,
   upsertValues,
   valueText,
   type ConfigRow,
   type DraftOperation,
 } from './logic';
+
+// A tier the draft adds is not in force yet: its label is the one the draft gives it.
+function addedTierLabel(key: string, diff: readonly { entity: string; key: string; after: Record<string, unknown> | null }[]): string | null {
+  const added = diff.find(e => e.entity === 'tier' && e.key === key)?.after?.label;
+  return typeof added === 'string' && added ? added : null;
+}
 import { ApprovalsNeededList, ByChangeList, DataUsesTouched, DiffList, GateChangeList, RuleCheck, Section } from './parts';
 import type { ConfigRowsInForce } from './rows';
 
@@ -557,11 +565,25 @@ export function OperationCard(props: { op: DraftOperation; config: ConfigRowsInF
 export function CheckResult({ envelope, answer, config }: { envelope: Envelope<ConfigurationChangeResult>; answer: EngineAnswer | null; config: ConfigRowsInForce }) {
   if (!envelope.ok) return answer ? <EngineAnswerView answer={answer} /> : null;
   const d = envelope.data;
-  const warnings = (envelope.warnings ?? []).filter(w => w.code !== 'request.validate-only').map(w => ({ entity: null, key: null, message: w.message }));
+  const raw = (envelope.warnings ?? []).filter(w => w.code !== 'request.validate-only');
+  const warnings = raw.map(w => ({ entity: null, key: null, message: w.message }));
+  // Wave 5 (S-10.7): a draft that adds a tier hears what the tier still needs, grouped from the same check.
+  const needs = tierNeeds(d.diffSummary, d.errors, raw);
+  const label = (entity: string, key: string) => config.lookup(entity, key)
+    ?? (entity === 'tier' ? addedTierLabel(key, d.diffSummary) : null)
+    ?? humanizeKey(key);
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-info-line bg-card p-3">
       <span className="text-sm font-semibold text-navy">The engine's check. Nothing was saved yet.</span>
-      <RuleCheck valid={d.valid} errors={d.errors} warnings={warnings} labelOfAnyKey={config.labelOfAnyKey} saved={false} />
+      {needs.map(n => (
+        <Section key={n.tierKey} title={`What ${label('tier', n.tierKey)} still needs`}>
+          <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5 text-sm text-navy" aria-label={`What ${label('tier', n.tierKey)} still needs`}>
+            {tierNeedsLines(n, label).map(line => <li key={line}>{line}</li>)}
+          </ul>
+          <Muted>Tiers are rows with a rank, so the number of tiers is configuration. A new tier borrows nothing from the others: a copy of a lower tier's rows is a start.</Muted>
+        </Section>
+      ))}
+      <RuleCheck valid={d.valid} errors={d.errors} warnings={warnings} labelOfAnyKey={key => config.labelOfAnyKey(key) ?? addedTierLabel(key, d.diffSummary)} saved={false} />
       <Section title="What changes">
         <DiffList diff={d.diffSummary} lookup={config.lookup} />
       </Section>

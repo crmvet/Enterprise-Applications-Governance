@@ -185,6 +185,67 @@ public sealed class ConfigurationFlowTests
         RuntimeOutcome again = runtime.Bootstrap(installer, "balanced", null, hasInstallRights: true);
         Assert.Equal("refused", again.Outcome);
         Assert.True(again.HasReason(ReasonCodes.BootstrapVersionExists));
+
+        // A signed-in person's bootstrap names no operator: its Audit Entry keeps the columns it always had.
+        JsonTreeNode signedIn = store.Rows("audit-entry").Single(a => a.Text("operation") == "configuration-activated").Column("changedValuesJson")!;
+        Assert.False(signedIn.TryGetMember("installOperator", out _));
+    }
+
+    // Only the admin a draft names as Instructed By revises it (security review of wave 5). In Regulated, where a second
+    // configuration admin accepts a change (config-accepter-differs compares the accepter with the instructing admin),
+    // a second admin who rewrote the first admin's draft could then accept rows they wrote. So the second admin, directly
+    // or through their AI client, is refused with config.draft-instructor-only and the draft keeps the first admin's
+    // change; the first admin's own AI client revises it; and the second admin starts a new draft of their own.
+    [Fact]
+    public void OnlyTheInstructingAdminRevisesADraftInRegulated()
+    {
+        Harness h = Harness.Create(preset: "regulated");
+        const string First = "{\"schemaVersion\":\"1.0\",\"manifest\":{\"kind\":\"patch\",\"baseVersionNumber\":1},\"operations\":["
+            + "{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-2\",\"values\":{\"description\":\"Department or business unit use.\"}}]}";
+        const string Mine = "{\"schemaVersion\":\"1.0\",\"manifest\":{\"kind\":\"patch\",\"baseVersionNumber\":1},\"operations\":["
+            + "{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-2\",\"values\":{\"description\":\"Mine.\"}}]}";
+        string draft = Harness.Ok(h.Runtime.ProposeConfigurationChange(Harness.PersonOne, new ConfigurationProposal(CanonicalJson.Parse(First), 1, "Clearer tier text."))).RowId!;
+        Assert.Equal(Harness.Person1, h.Row("configuration-draft", draft).Text("instructedBy"));
+
+        CallerIdentity second = CallerIdentity.Person(Harness.Person3, new[] { Harness.ConfigurationAdminGroup }, "Product page");
+        CallerIdentity secondAi = CallerIdentity.AiClient(Harness.Person3, new[] { Harness.ConfigurationAdminGroup }, "Claude Code");
+        foreach (CallerIdentity other in new[] { second, secondAi })
+        {
+            RuntimeOutcome edited = h.Runtime.ProposeConfigurationChange(other, new ConfigurationProposal(CanonicalJson.Parse(Mine), 1, "My own rows.") { ConfigurationDraftId = draft });
+            Assert.Equal("refused", edited.Outcome);
+            Assert.True(edited.HasReason(ReasonCodes.ConfigDraftInstructorOnly), edited.ToString());
+            Assert.Contains("Another configuration admin instructed this Configuration Draft", edited.ToString(), StringComparison.Ordinal);
+        }
+
+        StoredRow kept = h.Row("configuration-draft", draft);
+        Assert.Equal("Clearer tier text.", kept.Text("proposalRationale"));
+        Assert.Equal(Harness.Person1, kept.Text("instructedBy"));
+
+        Harness.Ok(h.Runtime.ProposeConfigurationChange(Harness.AiClientOf1, new ConfigurationProposal(CanonicalJson.Parse(First), 1, "Clearer tier text, as asked.") { ConfigurationDraftId = draft }));
+        Assert.Equal("Clearer tier text, as asked.", h.Row("configuration-draft", draft).Text("proposalRationale"));
+
+        string own = Harness.Ok(h.Runtime.ProposeConfigurationChange(second, new ConfigurationProposal(CanonicalJson.Parse(Mine), 1, "My own rows."))).RowId!;
+        Assert.NotEqual(draft, own);
+        Assert.Equal(Harness.Person3, h.Row("configuration-draft", own).Text("instructedBy"));
+    }
+
+    // An install command runs the bootstrap for a decider it names, who never signed in (security review of wave 5):
+    // the decider stays the decision's Decider, and the bootstrap's Audit Entry also records who ran the command and
+    // that the decider was named, not signed in.
+    [Fact]
+    public void ABootstrapForANamedDeciderRecordsWhoRanIt()
+    {
+        var store = new InMemoryStore("bootstrap-operator");
+        var runtime = new EngineRuntime(store, store, Harness.Catalog, clock: new ManualClock(Harness.AsOf));
+
+        RuntimeOutcome outcome = Harness.Ok(runtime.Bootstrap(CallerIdentity.Person(Harness.Person1, null, "bootstrap command"), "balanced", null, hasInstallRights: true, installOperator: "operating system account installer@build-01"));
+        Assert.Equal(Harness.Person1, store.Get("decision", outcome.RowId!)!.Text("decider"));
+        StoredRow activated = store.Rows("audit-entry").Single(a => a.Text("operation") == "configuration-activated");
+        JsonTreeNode values = activated.Column("changedValuesJson")!;
+        Assert.Equal("operating system account installer@build-01", RuntimeJsonTestHelpers.Text(values, "installOperator"));
+        Assert.Equal(Harness.Person1, RuntimeJsonTestHelpers.Text(values, "decider"));
+        Assert.True(RuntimeJsonTestHelpers.Flag(values, "deciderNamedNotSignedIn"));
+        Assert.Equal("bootstrap command", activated.Text("clientApp"));
     }
 
     [Fact]

@@ -165,13 +165,13 @@ Three rules shape the stream. The tier sets the weight: a low-tier app skips pri
 
 ## P08 Owner leaves
 
-- **Purpose:** make sure no application is left without an answerable owner. The deputy holds the owner role and may answer its requests, and reminders escalate to the deputy. The product is designed to let the deputy act at once and to move open approvals. A successor is named, and agents flagged by Microsoft get a business decision.
+- **Purpose:** make sure no application is left without an answerable owner. The deputy holds the owner role and may answer its requests, and reminders escalate to the deputy. The product is designed to let the deputy act at once and to move each open approval that waits only on people who can no longer act, never a consent or a product role request. A successor is named, and agents flagged by Microsoft get a business decision.
 - **Starts when:** a leave or role change is announced; an admin runs the on-demand owner check, which reads owners' account state from Entra with the admin's own sign-in; an optional leaver workflow reports a leaver; Microsoft flags an agent without an owner; or an owner check review comes due.
 - **Who decides:** the business owner approves the successor, and the successor accepts on the decision page. When the business owner leaves, the sponsor decides. The AI lead decides on flagged agents.
 - **Steps:**
   1. The leave is recorded, and an owner check review opens for every app where that person holds an owner role.
   2. Until a successor accepts, reminders and escalations go to the deputy.
-  3. The product is designed to cancel the leaver's open approval requests and open new ones for the deputy or another holder of the role.
+  3. The product is designed to cancel each open approval request that asks only people who can no longer act, such as the leaver, and ask it again of the deputy or another holder of the role who can act. A request also asked of someone who can still act stays where it is. A consent and a product role request never move. A request nobody else can answer stays open; once the successor's ownership decision is accepted (step 4), the next move asks the successor, unless the request has expired first.
   4. An ownership decision names the successor, who must accept. A new deputy is then required.
   5. The leaver's assignments end. Their name stays on past decisions.
   6. Removing access happens in Entra and the deployment tools, not in the product. An urgent revoke disables the user, not only the group membership.

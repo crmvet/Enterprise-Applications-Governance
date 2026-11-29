@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "complete_change input",
-  "description": "Closes a change with its result, as the signed-in person: the change moves to completed (Balanced labels it Closed) and leaves the open part of the schedule. Served only to a person in the product's web app, because closing a change is a person's act and an AI client never completes a record (OP-08, G-08). Only an authorized change closes: one in progress (Balanced: Scheduled), or a submitted change whose type allows authorization after, such as an emergency. A failed, rolled back or partly succeeded result, or any result of a change type that requires a review after, opens the post-change review once.",
+  "description": "Closes a change with its result, as the signed-in person: the change moves to completed (Balanced labels it Closed) and leaves the open part of the schedule. Served only to a person in the product's web app, because closing a change is a person's act and an AI client never completes a record (OP-08, G-08). Only an authorized change closes: one in progress (Balanced: Scheduled), a submitted change whose type allows authorization after, such as an emergency, or a submitted change in linked mode, where the change tool owns the workflow. A failed, rolled back or partly succeeded result, or any result of a change type that requires a review after, opens the post-change review once.",
   "x-tool": "complete_change",
   "type": "object",
   "required": [

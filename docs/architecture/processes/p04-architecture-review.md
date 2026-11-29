@@ -4,7 +4,7 @@
 
 ## In short
 
-This process is designed to make a review request find the architect when a configured trigger fires. Today the tier answers report the trigger, and a person requests the review. It is designed to keep every review and every architecture decision in the shared decision log, with the status words Microsoft uses for architecture decision records: Proposed, Accepted and Superseded.
+This process is designed to make a review request find the architect when a configured trigger fires. The tier answer trigger is built: when a tier decision, or an intake that registers an application, is accepted, the engine opens the reviews those answers name. For the other triggers, a person requests the review. It is designed to keep every review and every architecture decision in the shared decision log, with the status words Microsoft uses for architecture decision records: Proposed, Accepted and Superseded.
 
 The full text of an architecture decision record lives in the team's repository or wiki, written by the builder's own AI tool. The product records the link and the decision.
 
@@ -30,7 +30,7 @@ The architect role is the design authority by default, with one approval rule pe
 
 ## Steps
 
-1. **Request.** The engine opens an architecture review, due now, and records which trigger caused it. A person, or their AI client, can also ask for a review directly.
+1. **Request.** The engine opens an architecture review and records which trigger caused it. As built, for the tier answer trigger: when an acceptance fixes an application's tier answers (a tier decision about a registered application, or an accepted intake that registers one), the engine opens, in the same transaction, one review per review type those answers name, with the Trigger "tier answer trigger" and a due date `review-request-due-days` after the person's day (14 days in the default configuration). A review of the type that is still due is reused, answers alone open nothing, and a retired review type is skipped with a warning. The review is routed as a requested review of its type is, and the Reviews list, the review page and the architect's My work say "Opened by the rules: <question>: <answer>". The triggers for a shared component with dependants and for an exception are designed only. A person, or their AI client, can also ask for a review directly. Demo step S-06.7 shows a review the rules opened.
 2. **Prepare.** The builder's AI client drafts the architecture decision record from the discussion: the context, the options considered, the outcome and the confidence. The builder's own AI tool writes the full text to the repository or wiki. The product records the link, and a design decision with the status Proposed and the options considered.
 3. **Review.** The architect reviews. Linked assessments, for example a Well-Architected assessment export, are recorded as evidence links with an evidence level.
 4. **Decide.** The design decision goes to the architect, who answers on the decision page by default, or to a board role where the organization added one. A data-use decision goes to the data owner when the data use changed ([P02](p02-tier-assessment.md)).

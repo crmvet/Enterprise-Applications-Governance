@@ -92,14 +92,16 @@ public static class ApiEndpoints
             return;
         }
 
-        // Step-up sign-in for a person's approval answer (D-38: a setting, off in the demo; document 26, B26-9). With
-        // the setting on, an answer from a sign-in older than the setting allows, or without the authentication context it
-        // names, records nothing and answers step_up_required, which the web app meets by signing the person in again. A
-        // check (validateOnly) writes nothing, so it needs no fresh sign-in.
-        if (person && known && contract.IsPersonOnly && string.Equals(contract.Name, "answer_approval", StringComparison.Ordinal) && Js.Flag(arguments, "validateOnly") != true)
+        // Step-up sign-in for a person's approval answer (D-38: a setting, off in the demo; document 26, B26-9), and for
+        // a person's attestation of a linked change's authorization, which authorizes a change as an approval does
+        // (record_change_authorization; B26-23). With the setting on, an answer or an attestation from a sign-in older
+        // than the setting allows, or without the authentication context it names, records nothing and answers
+        // step_up_required, which the web app meets by signing the person in again. A check (validateOnly) writes
+        // nothing, so it needs no fresh sign-in.
+        if (person && known && contract.IsPersonOnly && StepUpCheck.Covers(contract.Name) && Js.Flag(arguments, "validateOnly") != true)
         {
             ProductStepUpOptions stepUp = services.GetRequiredService<IOptions<ProductWebAppOptions>>().Value.StepUp ?? new ProductStepUpOptions();
-            StepUpResult check = StepUpCheck.Evaluate(context.User, stepUp, DateTime.UtcNow);
+            StepUpResult check = StepUpCheck.Evaluate(context.User, stepUp, DateTime.UtcNow, contract.Name);
             if (!check.Satisfied)
             {
                 await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.StepUpRequired, check.Message!, claimsChallenge: check.ClaimsChallenge), contracts).ConfigureAwait(false);

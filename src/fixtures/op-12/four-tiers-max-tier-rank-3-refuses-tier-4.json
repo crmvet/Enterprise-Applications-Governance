@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-12",
+  "case": "four-tiers-max-tier-rank-3-refuses-tier-4",
+  "description": "With four tiers, a model with max-tier-rank 3 does not qualify a Tier 4 change: rank 4 is above the maximum.",
+  "tags": [
+    "tiers"
+  ],
+  "workingDefaults": [
+    8,
+    1
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ],
+    "operations": [
+      {
+        "op": "retire",
+        "entity": "standard-change-model",
+        "key": "routine-maintenance"
+      },
+      {
+        "op": "upsert",
+        "entity": "standard-change-model",
+        "key": "up-to-rank-3",
+        "values": {
+          "label": "Model up-to-rank-3",
+          "changeTypeKey": "standard",
+          "conditions": [
+            {
+              "conditionKind": "max-tier-rank",
+              "value": 3
+            }
+          ],
+          "approvedByDecisionId": "fixture-decision-model-1"
+        }
+      }
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "changeTypeKey": "standard"
+  },
+  "facts": {
+    "change": {
+      "tierRank": 4
+    },
+    "models": [
+      {
+        "modelKey": "up-to-rank-3",
+        "approvedByDecisionStatus": "accepted"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "does-not-qualify",
+    "payload": {
+      "qualifies": false,
+      "failedConditions": [
+        {
+          "modelKey": "up-to-rank-3",
+          "conditionIndex": 0,
+          "conditionKind": "max-tier-rank",
+          "why": "the main application's tier rank is 4, above the maximum of 3"
+        }
+      ]
+    }
+  }
+}

@@ -74,7 +74,36 @@
         "pendingApprovals": {
           "type": "integer",
           "minimum": 0,
-          "description": "Pending approvals that move to the deputy on the leave date."
+          "description": "How many pending approval requests ask this person by name. Whether they move is in movedApprovals, notMovedApprovals and approvalsMoveOn."
+        },
+        "leaveConfirmed": {
+          "type": "boolean",
+          "description": "True when the leave counts: the leaving person or a platform admin recorded or confirmed it, as a person. A leave another owner, the data governance lead or an AI client records is reported, not confirmed: it opens the owner checks, and moves nothing until the platform admin confirms it by recording the same leave."
+        },
+        "approvalsMoveOn": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a confirmed leave still ahead: the day the open approvals that wait only on the person move. The daily refresh moves them that day, never a consent or a product role request, and a request nobody else can answer stays open. Null otherwise."
+        },
+        "movedApprovals": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/approvalMove"
+          },
+          "description": "For a confirmed leave whose day has come: the open requests that asked only people who can no longer answer, asked again of someone who can. A consent and a product role request are never listed: they never move. With validateOnly, the ones that would move."
+        },
+        "notMovedApprovals": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/approvalMove"
+          },
+          "description": "The open requests nobody else can answer now. They stay open; a successor is proposed."
         },
         "affectedData": {
           "type": "array",
@@ -140,7 +169,11 @@
         "affected",
         "ownerCheckReviewIds",
         "reusedOwnerCheckReviewIds",
-        "pendingApprovals"
+        "pendingApprovals",
+        "leaveConfirmed",
+        "approvalsMoveOn",
+        "movedApprovals",
+        "notMovedApprovals"
       ],
       "unevaluatedProperties": false
     }
@@ -184,7 +217,11 @@
           "b0000000-0000-4000-8000-000000000001"
         ],
         "reusedOwnerCheckReviewIds": [],
-        "pendingApprovals": 0
+        "pendingApprovals": 0,
+        "leaveConfirmed": false,
+        "approvalsMoveOn": null,
+        "movedApprovals": [],
+        "notMovedApprovals": []
       },
       "asOf": "2026-11-22T09:00:00Z",
       "configurationSetVersion": 3,

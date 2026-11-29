@@ -1,5 +1,7 @@
 // Who wrote a row, as the engine stamped it (StampedBy on the reads), for every page (D-28: AI drafts, a person accepts).
-//   AiMark      "Drafted by Claude Code for Priya Castell" on any row an AI client created. Nothing for a person's row.
+//   AiMark      "Drafted by Claude Code for Priya Castell" on any row an AI client created. Nothing for a person's row,
+//               even when an AI client wrote to it later (wave 5): the mark follows who created the row, and
+//               the stamp line names the later write.
 //   StampLine   "Last change by Nadia Ferreira through Web app, demo operator, 24 Nov 2026, 09:00", for a record header.
 // The stamp comes from the engine, never from the reader's own session. A row the engine never stamped (seeded data)
 // carries no stamp and shows none.
@@ -23,8 +25,10 @@ export function aiMarkText(isAiCreated: boolean, performedBy: StampedBy | null |
     const sameAsDraftedFor = !!editedBy && !!drafted.forPrincipal && editedBy.objectId.toLowerCase() === drafted.forPrincipal.objectId.toLowerCase();
     return editedBy && !sameAsDraftedFor ? `${head}, then edited by ${who(editedBy)}` : head;
   }
-  const byAi = isAiCreated || performedBy?.actorKind === 'ai-client-for-person' || performedBy?.actorKind === 'agent-identity';
-  if (!byAi) return null;
+  // The mark follows who created the row (wave 5). A row a person created carries none, even when the last
+  // write was an AI client's, such as a match or a link it added later: that row must never read "Drafted by Claude
+  // Code". The stamp line names the later write.
+  if (!isAiCreated) return null;
   // The stamp is the last write's. When a person wrote last, it names the person and their client (the web app), not
   // the AI client that drafted the row, so the mark says an AI drafted it and the person edited it (QA 2026-11-24: it
   // read "Drafted by Web app").
@@ -32,8 +36,11 @@ export function aiMarkText(isAiCreated: boolean, performedBy: StampedBy | null |
     const editor = who(performedBy.principal);
     return `Drafted by an AI client${editor ? `, then edited by ${editor}` : ''}`;
   }
-  const client = performedBy?.clientAppLabel || (performedBy?.actorKind === 'agent-identity' ? who(performedBy.principal) : null) || 'an AI client';
-  const person = who(performedBy?.onBehalfOf);
+  // Only an AI client's own stamp names the client and the person; any other last writer (a pipeline, the engine) says
+  // nothing about who drafted the row.
+  if (performedBy?.actorKind !== 'ai-client-for-person' && performedBy?.actorKind !== 'agent-identity') return 'Drafted by an AI client';
+  const client = performedBy.clientAppLabel || (performedBy.actorKind === 'agent-identity' ? who(performedBy.principal) : null) || 'an AI client';
+  const person = who(performedBy.onBehalfOf);
   return `Drafted by ${client}${person ? ` for ${person}` : ''}`;
 }
 

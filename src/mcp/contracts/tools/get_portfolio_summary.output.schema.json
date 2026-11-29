@@ -36,7 +36,8 @@
           "type": "array",
           "items": {
             "$ref": "../common.schema.json#/$defs/bucket"
-          }
+          },
+          "description": "One group per value. Grouped by tier, the groups follow the tier rank (C08 Rank), not the key, for any number of tiers: no tier first, then the lowest rank. The other groupings are in key order."
         },
         "ownerGaps": {
           "type": "integer",

@@ -1,0 +1,18 @@
+{
+  "$comment": "Fictional full preset for fixtures and tests only. Never shipped (the number of tiers is the client's choice). Written by fixtures/tier-presets.gen.mjs from Balanced's tier 3 rows.",
+  "schemaVersion": "1.0",
+  "presetKey": "fixture-two-tiers",
+  "label": "Fixture two tiers",
+  "description": "Balanced with two tiers: tier 3 is retired, and its rows move to tier 2, which keeps the stricter value where both tiers had a row.",
+  "presetKind": "full",
+  "extends": "balanced",
+  "conflictsWith": [],
+  "areas": [
+    "taxonomy",
+    "rules",
+    "gates"
+  ],
+  "productRelease": "0.1.0",
+  "contentVersion": "1.0.0",
+  "setupNotes": []
+}

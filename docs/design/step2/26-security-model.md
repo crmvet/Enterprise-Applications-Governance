@@ -1302,3 +1302,152 @@ The security side of document 24, B24-22, and document 25, B25-24.
 - **The impact walk, the Places link, the implied answer and the clean-up list** read rows every role already reads (data
   uses, locations, mappings, owner assignments); a location in them is its label, platform and ID, never its External Id
   for a reader (section 6.2).
+
+### B26-23 Who can still answer, who attests a linked change, and who installs and upgrades (built 2026-11-27, D-41)
+
+The security side of document 25, B25-26, and document 24, B24-26. Each choice is the AI sessions' under D-41, with the
+reason.
+
+- **A person who can no longer act answers nothing asked of them by name or through an owner role.** One rule
+  (`PrincipalFacts`): from a confirmed leave date, once the account is disabled or deleted, or once erased. The answer
+  check refuses such a person (`approval.answer-cannot-act`, step 4a), on the decision page and through the approval
+  runner, where the outcome route judges the rule on the respondedOn day and records the responder as not holding the
+  role, so the answer never counts. A product role request is never judged this way: Entra decides who holds the role.
+  A deputy may still answer while the holder can act. Reason: P08 step 2; an answer given before the leave date was
+  given while the person could act.
+- **Only the leaving person or a platform admin, as a person, confirms a leave.** A leave that a co-owner, the data
+  governance lead or an AI client records is reported, not confirmed (O05 Leave Reported By, Leave Confirmed By), and
+  it moves nothing and refuses nobody. An AI client's owner check moves nothing. Reason: with the answer step above, an
+  unconfirmed leave would let a co-owner lock a fellow owner out of an approval and move it to a friendlier deputy, and
+  would let an AI client do the same.
+- **A move never approves anything.** Canceling a request to ask it again never settles the decision, and the new
+  request is answered under the same rules (separation rules included). The leave date stays HR data (B24-14): pages,
+  cards and the audit entry say "can no longer answer", never the date or the cause, and the Audit Entry of a move holds
+  IDs and keys only.
+- **The card for a moved request** asks the people the engine recorded it asked (O10 Asked Principals Json), less anyone
+  who can no longer act. A card already sent cannot be withdrawn (the Approvals connector has no cancel); its late
+  answer gets the engine's 409 and records nothing.
+- **AI never attests a linked change's authorization.** `record_change_authorization` is served only on the person
+  entry. The engine accepts an attestation only from a person on their own entry who holds an attester role now (the
+  accountable holder of change authorization in the change's scope, or the change manager), and it follows the
+  approval answer's step-up setting (`Product:WebApp:StepUp`), because it authorizes a change as an approval does
+  (`WebAppApiTests.WithStepUpOnAnAttestationNeedsAFreshSignIn`). An AI client, and a person posing as the change tool's
+  step, are refused (`change.authorization-source`).
+- **The change tool's step is a workload, behind two locks.** `POST /api/change-authorizations` takes only an app-only
+  token with the app role `ChangeAuthorization.Record`; the engine writes the fact only for a workload with a current
+  Workload Grant for `authorization-reporter`, and sets the source kind itsm-step from the caller, never from the body.
+  A person's token, an AI client's, an agent's and the other workloads' are refused at the door
+  (`RecordEndpointTests`, `EntraSignInTests.TheChangeToolsTokenReachesOnlyItsOwnRoute`). The samples send no stored
+  secret: the step's federated token comes in an environment variable. The app role on a real app registration waits
+  for a real tenant; the tests sign the step in with the test token issuer and the development identity.
+- **A fact never edits a fact.** An authorization fact is an Evidence Link (class A), written once by the change
+  authorization step and never changed; a later report adds a new fact. A report must name the change's own number,
+  and a fact on a built-in change is refused.
+- **The install right belongs to whoever can run the migrations.** The local server's `bootstrap` command passes the
+  install right to the engine; no HTTP route reaches it, and no HTTP caller ever has it. Reason: before version 1 no
+  role is bound, so an open route would be a hole (document 21, section 4.8, step 1). The person named by `--decider`
+  is recorded as decider, and the command as the client app of every write.
+- **Only the engine creates an upgrade draft** (Draft Reason `upgrade`, `config.upgrade-engine-only`): G-16 refuses that
+  reason from a person, a draft the engine creates without it, and the engine submitting with it (the four `g16-`
+  upgrade fixtures). Configuration admins submit and accept the draft like any change, so nothing of a release is in
+  force until a person accepts it.
+- **The seed bundles** (`host.SeedBundle`) hold shipped preset content only, never the client binding patch, so the
+  table needs no row-level security. The app identity reads and inserts rows and never updates or deletes them, and a
+  bundle whose content no longer hashes to its Content Hash is refused when read.
+
+**Fix round 1 of wave 5: the security review findings** (2026-11-28, D-41). Each choice is the AI sessions'
+under D-41, with the reason; the engine's side is document 25, B25-26.
+
+- **Linked mode never skips approvals.** The engine sets a change's mode from its application's portfolio path; a
+  caller cannot choose linked mode, and a draft never moves to an application of the other mode. Reason: a change
+  manager or an AI client could otherwise draft on a linked application, move the draft to a tier 3 built-in one and
+  submit it with nobody asked.
+- **The attester is separated as an approver is.** The separation rules in force for change authorization judge an
+  attestation (`change.attester-separation`); once the change tool's step has reported, an attestation can remove the
+  authorization but never grant it; an owner who can no longer act does not attest. Reason: an attestation stands where
+  the approval would, so it must not grant what built-in mode denies.
+- **A report names its change.** The change tool's step must name the change's own number. The grant is not scoped to a
+  portfolio, so a stolen or misused token of one change tool could otherwise authorize another portfolio's change by ID.
+  A portfolio scope on the Workload Grant stays a later design item.
+- **A confirmation cannot be undone by a report.** Nobody but a platform admin, as a person, moves a confirmed leave
+  later or clears its confirmation, and an AI client's report or owner check changes nothing on it. Reason: otherwise an
+  AI client could make a leaver able to act again, and a leaver could extend their own rights.
+- **A release is accepted by two admins where the rules ask for two.** The admin who submits the upgrade draft counts as
+  its instructing admin, and nobody edits the engine's plan. Reason: the draft's Instructed By is the engine, so one
+  admin could submit and accept it alone, or add rows of their own.
+- **The install right.** The `bootstrap` command records each bound group's Principal Reference and passes the client
+  binding patch to the engine, so version 1 binds the roles; a refused bootstrap removes what the command recorded.
+- **Kept as it is: a deputy named by a decision may answer for the owner role on it.** A move asks whoever a first
+  request would ask; the separation rules in force decide who may answer, and no shipped preset names a decision's
+  proposed owner as a subject that must differ. The person's consent is a request of its own. A rule against it is a
+  later design item for C40.
+
+**Fix round 3 of wave 5: the remaining security review findings** (2026-11-28, D-41). Each
+choice is the AI sessions' under D-41, with the reason; the engine's side is document 25, B25-26.
+
+- **G-16, the draft's own admin.** Only the admin a configuration draft names as Instructed By revises its change or
+  rationale, directly or through their own AI client. Another configuration admin, or that admin's AI client, is
+  refused with `config.draft-instructor-only` (`not_authorized`), the refused attempt is recorded as a `call-refused`
+  Audit Entry, and they start a new draft. Submitting and withdrawing are not revisions. Reason: in Regulated,
+  `config-accepter-differs` compares the accepter with the instructing admin only, so an admin who rewrote another
+  admin's draft could accept rows they wrote. Fixtures `g16-other-admin-revises-draft-refused`,
+  `g16-ai-client-for-other-admin-revises-draft-refused` and `g16-ai-client-revises-its-admins-draft-allowed`;
+  `ConfigurationFlowTests.OnlyTheInstructingAdminRevisesADraftInRegulated`;
+  `ConfigurationDraftOwnerTests.AnotherAdminsAiClientDoesNotReviseTheDraftAndTheRefusalIsRecorded`.
+- **A key answers only its own caller.** A recorded idempotency key replays only for the principal and actor kind that
+  recorded it, and nobody else is given anything from the first call. Reason: a change tool step that sent the key of
+  a person's attestation was handed that attestation as its own report, so a key someone else could guess must never
+  return their fact (document 25, B25-26, "G-15 per caller").
+- **Nobody can block another caller's key** (settle round of fix round 3). A key another caller already holds is
+  recorded under the caller's own form of it, so the call goes ahead as the caller's own, and no caller may send a key
+  in that form. Reason: any signed-in person's AI client could send the change tool step's predictable key first, as
+  the `clientRequestId` of any keyed write; the step's later "not authorized" report then got 409, and an earlier
+  "authorized" fact kept deciding (`LinkedChangeTests.AnAiClientThatTakesTheStepsKeyFirstDoesNotStopItsReport`).
+  A Deployment Record's key still refuses another caller, so a pipeline's key should hold something hard to guess
+  (document 25, B25-26, "Every caller has keys of their own").
+- **Nobody can take the engine's own key** (third settle round of fix round 3). The line above covers callers' keys
+  only. The engine writes an approval move and the due-state refresh's notices and opened reviews under keys of its
+  own in the same Request Key, so no caller may send a key that starts with `approval-moved|` or `due-state|` either,
+  as with `caller|` (`input.malformed`, nothing written). Reason: any caller with a keyed write, an AI client
+  included, could send a move's key first and make a platform admin's leave confirmation fail with nothing recorded,
+  or send a notice's key first so that notice was never sent; a person who holds an attester role could do the same
+  through a change authorization's 200-character key (document 25, B25-26, "The engine's own keys are reserved
+  too"; `OwnerLeaveApprovalTests.AKeyInTheMovesOwnFormIsRefusedAndTheLeaveStillMoves`,
+  `DueStateRefreshTests.AKeyInTheRefreshsOwnFormIsRefusedAndTheRunStillOpensAndSends`).
+- **The install right leaves a trail.** The `bootstrap` command names a decider who never signs in, so the Audit Entry
+  of version 1 records that the decider was named, not signed in, and who ran the command (by default the operating
+  system account and the machine name). Reason: whoever can write to the database can name any object ID, and the trail
+  must say who ran it (document 21, B21-12).
+
+**Fix round 4 of wave 5: the last leftovers** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason; the engine's side is document 25, B25-26.
+
+- **The approval outcome route reads keys per caller.** Its own check before the engine
+  (`ApprovalOutcomeEndpoint.Conflict`) takes an answer to a record with a final outcome as a replay only when the
+  runner itself wrote the Audit Entry under the runner's key: the same principal with the approval runner's actor
+  kind. An entry another caller wrote under the same key is theirs, so another responder's answer with the same
+  outcome stays the route's 409 and is never recorded. The runner's own entry under its own form of a key someone else
+  took first is not read there; the same responder and time pass the route's same-answer check, and the engine replays
+  it. Reason: since keys are per caller, a key another caller held first skipped the route's 409, and the engine then
+  answered that nothing changed, for an answer that is not the record's own; nothing was recorded and nothing of the
+  other caller's reached the runner, so the impact was low
+  (`ApprovalRunnerTests.AnotherCallersEntryUnderTheRunnersKeyIsNoReplayForASecondResponder`).
+- **Residual, accepted: a Deployment Record's key stays global** (document 25, B25-26). An AI client whose person may
+  record a deployment can send a pipeline's guessable key first, and the pipeline's report then gets 409 and fails
+  soft. Nothing of the first record goes to the other caller. Reason: the key is the record's own unique column, so a
+  per-caller form needs a new column and a migration; until then a pipeline's key should hold something hard to
+  guess.
+
+**Fix round 4 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
+reason.
+
+- **The runner test seeds a caller who can hold the key.** The entry another caller wrote under the runner's key is
+  seeded as a person's keyed write
+  (`ApprovalRunnerTests.AnotherCallersEntryUnderTheRunnersKeyIsNoReplayForASecondResponder`), and its comment says why
+  no AI client can write it: the runner's key (`<record ID>:<approver>:<responded on>`) is about 98 characters, a
+  `clientRequestId` allows 64, and `record_deployment` writes no Audit Entry request key, while a person's change
+  authorization key (up to 200) can. Reason: the comment said an AI client's keyed write would leave that entry, which
+  it cannot. The route's check reads the actor and the actor kind, so the test proves the same rule.
+- **The outcome route's comment on a relayed answer from someone who cannot act** says that the engine opens a new
+  request for the requirement, as for any answer that does not count, instead of "asks again of someone who can act".
+  Reason: a consent is never asked of anyone else (document 25, B25-26).

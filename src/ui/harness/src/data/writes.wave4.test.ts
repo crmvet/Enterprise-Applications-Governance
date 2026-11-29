@@ -67,8 +67,13 @@ test('"Ask again" names who is asked and until when', () => {
   assert.equal(answer.facts[0], 'The old request is closed, and the same people are asked again with new time to answer.');
   // The expiry is in the engine's summary and the Asked now block, never a third time as a fact (wave 4b verify).
   assert.equal(answer.facts.length, 1);
-  const again = readEngineAnswer('renew_approval_request', ok({ ...data, renewed: false }));
-  assert.ok(again.kind === 'ok' && again.facts[0].startsWith('The request was already asked again'));
+  // Wave 5: a request asked again already is refused (approval.already-renewed), and the refusal names the newer one.
+  const again = readEngineAnswer('renew_approval_request', {
+    ok: false,
+    correlationId: 'corr-2',
+    error: { code: 'rule_violation', message: 'This request was asked again already: the newer request is the one that waits.', ruleKey: 'approval.already-renewed' },
+  });
+  assert.ok(again.kind === 'refused' && again.message.startsWith('This request was asked again already'));
   const check = readEngineAnswer('renew_approval_request', ok({ ...data, dryRun: true }), true);
   assert.ok(check.kind === 'ok' && check.facts[0].startsWith('The old request would close'));
 });

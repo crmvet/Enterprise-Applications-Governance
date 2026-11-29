@@ -427,6 +427,10 @@
               "type": "null"
             }
           ]
+        },
+        "sentBack": {
+          "$ref": "../common.schema.json#/$defs/sentBack",
+          "description": "For a draft application: the last rejected ownership decision about it, who rejected it and why. Its creator proposes the owners again with save_application_draft. Null, or left out, otherwise."
         }
       },
       "additionalProperties": false
@@ -971,7 +975,8 @@
           "nextReviewOn": "2027-03-01",
           "isAiCreated": false,
           "performedBy": null,
-          "portfolio": []
+          "portfolio": [],
+          "sentBack": null
         },
         "owners": [
           {

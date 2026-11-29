@@ -13,6 +13,12 @@ architecture reviews a tier asks for.
   design record. The architect approves the design decision on the decision page, then marks the review done
   (`complete_review`, a person's act in the web app) once the decision is accepted. On Application 360 the Design gate
   then turns met.
+- **Gets the reviews the rules open.** When a tier decision, or an intake that registers an application, is accepted,
+  the engine opens the reviews the application's tier answers name, such as an architecture review for restricted
+  data, due after `review-request-due-days` (14 days under Balanced). The Reviews list, the review's page and **My
+  work** say "Opened by the rules:" with the question and the answer, and the review page names the decision that
+  opened it. A review of the same type that is still due is reused. Nobody has to remember to ask; the other review
+  triggers (a change to a shared component, an exception) still need a person to request the review.
 - **Decides exceptions.** An exception sets a standard aside for an application until a review date. Under Balanced
   the architect approves exceptions to standards; **Decisions**, Exceptions (`/app/decisions?view=exceptions`) lists the
   standing ones, the overdue reviews and the ones waiting. An exception about a change goes to the change board
@@ -32,7 +38,8 @@ Elif Dunmore plays the architect.
 - **S-06:** Claims Triage Agent's architecture review is due. Elif approves its design decision and completes the
   review, and the Design gate turns met. Quote Builder's review was completed before the demo. The exceptions view
   shows Contractor Portal (standing), Travel Requests (its review overdue) and the Invoice Matching 1.12.1 hotfix
-  (waiting).
+  (waiting). S-06.7: Contract Clause Finder's architecture review, which the rules opened when its tier decision was
+  accepted ("Opened by the rules: Sensitive data: Restricted").
 - **S-17:** Inspection Scheduler's dependency map: what breaks within three hops, the impact of retiring Finance
   Ledger, and what depends on a data location.
 - S-16 mentions the Architects as a committee on the Teams page, with work waiting on them; it is played by the

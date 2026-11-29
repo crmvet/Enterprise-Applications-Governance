@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "get_intake_request input",
-  "description": "One intake request for its page: the request, the demand fields, the tier assessments (suggestions only), the triage and other decisions with their approval counts, and its delivery and evidence links. A request the caller may not read (intake-visibility) answers not_found. Writes nothing.",
+  "description": "One intake request for its page: the request, the demand fields, the tier assessments (suggestions only), the triage and other decisions with their approval counts, and its delivery and evidence links. A request the caller may not read (intake-visibility) answers not_found. Writes nothing. A request a rejection sent back is a draft again, and sentBack says who rejected it and why.",
   "x-tool": "get_intake_request",
   "type": "object",
   "required": [

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-authorization-owner-who-cannot-act-refused",
+  "description": "The business owner attests, but their confirmed leave has begun. An attestation is judged like an approval answer, so an owner who can no longer act is refused, and the refusal says why without the date (security review of wave 5).",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "requester"
+      ]
+    }
+  },
+  "input": {
+    "entity": "evidence-link",
+    "operation": "create",
+    "after": {
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-1",
+      "linkKind": "itsm-authorization",
+      "url": "https://itsm.example.org/change/CHG0042",
+      "label": "Attestation: authorized",
+      "evidenceLevel": "checked",
+      "capturedOn": "2026-11-27T09:00:00Z",
+      "authorizationSourceKind": "attestation",
+      "authorizationState": "authorized",
+      "reportedOn": "2026-11-27T08:55:00Z"
+    }
+  },
+  "facts": {
+    "changeAuthorization": {
+      "changeRequestId": "fixture-change-1",
+      "changeManagementMode": "linked",
+      "changeExternalNumber": "CHG0042",
+      "reportedExternalNumber": "CHG0042",
+      "attesterRoleKeys": [
+        "business-owner",
+        "change-manager"
+      ],
+      "attesterHoldsRole": false,
+      "attesterCannotAct": true,
+      "proposerPrincipalIds": [
+        "fixture-person-2"
+      ],
+      "tierKey": "tier-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "change.attester-not-in-role",
+        "severity": "error",
+        "ref": "fixture-change-1"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

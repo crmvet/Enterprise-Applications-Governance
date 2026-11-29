@@ -19,7 +19,7 @@ import type {
 } from '../../data/contracts';
 import { fmtDate, fmtDateTime, plural } from '../../data/format';
 import { useLabels, useListValues, type Labels } from '../../data/labels';
-import { activeFlags, flagHelp, flagText } from '../../data/meanings';
+import { activeFlags, flagHelp, flagText, isPickableLinkKind, startingLinkKind } from '../../data/meanings';
 import { dataOf, useTool } from '../../data/toolClient';
 import { ActionSheet, Field, type FieldControl } from '../../components/actions';
 import { Empty, Muted, Panel, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../../components/blocks';
@@ -366,14 +366,19 @@ export function SaveLinkSheet(props: {
 }) {
   const kinds = useLabels('link-kind');
   const levels = useListValues('evidence-level');
-  const choices = choicesOf(kinds, k => kinds.field<string>(k, 'linkCategory') === props.category);
+  const choices = choicesOf(kinds, k => kinds.field<string>(k, 'linkCategory') === props.category && isPickableLinkKind(k));
   const [kind, setKind] = useState('');
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
   const [externalId, setExternalId] = useState('');
   const [level, setLevel] = useState('');
   const delivery = props.category === 'delivery';
-  const chosenKind = kind || (choices.length === 1 ? choices[0].value : '');
+  // Evidence starts on the general kind (any https address) when the configuration has one; a Purview Audit record or a
+  // Defender finding is the person's choice (wave 5). A delivery link starts on the only kind, else the person chooses.
+  const chosenKind = kind || (delivery
+    ? (choices.length === 1 ? choices[0].value : '')
+    : startingLinkKind(choices.map(c => c.value), kinds) ?? '');
+  const kindHint = !delivery && chosenKind ? kinds.field<string>(chosenKind, 'description') : undefined;
   const reset = () => { setKind(''); setUrl(''); setLabel(''); setExternalId(''); setLevel(''); };
   return (
     <ActionSheet
@@ -409,7 +414,7 @@ export function SaveLinkSheet(props: {
       preview
       onOpenChange={open => { if (!open) reset(); }}
     >
-      <SelectField label="Kind" name="linkKindKey" value={chosenKind} onChange={setKind} choices={choices} required placeholder={choices.length ? 'Choose a kind' : 'No link kind of this category is configured'} />
+      <SelectField label="Kind" name="linkKindKey" value={chosenKind} onChange={setKind} choices={choices} required hint={kindHint || undefined} placeholder={choices.length ? 'Choose a kind' : 'No link kind of this category is configured'} />
       <Field label="Link" name="url" required hint="The full https address.">
         {p => <Input {...p} type="url" inputMode="url" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://" maxLength={2000} />}
       </Field>

@@ -365,6 +365,11 @@ public sealed class GraphDirectoryReader : IDirectoryReader
             return "approval-writer";
         }
 
+        if (string.Equals(value, auth.ChangeAuthorizationAppRole, StringComparison.Ordinal))
+        {
+            return "authorization-reporter";
+        }
+
         return RoleKey.IsMatch(value) ? value : null;
     }
 

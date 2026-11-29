@@ -92,6 +92,7 @@ public sealed class DirectoryReadTests
                 (Personas.RunnerId, "service-principal", "approval-writer"),
                 (Personas.PipelineId, "managed-identity", "deployment-recorder"),
                 (Personas.UnknownWorkloadId, "agent-identity", "deployment-recorder"),
+                (Personas.ChangeToolId, "service-principal", "authorization-reporter"),
             },
             found);
         Assert.All(assignments, a => Assert.StartsWith("Entra app role assignment ", a.Where, StringComparison.Ordinal));
@@ -324,6 +325,7 @@ public sealed class DirectoryReadTests
         Assert.Null(GraphDirectoryReader.KindOf(Item("#microsoft.graph.device")));
         Assert.Equal("deployment-recorder", GraphDirectoryReader.RoleKeyOf("Deployment.Record", auth));
         Assert.Equal("approval-writer", GraphDirectoryReader.RoleKeyOf("Approval.Write", auth));
+        Assert.Equal("authorization-reporter", GraphDirectoryReader.RoleKeyOf("ChangeAuthorization.Record", auth));
         Assert.Equal("platform-admin", GraphDirectoryReader.RoleKeyOf("platform-admin", auth));
         Assert.Null(GraphDirectoryReader.RoleKeyOf("Tasks.ReadWrite", auth));
     }

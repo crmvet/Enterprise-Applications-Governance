@@ -43,7 +43,8 @@
               "recordUrl",
               "nextTool",
               "isAiCreated",
-              "performedBy"
+              "performedBy",
+              "sentBack"
             ],
             "properties": {
               "kind": {
@@ -145,6 +146,10 @@
                     "type": "null"
                   }
                 ]
+              },
+              "sentBack": {
+                "$ref": "../common.schema.json#/$defs/sentBack",
+                "description": "For a draft a rejection sent back: who rejected it and why. Such drafts come first among the drafts. Null for every other item."
               }
             },
             "additionalProperties": false
@@ -191,7 +196,8 @@
               "clientAppLabel": "Claude Code",
               "stampedOn": "2026-11-21T10:00:00Z",
               "draftedBy": null
-            }
+            },
+            "sentBack": null
           }
         ]
       },

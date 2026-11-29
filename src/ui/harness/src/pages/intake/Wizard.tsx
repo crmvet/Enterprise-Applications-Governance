@@ -13,6 +13,7 @@ import { dataOf, useTool, type ToolState } from '../../data/toolClient';
 import { ActionSheet, Field } from '../../components/actions';
 import { PersonSearchField } from '../../components/people';
 import { Empty, Muted, PageHeader, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../../components/blocks';
+import { SentBackAlert } from '../../components/sentBack';
 import { AiMark } from '../../components/stamps';
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
 import { Button } from '../../components/ui/button';
@@ -273,6 +274,9 @@ function Wizard({ who, intakeRequestId, detail }: { who: WhoState; intakeRequest
         ) : undefined}
         actions={intakeRequestId ? <TextLink href={hrefTo({ page: 'intake-request', id: intakeRequestId })}>Open the record</TextLink> : undefined}
       />
+
+      {/* Wave 5: a rejection sent the request back here, with who rejected it and why. */}
+      <SentBackAlert sentBack={editable ? detail?.intake.sentBack : null} kind="intake-request" />
 
       {detail?.intake.isAiCreated && editable && (
         <Alert variant="info" className="mb-4">

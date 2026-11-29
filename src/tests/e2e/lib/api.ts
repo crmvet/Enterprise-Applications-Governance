@@ -38,9 +38,12 @@ export function logCall(persona: string) {
   callLog.set(persona, list);
 }
 
-// One tool call on the REST API as a persona: the HTTP status and the envelope.
+// One tool call on the REST API as a persona: the HTTP status and the envelope. Each call carries the run's own
+// calendar day (X-Product-Local-Day, B24-21), as the web app and the demo director send it, so a check through the API
+// and the page agree on "today" at any hour (fix round 3 of wave 5: in the evening, west of UTC, the UTC day is
+// already tomorrow).
 export async function apiCall(persona: Persona, tool: string, input: object = {}): Promise<{ status: number; body: Envelope | null }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Product-Local-Day': day(0) };
   if (env.mode === 'dev') headers['X-Product-Dev-Identity'] = `demo-${persona}`;
   else {
     headers.Authorization = `Bearer ${env.token}`;
@@ -145,5 +148,11 @@ export async function intakeByTitle(persona: Persona, title: string, view = 'all
   return items.find(i => i.title === title) ?? null;
 }
 
-// A day counted from today (UTC), as YYYY-MM-DD.
-export const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+// A day counted from today, as YYYY-MM-DD: the calendar day of the machine the suite and its browser run on, the day the
+// web app counts from (fix round 3 of wave 5: it was the UTC day, a day ahead of the page in the evening west of UTC).
+export function day(offset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}

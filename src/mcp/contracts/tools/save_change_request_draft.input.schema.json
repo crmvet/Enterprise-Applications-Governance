@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "save_change_request_draft input",
-  "description": "Starts or edits a change request. The row is always Draft. The change management mode is copied from the mode in force for the application's portfolio, where the most specific row wins. In linked mode the ITSM change number and URL are required and the built-in approvals are skipped. A recorded number alone never counts as authorization. Only the creator may edit, and only while it is draft. No input carries a status.",
+  "description": "Starts or edits a change request. The row is always Draft. The change management mode is copied from the mode in force for the application's portfolio, where the most specific row wins. In linked mode the ITSM change number and URL are required and the built-in approvals are skipped. A recorded number alone never counts as authorization. Only the creator may edit, and only while it is draft. A change a rejection sent back is a draft again, so its creator edits it, narrows it with removeAffected, and submits it again. No input carries a status.",
   "x-tool": "save_change_request_draft",
   "type": "object",
   "required": [
@@ -81,6 +81,17 @@
         "additionalProperties": false
       },
       "description": "Other applications the change touches. The engine also proposes rows from the dependency walk."
+    },
+    "removeAffected": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "../common.schema.json#/$defs/id",
+        "x-entity": "O02 Business Application"
+      },
+      "description": "Applications to take off this draft's affected list, such as for a change sent back for being too broad. Only on an existing draft (changeRequestId), by its creator or their AI client. Each must be listed now, and none may also be in affected."
     },
     "externalChangeNumber": {
       "type": "string",

@@ -47,11 +47,28 @@ public sealed partial class EngineRuntime
     // The bootstrap of version 1 (document 21, section 4.8): the person behind the call, with the platform's install
     // rights, while no version exists. Every write the activator plans passes OP-08 against version 1, as an engine-nested
     // write of the activate-configuration effect, and the accepted decision under the bootstrap basis (G-17).
-    public RuntimeOutcome Bootstrap(CallerIdentity caller, string presetKey, IEnumerable<string>? overlays, bool hasInstallRights)
+    // The client binding patch, when given, applies after the presets, so version 1 binds the product roles to the
+    // client's groups (B21-5 and B21-12): a JSON array of binding operations, an object with bindingOperations (the
+    // shape the seed command reads), or a whole client binding patch document. An install binds roles and nothing else, so
+    // draft operations are refused here.
+    // installOperator, when an install command runs the bootstrap for a decider it names rather than a signed-in person:
+    // who ran the command, as the host reports it. The bootstrap's Audit Entry records it beside the decider and says the
+    // decider was named, not signed in (BootstrapRequest.InstallOperator; security review of wave 5).
+    public RuntimeOutcome Bootstrap(CallerIdentity caller, string presetKey, IEnumerable<string>? overlays, bool hasInstallRights, JsonTreeNode? clientBinding = null, string? installOperator = null)
     {
         if (caller == null)
         {
             throw new ArgumentNullException(nameof(caller));
+        }
+
+        ConfigurationPatch? binding;
+        try
+        {
+            binding = BootstrapBinding(clientBinding);
+        }
+        catch (CallFailure failure)
+        {
+            return new RuntimeOutcome(failure.Outcome, failure.FailureReasons, null, null);
         }
 
         DateTime now = Now();
@@ -64,9 +81,16 @@ public sealed partial class EngineRuntime
 
         using IStoreTransaction tx = _records.Begin();
         var call = new RuntimeCall(tx, null, resolution.Actor, caller, now, _correlationIds());
+        List<KeyValuePair<string, PrincipalKind>> kinds = PrincipalKinds(tx);
+        Reason? unknownGroup = UnknownBindingGroup(binding, kinds);
+        if (unknownGroup != null)
+        {
+            return new RuntimeOutcome(OperationOutcomes.InvalidInput, new[] { unknownGroup }, null, null);
+        }
+
         ActivationOutcome outcome = _activator.Bootstrap(
             call.Context(),
-            new BootstrapRequest(presetKey, overlays, existing == null, hasInstallRights, PrincipalKinds(tx)));
+            new BootstrapRequest(presetKey, overlays, existing == null, hasInstallRights, kinds, clientBinding: binding, installOperator: installOperator));
         call.Results["bootstrap"] = RuntimeJson.With(outcome.ToJson(), "outcome", JsonTreeNode.FromString(outcome.Outcome));
         if (outcome.Outcome != ActivationOutcome.Bootstrapped)
         {
@@ -95,6 +119,65 @@ public sealed partial class EngineRuntime
         return new RuntimeOutcome(RuntimeOutcome.Allowed, outcome.Reasons, first.VersionNumber, first.ContentHash, decisionId, true, writes: call.Writes, payload: outcome.ToJson(), results: call.Results, factRounds: call.FactRounds);
     }
 
+    // A group the client binding patch binds needs its Principal Reference in the store before the bootstrap, so the guard
+    // can check that the binding names a group (G-12) and V35 that it is not a user. The install records them; the engine
+    // never reads the directory. Null when every bound group has one.
+    private static Reason? UnknownBindingGroup(ConfigurationPatch? binding, IReadOnlyList<KeyValuePair<string, PrincipalKind>> kinds)
+    {
+        foreach (ConfigurationOperation op in binding?.Operations ?? Array.Empty<ConfigurationOperation>())
+        {
+            string? group = op.Entity == "role-group-binding" && op.Op == PatchOperation.Upsert && op.Values != null && op.Values.TryGetMember("entraGroupObjectId", out JsonTreeNode? id) && id.Kind == JsonTreeKind.String ? id.GetString() : null;
+            if (group != null && !kinds.Any(k => string.Equals(k.Key, group, StringComparison.OrdinalIgnoreCase)))
+            {
+                return new Reason(
+                    ReasonCodes.InputRequired,
+                    ReasonSeverity.Error,
+                    "Role Group Binding " + op.Key + " names group " + group + ", which has no Principal Reference in the store. Record each bound group's Principal Reference (kind group) before the bootstrap, so the engine can check that the binding names a group. Nothing was written.",
+                    "Role Group Binding",
+                    op.Key);
+            }
+        }
+
+        return null;
+    }
+
+    // The client binding patch of a bootstrap, read from the forms an install gives it. Null for none.
+    private static ConfigurationPatch? BootstrapBinding(JsonTreeNode? clientBinding)
+    {
+        const string Where = "client binding patch";
+        if (clientBinding == null || clientBinding.Kind == JsonTreeKind.Null)
+        {
+            return null;
+        }
+
+        if (clientBinding.Kind == JsonTreeKind.Array)
+        {
+            return ConfigurationPatch.FromOperations(clientBinding, PatchKind.ClientBinding, Where);
+        }
+
+        if (clientBinding.Kind == JsonTreeKind.Object)
+        {
+            if (clientBinding.TryGetMember("draftOperations", out JsonTreeNode? draft) && draft.Kind == JsonTreeKind.Array && draft.Items.Count > 0)
+            {
+                throw CallFailure.Of(OperationOutcomes.InvalidInput, ReasonCodes.InputMalformed, "The bootstrap takes the client binding patch only: role group bindings, workload grants and the rows of document 21, section 6.8. Propose other rows, such as draftOperations, as a configuration change after version 1.", "Configuration Set Version", null);
+            }
+
+            if (clientBinding.TryGetMember("bindingOperations", out JsonTreeNode? operations) && operations.Kind == JsonTreeKind.Array)
+            {
+                return ConfigurationPatch.FromOperations(operations, PatchKind.ClientBinding, Where);
+            }
+
+            if (clientBinding.TryGetMember("operations", out JsonTreeNode? patchOperations) && patchOperations.Kind == JsonTreeKind.Array)
+            {
+                return clientBinding.TryGetMember("manifest", out _)
+                    ? ConfigurationPatch.FromDocument(clientBinding, PatchKind.ClientBinding, Where)
+                    : ConfigurationPatch.FromOperations(patchOperations, PatchKind.ClientBinding, Where);
+            }
+        }
+
+        throw CallFailure.Of(OperationOutcomes.InvalidInput, ReasonCodes.InputMalformed, "The client binding patch is a JSON array of binding operations, an object with bindingOperations, or a client binding patch document.", "Configuration Set Version", null);
+    }
+
     // Saves a Configuration Draft (C46) for a person who holds a role with Can Change Configuration, directly or through
     // an AI client (G-16): OP-09 on the preview in draft mode, the draft row written by the engine's draft operation (an
     // engine-nested write with no effect, for the caller). No live row changes (document 25, section 6.1).
@@ -119,7 +202,7 @@ public sealed partial class EngineRuntime
                 ("proposalRationale", JsonTreeNode.FromString(proposal.ProposalRationale)),
                 ("configurationDraftId", RuntimeJson.Text(proposal.ConfigurationDraftId)),
                 ("validateOnly", JsonTreeNode.FromBoolean(proposal.ValidateOnly)));
-            CallAnswer? replay = ApiReplay(call, proposal.IdempotencyKey, parameters, out string? requestHash);
+            CallAnswer? replay = ApiReplay(call, proposal.IdempotencyKey, IdempotencyKeyField, parameters, out string? requestHash, out string? recordKey);
             if (replay != null)
             {
                 return replay;
@@ -198,7 +281,7 @@ public sealed partial class EngineRuntime
             JsonTreeNode payload = RuntimeJson.Merge(answer, RuntimeJson.Object(("configurationDraftId", JsonTreeNode.FromString(step.RowId))));
             if (proposal.IdempotencyKey != null)
             {
-                WriteAudit(call, active, "Configuration Draft", step.RowId, "configuration-draft-saved", payload, proposal.IdempotencyKey, requestHash);
+                WriteAudit(call, active, "Configuration Draft", step.RowId, "configuration-draft-saved", payload, recordKey, requestHash);
             }
 
             return new CallAnswer(RuntimeOutcome.Allowed, step.RowId, step.Created, payload);

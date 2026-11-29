@@ -1,6 +1,6 @@
 # Guide A2. Urgent revoke and break-glass accounts
 
-- **Status:** 0.2 draft, 2026-11-23. Nothing here was run against a tenant.
+- **Status:** 0.3 draft, 2026-11-28 (open approvals that ask only the person move; a consent and a product role request never move). Nothing here was run against a tenant.
 - **Guide set:** setup guides S1 to S7 and admin guides A1 to A4. Index: [README](../README.md).
 - **See also:** [admin.md](../admin.md#roles-and-access), [install.md](../install.md).
 - **Open design questions that touch this guide:** 1 and 12 (markers below).
@@ -44,9 +44,10 @@ Two procedures an adopter's admins must have ready before go-live:
    - [branch: Azure] The person's access token to the product's server stays valid until it expires (60 to 90 minutes by default), and the API runs as the caller from that token. Treat the token lifetime as the worst case. The directory reads keep the downstream token they got for the person in an in-memory cache until it expires, but use it only inside a call that carries a valid incoming token, so the cache adds nothing to that worst case.
 2. **Remove the person from the bound groups.** This keeps them out when the account is re-enabled for other reasons.
 3. **Record the decision.** A decision of type exception or ownership with the reason. The security design has an "urgent revoke recorded" product event in the audit trail; it is not built yet, so this decision is the product's record of the revoke.
-4. **Move their work.** Record the leave with `record_owner_leave` (stored as reported; the engine opens an owner check review for each application the person owns), and the successor with `propose_owner_change`, an ownership decision that changes nothing until it is accepted. Then no application is left without an owner, and the deputy is a current holder. Approval cards cannot be reassigned: the runner sends them with reassignment off, on purpose (guide [A4](A4-approval-runner-operations.md)). What happens to the person's open approval requests:
-   - A request for a product role asks every user member of the bound group, so the other members can still answer it on the decision page.
-   - A request for an owner role asks the owners of that application. The deputy holds the owner role too, so they may answer it on the decision page. Unanswered, it waits until its Expires On; the engine then expires it and opens a restart that asks the current owners. If the rule has no timeout, ask the requester to withdraw and submit again (guide A4, "A request failed").
+4. **Move their work.** Record the leave with `record_owner_leave`, for today (the engine opens an owner check review for each application the person owns), and the successor with `propose_owner_change`, an ownership decision that changes nothing until it is accepted. Then no application is left without an owner, and the deputy is a current holder. Approval cards cannot be reassigned: the runner sends them with reassignment off, on purpose (guide [A4](A4-approval-runner-operations.md)). What happens to the person's open approval requests:
+   - A request for a product role asks every user member of the bound group, so the other members can still answer it on the decision page. It never moves.
+   - A request for an owner role asks the main holders of that role on the application, and the deputy holds the role too, so they may answer it on the decision page. Once the leave for today counts (a platform admin records or confirms it as a person, in the web app; one an AI client records waits for that confirmation), or the owner check (`run_owner_check`, run by a person) finds the account disabled, a request that asks only that person moves: the engine cancels it and asks again the holders of the role who can act, else its deputies who can act. A request also asked of someone who can still act stays where it is. A request nobody else can answer stays open, and its decision page asks for a successor. A leave recorded for a later day moves nothing until that day, when the daily check moves the requests.
+   - A consent (the person's own, as an intake's named business owner or as a proposed owner) never moves, and the person can no longer answer it. Ask the requester to withdraw and submit again (guide A4, "A request failed").
 5. **Re-enable only after the reviewer decides.** Re-enabling is a new decision, not an undo.
 
 ### Steps for a workload (a pipeline, the approval runner, the consistency check)
@@ -63,7 +64,7 @@ Two procedures an adopter's admins must have ready before go-live:
 - Entra sign-in logs show failed sign-ins for the account or the service principal after the revoke.
 - `check_role_bindings`: no binding, direct assignment or workload grant still covers the principal.
 - The owner check (`run_owner_check`) shows the departed person on no tier 3 application without a deputy.
-- After the owner change is accepted and an owner role request restarts, the deputy's `get_my_queue` lists the approval that asks them.
+- After the leave counts, each owner role request that moved is in the `get_my_queue` of the people it now asks (the deputy, when no other main holder can act).
 - [branch: Dataverse] The user is disabled in the environment, or the application user shows inactive.
 - [branch: Azure] The server's telemetry (with the telemetry salt set, it logs a salted hash of the caller's object ID, never the token) shows no successful call for the person after the token lifetime.
 

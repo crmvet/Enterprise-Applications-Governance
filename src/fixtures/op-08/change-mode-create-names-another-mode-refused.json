@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "change-mode-create-names-another-mode-refused",
+  "description": "A person creates a change request and names linked mode, while its application's portfolio path gives built-in mode. The engine sets the mode from the portfolio path (security review of wave 5), so a caller never chooses linked mode to skip the approvals.",
+  "tags": [
+    "linked-change"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "maker"
+      ]
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "create",
+    "after": {
+      "title": "Fixture change",
+      "businessApplication": "fixture-app-1",
+      "changeType": "normal",
+      "status": "change-draft",
+      "mode": "linked"
+    }
+  },
+  "facts": {
+    "applicationChangeMode": "built-in"
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "change.mode-fixed",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

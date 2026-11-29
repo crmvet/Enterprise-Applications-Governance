@@ -17,6 +17,7 @@ import { AiMark } from '../../components/stamps';
 import { Button } from '../../components/ui/button';
 import type { ConfigurationChanges, ConfigurationDiffEntry, ConfigurationDraftItem, ConfigurationHealth, ConfigurationRows } from '../../data/contracts';
 import { fmtDate, fmtDateTime, plural } from '../../data/format';
+import { discardReasonText } from '../../data/sentBack';
 import { usePagedRead, useRead } from '../../data/reads';
 import { useSession } from '../../data/session';
 import { filterByText } from '../../data/textSearch';
@@ -274,7 +275,7 @@ function DraftRow({ d }: { d: ConfigurationDraftItem }) {
         {d.submittedOn && <span>{`Submitted ${fmtDateTime(d.submittedOn)}`}</span>}
         {d.expiresOn && d.state.key === 'submitted' && <span>{`Expires ${fmtDateTime(d.expiresOn)}`}</span>}
         {d.resultingVersion !== null && <span>{`Became version ${d.resultingVersion}`}</span>}
-        {d.discardedOn && <span>{`Ended ${fmtDate(d.discardedOn)}${d.discardReason ? `: ${d.discardReason}` : ''}`}</span>}
+        {d.discardedOn && <span>{`Ended ${fmtDate(d.discardedOn)}${discardReasonText(d.discardReason) ? `: ${discardReasonText(d.discardReason)}` : ''}`}</span>}
       </span>
       {d.decision && (
         <span className="flex flex-wrap items-center gap-1.5 text-sm">

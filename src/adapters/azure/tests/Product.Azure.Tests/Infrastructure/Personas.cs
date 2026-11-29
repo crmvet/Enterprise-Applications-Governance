@@ -114,15 +114,22 @@ internal static class Personas
     public const string ConfigurationAdminGroup = "00000000-0000-4000-8000-000000000106";
     public const string ReaderGroup = "00000000-0000-4000-8000-000000000107";
     public const string ArchitectGroup = "00000000-0000-4000-8000-000000000108";
+    public const string SecurityReviewerGroup = "00000000-0000-4000-8000-000000000114";
 
     public const string PriyaId = "00000000-0000-4000-8000-000000000211";
     public const string NadiaId = "00000000-0000-4000-8000-000000000212";
     public const string OwenId = "00000000-0000-4000-8000-000000000213";
     public const string MateoId = "00000000-0000-4000-8000-000000000214";
     public const string AllRolesId = "00000000-0000-4000-8000-000000000221";
+    public const string HugoId = "00000000-0000-4000-8000-000000000222";
+    public const string NoorId = "00000000-0000-4000-8000-000000000223";
     public const string RunnerId = "00000000-0000-4000-8000-000000000301";
     public const string PipelineId = "00000000-0000-4000-8000-000000000302";
     public const string UnknownWorkloadId = "00000000-0000-4000-8000-000000000303";
+
+    // The change tool's step of a portfolio in linked change mode (the local server's change-tool persona).
+    public const string ChangeToolId = "00000000-0000-4000-8000-000000000304";
+    public const string ChangeToolClientId = "00000000-0000-4000-8000-000000000314";
     public const string AgentUserId = "00000000-0000-4000-8000-000000000401";
 
     // The walkthrough estate (src/adapters/azure/seed/walkthrough-world.json).
@@ -137,6 +144,15 @@ internal static class Personas
     public static readonly Persona Mateo = new("t-mateo", MateoId, groups: new[] { ReaderGroup }, mockToken: "mock-mateo-brandt");
     public static readonly Persona Pipeline = new("t-pipeline", PipelineId, "service-principal", appOnly: true, appRoles: new[] { "Deployment.Record" }, scopes: Array.Empty<string>(), mockToken: "mock-release-pipeline-app-only");
     public static readonly Persona Runner = new("t-runner", RunnerId, "service-principal", appOnly: true, appRoles: new[] { "Approval.Write" }, scopes: Array.Empty<string>());
+
+    // The change tool's step: an app-only token with the ChangeAuthorization.Record app role (linked change mode).
+    public static readonly Persona ChangeTool = new("t-change-tool", ChangeToolId, "service-principal", appOnly: true, appRoles: new[] { "ChangeAuthorization.Record" }, scopes: Array.Empty<string>(), clientAppId: ChangeToolClientId);
+
+    // Hugo Brandvold, the change manager, through Claude Code and through the web app; Noor Safadi, the security reviewer,
+    // through the web app.
+    public static readonly Persona Hugo = new("t-hugo", HugoId, groups: new[] { ChangeManagerGroup });
+    public static readonly Persona HugoWeb = new("t-hugo-web", HugoId, groups: new[] { ChangeManagerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona NoorWeb = new("t-noor-web", NoorId, groups: new[] { SecurityReviewerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
 
     // Every role group, so every tool the Tool Policy serves is listed.
     public static readonly Persona AllRoles = new("t-all-roles", AllRolesId, groups: new[] { RequesterGroup, MakerGroup, OwnerGroup, ChangeManagerGroup, PlatformAdminGroup, ConfigurationAdminGroup, ReaderGroup, ArchitectGroup });
@@ -162,13 +178,16 @@ internal static class Personas
     // Priya with a token for another API (no product scope).
     public static readonly Persona NoScope = new("t-no-scope", PriyaId, groups: new[] { RequesterGroup, MakerGroup }, scopes: new[] { "User.Read" });
 
-    // An app-only identity with the Approval.Write app role but no Workload Grant in the configuration.
-    public static readonly Persona UnknownWorkload = new("t-unknown-workload", UnknownWorkloadId, "service-principal", appOnly: true, appRoles: new[] { "Approval.Write", "Deployment.Record" }, scopes: Array.Empty<string>());
+    // An app-only identity with the workload app roles but no Workload Grant in the configuration.
+    public static readonly Persona UnknownWorkload = new("t-unknown-workload", UnknownWorkloadId, "service-principal", appOnly: true, appRoles: new[] { "Approval.Write", "Deployment.Record", "ChangeAuthorization.Record" }, scopes: Array.Empty<string>());
 
     // The release pipeline's identity given the Approval.Write app role too: its Workload Grant is for deployment-recorder only.
     public static readonly Persona PipelineAsRunner = new("t-pipeline-as-runner", PipelineId, "service-principal", appOnly: true, appRoles: new[] { "Approval.Write" }, scopes: Array.Empty<string>());
 
-    public static readonly Persona[] All = { Priya, Nadia, Owen, Mateo, Pipeline, Runner, AllRoles, Agent, OtherTenantPriya, NoScope, UnknownWorkload, PipelineAsRunner, NadiaWeb, OwenWeb, PriyaWeb, MateoWeb, AgentWeb, PriyaOtherClient };
+    // The same pipeline given the ChangeAuthorization.Record app role: it holds no grant for the authorization reporter role.
+    public static readonly Persona PipelineAsChangeTool = new("t-pipeline-as-change-tool", PipelineId, "service-principal", appOnly: true, appRoles: new[] { "ChangeAuthorization.Record" }, scopes: Array.Empty<string>());
+
+    public static readonly Persona[] All = { Priya, Nadia, Owen, Mateo, Pipeline, Runner, AllRoles, Agent, OtherTenantPriya, NoScope, UnknownWorkload, PipelineAsRunner, NadiaWeb, OwenWeb, PriyaWeb, MateoWeb, AgentWeb, PriyaOtherClient, ChangeTool, Hugo, HugoWeb, NoorWeb, PipelineAsChangeTool };
 
     // The persona that signs a transcript token in.
     public static Persona ForMockToken(string token)

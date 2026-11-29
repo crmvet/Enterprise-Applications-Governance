@@ -1,0 +1,52 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "status-move-out-of-rejected-refused",
+  "description": "Even the engine's update-subject effect cannot move a rejected change request back to draft: rejected is final for every writer (record.final).",
+  "tags": [
+    "status-move"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "change-request",
+    "operation": "update",
+    "rowId": "fixture-change-9",
+    "nestedEffect": "update-subject",
+    "after": {
+      "status": "change-draft"
+    }
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "rejected",
+      "authorizationDecision": "fixture-decision-52",
+      "createdByPrincipal": "fixture-person-1"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "reasons": [
+      {
+        "code": "record.final",
+        "severity": "error",
+        "ref": "fixture-change-9"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

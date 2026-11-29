@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "subject-rejected-change-returns-to-draft-allowed",
+  "description": "The engine rejects a change authorization when its approvals are rejected. The change request's own Authorization Decision is this decision, so the change goes back to its creator's draft in the same transaction, as an update-subject write, with a subject-returned Audit Entry that names who it goes back to.",
+  "tags": [
+    "update-subject",
+    "return-subject"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-32",
+    "after": {
+      "status": "decision-rejected",
+      "decidedOn": "2026-11-22T09:00:00Z"
+    },
+    "nestedEffect": "recompute-approvals"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "change-authorization",
+      "subjectKind": "change-request",
+      "subjectChangeRequest": "fixture-change-3",
+      "outcome": "authorize"
+    },
+    "subject": {
+      "changeRequest": {
+        "id": "fixture-change-3",
+        "statusMeaning": "submitted",
+        "authorizationDecision": "fixture-decision-32",
+        "createdByPrincipal": "fixture-person-1"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "effects": [
+        {
+          "kind": "update-subject",
+          "entity": "Change Request",
+          "operation": "update",
+          "rowId": "fixture-change-3",
+          "columns": {
+            "status": "change-draft"
+          }
+        },
+        {
+          "kind": "write-audit-entry",
+          "entity": "Audit Entry",
+          "columns": {
+            "operation": "subject-returned",
+            "entityName": "Change Request",
+            "rowId": "fixture-change-3",
+            "changedValuesJson": {
+              "basisDecision": "fixture-decision-32",
+              "changes": [
+                {
+                  "entity": "Change Request",
+                  "operation": "update",
+                  "rowId": "fixture-change-3",
+                  "columns": {
+                    "status": "change-draft"
+                  }
+                }
+              ],
+              "returnedTo": "fixture-person-1"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

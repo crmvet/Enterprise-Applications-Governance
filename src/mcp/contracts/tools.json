@@ -1,7 +1,7 @@
 {
-  "$comment": "WORKING DEFAULT (open design question 12). The two workload roles never call MCP tools. Each non-human workload holds its role through a recorded, expiring Workload Grant (C42), not a group binding.",
+  "$comment": "WORKING DEFAULT (open design question 12). The three workload roles never call MCP tools. Each non-human workload holds its role through a recorded, expiring Workload Grant (C42), not a group binding. The change tool's step reports a linked change's authorization through the record endpoint, not MCP.",
   "description": "Index of the product's MCP tools: name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations and contract files. Source: document 24, sections 2.1, 2.3, 3.6, 6.0, 6.1, 6.13 and 7. The default roles and AI write states are the shipped defaults of the Tool Policy rows (proposed C41). Configuration can only tighten them. inputSchema and outputSchema are null where the contract is not written yet.",
-  "toolCount": 102,
+  "toolCount": 103,
   "toolsets": [
     {
       "key": "session",
@@ -26,7 +26,7 @@
     {
       "key": "change",
       "label": "Change",
-      "covers": "Change request drafts, the standard change check, the schedule, change results, and closing a change (the web app only)"
+      "covers": "Change request drafts, the standard change check, the schedule, change results, and, in the web app only, closing a change and attesting a linked change's authorization"
     },
     {
       "key": "deployment",
@@ -199,6 +199,10 @@
       "meaning": "The person an Approval Record (O10) asks: a holder, now, of its role, or of its owner role on the decision's application (a deputy too), whom no separation rule (C40) keeps from answering, while the request is pending and not expired. The engine checks it."
     },
     {
+      "key": "change-attester",
+      "meaning": "For a change in linked mode: a holder, now, of an attester role for the change: the accountable letter for change authorization in its scope (C31), through a product role or an owner role on its application, or the change manager. The engine checks it."
+    },
+    {
       "key": "document-owner",
       "meaning": "The document owner on the Document Link (O19)."
     },
@@ -238,7 +242,8 @@
   ],
   "workloadRoleKeys": [
     "deployment-recorder",
-    "approval-writer"
+    "approval-writer",
+    "authorization-reporter"
   ],
   "tools": [
     {
@@ -1860,6 +1865,41 @@
       },
       "inputSchema": "tools/complete_change.input.schema.json",
       "outputSchema": "tools/complete_change.output.schema.json"
+    },
+    {
+      "$comment": "Linked change mode (document 23, P03 linked mode; document 25, OP-14). Served only on the person entry, as answer_approval is: AI never attests. The change tool's step sends the same contract to the record endpoint (record-endpoint.json, record-change-authorization) under a Workload Grant for the authorization reporter role.",
+      "number": 103,
+      "name": "record_change_authorization",
+      "toolset": "change",
+      "access": "write",
+      "question": "This linked change is authorized, as I attest",
+      "writes": [
+        "O20"
+      ],
+      "aiWriteStates": [
+        "person-only"
+      ],
+      "aiWriteStateText": "None: served only to a person in the web app. AI never attests",
+      "entries": [
+        "person"
+      ],
+      "defaultRoles": {
+        "roleKeys": [
+          "change-manager"
+        ],
+        "relations": [
+          "change-attester"
+        ],
+        "text": "A holder of an attester role for the change: the accountable holder of change authorization in its scope (the business owner in Balanced, who holds application-owner only through the change-attester relation) or the change manager (the engine checks the role)"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "inputSchema": "tools/record_change_authorization.input.schema.json",
+      "outputSchema": "tools/record_change_authorization.output.schema.json"
     },
     {
       "$comment": "WORKING DEFAULT (open design question 7). AI-only code approvals reported with a deployment never count as authorization. The shipped gate default flags them. WORKING DEFAULT (open design question 12). Pipelines call the record endpoint with this contract, not MCP. Each pipeline identity holds the deployment recorder role through a Workload Grant (C42).",

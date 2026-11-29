@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-09",
+  "case": "four-tiers-activation-valid",
+  "description": "Balanced with the fixture overlay that adds Tier 4 at rank 4, with every row tier 3 has and two answers that imply it, is valid in activation mode. The engine is designed to run any number of tiers: tiers are rows with a rank.",
+  "tags": [
+    "tiers"
+  ],
+  "ruleIds": [
+    "V11",
+    "V12",
+    "V13",
+    "V19",
+    "V21",
+    "V22",
+    "V23",
+    "V26",
+    "V27",
+    "V29"
+  ],
+  "snapshot": {
+    "presetKey": "balanced",
+    "overlays": [
+      "fixture-four-tiers"
+    ]
+  },
+  "context": {
+    "asOfUtc": "2026-11-27T09:00:00Z"
+  },
+  "input": {
+    "mode": "activation"
+  },
+  "expected": {
+    "outcome": "valid",
+    "payload": {
+      "isValid": true,
+      "issues": []
+    }
+  }
+}

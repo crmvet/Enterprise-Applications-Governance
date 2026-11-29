@@ -13,8 +13,9 @@ checked, and the rest was checked against the code, its tests or the shipped con
 statement.
 
 **Status: built and tested; runs as a demo install with fictional data; no release yet.** The product runs end to end
-on one machine with fictional data, and on Azure as a demo install with fictional data. A real install with an organization's own data cannot reach its first configuration
-version yet ([install.md](install.md), "A real install").
+on one machine with fictional data, and on Azure as a demo install with fictional data. A real install with an
+organization's own data gets its first configuration version from the local server's `bootstrap` command, which is
+tested on the SQLite store and has not run against a real install yet ([install.md](install.md), "A real install").
 
 ## Start here
 
@@ -64,7 +65,7 @@ points.
 
 | Guide | For | What it covers |
 |---|---|---|
-| [S1 Pick a preset and overlays](setup/S1-pick-presets-and-overlays.md) | The platform owner and the configuration admin | The shipped presets and overlays, the offline dry runs, the bootstrap of version 1 (designed, no entry point yet), the client binding patch |
+| [S1 Pick a preset and overlays](setup/S1-pick-presets-and-overlays.md) | The platform owner and the configuration admin | The shipped presets and overlays, the offline dry runs, the bootstrap of version 1 with the client binding patch (the server's `bootstrap` command, tested on the SQLite store and not yet run against a real install) |
 | [S2 Connect Claude Code](setup/S2-connect-claude-code.md) | The Entra admin and each person | A registered Entra client, the Known Client list, Client ID Metadata Documents for pilots, the checks of the identity chain |
 | [S3 Adopter allowlist entries](setup/S3-adopter-allowlist-entries.md) | Device, GitHub and Entra admins | Claude Code and GitHub Copilot managed settings, the Entra MCP firewall, Defender's runtime protection for AI agents |
 | [S4 Prepare Microsoft Entra ID and deploy](setup/S4-prepare-entra-and-deploy.md) | The Entra admin and the Azure team | One group per role, the API app registration, the client registrations, `azd up`, the first checks |
@@ -73,8 +74,8 @@ points.
 | [S7 Turn on the directory reads](setup/S7-turn-on-directory-reads.md) | The Entra admin and the platform admin | Live reads on behalf of the person: the federated credential, the delegated permissions, the inventory role |
 | [A1 External configuration admin runbook](admin/A1-external-admin-access-runbook.md) | The Entra admin and an external admin | A guest in a group eligible through Privileged Identity Management, with the client's approval |
 | [A2 Urgent revoke and break-glass accounts](admin/A2-urgent-revoke-and-break-glass.md) | The Entra, application and data store admins | Cutting off a person or a workload now; keeping the top data store roles for break-glass accounts |
-| [A3 Workload grants](admin/A3-workload-grants.md) | The configuration admin, the platform admin, workload owners | Granting, checking, renewing and retiring the grants that let pipelines and the approval runner in |
-| [A4 Run the approval runner day to day](admin/A4-approval-runner-operations.md) | The platform admin and the runner's owner | The outbox states, released and failed requests, late answers, answers that do not count, old cards |
+| [A3 Workload grants](admin/A3-workload-grants.md) | The configuration admin, the platform admin, workload owners | Granting, checking, renewing and retiring the grants that let pipelines, the approval runner and the change tool's step in |
+| [A4 Run the approval runner day to day](admin/A4-approval-runner-operations.md) | The platform admin and the runner's owner | The outbox states, released and failed requests, late answers, answers that do not count, requests moved when the person asked can no longer answer, old cards |
 
 ## Other READMEs in the source
 

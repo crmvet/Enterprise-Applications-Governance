@@ -34,6 +34,41 @@
         "decision": {
           "$ref": "#/$defs/decision"
         },
+        "subjectReturned": {
+          "$ref": "../common.schema.json#/$defs/subjectReturned",
+          "description": "For a rejected decision: what the rejection did to its subject. A request goes back to whoever submitted it as a draft, a configuration draft is discarded to be revised as a new one, and any other decision changes nothing but itself. Null while the decision is not rejected."
+        },
+        "earlierDecisions": {
+          "type": "array",
+          "description": "The other decisions of the same type about the same subject, newest first (at most 20), such as the rejected decision a revised request was sent back by.",
+          "items": {
+            "type": "object",
+            "required": ["decisionId", "recordNumber", "statement", "status", "decidedOn", "recordUrl"],
+            "properties": {
+              "decisionId": {
+                "$ref": "../common.schema.json#/$defs/id",
+                "x-entity": "O09 Decision"
+              },
+              "recordNumber": {
+                "anyOf": [{ "type": "string" }, { "type": "null" }]
+              },
+              "statement": {
+                "type": "string",
+                "x-untrusted": true
+              },
+              "status": {
+                "$ref": "../common.schema.json#/$defs/statusValue"
+              },
+              "decidedOn": {
+                "anyOf": [{ "$ref": "../common.schema.json#/$defs/dateTime" }, { "type": "null" }]
+              },
+              "recordUrl": {
+                "$ref": "../common.schema.json#/$defs/recordUrl"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
         "subject": {
           "type": "object",
           "description": "What the decision is about.",
@@ -269,6 +304,18 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "askedPeople": {
+                    "$ref": "../common.schema.json#/$defs/askedPeople"
+                  },
+                  "movedFrom": {
+                    "$ref": "../common.schema.json#/$defs/movedFrom"
+                  },
+                  "movedTo": {
+                    "$ref": "../common.schema.json#/$defs/movedTo"
+                  },
+                  "nobodyCanAnswer": {
+                    "$ref": "../common.schema.json#/$defs/nobodyCanAnswer"
                   },
                   "askedRole": {
                     "description": "The product role (C29) the request asks, if it asks a role.",

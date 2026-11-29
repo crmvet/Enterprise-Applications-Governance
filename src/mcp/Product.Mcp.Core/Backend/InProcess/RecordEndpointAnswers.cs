@@ -133,6 +133,109 @@ public static class RecordEndpointAnswers
         return CorrectionData(context, record, outcome.Created, correctsRecordId);
     }
 
+    // ---- Linked change mode (document 23, P03 linked mode; document 25, OP-14) ----
+
+    // The report of record_change_authorization, and of the record endpoint's change authorization request, from its
+    // arguments (the schema checked them first): reportedOn defaults to asOfUtc. Null, with the field and the problem, when
+    // a value does not read. The engine sets the source kind from the caller, never from the body.
+    public static ChangeAuthorizationReport? ChangeAuthorizationReportFrom(JsonTreeNode arguments, DateTime asOfUtc, out string? field, out string? problem)
+    {
+        if (arguments == null)
+        {
+            throw new ArgumentNullException(nameof(arguments));
+        }
+
+        field = null;
+        problem = null;
+        string? key = Js.Text(arguments, "idempotencyKey");
+        string? change = Js.Text(arguments, "changeRequestId");
+        string? url = Js.Text(arguments, "evidenceUrl");
+        foreach ((string name, string? value) in new[] { ("idempotencyKey", key), ("changeRequestId", change), ("evidenceUrl", url) })
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                field = name;
+                problem = name + " is required.";
+                return null;
+            }
+        }
+
+        if (!EngineContract.AuthorizationStates.TryParse(Js.Text(arguments, "state"), out AuthorizationState state))
+        {
+            field = "state";
+            problem = "state is one of " + string.Join(", ", EngineContract.AuthorizationStates.WireValues) + ".";
+            return null;
+        }
+
+        DateTime reportedOn = asOfUtc;
+        if (Js.Text(arguments, "reportedOn") is string given)
+        {
+            if (Js.ParseMoment(given) is not DateTime parsed)
+            {
+                field = "reportedOn";
+                problem = "reportedOn is a UTC date and time, such as 2026-11-27T09:00:00Z.";
+                return null;
+            }
+
+            reportedOn = parsed;
+        }
+
+        return new ChangeAuthorizationReport(key!, change!, state, url!, reportedOn)
+        {
+            ExternalChangeNumber = Js.Text(arguments, "externalChangeNumber")?.Trim(),
+            Note = Js.Text(arguments, "note"),
+        };
+    }
+
+    // The data of record_change_authorization, and of the record endpoint's change authorization response. fact is the
+    // stored Evidence Link the engine wrote (or found under the key); payload is the engine's answer to the report: what
+    // the fact says and the change's authorization after it (OP-14, the new fact included).
+    public static JsonTreeNode ChangeAuthorizationData(RecordAnswerContext context, StoredRow fact, bool created, JsonTreeNode? payload)
+    {
+        if (context == null)
+        {
+            throw new ArgumentNullException(nameof(context));
+        }
+
+        if (fact == null)
+        {
+            throw new ArgumentNullException(nameof(fact));
+        }
+
+        bool wouldCreate = context.IsDryRun && created;
+        JsonTreeNode? authorization = Js.Member(payload, "authorization");
+        string? deciding = Js.Text(authorization, "decidingFactId");
+        string basis = Js.Text(authorization, "basis") ?? "none";
+        return Merge(
+            WriteResult(context, fact, created),
+            ("evidenceLinkId", wouldCreate ? JsonTreeNode.Null : JsonTreeNode.FromString(fact.Id)),
+            ("changeRequestId", JsonTreeNode.FromString(Js.Text(payload, "changeRequestId") ?? fact.Text("subjectChangeRequest") ?? string.Empty)),
+            ("sourceKind", JsonTreeNode.FromString(Js.Text(payload, "sourceKind") ?? fact.Text("authorizationSourceKind") ?? "attestation")),
+            ("state", JsonTreeNode.FromString(Js.Text(payload, "state") ?? fact.Text("authorizationState") ?? "not-authorized")),
+            ("reportedOn", JsonTreeNode.FromString(Moment(Js.Text(payload, "reportedOn") ?? fact.Text("reportedOn")) ?? CanonicalJson.FormatUtc(context.AsOfUtc))),
+            ("authorization", Js.Obj(
+                ("authorized", JsonTreeNode.FromBoolean(Js.Flag(authorization, "authorized") == true)),
+                ("basis", JsonTreeNode.FromString(basis == "itsm-step" || basis == "attestation" ? basis : "none")),
+                ("decidingFactId", deciding == null || (wouldCreate && deciding == fact.Id) ? JsonTreeNode.Null : JsonTreeNode.FromString(deciding)))));
+    }
+
+    // The same, from a runtime outcome of EngineRuntime.RecordChangeAuthorization (the record endpoint host's call).
+    public static JsonTreeNode ChangeAuthorizationData(RecordAnswerContext context, RuntimeOutcome outcome, StoredRow fact)
+    {
+        if (outcome == null)
+        {
+            throw new ArgumentNullException(nameof(outcome));
+        }
+
+        return ChangeAuthorizationData(context, fact, outcome.Created, outcome.Payload);
+    }
+
+    // A stored or reported moment in the contract's form (UTC, ending in Z), or null.
+    private static string? Moment(string? text)
+    {
+        return Js.ParseMoment(text) is DateTime moment ? CanonicalJson.FormatUtc(moment) : null;
+    }
+
     // { key, meaning } of the record's route (C36), as the engine set it.
     internal static JsonTreeNode Route(ConfigurationSnapshot? snapshot, StoredRow record)
     {

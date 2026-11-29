@@ -38,7 +38,9 @@ Every answer below uses the same sheet: Approve, a typed reason, "Check my answe
 - **Say:** "A person answers on the decision page, signed in as herself. The page says which rule asks her and when
   the request expires."
 - **Proof on screen:** "Your answer is asked. You answer here, signed in as yourself." "You are asked as Business owner
-  of the application. Expires in N days." (N is the days left: 4 on a fresh store) WHAT THE RULES REQUIRE: "Rule: Business owner authorizes the change."
+  of the application. Expires in N days." (N is the days left: 4 on a fresh store) WHAT THE RULES REQUIRE: "Rule:
+  Business owner authorizes the change." EVIDENCE: "Plan to retire the old export flow", the link Priya added when she
+  submitted the change.
 - **Reset:** nothing.
 
 ### S-04.3 Approve the change

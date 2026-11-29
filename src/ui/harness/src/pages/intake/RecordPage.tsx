@@ -8,15 +8,17 @@ import { useEffect, useRef, useState } from 'react';
 import { hrefTo, recordHref } from '../../app/links';
 import type { ApprovalItem, IntakeDetail } from '../../data/contracts';
 import { fmtDate, fmtDateTime } from '../../data/format';
+import { rejectNoteText, rejectSendsBack } from '../../data/sentBack';
 import { useLabels } from '../../data/labels';
 import { dataOf, useTool } from '../../data/toolClient';
 import { ApprovalAnswerButtons } from '../../components/actions';
 import { DataStamp, Empty, Muted, PageHeader, Panel, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../../components/blocks';
 import { ExternalLink, Row, RowList } from '../../components/rows';
+import { SentBackAlert, SentBackBadge } from '../../components/sentBack';
 import { AiMark, StampLine } from '../../components/stamps';
 import { Button } from '../../components/ui/button';
 import { Skeleton } from '../../components/ui/skeleton';
-import { aiStampOf, approvalsText, intakeProgress, isOpen, isRequesterOf, splitNeed } from './logic';
+import { aiStampOf, approvalsText, askedState, intakeDecisionText, intakeProgress, isOpen, isRequesterOf, splitNeed } from './logic';
 import { ApprovalStatusView, DuplicateList, Facts, Progress, Prose, RolesUnreadNote, StateBlock, mayCall, meOf, useWhoami } from './shared';
 import { LinkSheet, RecordTierSheet, ScoreSheet, SubmitSheet, WithdrawSheet } from './sheets';
 import { NewProposalSheet } from '../work-approvals/decisionSheets';
@@ -87,6 +89,7 @@ export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string 
           <span className="flex flex-col gap-1.5">
             <span className="flex flex-wrap items-center gap-2">
               <StatusBadge status={intake.status} />
+              <SentBackBadge sentBack={intake.sentBack} />
               <AiMark isAiCreated={intake.isAiCreated} performedBy={aiStampOf(intake.performedBy)} />
               {intake.usesAi === true && <ToneBadge tone="informative">Uses AI</ToneBadge>}
             </span>
@@ -122,10 +125,16 @@ export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string 
         ) : undefined}
       />
 
+      {/* Wave 5: a rejection sent the request back to its requester's draft, with who rejected it and why. */}
+      <SentBackAlert
+        sentBack={meaning === 'draft' ? intake.sentBack : null}
+        kind="intake-request"
+        actions={canEdit ? <TextLink href={hrefTo({ page: 'intake-edit', id: intake.intakeRequestId })}>Change the request</TextLink> : undefined}
+      />
       <div className="mb-4">
         <Progress
           label="Where the request is"
-          steps={intakeProgress(meaning, decision ? decision.status : null, decision?.outcome?.label ?? null)}
+          steps={intakeProgress(meaning, decision ? decision.status : null, decision?.outcome?.label ?? null, decision?.outcome?.key ?? null)}
         />
       </div>
       {who.status === 'done' && !who.me && <div className="mb-4"><RolesUnreadNote state={who} /></div>}
@@ -288,15 +297,15 @@ function DecisionPanel({ data }: { data: IntakeDetail }) {
   const held = useTool('get_decision', decision && decision.status.meaning === 'proposed' ? { decisionId: decision.decisionId } : null);
   const detailRow = decision ? data.decisions.find(d => d.decisionId === decision.decisionId) ?? null : null;
   const d = decision?.status.meaning;
+  // Wave 5: "Declined" only for an accepted decline; a rejection sent the request back to its requester's draft.
+  const words = decision && d ? intakeDecisionText(d, decision.outcome?.key ?? null, !!intake.sentBack) : null;
   const outcome = !decision ? null
-    : d === 'accepted'
-      ? (intake.businessApplicationId
-        ? <>Accepted{decision.outcome ? `: ${decision.outcome.label}` : ''}. Registered as <TextLink href={hrefTo({ page: 'app', id: intake.businessApplicationId })}>{intake.applicationName ?? 'the application'}</TextLink>; its owners show on Application 360.</>
-        : <>Accepted{decision.outcome ? `: ${decision.outcome.label}` : ''}. No application is registered from this request yet.</>)
-      : d === 'rejected' ? <>Declined. The reason is on the decision.</>
-        : d === 'withdrawn' ? <>Withdrawn with the request.</>
-          : d === 'superseded' ? <>Superseded by a later decision.</>
-            : null;
+    : words ? <>{words}</>
+      : d === 'accepted'
+        ? (intake.businessApplicationId
+          ? <>Accepted{decision.outcome ? `: ${decision.outcome.label}` : ''}. Registered as <TextLink href={hrefTo({ page: 'app', id: intake.businessApplicationId })}>{intake.applicationName ?? 'the application'}</TextLink>; its owners show on Application 360.</>
+          : <>Accepted{decision.outcome ? `: ${decision.outcome.label}` : ''}. No application is registered from this request yet.</>)
+        : null;
   return (
     <Panel title="Intake decision" subtitle="Whether to take the request on, under the decision rights in force." id="intake-decision">
       {decision ? (
@@ -339,15 +348,17 @@ function DecisionPanel({ data }: { data: IntakeDetail }) {
 }
 
 // The approval requests on this request's decisions that ask the signed-in person. The answer buttons stay in place
-// after an answer, hidden, so the sheet that sent it keeps the engine's answer in view.
+// after an answer, hidden, so the sheet that sent it keeps the engine's answer in view. A request the list no longer
+// has pending, answered elsewhere or settled by another answer, loses its buttons at once (askedState, logic.ts).
 function AskedOfMe({ intakeRequestId, recordNumber }: { intakeRequestId: string; recordNumber: string | null }) {
   const state = useTool('list_approvals', { view: 'mine', top: 100 });
   const [seen, setSeen] = useState<ApprovalItem[]>([]);
   const [answered, setAnswered] = useState<Record<string, 'approve' | 'reject'>>({});
   const data = dataOf(state);
+  const pendingOf = (items: ApprovalItem[]) => items.filter(i => i.subject.subjectKind === 'intake-request' && i.subject.subjectId === intakeRequestId && i.nextTool === 'answer_approval' && i.outcome.meaning === 'pending');
   useEffect(() => {
     if (!data) return;
-    const mine = data.items.filter(i => i.subject.subjectKind === 'intake-request' && i.subject.subjectId === intakeRequestId && i.nextTool === 'answer_approval' && i.outcome.meaning === 'pending');
+    const mine = pendingOf(data.items);
     setSeen(prev => {
       const ids = new Set(prev.map(p => p.approvalRecordId));
       const added = mine.filter(m => !ids.has(m.approvalRecordId));
@@ -355,27 +366,33 @@ function AskedOfMe({ intakeRequestId, recordNumber }: { intakeRequestId: string;
     });
   }, [data, intakeRequestId]);
   if (!seen.length) return null;
+  // Only a full first page can say a request is no longer pending: on a longer list it may sit on a later page.
+  const pendingNow = data && !data.skipToken ? new Set(pendingOf(data.items).map(m => m.approvalRecordId.toLowerCase())) : null;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-primary bg-info-soft px-3.5 py-3">
       <span className="text-sm font-semibold text-navy">{seen.length === 1 ? 'You are asked' : `You are asked ${seen.length} times`}</span>
       {seen.map(item => {
         const as = item.askedRole?.label ?? (item.askedOwnerRole ? `${item.askedOwnerRole.label} of the application` : null);
         const done = answered[item.approvalRecordId];
+        const where = askedState(item.approvalRecordId, !!done, pendingNow);
         return (
           <div key={item.approvalRecordId} className="flex flex-col gap-1.5">
             <span className="text-xs text-navy-2">
               {as ? `As ${as}. ` : ''}
               {item.isConsultation ? 'You are consulted: your answer is advice and never counts.' : 'The engine counts your answer under the approval rule.'}
-              {item.expiresOn ? ` Expires ${fmtDateTime(item.expiresOn)}.` : ''}
+              {item.expiresOn && where === 'waiting' ? ` Expires ${fmtDateTime(item.expiresOn)}.` : ''}
               {item.isOwnProposal ? ' You proposed this; the rules in force still let you answer.' : ''}
             </span>
             {done && <span className="text-sm font-medium text-navy">You answered: {done === 'approve' ? 'approved' : 'rejected'}.</span>}
-            <div className={done ? 'hidden' : undefined}>
+            {where === 'moved-on' && <span className="text-sm font-medium text-navy">It no longer waits for your answer. The decision above shows where it stands.</span>}
+            {/* Kept mounted while hidden, so a sheet still open keeps its answer in view. */}
+            <div className={where === 'waiting' ? undefined : 'hidden'}>
               <ApprovalAnswerButtons
                 approvalRecordId={item.approvalRecordId}
                 subject={`${recordNumber ? `${recordNumber}: ` : ''}${item.decision.statement}`}
                 isConsultation={item.isConsultation}
                 onAnswered={r => setAnswered(a => ({ ...a, [item.approvalRecordId]: r.answer }))}
+                rejectNote={rejectNoteText(rejectSendsBack('intake-request', item.decision.decisionType.key))}
               />
             </div>
           </div>

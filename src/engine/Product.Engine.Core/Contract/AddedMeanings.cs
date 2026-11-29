@@ -66,7 +66,7 @@ public enum ConditionKind
 }
 
 // Authorization fact source kind (document 25, OP-14 and section 16).
-// A client-built ITSM step (a workload principal) or a person's attestation on a confirmation card.
+// A client-built ITSM step (a workload principal) or a person's own attestation on the change page (D-38).
 public enum AuthorizationFactSourceKind
 {
     ItsmStep,
