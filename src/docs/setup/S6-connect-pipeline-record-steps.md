@@ -55,7 +55,7 @@ This guide gives each pipeline its own workload identity, the app role and the W
 
 ## Checks
 
-- The first record answers 201 with `created` true; a rerun of the same deployment answers 200 with `created` false and the same record. The same key with a different body answers 409, which shows a key that is not unique enough.
+- The first record answers 201 with `created` true; a rerun of the same deployment answers 200 with `created` false and the same record. The same key from the same pipeline with a different body answers 409, which shows a key that is not unique enough. A key that another caller's record holds is recorded as this pipeline's own (201), and nothing of the other record is returned.
 - The record endpoint's answer shows route `pipeline-step` and performed by actor kind `pipeline`, and `get_deployments` lists the record.
 - `check_role_bindings` lists each pipeline's grant with `assignmentFound` true, and reports no service principal that holds `Deployment.Record` without a current grant.
 - A pipeline identity with the app role but no grant is refused with 403 `not_authorized`, and nothing is written. So is a person's token, the approval runner's token and an agent identity's token.

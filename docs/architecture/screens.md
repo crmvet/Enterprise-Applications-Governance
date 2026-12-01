@@ -81,7 +81,7 @@ On a phone the order is owners, deployments, changes, documents, reviews, depend
 | Panel | Tool |
 |---|---|
 | Header, deployments, changes, dependencies, decisions, documents, reviews, components, delivery links | `get_application_card` |
-| Owners, owner gaps, Microsoft-listed owner differences, last owner check | `get_application_owners` |
+| Owners, owner gaps, and the owner comparison with Microsoft's list (its flag and date; only seeded data sets them in this build) | `get_application_owners` |
 | Labels | `get_configuration` |
 
 ## Dependency map

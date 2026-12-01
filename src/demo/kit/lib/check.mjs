@@ -4,6 +4,9 @@
 //   - personas: each persona signs in as itself (GET /api/me) on a configuration version in force;
 //   - freshness: no story approval request has expired (get_demo_freshness); one that expires within 48 hours is a
 //     warning that names "demo refresh";
+//   - estate day: the day the store reads as on, from the estate's anchor (seed/estate-dates.mjs). Never a failure: ok
+//     on a store that reads as on today, a warning on one made days before (S-01's overdue and stale counts then differ
+//     from the script, so it names the rebuild), on one made for a later demo day, and when the anchor cannot be read;
 //   - pending: each persona's open work, as My work and Approvals count it;
 //   - scenarios: each scenario of scenarios.json with its preconditions, ready or not, with what is missing.
 // --extra-binding <file>: the install's own bindings, the same file "demo sandbox rebuild" took (wave 5). Their groups
@@ -16,6 +19,7 @@ import { UsageError } from './args.mjs';
 import { Refused, at, connection, createClient, plain, readPersonas } from './client.mjs';
 import { SCENARIO_FILE, SEED } from './paths.mjs';
 import { count, table } from './print.mjs';
+import { ESTATE_ANCHOR, daysBetween, estateDayFromAnchor, isEstateAnchor, localDayOf } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 export function readScenarios(file = SCENARIO_FILE) {
   try {
@@ -292,6 +296,50 @@ async function freshnessCheck(client, persona) {
   }
 }
 
+// The persona the estate day is read as: the change manager, as the end-to-end suite reads it.
+export const ANCHOR_PERSONA = 'hugo';
+
+const days = n => count(n, 'day', 'days');
+const REBUILD = 'Make the store again for the demo: "demo local up" (a local run) or "demo sandbox rebuild" (a demo install), with --demo-day <the demo day> when it is made before that day.';
+
+// The day the store reads as on (wave 6): the estate's anchor, Invoice Matching 1.12.1 to Finance Prod, finished six
+// days before it. The seeded estate moves with the day the store is made, so a store made days before it is read reads
+// that many days old, and S-01's overdue and stale counts are then higher than the script's. Never a failure: an
+// older store still demos. now: for the tests.
+export async function estateDayCheck(client, now = new Date()) {
+  const today = localDayOf(now);
+  const anchorName = ESTATE_ANCHOR.applicationName + ' ' + ESTATE_ANCHOR.artifactVersion + ' to ' + ESTATE_ANCHOR.targetLabel;
+  let anchor = null;
+  let why = 'no such deployment record';
+  try {
+    anchor = (await client.all(ANCHOR_PERSONA, 'get_deployments', { latestOnly: false })).find(isEstateAnchor) ?? null;
+  } catch (e) {
+    why = e instanceof Refused ? e.message : plain(e.message);
+  }
+  const estateDay = estateDayFromAnchor(anchor?.finishedOn);
+  if (!estateDay) {
+    return {
+      ok: true, warn: true, estateDay: null, days: null, today,
+      detail: 'the store\'s estate day cannot be read, so S-01\'s overdue and stale counts may differ from the script',
+      lines: ['The estate\'s anchor, the deployment of ' + anchorName + ', was not found (' + (anchor ? 'its finishedOn is not a date' : why) + ').', REBUILD],
+    };
+  }
+  const age = daysBetween(estateDay, today);
+  if (age === 0) return { ok: true, estateDay, days: 0, today, detail: 'the store reads as on today, ' + today, lines: [] };
+  if (age > 0) {
+    return {
+      ok: true, warn: true, estateDay, days: age, today,
+      detail: 'the store reads as on ' + estateDay + ', ' + days(age) + ' before today: S-01\'s overdue and stale counts differ from the script',
+      lines: [REBUILD],
+    };
+  }
+  return {
+    ok: true, warn: true, estateDay, days: age, today,
+    detail: 'the store reads as on ' + estateDay + ', ' + days(-age) + ' after today: it was made for a later demo day',
+    lines: ['S-01\'s overdue and stale counts match the script on ' + estateDay + ', the day the store was made for.'],
+  };
+}
+
 // The story request an approval precondition stands on (QA, fix round 1): a list_approvals precondition that names a
 // decision by its statement matches the freshness items with that statement. An expired request fails the
 // precondition, so the scenario row says NO GO and names "demo refresh"; one that expires soon is a warning there.
@@ -309,7 +357,7 @@ export function storyRequestOf(pre, items) {
 // The command
 // ---------------------------------------------------------------------------------------------------------------
 
-export async function check(args, out, { env = process.env, fetchImpl, scenarioFile } = {}) {
+export async function check(args, out, { env = process.env, fetchImpl, scenarioFile, now = new Date() } = {}) {
   const c = connection(args, { env });
   const client = createClient({ ...c, ...(fetchImpl ? { fetchImpl } : {}) });
   const file = readScenarios(scenarioFile ?? args.text('--scenarios', SCENARIO_FILE));
@@ -340,6 +388,7 @@ export async function check(args, out, { env = process.env, fetchImpl, scenarioF
     const expected = file.personaCount ?? personas.length;
     result.checks.personaCount = { ok: personas.length === expected, detail: personas.length + ' personas in the persona file, ' + expected + ' expected' };
     result.checks.freshness = await freshnessCheck(client, admin);
+    result.checks.estateDay = await estateDayCheck(client, now);
     if (result.checks.personas.ok) {
       result.pending = await pendingCounts(client, personas);
       const read = reader(client);
@@ -381,10 +430,11 @@ function print(out, result, c) {
   const mark = x => (x === undefined ? 'not run' : x.ok ? (x.warn ? 'WARN' : 'ok') : 'FAIL');
   out.log('Demo check: ' + c.base.toString().replace(/\/$/, '') + ' (' + (c.mode === 'dev' ? 'local server, development identity' : 'demo install, persona switch') + ')');
   out.log('');
-  const names = { health: 'Health', config: 'Config', personaCount: 'Persona count', personas: 'Persona sign-in', freshness: 'Story requests' };
+  const names = { health: 'Health', config: 'Config', personaCount: 'Persona count', personas: 'Persona sign-in', freshness: 'Story requests', estateDay: 'Estate day' };
   out.log(table(['Check', 'Result', 'Detail'], Object.entries(names).map(([k, label]) => [label, mark(result.checks[k]), result.checks[k]?.detail ?? ''] ), { max: 140 }));
   for (const p of result.checks.personas?.problems ?? []) out.log('    ' + p);
   for (const l of result.checks.freshness?.lines ?? []) out.log('    ' + l);
+  for (const l of result.checks.estateDay?.lines ?? []) out.log('    Estate day: ' + l);
   if (result.installOwn) {
     const o = result.installOwn;
     out.log('\nThe install\'s own bindings (--extra-binding): ' + count(o.bindings, 'binding', 'bindings') + ' to ' + count(o.groups, 'group', 'groups') + ' the demo does not have'

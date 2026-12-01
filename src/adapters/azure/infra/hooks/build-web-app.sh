@@ -1,5 +1,7 @@
 #!/bin/sh
-# Pre-package hook (azd runs it before it packages the Functions project, inside "azd up" and "azd deploy").
+# Pre-package hook: azd runs it before it packages the Functions project, in "azd package" and the commands that
+# package, such as "azd up". A bare "azd deploy" does not run it (azure.yaml says why), so run this script yourself
+# before a bare "azd deploy", or the package carries whatever dist/app an earlier build left.
 #
 # Builds the product's web app from src/ui/harness: "npm ci --ignore-scripts" from the lock file (no package install
 # script runs, as in every other install of these packages), then "npm run build:app", which writes

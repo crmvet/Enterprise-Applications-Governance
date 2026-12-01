@@ -13,8 +13,10 @@ node tools/ci.mjs --no-scrub
 
 It runs every check in order, prints a summary, and ends with `CI: all checks passed.` or the number that failed; the
 exit code is 1 when any failed. `--skip <name,name>` skips checks by name, and `--configuration Debug` changes the
-build configuration. `--no-scrub` skips the one check whose script is not part of the source (a content scan the
-maintainers run outside the repository).
+build configuration. `--no-scrub` is for a published copy of `src/`, such as this repository: it skips the one check
+whose script is not part of the source (a content scan the maintainers run outside the repository), and the content
+check then runs as for a copy without the maintainers' source pointers file, so a file that carries that file's marker
+line fails it.
 
 | Check | What it does |
 |---|---|
@@ -30,12 +32,13 @@ maintainers run outside the repository).
 | `scrub` | The maintainers' content scan; skipped with `--no-scrub` |
 | `json` | Every JSON file parses, every schema compiles, mapped files and schema examples validate |
 | `model` | The logical model validates and its cross-checks hold |
-| `content` | The playbook and guidelines: citations, indexes, links, images, no internal markers |
+| `content` | The playbook and guidelines: citations, indexes, links, images, no internal markers; and its own tests (`node --test tools/test/content-check.test.mjs`) |
 | `ui` | The web app's packages: exact versions, registry sources, licenses, and `THIRD-PARTY.md` against its lock file |
+| `web` | The web app ([The web app checks](#the-web-app-checks)): `npm ci --ignore-scripts` in `ui/harness` when its install is missing or older than the lock file, then the four commands that section lists: `npm run lint`, `npm test`, `npm run build:app` and `npm run build`. All four run even when one fails, and the summary names the failures. No browser and no server. Blocked by `ui`; runs after `azure` |
 | `samples` | The pipeline record step samples and the change tool's step samples (`samples/itsm-steps`) against a local stub that validates every request. The change tool's bash sample runs where bash and curl are; its PowerShell sample runs where `pwsh` or Windows PowerShell is, and is reported as skipped elsewhere |
 | `kit` | The demo kit's own tests (`node --test demo/kit/test/kit.test.mjs`), offline, against a fake server on 127.0.0.1 |
 | `mcp-clients` | The second MCP client check ([its README](../tests/mcp-clients/README.md)): its packages by the `ui` check's rules (`check-packages.mjs --package tests/mcp-clients`), then the official MCP TypeScript SDK client against a local server the check starts itself on 127.0.0.1, over a fresh SQLite store seeded with the fictional demo estate. With the SDK's default protocol version and with 2025-06-18: the handshake, the tool list an AI client sees (no `answer_approval`, no `record_change_authorization`), `whoami`, a read, a draft stamped as an AI client's, a made-up approve tool refused, and a resource read, with every structured content validated against its output schema. Runs after `azure`, which builds the server |
-| `e2e` | The end-to-end suite without a browser: its packages by the `ui` check's rules (`check-packages.mjs --package tests/e2e`), its specs against the presenter scripts (`tests/e2e/tools/check-suite.mjs`: one test per step, same IDs, titles and order), the counts the scripts' proofs name (`tests/e2e/tools/check-scripts.mjs`: each one checked by its step's test), and every side sheet of the web app (`tests/e2e/tools/check-actions.mjs`: each sheet, keyed by its file and component, is performed by a step's test and listed in the catalog's table of side sheets; each write tool in `WRITE_TOOLS` has a sheet) |
+| `e2e` | The end-to-end suite without a browser: its packages by the `ui` check's rules (`check-packages.mjs --package tests/e2e`), its specs against the presenter scripts (`tests/e2e/tools/check-suite.mjs`: one test per step, same IDs, titles and order; no spec throws an error that says a state an earlier step makes is missing ("did not run on this store", "(the director submits it)"), where it calls `demo.missing()` instead; the draft-age words and the store-age reading checked offline), the counts the scripts' proofs name (`tests/e2e/tools/check-scripts.mjs`: each one checked by its step's test), and every side sheet of the web app (`tests/e2e/tools/check-actions.mjs`: each sheet, keyed by its file and component, is performed by a step's test and listed in the catalog's table of side sheets; each write tool in `WRITE_TOOLS` has a sheet) |
 | `docs` | `node tools/docs-gen.mjs --check`: the generated parts of these pages match the contracts, and every link in `docs/` resolves inside `src/` |
 | `generated` | Two runs of the model generators give the same bytes, and `model/generated/` matches a fresh run |
 
@@ -118,6 +121,16 @@ node run.mjs --base http://127.0.0.1:5080/app/ --reset "node ../../demo/kit/demo
 - **Read only:** `--read-only` (or `E2E_READ_ONLY=1`) skips every write and checks what each page shows before anyone
   acts. Both projects then share one store. Against a deployed Demo install the suite drives a Chrome the demo operator
   signed in to (`E2E_MODE=demo`, `E2E_CDP_PORT`, the operator's token in `PRODUCT_DEMO_TOKEN`), read only.
+- **The web app it plays:** before the first step the suite checks that the server serves the web app of this tree,
+  built from its current source (the entry script `/app/` names against this tree's `ui/harness/dist/app/index.html`,
+  and the kit's `webAppIsStale()`). When either fails, the run stops before the first step and says how to build it;
+  `E2E_WEB_BUILD=any` plays another build on purpose. `run.json` and `summary.json` record the check (`webApp`), and
+  `run.mjs` says beside the counts when the check was bypassed. A run the setup stopped closes with "played nothing"
+  or, when another project played, names the stopped one beside the projects played, with the problems again; it
+  exits 1, and `summary.json` lists the stop (`stoppedInSetup`).
+- **An older store:** the suite reads the store's age from the estate's anchor, as `demo check` does. On a store that
+  reads days old, S-01's overdue and stale counts are checked as a lower bound: a count below the script's fails, and
+  the exact count is listed as not checkable (`notCheckable` in `summary.json`), never failed.
 - **Claude Code's steps** call the MCP endpoint with the development identity (`priya`, and `config-admin` for S-10.6)
   on a local server. On a Demo install they are skipped and named in the summary.
 - **Pace:** the server counts a person's REST calls, the page's and the suite's alike, against its request limit
@@ -174,6 +187,7 @@ last: together they perform every side sheet the web app offers.
 
 `node src/demo/kit/demo.mjs check --base <url>` writes nothing and gives a go or no-go: health, `config.json`, every
 persona's sign-in, the story's approval requests (an expired one is a no-go; one that expires within 48 hours names
-`demo refresh`), each persona's pending work, and every scenario's preconditions from `demo/kit/scenarios.json`. It
+`demo refresh`), the estate day (a warning, never a no-go, when the store reads days old, naming how to make it
+again), each persona's pending work, and every scenario's preconditions from `demo/kit/scenarios.json`. It
 exits 1 when any scenario is not ready. `--scenario S-04` checks one, and `--track run-15` checks the scenarios a run or track plays, with the scenarios of its `before` steps. Its own tests run in the `kit` check above.
 [The demo kit README](../demo/kit/README.md) has the precondition language and every option.

@@ -531,7 +531,7 @@ The heart of D-10: every write, from any caller, passes through this rule set.
 | G-12 | A Role Group Binding must point to a principal of kind group (D-11) | `role.binding-not-group` |
 | G-13 | A Business Application's Tier, Stage, Tier Decision and Stage Decision change only as an effect of an accepted decision (engine-nested) | `register.decision-required` |
 | G-14 | A gate decision cannot be accepted while OP-07 says the gate is not ready | `gate.not-ready` |
-| G-15 | A reused idempotency key with a different payload from the same caller is refused (section 8; per caller since B25-26). A Deployment Record's key is the record's own column: a replay returns the first record, and only the record endpoint refuses a different body | `request.idempotency-key-reused` |
+| G-15 | A reused idempotency key with a different payload from the same caller is refused (section 8; per caller since B25-26). A Deployment Record's key is the record's own column, per caller too: the same caller's replay returns its first record, only the record endpoint refuses a different body from that caller, and a key another caller's record holds is written in this caller's own form | `request.idempotency-key-reused` |
 | G-16 | A Configuration Draft (C46) is created, edited, submitted or withdrawn only for a person who holds a role with Can Change Configuration (C29), directly or through an AI client acting for that person. A submitted draft is frozen; only the engine writes its outcome columns | `config.not-configuration-admin`, `config.draft-frozen` |
 | G-17 | A decision is accepted only by an accept-decision effect: after OP-03 says satisfied, or when OP-02 returns `engine-accept` for an entry of the locked list (working default, open design question 8; see 28-working-defaults.md). No caller sets an accepted status directly | `decision.accept-by-engine-only` |
 
@@ -866,7 +866,7 @@ Document 21 keeps the one table of every setting, with its default and owner (wo
 | Invalid input | Missing or malformed parameter, unknown key | Reason `input.*` | `InvalidPluginExecutionException` with HTTP 400 | 400 problem details |
 | Refused | OP-08 refuses a write, or the caller lacks the role for an operation | WritePlan allowed false | `InvalidPluginExecutionException` in PreValidation: HTTP 403 for role refusals, HTTP 400 for rule refusals | 403 or 422 problem details |
 | Not found | A referenced row does not exist | Reason `ref.not-found` | HTTP 404 | 404 problem details |
-| Conflict | A key the same caller reused with a different payload (a deployment record tool returns its first record instead; only the record endpoint refuses another body), a deployment key another caller's record holds; append-only violation by a race | Reason `request.*` or `audit.append-only` | HTTP 409 | 409 problem details |
+| Conflict | A key the same caller reused with a different payload (a deployment record tool returns its first record instead; only the record endpoint refuses another body from that caller); a deployment report whose own form of the key another caller's record already holds; append-only violation by a race | Reason `request.*` or `audit.append-only` | HTTP 409 | 409 problem details |
 | Unavailable | No valid snapshot in force; snapshot schema unknown; hash mismatch; a broken configuration at run time (a missing gate policy, an ambiguous rule group, no accountable holder). The engine never falls back to a built-in default (rule 10) | Reason `engine.unavailable`, `snapshot.*`, `gate-policy.missing`, `rule-group.ambiguous`, `decision-right.accountable` | HTTP 503 | 503 problem details |
 | Unexpected | A bug | Caught at the adapter edge, logged with the correlation ID | `InvalidPluginExecutionException` with a plain message, never a stack trace to users [L8] | 500 problem details |
 
@@ -885,7 +885,7 @@ Document 21 keeps the one table of every setting, with its default and owner (wo
 | Case | Design |
 |---|---|
 | Read operations | Naturally idempotent: pure functions over a fixed snapshot and fetched facts |
-| Record step (Deployment Record) | Upsert by Idempotency Key (glossary O14, pattern I-189). Dataverse: alternate key [S15]. Azure: unique constraint. A replay from the same caller returns the existing record with `created` false, whatever the payload: the engine does not compare it with the record. The record endpoint compares the body with the record under the key first and refuses a different body (409) before the engine runs, so it writes nothing. The same key from another caller is refused (409), and nothing of the record is returned (B25-26) |
+| Record step (Deployment Record) | Upsert by Idempotency Key (glossary O14, pattern I-189). Dataverse: alternate key [S15]. Azure: unique constraint. A replay from the same caller returns the existing record with `created` false, whatever the payload: the engine does not compare it with the record. The record endpoint compares the body with the record under the key first and refuses a different body (409) before the engine runs, so it writes nothing. A key another caller's record holds is written as this caller's own new record, under the caller's own form of the key ("caller|" and a SHA-256), and nothing of the other record is returned; the record endpoint asks the engine for the caller's own record under the key, so it compares a body only with that caller's record. No key may start with "caller|", "approval-moved|" or "due-state|" |
 | Other write operations through custom APIs or endpoints | An optional `idempotencyKey` parameter. The adapter writes an Audit Entry with a Request Key and a Request Hash (new terms) under a unique key in the same transaction. A replay from the same caller with the same hash returns the first result; the same caller's key with a different hash is refused with `request.idempotency-key-reused` (409). A key another caller used first is recorded under this caller's own form of it, so it never returns the other caller's result (B25-26, G-15 per caller) |
 | Concurrent duplicates | The unique key makes the second insert fail inside its transaction; the caller retries and receives the first result |
 | Generative pages | When a page call ends `indeterminate`, Learn says "don't automatically retry" because the server might have committed [L17]. With an idempotency key the page can retry safely; the product's page code always sends one for writes |
@@ -1660,12 +1660,14 @@ Nothing in the operations changed: these are the facts the runtime already gathe
 "Due-state refresh". Only the host builds it, in process; no token and no request maps to it. It resolves to the actor
 kind engine with no role. Every write it makes is engine-nested, so OP-08 judges each one under its own rules.
 
-**`EngineRuntime.RefreshDueStates`** (document 23, S2 and S1 step 9). One read call plans what is due
-today; then each item runs in a call of its own, so one item that fails is reported (`due-state.item-failed`, a warning)
-and the others commit; last, one Audit Entry for the run (operation `due-state-refresh-run`) when it changed something
-or a person ran it. Only the engine's own caller, or a person holding the platform admin role, runs it
-(`due-state.refresh-not-allowed`). A dry run runs every item and commits nothing. At most 500 items a run by default
-(`more` says the rest wait; a rerun picks them up).
+**`EngineRuntime.RefreshDueStates`** (document 23, S2 and S1 step 9). One read call plans what is due today; then each
+item runs in a call of its own, so one item that fails is reported (`due-state.item-failed`, a warning) and the others
+commit. An item whose write meets a store conflict (a key another row holds, or a row another write changed first) is
+reported the same way with `due-state.item-conflict`, in fixed words that name no key, and the run goes on. Last, one
+Audit Entry for the run (operation `due-state-refresh-run`) when it changed something, a person ran it, or any item
+failed (its `failedItems` then name each by entity, row ID and reason code). Only the engine's own caller, or a person
+holding the platform admin role, runs it (`due-state.refresh-not-allowed`). A dry run runs every item and commits
+nothing. At most 500 items a run by default (`more` says the rest wait; a rerun picks them up).
 
 - **Approvals.** A decision with a pending Approval Record past its Expires On, or one no longer proposed that still holds
   one, gets the approval refresh (as `RefreshApprovals`: expired, cancelled, the restarts), and each record it expires
@@ -2336,6 +2338,9 @@ the reason.
   conflict. Nothing finds or moves such a row. Reason: there is no release and no
   migration yet, so no store outside this build's own test and demo stores was written before the rule, and a demo
   store is made again from its seed. The first release's upgrade path is where a check for such rows would go.
+  (Recorded as not applicable before a release by B25-27, 2026-11-30: the daily refresh now fails only the item that
+  meets such a row, with `due-state.item-conflict`, and goes on; the request paths keep the gap until the first
+  release's upgrade path checks for such rows.)
 - **Residual, accepted: a Deployment Record's key stays global.** The key is the record's own unique column (O14
   Idempotency Key), not an Audit Entry key, so it has no per-caller form. An AI client whose person may record a
   deployment (the shipped Tool Policy: maker, application owner or change manager, as reported) can send a
@@ -2343,6 +2348,8 @@ the reason.
   then gets 409 and fails soft, with a warning in the run log. Nothing of the first record is returned to the other
   caller, so the rule that a key answers only its own caller still holds. Reason: a per-caller form needs a new column
   and a migration, and the record step's design already fails soft; the samples' READMEs say the keys can be guessed.
+  (Closed by B25-27, 2026-11-30: a deployment key is per caller, and a key another caller's record holds is written
+  in this caller's own form in the same column, with no migration.)
 
 **Fix round 4 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
 reason.
@@ -2354,7 +2361,9 @@ reason.
   reason code and the opening words stay. Reason: the refusal promised a move ("The engine asks someone who can answer
   it."), and `MoveUnanswerableRequests` never moves a consent and leaves a request nobody else can answer where it is
   (`approval.no-one-else-to-ask`). Tests: `OwnerLeaveApprovalTests.ThePersonWhoCannotActIsRefusedOnTheirOwnRequest`
-  and `OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove` check both texts.
+  and `OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove` check both texts. (Amended by B25-27,
+  2026-11-30: the second text now reads "If nobody else who was asked can answer it, the engine asks someone who can.
+  If there is nobody, the request stays open.")
 - **The summary table, section 8 and G-15 say the per-caller rule.** "How are retries safe?" names the keyed writes
   (`clientRequestId`, the three tools with a required `idempotencyKey`, and `run_due_state_refresh` with none), the
   record step's row says that another caller's key is a conflict, and the other writes' row and G-15 say "from the same
@@ -2380,3 +2389,180 @@ reason.
   STATUS said the engine asks again only when nobody else the request asked can answer, and never for a consent; that
   is the move's rule (`MoveUnanswerableRequests`), not the recompute's
   (`ApprovalRunnerTests.AnOwnerRoleAnswerRelayedFromALeaverNeverCounts`).
+
+### B25-27 Wave 6: deployment keys per caller, one item's store conflict, the leaver's words and an unstamped final decision (built 2026-11-30, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. This note closes B25-26's residual "a Deployment Record's
+key stays global" and records its other residual, an older store's rows under an engine key, as not applicable before
+a release. The tools' side is document 24, B24-27; the model, document 22, B22-18; the configuration, document 21,
+B21-13; the security side, document 26, B26-24. The words of the fix rounds of wave 6 (2026-12-01) are in the parts
+they changed.
+
+**Deployment keys per caller** (section 8's record step row, G-15).
+
+- **The rule.** A deployment report's key now works as an Audit Entry key has since fix round 3 of wave 5: the
+  caller's own record under the key is replayed, and a key another caller's record holds no longer blocks.
+  `RecordDeploymentIn` (the record step, which the MCP tools reach through `ComposedRecordDeployment`) checks the
+  workload grant first (`RequireDeploymentRecorder`), then refuses a reserved form (below), then reads, in the same one
+  round as the application, the target and the artifact, the record under the key as sent and the record under the
+  caller's own form (`CallerKey`: `caller|` and the SHA-256 of the actor kind, the principal in lower case and the
+  key). `OwnDeploymentRecord` decides: the caller's own record under the key as sent is replayed (created false), as
+  before; else the caller's own record under the caller's form is replayed; else a caller's form that another caller
+  holds is a conflict (`request.idempotency-key-reused`, in the words of `RequireSameCaller`, through the shared
+  `KeyHeldByAnotherCaller`); else the record is written under the key as sent when no record holds it, and under the
+  caller's own form otherwise. Nothing of the other caller's record is returned. Reason: an AI client whose person may
+  record a deployment (the shipped Tool Policy: maker, application owner or change manager) could send a pipeline's
+  guessable key first; the pipeline's report then got 409 and failed soft, and the AI client's record, with any body it
+  chose, stood in its place, which could keep a flagged deployment (outside the window, missing approval) out of the
+  evidence.
+- **The same column, no migration.** The caller's own form goes in O14 Idempotency Key itself, and only when another
+  caller's record holds the key as sent (document 22, B22-18). It is 71 characters, which the model column (200), the
+  Azure SQL column (400, binary collation, filtered unique index) and the SQLite promoted column (400) all hold, so the
+  schema version stays 10 and every existing record, fixture, sample and replay keeps its key as sent. A race between
+  two callers on one key ends in the unique index conflict, and `Run`'s one retry then sees the other record and
+  writes this caller's own form. Rejected: a composite unique key, because O14 is an append-only ledger and the
+  business key would change in three bindings for no gain.
+- **The record endpoint asks the engine.** A new public read, `EngineRuntime.OwnDeploymentRecordId(caller,
+  idempotencyKey)`, runs as a read with the same grant check, the reserved-form refusal, the two key reads and
+  `OwnDeploymentRecord`, and answers allowed with the caller's own record ID, or none. The record endpoint uses it
+  instead of reading the key from the store, so it never computes the caller's form itself (the actor kind comes from
+  the workload grants) and compares a body (`SameRun`) only with the caller's own record (document 26, B26-24).
+- **Duplicates, accepted.** One principal that sends the same key from two entries (a person and their AI client are
+  two callers under G-15), or a workload whose actor kind changes between a report and its retry because a grant was
+  added, now gets two records where a 409 used to stop the second. O14 is append only, so a duplicate stays. No shipped
+  sender does either, and the pipeline samples' README says to send each deployment from one identity.
+- **Not changed.** A table write of a `deployment-record` (`EngineRuntime.Write`) still takes an Idempotency Key as
+  given. No caller reaches it: the MCP tools and the record endpoint go through the record step, and a guard there
+  would also refuse the record step's own write of the caller's form.
+- **Tests.** `FullWriteTests.AKeyAnotherCallerRecordedIsNeverReplayedAndNeverBlocks` (its last part now records the AI
+  client's report under the pipeline's key as the AI client's own, and both retries replay their own records);
+  `DeploymentKeyTests.AnAiClientThatTakesAPipelinesKeyFirstDoesNotStopItsReport` (the pipeline's report outside the
+  change window is still recorded, with its flag), `DeploymentKeyTests.ADeploymentKeyInAnEngineFormIsRefused`,
+  `DeploymentKeyTests.TheOwnRecordReadFindsOnlyTheCallersRecord` and
+  `DeploymentKeyTests.ACallersOwnFormHeldByAnotherCallerIsAConflict`. The record endpoint's tests are in B26-24 and the
+  tools' in B24-27.
+
+**The reserved forms, for every key** (section 8; this amends B25-26's "The engine's own keys are reserved too").
+
+- **Deployment keys too.** One helper, `RefuseReservedKey(key, keyField)`, moved out of `OwnPriorRequest`, refuses a
+  key that starts with `caller|`, `approval-moved|` or `due-state|` (`input.malformed`, the reference naming the input
+  field, nothing written) on every path: a keyed write, an engine API call, a composed call, a deployment report and
+  `OwnDeploymentRecordId`. Reason: B25-26 left deployment keys out because they lived in a column of their own; once a
+  deployment key can take a caller's own form, no caller may send that form, nor the engine's.
+- **Every reading of the key is checked** (fix rounds 1 to 5 of wave 6). The check (`ReservedFormAtStart`) refuses a key
+  when any of its readings starts with a reserved form. The key is read code point by code point: a printable ASCII
+  character (U+0020 to U+007E) reads as itself, A to Z in lower case; an ASCII control character reads as nothing; a
+  code point outside ASCII reads either as nothing or as the printable ASCII of its own compatibility decomposition (a
+  full-width letter as its plain form, an accented letter as its base letter, a mathematical bold C as `c`), and a lone
+  surrogate, or a code point the runtime cannot normalize, as nothing. So a key of `c`, a mathematical bold C and
+  `aller|` is refused (the bold C read as nothing), while `ccaller|` is not (both `c` are ASCII). The walk keeps, for
+  each form, the lengths of it that some reading spells so far, so it takes one step per code point with no
+  backtracking, and stops once no reading can still spell a form. The key is still stored and compared as sent. Reason:
+  a caller's own form is a hash of public inputs, and on a store whose key comparison ignores case or accents (a
+  Dataverse alternate key does), a key that differs from another caller's own form only in case, in marks or in code
+  points the store gives no weight would be the same key, so a caller could take another caller's own form first. Which
+  code points a store gives no weight depends on its collation (by Microsoft's documentation, a version 80 SQL Server
+  collation does not compare supplementary characters, such as an emoji or the bold C), so every code point outside
+  ASCII may read as nothing, and the check needs no table of weights and no Unicode categories. A runtime whose Unicode
+  data does not decompose a code point yet reads it as nothing only, so a runtime with newer Unicode data refuses every
+  key that one refuses. The cost: a key that reads as a reserved form only once some of its code points outside ASCII
+  are read as nothing is refused too. Rejected: refusing every key outside printable ASCII, which could refuse keys that
+  senders use today. Test: `DeploymentKeyTests.AReservedFormInAnotherCaseOrWithMarksIsRefused` (upper and title case,
+  combining and precomposed marks, full width, a soft hyphen, a zero-width space, a byte order mark, a control
+  character, emoji, a letter outside ASCII, a mathematical bold C and a subscript a, and mixed full-width and accented
+  letters, each refused on a deployment report, a keyed write and an engine API call; a key with the form only after
+  printable ASCII, such as `run-caller|` or `ccaller|`, or with another ASCII letter in its place, such as `kaller|`, is
+  recorded).
+- **Residual, latent.** The check reads a code point by the runtime's decomposition, not by a store's weights, so a
+  store whose collation weighs a code point as letters its decomposition does not give could still read a key as a
+  reserved form. Today's stores compare keys by code point; a binding to a store that compares keys ignoring case or
+  accents (such as a Dataverse alternate key) must revisit this check.
+- **Left for a later round.** On a keyed write and an engine API call, a key with a lone surrogate throws in
+  `CallerKey`'s UTF-8 hash before the check, instead of answering invalid input. The product's JSON readers refuse a
+  lone surrogate, so no call reaches it.
+
+**One item's store conflict in the daily refresh fails that item alone** (`EngineRuntime.RefreshDueStates`, B25-18).
+
+- **The catch.** `ProcessDueItems` catches a store conflict (`StoreConflictException`, which `Run` throws only after
+  its own one retry) around each item. The item is reported failed with a new warning, `due-state.item-conflict`, in
+  fixed words that name no key: "Another write to a row this item writes came first, or another row holds a key it
+  writes, so it was not written. The rest of the run went on." The run's reasons get the existing
+  `due-state.item-failed` warning, and the run goes on. Reason: a caller's row under an engine key (B25-26's first
+  residual), or a concurrent writer that beat one item twice, threw out of the whole run and skipped every item after
+  it, and since the same item is planned every day, the refresh stopped for good. That broke the refresh's own rule
+  that one item that fails is reported and the others still commit. The store's own conflict message names the key,
+  so it never reaches the answer. Fix round 1 of wave 6 made the words name both causes.
+- **The run's Audit Entry** (`due-state-refresh-run`) is also written when any item failed, on the timer too, and then
+  holds `failedItems`: the entity, row ID and reason code of each, never a message. The member is absent when nothing
+  failed, so every other run writes the same entry as before. A stuck item adds one such entry a day.
+- **A proposed warning in the outcome category,** as its sibling `due-state.item-failed` is. Reason: the runtime maps
+  a refusal whose code is in the conflict category to 409, which a warning on an allowed run never needs, and a code
+  this document did not name is marked proposed in the catalog.
+- **Not changed:** `EngineRuntime.Run`'s request path. A second conflict on a person's or a workload's call still
+  reaches the host's catch-all (500 `upstream_unavailable`, with the correlation ID). Reason: the approval runner gives
+  a request back and retries on a 5xx but never on a 409, so a 409 would drop a real answer, and a new outcome word
+  would change the fixed error contract for a state no store reaches today.
+- **Tests.** `DueStateRefreshTests.AnItemWhoseWriteMeetsAKeyAnotherRowHoldsFailsAloneAndTheRunGoesOn` and
+  `DueStateRefreshTests.AnOlderStoresRowUnderAMoveKeyFailsOnlyThatDecisionsItem`; on the SQLite store,
+  `HostFollowUpTests.TheTimerRunFinishesWhenOneItemMeetsAStoreConflict`, where the row store's unique key error reaches
+  the same catch and another due item still commits.
+
+**An older store's rows under an engine key: not applicable before a release** (B25-26's first residual). The request
+paths (`record_owner_leave`, `run_owner_check` and the runner's claim refresh) keep the gap: there, a caller's row
+under an engine key still fails the call with the conflict. Reason: no store written before fix round 3 of wave 5
+exists outside this build's own test and demo stores; demo stores are made again from their seed, and test stores
+start empty. The check belongs to the first release's upgrade path: a dry run of `upgrade-configuration` that lists,
+by ID, the Audit Entries whose Request Key starts with `approval-moved|` or `due-state|` and whose Actor Kind is not
+engine.
+
+**The leaver's words** (step 4a of the answer check; document 23, P08).
+
+- **Step 4a.** On any by-name or owner role request that is not a consent: "You can no longer answer this request: a
+  leave or account change is on record for you. If nobody else who was asked can answer it, the engine asks someone who
+  can. If there is nobody, the request stays open." On a consent (a proposed owner's, or the rule
+  `intake-business-owner-consent`): "You can no longer answer this request: a leave or account change is on record for
+  you. A consent is never asked of anyone else, so it stays open." The reason code (`approval.answer-cannot-act`) and
+  the opening sentence stay, because the decision page's title, the application owner guide, a presenter step and three
+  tests key on them. Reason: "When nobody else it asked can answer it" read as garbled, and "Nothing is recorded." was
+  unclear: on the Approvals list nobody has tried to answer, and a refused write by a person with a product role is
+  itself recorded. "If there is nobody, the request stays open." keeps fix round 4's correction, that a request moves
+  only when someone else can answer it. "Who was asked" follows Asked Principals Json, which the engine writes when it
+  opens the request.
+- **The other three answer refusals** (a caller who is not a person, a by-name request for someone else, a role the
+  person does not hold now) say "The answer is not recorded." where they said "Nothing is recorded", and the first adds
+  "and the request keeps waiting for a person". Reason: the same words with the same flaw.
+- **The move's own reasons** (fix round 1 of wave 6): "Nobody who was asked can answer this request, and nobody else
+  can either, so it stays open. Propose a successor." (`approval.no-one-else-to-ask`) and "Nobody who was asked can
+  answer this request any more, so the engine canceled it and asked someone who can." (`approval-moved`). The record
+  ID stays in the reason's reference. Reason: they had the same garbled "Nobody ... it asked" form as the step 4a
+  refusal and named a raw record ID, and the web app shows a write's warnings to the person.
+- **Tests.** `OwnerLeaveApprovalTests.ThePersonWhoCannotActIsRefusedOnTheirOwnRequest` and
+  `OwnerLeaveApprovalTests.AConsentAndAProductRoleRequestNeverMove` assert both step 4a texts whole. The fixture
+  `approval-answer/owner-role-holder-who-cannot-act-refused` describes the new words; its outcome is unchanged.
+  `list_approvals` returns the words as `cannotAnswer.message` (document 24, B24-27).
+
+**An unstamped final decision is judged under version 1** (the stamped snapshot; document 21, B21-13).
+
+- **The rule.** `StampedSnapshot` reads the version through a new public helper,
+  `EngineRuntime.JudgedVersion(decision)`: the decision's stamp when it has one; version 1
+  (`UnstampedFinalDecisionVersion`) for a decision without one whose status meaning is final (accepted, rejected,
+  superseded or withdrawn); otherwise none, which means the version in force (a proposed decision without a stamp, or a
+  row with no known status meaning, as before). Every caller of `StampedSnapshot` passes a decision, so the rule reaches
+  them all: the approval status and the required approvals, their composed forms, the proposal right, the recompute
+  after an answer, the approvals request, the owner leave move, the deployment check, and `DataDecisionFacts` (the
+  classification rank and governing rule an accepted data use or copy mapping was judged under, which decides whether it
+  must be decided again).
+- **Reason.** The demo seed now leaves its history from before its fictional install day without a stamp (document
+  21, B21-13), 13 accepted data use decisions among it. Judged under the version in force, they would be judged under
+  a version 2 that tightens a domain's classification and never be flagged for a new decision; judged under version 1,
+  their answers stay what they were. Version 1 holds the earliest rules every store knows (every bootstrap writes it),
+  and the engine stamps every decision it creates, so in a real install the rule reaches only seeded or imported
+  history. Rejected: keeping version 1 on the seeded data use decisions, because a decision made before the install
+  would then read "Checked under version 1".
+- **One rule for the explanation.** `JudgedVersion` is public so that `explain_rules` names the version the engine
+  judged a decision under from the same rule (document 24, B24-27). Not changed: the activation effect still passes a
+  configuration change decision's own stamp, which the engine always writes.
+- **Tests.** `UnstampedDecisionTests.AnUnstampedAcceptedDataUseIsJudgedUnderVersion1`,
+  `UnstampedDecisionTests.AnUnstampedOpenDecisionStaysOnTheVersionInForce` (the behavior before, pinned) and
+  `UnstampedDecisionTests.EveryFinalStatusWithoutAStampIsJudgedUnderVersion1`. No other engine, tool, host or store test
+  needed a change.

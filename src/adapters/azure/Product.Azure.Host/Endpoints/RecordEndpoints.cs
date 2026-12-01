@@ -28,8 +28,11 @@ namespace Product.Azure.Host;
 /// <c>Deployment.Record</c> app role, the same contract as the MCP tools <c>record_deployment</c> and
 /// <c>record_deployment_correction</c>, and the same envelope back. The engine records the run as the pipeline's workload
 /// identity (actor kind pipeline, route pipeline-step) when it holds a current Workload Grant for the deployment
-/// recorder role, and sets the route, the flags and the gate level itself. A retry with the same idempotency key returns
-/// the first record (200); the same key with a different body is a conflict (409).
+/// recorder role, and sets the route, the flags and the gate level itself. Idempotency keys are per caller: a retry from
+/// the same caller with the same key returns that caller's first record (200); the same key from that caller with a
+/// different body is a conflict (409); and a key another caller's record holds is recorded as this caller's own new
+/// record (201), and nothing of the other record is returned. A key that starts with <c>caller|</c>,
+/// <c>approval-moved|</c> or <c>due-state|</c> is refused (400), because the engine keeps those forms for itself.
 /// <para>
 /// The same endpoint takes the change tool's step for a change in linked mode (<c>POST /api/change-authorizations</c>,
 /// operation record-change-authorization): an app-only token with the <c>ChangeAuthorization.Record</c> app role, the
@@ -269,14 +272,26 @@ public static class RecordEndpoints
         }
 
         DeploymentReport report = built.Report!;
-        StoredRow? earlier = records.Query(RowQuery.For("deployment-record").Where("idempotencyKey", key)).FirstOrDefault();
-        if (earlier != null && !SameRun(earlier, report, records, snapshot))
+
+        // The caller's own record under the key, as the engine's record step finds it (keys per caller, document 25,
+        // B25-27): the route never computes the caller's form of the key, because the actor kind comes from the workload
+        // grants, and it never reads another caller's record. A key in a form the engine keeps for itself is refused here
+        // (400), as is a workload without the deployment recorder grant (403).
+        CallerIdentity identity = services.GetRequiredService<CallerFacts>().Identity(caller);
+        RuntimeOutcome own = runtime.OwnDeploymentRecordId(identity, key);
+        if (!own.Succeeded)
         {
-            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Conflict, "The idempotency key " + key + " was recorded before with a different body. Send a new key for a new run; a retry sends the same body."), contracts, now, snapshot?.VersionNumber).ConfigureAwait(false);
+            await HttpJson.WriteFailure(context, ProductErrorMap.Map(own, contracts, aiCaller: false), contracts, now, own.ConfigurationVersion ?? snapshot?.VersionNumber).ConfigureAwait(false);
             return;
         }
 
-        CallerIdentity identity = services.GetRequiredService<CallerFacts>().Identity(caller);
+        StoredRow? earlier = own.RowId == null ? null : records.Get("deployment-record", own.RowId);
+        if (earlier != null && !SameRun(earlier, report, records, snapshot))
+        {
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Conflict, "This caller recorded the idempotency key " + key + " before with a different body. Send a new key for a new run; a retry sends the same body."), contracts, now, snapshot?.VersionNumber).ConfigureAwait(false);
+            return;
+        }
+
         RuntimeOutcome outcome = runtime.RecordDeployment(identity, report);
         if (!outcome.Succeeded)
         {
@@ -415,7 +430,8 @@ public static class RecordEndpoints
         return new ReportBuild(report, null);
     }
 
-    // True when an earlier record with the same idempotency key reports the same run, so the call is a retry.
+    // True when the caller's own earlier record under the same idempotency key reports the same run, so the call is a
+    // retry. Another caller's record is never compared: the engine's read gives only this caller's own.
     private static bool SameRun(StoredRow earlier, DeploymentReport report, IRecordReader records, CompiledSnapshot? snapshot)
     {
         if (!Same(earlier.Text("businessApplication"), report.ApplicationId))

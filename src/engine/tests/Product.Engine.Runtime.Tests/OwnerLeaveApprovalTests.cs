@@ -78,10 +78,15 @@ public sealed class OwnerLeaveApprovalTests
 
         Assert.Equal("refused", answer.Outcome);
         Assert.True(answer.HasReason(ReasonCodes.ApprovalAnswerCannotAct), answer.ToString());
-        // The words say what P08 step 3 does, and promise no move: the request moves only when nobody else it asked can
-        // answer it and someone else can.
+        // The words say what P08 step 3 does, and promise no move: the request moves only when nobody else who was asked
+        // can answer it and someone else can, and if there is nobody, it stays open. They make no claim about what is
+        // recorded, because a refused write can itself be on record.
         string words = answer.Reasons.Single(r => r.Code == ReasonCodes.ApprovalAnswerCannotAct).Message;
-        Assert.Contains("When nobody else it asked can answer it, the engine asks someone who can, if there is someone.", words, StringComparison.Ordinal);
+        Assert.Equal(
+            "You can no longer answer this request: a leave or account change is on record for you. If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the request stays open.",
+            words);
+        Assert.DoesNotContain("Nothing is recorded", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("it asked", words, StringComparison.Ordinal);
         Assert.DoesNotContain("consent", words, StringComparison.Ordinal);
         Assert.Equal("pending", Harness.Text(h.Row("approval-record", record), "outcomeMeaning"));
         Assert.Equal("proposed", Harness.Text(h.Row("decision", decision), "statusMeaning"));
@@ -204,8 +209,11 @@ public sealed class OwnerLeaveApprovalTests
         RuntimeOutcome answer = h.Runtime.AnswerApproval(Harness.PersonOf(Harness.Person3), new ApprovalAnswerCommand(consent, approve: true));
         Assert.Equal("refused", answer.Outcome);
         string words = answer.Reasons.Single(r => r.Code == ReasonCodes.ApprovalAnswerCannotAct).Message;
-        Assert.Contains("A consent is never asked of anyone else, so it stays open.", words, StringComparison.Ordinal);
+        Assert.Equal(
+            "You can no longer answer this request: a leave or account change is on record for you. A consent is never asked of anyone else, so it stays open.",
+            words);
         Assert.DoesNotContain("the engine asks someone", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing is recorded", words, StringComparison.Ordinal);
         Assert.Equal("pending", Harness.Text(h.Row("approval-record", consent), "outcomeMeaning"));
     }
 

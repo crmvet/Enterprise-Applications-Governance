@@ -130,7 +130,10 @@ internal static partial class ToolHandlers
         }
         if (decisionId != null)
         {
-            stamped = (int)(s.Rows.Get("decision", decisionId)?.Number("configurationSetVersion") ?? stamped);
+            // The version the engine judged the decision under, by the engine's own rule: its stamp, else version 1 for a
+            // final decision without one (seeded or imported history), else the version in force.
+            StoredRow? decisionRow = s.Rows.Get("decision", decisionId);
+            stamped = (int)((decisionRow == null ? null : EngineRuntime.JudgedVersion(decisionRow)) ?? stamped);
             if (Want("approvals"))
             {
                 results.Add(Aspect("approvals", "OP-02", s.Call.RequiredApprovals(decisionId)));

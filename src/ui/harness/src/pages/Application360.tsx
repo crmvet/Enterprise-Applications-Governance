@@ -35,6 +35,7 @@ import {
   TAB_PATTERN,
   changeStamp,
   deploymentExtras,
+  ownerComparisonText,
   portfolioPathOf,
   tabHref,
   tabOf,
@@ -512,6 +513,8 @@ function GapProposeSheet({ ownerRoleKey, missing, label }: { ownerRoleKey: strin
 
 function OwnersList({ owners, ownerRoles, applicationName, webApp }: { owners: ApplicationOwners; ownerRoles: Labels; applicationName: string | null; webApp: boolean }) {
   const host = useHost();
+  // The owner comparison's flag and date, named as the comparison, never as the owner check (wave 6).
+  const comparison = ownerComparisonText(owners);
   return (
     <>
       <RowList label="Owner assignments">
@@ -560,13 +563,13 @@ function OwnersList({ owners, ownerRoles, applicationName, webApp }: { owners: A
           />
         ))}
       </RowList>
-      {owners.microsoftOwnerDiffers && (
+      {comparison.differs && (
         <div className="flex items-start gap-x-2 rounded-lg bg-secondary px-3 py-2.5 text-xs leading-5 text-navy-2">
           <Info className="mt-px size-4 shrink-0 text-brand-dark" aria-hidden />
-          <span>The owner Microsoft lists for a component differs from this register. The product never copies that owner; check it at the next owner check.</span>
+          <span>{comparison.differs}</span>
         </div>
       )}
-      <Muted>Owner check last ran {fmtDate(owners.ownerCheckedOn, 'never')}.</Muted>
+      <Muted>{comparison.compared}</Muted>
     </>
   );
 }

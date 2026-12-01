@@ -39,7 +39,7 @@
           }
         },
         "deploymentRecordId": {
-          "description": "The new record. Null only when validateOnly was true and the key is new.",
+          "description": "The new record. Null only when validateOnly was true and this caller has no record under the key.",
           "anyOf": [
             {
               "$ref": "../common.schema.json#/$defs/id",

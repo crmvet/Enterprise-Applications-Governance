@@ -33,7 +33,7 @@ command that passes a Linux path, such as `--folder /root/eag-demo-local`.
 Open `http://127.0.0.1:5080/app/`, choose a persona on the development sign-in page and choose "Continue as this
 persona". The page lists the seventeen demo personas by the names and roles of the persona file, such as "Mateo Brandt,
 PMO"; the test harness logins show only with `?all=1` in the address. The account menu (the name at the top right) switches persona later; the Demo guide (`/app/demo-guide`)
-switches it with each link.
+names the persona each scenario acts as and links to the pages it uses.
 
 ## A demo install
 

@@ -1,7 +1,7 @@
 // S-20 Requester: a request from the web app, with no AI (src/docs/demo/scenarios/S-20-requester.md). S-20.6 and
 // S-20.7 play a rejection that sends the request back: Owen rejects Lena's other request, and she revises it and
 // submits it again. S-22.11 withdraws it later.
-import { appId, hasApp, intakeByTitle } from '../lib/api';
+import { appId, day, daysBetween, hasApp, intakeByTitle, localDayOf, savedWords } from '../lib/api';
 import { scenario, shows, type Demo } from '../lib/demo';
 import { FIRST_AID, STATEMENT, waitingFor } from '../lib/story';
 
@@ -30,9 +30,18 @@ scenario('S-20', 'Requester: a request from the web app, with no AI', step => {
     await demo.see('Suggested Tier 2');
     const draft = await intakeByTitle('lena', FIRST_AID, 'mine');
     if (draft?.status?.meaning === 'draft') {
-      // The director saved it when the store was made. A run that crosses midnight after that reads "1 day ago", which
+      // The director saved it when it ran, so its age is the days from the local day of its own stamp to today, as the
+      // page counts them, not the store's estate day. A run that crosses midnight after the read sees one day more, which
       // is right too, so the proof never depends on the hour (fix round 3 of wave 5).
-      await demo.see(new RegExp(`${FIRST_AID}.{0,300}Draft\\. Last saved (today|1 day ago)\\.`), { what: `"${FIRST_AID}" is a draft, last saved today (or 1 day ago after midnight)` });
+      const stamped = draft.performedBy?.stampedOn;
+      if (stamped && !Number.isNaN(Date.parse(stamped))) {
+        const n = Math.max(0, daysBetween(localDayOf(new Date(stamped)), day(0)));
+        const words = [savedWords(n), savedWords(n + 1)];
+        await demo.see(new RegExp(`${FIRST_AID}.{0,300}Draft\\. Last saved (${words.join('|')})\\.`), { what: `"${FIRST_AID}" is a draft, last saved ${words[0]} (or ${words[1]} after midnight)` });
+      } else {
+        await demo.see(new RegExp(`${FIRST_AID}.{0,300}Draft\\.`), { what: `"${FIRST_AID}" is a draft` });
+        demo.notCheckable(`"${FIRST_AID}" reads "Last saved today"`, 'the draft has no saved stamp on this store');
+      }
       await demo.see('Continue');
     }
   });

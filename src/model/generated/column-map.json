@@ -7,7 +7,7 @@
     "model": "model/logical-model.json",
     "modelVersion": "0.1.0",
     "modelDate": "2026-11-24",
-    "modelSha256": "40df9f09fae9908d55514975c9e544b6d22310e19945a57beba362ab8ce33e2e",
+    "modelSha256": "8c3c287854428816e7314dd767a931948b36e9f3c62ba2e1f1fdedb70cb094e8",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "purpose": "Maps every logical entity and column name of the model to its Dataverse schema name and its Azure SQL name. The engine core uses logical names only; adapters use this map (document 25, sections 3.2 and 11.1)",

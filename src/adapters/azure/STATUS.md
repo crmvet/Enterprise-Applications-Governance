@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-11-28.
+As of 2026-12-01.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -13,6 +13,45 @@ migration from empty, 240 of 264 cases passed, none failed, 24 skipped; [sql/REA
 install exists.
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-11-30, wave 6: deployment keys per caller, the daily refresh goes on past a store conflict, and the demo seed
+publishes version 1 on the estate's install day.** No route, table, column or migration was added: the schema version
+stays 10.
+
+- The record endpoint asks the engine for the caller's own Deployment Record under the key
+  (`EngineRuntime.OwnDeploymentRecordId`) and no longer reads the store by the key itself, so it never computes the
+  caller's form of a key and never reads another caller's record. A retry from the same caller with the same body
+  returns that caller's first record (200). The same key from that caller with another body is still the route's
+  409, compared only with that caller's own record. A key another caller's record holds is recorded as this caller's
+  own new record (201) under the caller's own form of the key (`caller|` and a SHA-256, 71 characters, which the
+  column holds), and nothing of the other record is returned. A key that starts with `caller|`, `approval-moved|` or
+  `due-state|` is refused on both deployment routes as `validation` with `error.field` `idempotencyKey` (400), and a
+  workload without the deployment recorder grant is refused by the same read (403), as before. The route makes one
+  more read per request (`RecordEndpointTests.AKeyAnotherCallerHoldsIsRecordedAsThePipelinesOwn`,
+  `RecordEndpointTests.AKeyInAnEngineFormIs400`).
+- A second record is now possible where the 409 used to stop it: the same key sent by two callers (a person and
+  their AI client are two callers), or by one workload whose actor kind changes between a report and its retry
+  because a grant was added, gives two records, and a deployment record is never removed. No shipped sender does
+  either, and the pipeline step samples' README says to send each deployment from one identity.
+- The daily refresh reports an item whose write meets a key another row holds as failed
+  (`due-state.item-conflict`, in words that name no key), and the rest of the run goes on; the run's Audit Entry then
+  names the failed items by entity, row ID and code. On the SQLite store the row store's unique key refusal reaches
+  that catch as the in-memory store's does: the timer run finishes, still opens the other review that is due, and the
+  next run reports the same one failure (`HostFollowUpTests.TheTimerRunFinishesWhenOneItemMeetsAStoreConflict`). A
+  second conflict on a request path still answers 500 with the correlation ID, as before. The words name both causes
+  the store's conflict covers: a key another row holds, or a row another write changed first.
+- The demo seed (`ProductSeeding.SeedDemo`) reads the rows file's top-level `installedOn` and publishes version 1 at
+  that moment; without it, at the seed moment as before. The validation facts and the seed bundle's Staged On keep the
+  seed moment, and a value that is not a date and time seeds nothing. Every path that seeds the demo estate gets the
+  same day: the seed command (local up, the sandbox rebuild, the second MCP client check, the accessibility scripts)
+  and the host tests that seed `demo-estate.json`. A real install's bootstrap does not read it
+  (`ServerCommandTests.TheSeedCommandPublishesVersion1AtTheRowsFilesInstalledOn`,
+  `ServerCommandTests.SeedDemoPublishesVersion1AtInstalledOnAndStagesItsBundleAtTheSeedMoment`).
+- The seeded approval history of the demo estate is read through the engine on the SQLite store: each seeded approval
+  record names a rule its decision requires under version 1, with the same role, owner role and consultation flag; a
+  person's answer comes from the person asked or a holder of the role, after the request; and an answer counts only
+  when it came in time. `get_decision` then returns those records with their rule, approver and whether each counted
+  (`DemoPersonaTests.TheSeededApprovalHistoryNamesTheRulesItsDecisionsRequire`).
 
 **2026-11-27, wave 5: a rejection sends the work back, and an approval request moves when nobody it asked can still
 act; a consent and a product role request never move.** Neither needs a route, a store or a SQL change: the engine
@@ -132,11 +171,12 @@ column or migration was added: the schema version stays 10.
 - A recorded idempotency key answers only the caller that recorded it: the same principal and actor kind, or for a
   Deployment Record the same Performed By stamps, and nobody else gets anything from the first call. A key another
   caller holds is recorded under the caller's own form of it (`caller|` and a SHA-256), so a change authorization
-  report goes ahead as the step's own; a deployment report under a key another caller's record holds is refused with
-  `request.idempotency-key-reused`, a conflict, and the record endpoint's 409 says so. The engine and MCP tests cover
-  it (document 25, B25-26); no host test sends a key as a second caller. A key that starts with `caller|`,
-  `approval-moved|` or `due-state|` is refused as malformed input, because the engine keeps those forms for its own
-  keys: the engine tests cover it, and no host test sends one.
+  report goes ahead as the step's own. On this date a deployment report under a key another caller's record holds was
+  still refused as a conflict; since wave 6 (2026-11-30, above) it is recorded as that caller's own, as every other
+  key is. The engine and MCP tests cover it (document 25, B25-26 and B25-27), and since wave 6 a host test sends a
+  deployment key as a second caller. A key that starts with `caller|`, `approval-moved|` or `due-state|` is refused as
+  malformed input, because the engine keeps those forms for its own keys: the engine tests cover it, and since wave 6
+  a host test sends one to both deployment routes.
 - `step_up_required` names both calls that ask for it, an approval answer and an attestation.
 
 **2026-11-28, wave 5 fix round 4: the approval outcome route reads keys per caller.** No route, table, column or
@@ -147,10 +187,11 @@ migration was added: the schema version stays 10.
   actor kind. An entry another caller wrote under the same key is theirs, so another responder's answer with the same
   outcome to a record that holds its final outcome is still the route's 409, and nothing is recorded
   (`ApprovalRunnerTests.AnotherCallersEntryUnderTheRunnersKeyIsNoReplayForASecondResponder`, with that entry seeded).
-  That is the one host test with another caller's entry under a key; the engine and MCP tests cover the rest.
+  On this date that was the one host test with another caller's entry under a key; the engine and MCP tests cover the
+  rest. Wave 6 adds a person's entry under an engine key in the daily refresh's host test (2026-11-30, above).
 - A key that starts with `caller|`, `approval-moved|` or `due-state|` is refused as `validation` with `error.field`
   naming the input field that carried it, `clientRequestId` or `idempotencyKey`, never the key's value (engine and MCP
-  tests; no host test sends one).
+  tests; since wave 6 also the host test `RecordEndpointTests.AKeyInAnEngineFormIs400`).
 - The `seed` command's pages say what it does: it runs in Development, or in the environment named `Demo` for a demo
   install, and nowhere else.
 
@@ -263,29 +304,29 @@ version stays 7. Seeded change authorizations, recorded as accepted with no appr
 
 ### Build
 
-`Product.Azure.sln` builds with 0 warnings and 0 errors. A clean first build of the Functions project may show the
-known AZFW0108 notice (its extensions project is restored during the build); the next build shows none. The Bicep
-template in `infra/` compiles with `az bicep build` with no warnings and no sign-in (checked before the demo persona switch added the `demoPersonas` parameter on 2026-11-24; that change has not been compiled, because no Azure command was run for it). The web app builds with
-`npm run build:app` in `../../ui/harness`, its type and package check is clean (`npm run lint`), and its 556 unit
-tests pass (`npm test`; run of 2026-11-28).
+`Product.Azure.sln` builds with 0 warnings and 0 errors. A clean first build of the Functions project may show the known
+AZFW0108 notice (its extensions project is restored during the build); the next build shows none. The Bicep template in
+`infra/` compiles with `az bicep build` with no warnings and no sign-in (checked before the demo persona switch added
+the `demoPersonas` parameter on 2026-11-24; that change has not been compiled, because no Azure command was run for it).
+The web app builds with `npm run build:app` in `../../ui/harness`, its type and package check is clean (`npm run lint`),
+and its 564 unit tests pass (`npm test`; run of 2026-12-01).
 
 ### Tests
 
 | Project | Total | Passed | Skipped | Failed |
 |---|---|---|---|---|
-| `tests/Product.Azure.Tests` | 289 | 288 | 1 | 0 |
-| `tests/Product.Azure.Stores.Tests` | 264 | 175 | 89 | 0 |
-
-The counts of the two Azure projects are from the run of 2026-11-28 in WSL, on the wave 5 tree, and the
-[test report of that day](../../../docs/build-log/test-report-2026-11-28.md) gives them with every other suite. The one
-skipped host test is the read speed timing (`ReadSpeedTests`), which runs only with `PRODUCT_TIME_READS=1`. The 89
-skipped store tests are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` names an empty test
-database, and the cases only the row stores support (row versions, store keys, a second create of one ID), which the
-in-memory store skips. With a new, empty Azure SQL database named, the same 264 cases gave 240 passed, none failed and
-24 skipped (the test report's section 5, and [sql/README.md](sql/README.md)). The engine and MCP core suites are part
-of the solution too; the `test` check of `tools/ci.mjs` runs them. The run of 2026-11-28 (in WSL, so net10.0 only; the
-net48 targets run on Windows): 1,450 engine and MCP tests (engine 1,044, MCP 406), all passing. The engine command
-line runs the 984 fixtures and the 14 replay records, all passing.
+| `tests/Product.Azure.Tests` | 295 | 294 | 1 | 0 |
+| `tests/Product.Azure.Stores.Tests` | 270 | 178 | 92 | 0 |
+The counts of the two Azure projects are from the run of 2026-12-01 in WSL, on the wave 6 tree. The one skipped host
+test is the read speed timing (`ReadSpeedTests`), which runs only with `PRODUCT_TIME_READS=1`. Of the 92 skipped store
+tests, 66 are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` names an empty test database; 23 are the
+cases only the row stores support (such as row versions, store keys and a second create of one ID), which the in-memory
+store skips; and 3 are the opt-in measurement cases, which run only when `PRODUCT_MEASURE_SQLSERVER` names a database of
+their own ([sql/README.md](sql/README.md), Measurements). With a new, empty Azure SQL database named, the 264 cases of
+the wave 5 tree gave 240 passed, none failed and 24 skipped on 2026-11-28 ([sql/README.md](sql/README.md)). The engine
+and MCP core suites are part of the solution too; the `test` check of `tools/ci.mjs` runs them. The run of 2026-12-01
+(in WSL, so net10.0 only; the net48 targets run on Windows): 1,466 engine and MCP tests (engine 1,054, MCP 412), all
+passing. The engine command line runs the 984 fixtures and the 14 replay records, all passing.
 
 One host test, `DirectoryOptionsTests.LiveReadsWithoutTheManagedIdentityClientIdFailStartupOutsideDevelopment`, once
 failed in a full run with "Cannot access a disposed object", the in-memory test server's report that its service
@@ -573,7 +614,8 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
   persona switch on. Still to do for a real install: a run of the `bootstrap` and `upgrade-configuration` commands
   against a real install's database (both are built and tested on the SQLite store), a measure of the row-level
   security cost and of the error numbers a failover returns to the transient retries (the store tests passed in one
-  counted run against a new Azure SQL database, with no failover), and a check
+  counted run against a new Azure SQL database, with no failover; the measure cases are built and skip until their
+  variables are set, as [sql/README.md](sql/README.md) says under "Measurements"), and a check
   that the real Functions worker behaves as the tests' request delegate does. Also not built: the engine endpoints
   other than the approval outcome and the runner's routes, the separate approval writer database principal, ledger
   digest storage and the private data tier option.

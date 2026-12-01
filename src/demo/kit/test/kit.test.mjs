@@ -3,21 +3,21 @@
 // Run from src/: node --test demo/kit/test/kit.test.mjs (tools/ci.mjs runs it as its "kit" check).
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { UsageError, parseArgs } from '../lib/args.mjs';
-import { check, dayFrom, evaluate, matchesWhere, meets, readExtraBinding, readScenarios, resolveInput, storyRequestOf } from '../lib/check.mjs';
+import { ANCHOR_PERSONA, check, dayFrom, evaluate, matchesWhere, meets, readExtraBinding, readScenarios, resolveInput, storyRequestOf } from '../lib/check.mjs';
 import { plain, readPersonas } from '../lib/client.mjs';
-import { local, mirrorRules, serverArgs, snapshotOf, wslArgs } from '../lib/local.mjs';
+import { local, mirrorRules, sameWebBuild, serverArgs, snapshotOf, webAppIsStale, webEntry, wslArgs } from '../lib/local.mjs';
 import { SRC, toWslPath } from '../lib/paths.mjs';
 import { play, playPlan } from '../lib/play.mjs';
 import { refresh } from '../lib/refresh.mjs';
 import { AUTHORIZATION_STATES, CHANGE_AUTHORIZATION_PATH, CHANGE_TOOL_IDENTITY, changeNumber, decisionNumber, engineTime } from '../lib/rehearse.mjs';
-import { STEPS, buildFiles, parseEnvValues, redact, sandbox, shownPath } from '../lib/sandbox.mjs';
+import { STEPS, buildFiles, commandLine, parseEnvValues, plan, redact, sandbox, shownLines, shownPath } from '../lib/sandbox.mjs';
 import { estateMove, estateMoveText, writeMovedSeed } from '../lib/estate.mjs';
-import { ESTATE_DAY, estateShiftDays, moveDate, moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { ESTATE_ANCHOR, ESTATE_DAY, INSTALL_DAYS_BEFORE, daysBetween, estateDayFromAnchor, estateShiftDays, isEstateAnchor, localDayOf, moveDate, moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 function capture() {
   const lines = [];
@@ -171,7 +171,20 @@ test('a {"$day": n} input is the day n days from today (UTC), inside lists and l
 
 const PERSONAS = readPersonas();
 
+// The estate's anchor as get_deployments answers it, for a store that reads as on estateDay: Invoice Matching 1.12.1 to
+// Finance Prod finished six days before it. A correction of it and another deployment are listed too.
+function anchorReply(estateDay) {
+  const record = (version, finished, extra = {}) => ({ applicationName: 'Invoice Matching', artifactName: 'invoice-matching', artifactVersion: version, targetLabel: 'Finance Prod', finishedOn: finished, correctsRecordId: null, ...extra });
+  return { ok: true, data: { items: [
+    record('1.12.0', moveDate(estateDay, -14) + 'T16:05:00Z'),
+    record('1.12.1', moveDate(estateDay, -2) + 'T09:00:00Z', { correctsRecordId: '00000000-0000-4000-8000-000000004599' }),
+    record('1.12.1', moveDate(estateDay, -6) + 'T12:10:00.0000000Z'),
+  ], counts: {}, totalCount: 3 } };
+}
+
+// Every check() test's server answers the anchor of a store made today, so its GO line has no Estate day warning.
 function fakeServer(handlers) {
+  handlers = { get_deployments: () => anchorReply(localDayOf()), ...handlers };
   const calls = [];
   const server = createServer((req, res) => {
     let body = '';
@@ -292,6 +305,66 @@ test('demo check: a scenario that stands on an expired story request is NO GO, a
   assert.equal(storyRequestOf(pre, []), null);
 });
 
+// ---- the estate day (wave 6): the day the store reads as on, read from the estate's anchor ----
+
+test('demo check: Estate day is ok on a store made today, WARN with the rebuild hint on an older one, WARN when the anchor cannot be read', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-check-'));
+  const scenarioFile = join(dir, 'scenarios.json');
+  writeFileSync(scenarioFile, JSON.stringify({ description: 'test', personaCount: PERSONAS.length, scenarios: [{ id: 'S-01', title: 'x', personas: ['kai'], useCases: [], screens: [], preconditions: [{ label: 'always', pending: 'kai', field: 'queue', expect: { min: 0 } }] }] }));
+  const now = new Date(2026, 11, 3, 23, 30); // 23:30 on 3 Dec 2026, on the machine's own calendar
+  const today = '2026-12-03';
+  let answer = () => anchorReply(today);
+  const { server, calls, base } = await fakeServer({ get_demo_freshness: () => fresh, get_deployments: () => answer() });
+  const run = async (json = false) => {
+    const c = capture();
+    const code = await check(parseArgs(['check', '--base', base, ...(json ? ['--json'] : [])]), c.out, { scenarioFile, now });
+    return { code, text: c.text(), result: json ? JSON.parse(c.text()) : null };
+  };
+  try {
+    // A store made today: finishedOn today minus 6.
+    let r = await run();
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Estate day\s+ok\s+the store reads as on today, 2026-12-03/);
+    assert.match(r.text, /GO: every check passed/);
+    const read = calls.filter(x => x.tool === 'get_deployments');
+    assert.ok(read.length >= 1 && read.every(x => x.who === ANCHOR_PERSONA && x.input.latestOnly === false), 'read as the change manager, the whole history');
+
+    // A store made three days before: finishedOn today minus 9. Still GO: an older store demos.
+    answer = () => anchorReply(moveDate(today, -3));
+    r = await run();
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Estate day\s+WARN\s+the store reads as on 2026-11-30, 3 days before today: S-01's overdue and stale counts differ from the script/);
+    assert.match(r.text, /Estate day: Make the store again for the demo: "demo local up" \(a local run\) or "demo sandbox rebuild" \(a demo install\), with --demo-day <the demo day> when it is made before that day\./);
+    assert.match(r.text, /GO, with a warning: every check passed \(see WARN above\)/);
+    const older = (await run(true)).result.checks.estateDay;
+    assert.deepEqual([older.ok, older.warn, older.estateDay, older.days, older.today], [true, true, '2026-11-30', 3, today]);
+
+    // A store made for a later demo day reads ahead of today.
+    answer = () => anchorReply(moveDate(today, 2));
+    r = await run();
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Estate day\s+WARN\s+the store reads as on 2026-12-05, 2 days after today: it was made for a later demo day/);
+    assert.match(r.text, /Estate day: S-01's overdue and stale counts match the script on 2026-12-05, the day the store was made for\./);
+
+    // No anchor, and a refused read: WARN, never FAIL.
+    answer = () => ({ ok: true, data: { items: [], counts: {}, totalCount: 0 } });
+    r = await run();
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Estate day\s+WARN\s+the store's estate day cannot be read, so S-01's overdue and stale counts may differ from the script/);
+    assert.match(r.text, /Estate day: The estate's anchor, the deployment of Invoice Matching 1\.12\.1 to Finance Prod, was not found \(no such deployment record\)\./);
+    assert.match(r.text, /Estate day: Make the store again for the demo/);
+    answer = () => ({ ok: false, status: 403, error: { code: 'forbidden', message: 'Not allowed.' } });
+    r = await run();
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Estate day\s+WARN/);
+    assert.match(r.text, /was not found \(get_deployments: forbidden \(403\)\. Not allowed\.\)/);
+    assert.equal((await run(true)).result.checks.estateDay.estateDay, null);
+  } finally {
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---- the install's own bindings (wave 5): the --extra-binding file of the sandbox rebuild ----
 
 // A fictional extra binding: three groups the demo binding does not have, one role group binding that reuses a demo
@@ -409,6 +482,27 @@ test('a date or a date and time moves by whole days; nothing else changes', () =
   assert.throws(() => estateShiftDays('2026-13-01'));
 });
 
+test('a store\'s age: the days between two days across a month end and a year end, and the estate day from the anchor', () => {
+  assert.equal(daysBetween('2026-11-28', '2026-12-03'), 5, 'across a month end');
+  assert.equal(daysBetween('2026-12-30', '2027-01-02'), 3, 'across a year end');
+  assert.equal(daysBetween('2027-01-02', '2026-12-30'), -3, 'negative when the second day is earlier');
+  assert.equal(daysBetween('2028-02-28', '2028-03-01'), 2, 'a leap day counts');
+  assert.equal(daysBetween(ESTATE_DAY, ESTATE_DAY), 0);
+  assert.throws(() => daysBetween('2026-02-30', '2026-03-01'), /calendar day/);
+  assert.throws(() => daysBetween('2026-11-28T00:00Z', '2026-11-29'), /Not a day/);
+  // The date part of finishedOn is taken as written, plus six days; the engine's seven-digit fraction too.
+  assert.equal(estateDayFromAnchor('2026-11-22T12:10:00Z'), ESTATE_DAY);
+  assert.equal(estateDayFromAnchor('2026-12-26T23:59:00.0000000Z'), '2027-01-01');
+  assert.equal(estateDayFromAnchor('2026-11-22'), ESTATE_DAY);
+  for (const no of [null, undefined, '', 'yesterday', '2026-02-30T10:00Z', 42]) assert.equal(estateDayFromAnchor(no), null, String(no));
+  assert.equal(ESTATE_ANCHOR.daysBeforeEstateDay, 6);
+  const anchor = { applicationName: 'Invoice Matching', artifactVersion: '1.12.1', targetLabel: 'Finance Prod', correctsRecordId: null };
+  assert.ok(isEstateAnchor(anchor));
+  assert.ok(!isEstateAnchor({ ...anchor, correctsRecordId: '00000000-0000-4000-8000-000000004599' }), 'a correction is not the anchor');
+  assert.ok(!isEstateAnchor({ ...anchor, artifactVersion: '1.12.0' }));
+  assert.ok(!isEstateAnchor(null));
+});
+
 test('local up and sandbox rebuild take the demo day, today by default, or keep the dates with --fixed-dates', () => {
   const now = new Date(2026, 11, 22, 23, 30); // 23:30 on 22 Dec 2026, on the machine's own calendar
   assert.deepEqual(estateMove(parseArgs(['local', 'up']), now), { day: '2026-12-22', days: 24, fixed: false });
@@ -435,6 +529,11 @@ test('a store made on any day reads as on the estate day: the moved seed keeps e
     const deployment = moved.find(r => r.entity === 'deployment-record' && r.columns.artifactVersion === artifact.id);
     assert.equal(ageOn(deployment.columns.finishedOn, demoDay), -6, demoDay + ': invoice-matching 1.12.1');
     assert.ok(deployment.columns.isMissingApproval && deployment.columns.isAiOnlyCodeApproval);
+    // The store's age (wave 6): the anchor's finishedOn tells the day the store reads as on.
+    assert.equal(estateDayFromAnchor(deployment.columns.finishedOn), demoDay, demoDay + ': the estate day read from the anchor');
+    const target = moved.find(r => r.id === deployment.columns.deploymentTarget);
+    const app = moved.find(r => r.id === deployment.columns.businessApplication);
+    assert.ok(isEstateAnchor({ applicationName: app.columns.name, artifactVersion: artifact.columns.version, targetLabel: target.columns.labelAsSeen, correctsRecordId: null }), demoDay + ': the anchor as get_deployments names it');
     // S-14: the done access check of Identity Directory Sync came due again five days before the demo day.
     const next = moved.filter(r => r.entity === 'review' && r.columns.nextDueOn).map(r => r.columns.nextDueOn);
     assert.deepEqual(next.map(d => ageOn(d, demoDay)), [-5], demoDay + ': the next access check');
@@ -465,6 +564,212 @@ test('the moved seed is written to the work folder; with no move the kit seeds t
     assert.deepEqual(world.slice(0, -1), rows, 'the demo rows move as local up moves them');
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- the install day, the measure history and the change tool's row (the seed of wave 6) ----
+
+const BALANCED = join(SRC, 'config', 'presets', 'balanced');
+const presetRows = name => JSON.parse(readFileSync(join(BALANCED, name + '.json'), 'utf8')).rows;
+const estateFile = () => JSON.parse(readFileSync(join(SEED_DIR, 'demo-estate.json'), 'utf8'));
+const demoBinding = () => JSON.parse(readFileSync(join(SEED_DIR, 'demo-binding.patch.json'), 'utf8'));
+// The estate as written, and moved to two other demo days as local up and sandbox rebuild move it.
+const DEMO_DAYS = [ESTATE_DAY, '2026-12-22', '2027-03-01'];
+const estateOn = day => moveDates(estateFile(), estateShiftDays(day));
+const PRIYA_ID = '00000000-0000-4000-8000-000000000211';
+// The day a row of the evidence pack's seven entities is dated by when it is final or a fact; null while in flight.
+const FINAL_DAY = {
+  decision: c => (['accepted', 'rejected'].includes(c.statusMeaning) ? c.decidedOn : null),
+  'approval-record': c => c.respondedOn ?? null,
+  'deployment-record': c => c.finishedOn,
+  'change-request': c => (['completed', 'rejected', 'withdrawn'].includes(c.statusMeaning) ? c.createdOn : null),
+  review: c => (['done', 'cancelled'].includes(c.statusMeaning) ? c.doneOn ?? null : null),
+  'document-link': c => c.lastUpdatedOn ?? null,
+  'delivery-link': c => c.linkedOn,
+};
+const beforeDay = (value, installedOn) => (value.length === 10 ? value < installedOn.slice(0, 10) : Date.parse(value) < Date.parse(installedOn));
+// The day an AI draft was drafted, as get_measures and get_ai_activity read it with no audit entry.
+const draftedDay = c => c.createdOn ?? c.engineCheckedOn;
+
+test('installedOn is 119 days before the estate day and moves with it, and the configuration review falls after the estate day', () => {
+  assert.equal(INSTALL_DAYS_BEFORE, 119);
+  assert.equal(estateFile().installedOn, '2026-08-01T09:00:00Z', 'as written, and so with --fixed-dates');
+  const reviewDays = presetRows('setting').find(s => s.key === 'configuration-review-days').value;
+  for (const day of DEMO_DAYS) {
+    const { installedOn } = estateOn(day);
+    assert.match(installedOn, /^\d{4}-\d{2}-\d{2}T09:00:00Z$/, day);
+    assert.equal(daysBetween(installedOn.slice(0, 10), day), INSTALL_DAYS_BEFORE, day + ': the install day');
+    // Version 1 is published at installedOn, so the next configuration review is installedOn plus Balanced's days.
+    const review = moveDate(installedOn.slice(0, 10), reviewDays);
+    assert.ok(daysBetween(day, review) > 30, day + ': the configuration review on ' + review + ' is more than 30 days ahead');
+  }
+  // local up's moved copy and the sandbox's files step keep it 119 days before the demo day.
+  const dir = mkdtempSync(join(tmpdir(), 'kit-install-'));
+  try {
+    const files = { rows: join(SEED_DIR, 'demo-estate.json'), binding: join(SEED_DIR, 'demo-binding.patch.json') };
+    const out = writeMovedSeed(dir, { day: '2026-12-05', days: 7, fixed: false }, files);
+    assert.equal(JSON.parse(readFileSync(out.rows, 'utf8')).installedOn, '2026-08-08T09:00:00Z');
+    const write = { binding: join(dir, 'b.json'), rows: join(dir, 'r.json') };
+    buildFiles({ ...files, extraBinding: null, extraRows: null, days: 7 }, write);
+    assert.equal(JSON.parse(readFileSync(write.rows, 'utf8')).installedOn, '2026-08-08T09:00:00Z');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('every final or fact row the evidence pack shows is stamped from installedOn on and unstamped before it, every open row keeps version 1, and Invoice Matching keeps the stamps S-15.3 names', () => {
+  for (const day of DEMO_DAYS) {
+    const { installedOn, rows } = estateOn(day);
+    let unstamped = 0;
+    for (const r of rows) {
+      const dated = FINAL_DAY[r.entity]?.(r.columns);
+      if (dated) {
+        const before = beforeDay(dated, installedOn);
+        assert.equal(r.columns.configurationSetVersion, before ? undefined : 1, day + ': ' + r.entity + ' ' + r.id + ' dated ' + dated);
+        if (before) unstamped++;
+      } else {
+        assert.equal(r.columns.configurationSetVersion, 1, day + ': ' + r.entity + ' ' + r.id + ' is open or undated and keeps version 1');
+      }
+    }
+    assert.ok(unstamped >= 30, day + ': about forty rows are history from before the install: ' + unstamped);
+    const decision = n => rows.find(r => r.entity === 'decision' && r.columns.recordNumber === n);
+    // The accepted data-use decisions before the install are judged under version 1 by the engine, and read unstamped.
+    const dataUses = rows.filter(r => r.entity === 'decision' && r.columns.decisionType === 'data-use' && r.columns.statusMeaning === 'accepted' && !r.columns.configurationSetVersion);
+    assert.equal(dataUses.length, 13, day + ': DEC-0160, DEC-0191 to DEC-0193 and DEC-0195 to DEC-0203');
+    assert.equal(decision('DEC-0194').columns.configurationSetVersion, 1, day + ': decided after the install');
+    // S-15.3: Invoice Matching's deployments of 14 and 22 November, DEC-0129 and its two answers, and CHG-0203 keep
+    // their stamp; its 2025 decisions read "No version stamp (seeded data)".
+    const im = rows.find(r => r.entity === 'business-application' && r.columns.name === 'Invoice Matching').id;
+    const deployments = rows.filter(r => r.entity === 'deployment-record' && r.columns.businessApplication === im);
+    assert.equal(deployments.length, 2);
+    for (const r of deployments) assert.equal(r.columns.configurationSetVersion, 1, day + ': ' + r.columns.finishedOn);
+    const dec129 = decision('DEC-0129');
+    assert.equal(dec129.columns.configurationSetVersion, 1);
+    const answers = rows.filter(r => r.entity === 'approval-record' && r.columns.decision === dec129.id);
+    assert.equal(answers.length, 2);
+    for (const r of answers) assert.equal(r.columns.configurationSetVersion, 1);
+    assert.equal(rows.find(r => r.entity === 'change-request' && r.columns.recordNumber === 'CHG-0203').columns.configurationSetVersion, 1);
+    for (const n of ['DEC-0111', 'DEC-0196']) assert.equal(decision(n).columns.configurationSetVersion, undefined, day + ': ' + n);
+  }
+});
+
+test('the measure history: AI drafts a person took forward and answered approvals, all after the install, as the Balanced rules ask them', () => {
+  const rules = new Map(presetRows('approval-rule').map(r => [r.key, r]));
+  for (const day of DEMO_DAYS) {
+    const { installedOn, rows } = estateOn(day);
+    const byId = new Map(rows.map(r => [r.id, r]));
+    const drafts = rows.filter(r => r.columns.isAiCreated);
+    assert.equal(drafts.length, 6, day + ': six seeded AI drafts');
+    for (const { entity, id, columns: c } of drafts) {
+      assert.equal(entity, 'decision', id);
+      assert.equal(c.statusMeaning, 'accepted', c.recordNumber);
+      assert.equal(c.draftedByClientApp, 'Claude Code', c.recordNumber);
+      assert.equal(c.performedByActorKind, 'person', c.recordNumber + ' is taken forward by a person');
+      assert.equal(c.performedByPrincipal, c.draftedForPrincipal, c.recordNumber + ' is taken forward by the person it was drafted for');
+      assert.notEqual(c.draftedForPrincipal, PRIYA_ID, c.recordNumber + ' is not drafted for Priya Castell');
+      assert.equal(byId.get(c.subjectApplication)?.columns.usesAi, true, c.recordNumber + ' is on an application that uses AI');
+      assert.ok(draftedDay(c) >= installedOn && draftedDay(c) <= c.decidedOn, c.recordNumber + ' is drafted after the install and before it was decided');
+    }
+    const records = rows.filter(r => r.entity === 'approval-record');
+    assert.ok(records.length >= 8, day + ': ' + records.length + ' approval records');
+    for (const { id, columns: a } of records) {
+      const d = byId.get(a.decision).columns;
+      const rule = rules.get(a.approvalRule);
+      assert.ok(rule, id + ' names the Balanced rule ' + a.approvalRule);
+      assert.equal(rule.decisionTypeKey, d.decisionType, id + ': the rule is for its decision\'s type');
+      assert.equal(a.isConsultation, Boolean(rule.isConsultation), id);
+      if (a.outcomeMeaning === 'approved' || a.outcomeMeaning === 'rejected') {
+        assert.equal(a.approverActorMeaning, 'person', id + ' is a person\'s answer');
+        assert.equal(a.approverPrincipalKind, 'user', id);
+      }
+      assert.ok(a.requestedOn >= installedOn, id + ' is asked after the install');
+      if (d.isAiCreated) assert.ok(a.requestedOn >= draftedDay(d), id + ' is asked on or after its decision was drafted');
+      assert.ok(a.requestedOn < a.respondedOn, id + ' is asked before it is answered');
+      assert.ok(a.respondedOn <= d.decidedOn, id + ' is answered on or before its decision was decided');
+      // Expires On is what the engine writes: Requested On plus the rule's Timeout Days, and none without one.
+      assert.equal(a.expiresOn, rule.timeoutDays ? moveDate(a.requestedOn, rule.timeoutDays) : undefined, id + ' expires as its rule says');
+      // An answer given at or after Expires On is kept and never counts (OP-03).
+      const late = a.expiresOn !== undefined && a.respondedOn >= a.expiresOn;
+      assert.equal(a.countsTowardRequirement, a.outcomeMeaning === 'approved' && !late, id + ' counts as OP-03 counts it');
+    }
+  }
+});
+
+test('Measures on the estate day: values in earlier windows, a baseline older than the newest window, and one late answer that keeps the baseline above 0 and below the target', () => {
+  const rules = new Map(presetRows('approval-rule').map(r => [r.key, r]));
+  const separation = presetRows('separation-rule').filter(r => r.ruleKind === 'approver-differs' && r.mustDifferFrom === 'proposer' && r.enforcement === 'refuse');
+  const target = demoBinding().draftOperations.find(o => o.entity === 'setting' && o.key === 'measure-targets').values.value['decisions-on-time'];
+  assert.equal(target, 90);
+  for (const day of DEMO_DAYS) {
+    const { rows } = estateOn(day);
+    const byId = new Map(rows.map(r => [r.id, r]));
+    // MeasureWindows: six windows of 30 days, index 5 ending on the day the store reads as on.
+    const windowOf = moment => {
+      const age = daysBetween(moment.slice(0, 10), day);
+      return age < 0 || age >= 180 ? -1 : 5 - Math.floor(age / 30);
+    };
+    // MeasureTools.DecisionsOnTime: answered requests that are not consultations, by the day of the answer; on time
+    // when answered on or before the day asked plus the rule's Timeout Days, else on or before Expires On.
+    const onTime = Array.from({ length: 6 }, () => ({ on: 0, late: 0 }));
+    for (const { columns: a } of rows.filter(r => r.entity === 'approval-record' && !r.columns.isConsultation && ['approved', 'rejected'].includes(r.columns.outcomeMeaning))) {
+      const at = windowOf(a.respondedOn);
+      if (at < 0) continue;
+      const timeout = rules.get(a.approvalRule).timeoutDays;
+      const due = timeout ? moveDate(a.requestedOn.slice(0, 10), timeout) : a.expiresOn?.slice(0, 10);
+      if (!due || a.respondedOn.slice(0, 10) <= due) onTime[at].on++;
+      else onTime[at].late++;
+    }
+    // MeasureTools.AiWorkAccepted: AI drafts taken forward, by the day each was drafted.
+    const accepted = Array(6).fill(0);
+    for (const { columns: c } of rows.filter(r => r.columns.isAiCreated && r.columns.performedByActorKind === 'person')) {
+      const at = windowOf(draftedDay(c));
+      if (at >= 0) accepted[at]++;
+    }
+    const valued = list => list.map((v, i) => (v ? i : -1)).filter(i => i >= 0);
+    const timely = valued(onTime.map(w => w.on + w.late));
+    const ai = valued(accepted);
+    assert.ok(ai.length >= 3, day + ': AI work accepted has values in windows ' + ai);
+    assert.ok(timely.length >= 2, day + ': decisions on time has values in windows ' + timely);
+    assert.ok(Math.min(...ai) < Math.max(...ai) && Math.min(...timely) < Math.max(...timely), day + ': each baseline is older than the newest window with a value');
+    const baseline = onTime[Math.min(...timely)];
+    assert.equal(baseline.late, 1, day + ': the baseline window holds exactly one late answer');
+    assert.ok(baseline.on >= 1, day + ': and at least one on time');
+    const percent = (100 * baseline.on) / (baseline.on + baseline.late);
+    assert.ok(percent > 0 && percent < target, day + ': the baseline ' + percent.toFixed(1) + '% is above 0 and below the ' + target + '% target');
+    // No answer comes from its decision's proposer where a Balanced separation rule refuses it.
+    for (const { id, columns: a } of rows.filter(r => r.entity === 'approval-record')) {
+      const d = byId.get(a.decision).columns;
+      const tier = byId.get(d.subjectApplication)?.columns.tier;
+      const proposer = d.draftedForPrincipal ?? d.createdByPrincipal;
+      for (const rule of separation) {
+        const applies = (!rule.tierKey || rule.tierKey === tier) && (!rule.decisionTypeKey || rule.decisionTypeKey === d.decisionType);
+        assert.ok(!(applies && proposer && proposer === a.approver), id + ' is answered by its proposer against ' + rule.key);
+      }
+    }
+  }
+});
+
+test('no seeded decision number is new: the highest is still DEC-0203, so the director keeps DEC-0204 and later', () => {
+  const numbers = estateFile().rows.filter(r => r.entity === 'decision').map(r => r.columns.recordNumber).sort();
+  assert.equal(numbers.at(-1), 'DEC-0203');
+  assert.equal(new Set(numbers).size, numbers.length);
+});
+
+test('every workload grant of the demo binding has a Principal Reference in the estate, a service principal with a fictional label', () => {
+  const grants = demoBinding().bindingOperations.filter(o => o.entity === 'workload-grant');
+  assert.ok(grants.length >= 3, grants.length + ' workload grants');
+  for (const day of DEMO_DAYS) {
+    const { rows } = estateOn(day);
+    for (const g of grants) {
+      const p = rows.find(r => r.entity === 'principal-reference' && r.columns.entraObjectId.toLowerCase() === g.values.principalObjectId.toLowerCase());
+      assert.ok(p, day + ': the ' + g.key + ' grant names ' + g.values.principalObjectId + ', which has no Principal Reference');
+      assert.equal(p.columns.principalKind, 'service-principal', g.key);
+      assert.match(p.columns.entraObjectId, /^00000000-0000-4000-8000-[0-9]{12}$/, g.key + ' has a fictional object ID');
+      assert.match(p.columns.displayLabel, /^[A-Z][A-Za-z ]+$/, g.key + ' has a label in plain words');
+      assert.doesNotMatch(p.columns.displayLabel, /unknown|servicenow|jira|remedy|cherwell|zendesk|freshservice/i, g.key + ' names no vendor');
+    }
+    const tool = grants.find(g => g.key === 'change-tool');
+    assert.equal(rows.find(r => r.columns.entraObjectId === tool.values.principalObjectId).columns.displayLabel, 'Customer services change tool');
   }
 });
 
@@ -628,6 +933,285 @@ test('sandbox rebuild on an install whose PRODUCT_DEMO is not true runs no comma
     assert.deepEqual(started, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- demo sandbox rebuild: what it shows of a run, and the web app it deploys (wave 6) ----
+
+const AZURE_DIR = join(SRC, 'adapters', 'azure');
+const NOT_TO_PRINT = {
+  AZURE_RESOURCE_GROUP: 'rg-not-to-print', AZURE_SQL_SERVER_NAME: 'sql-not-to-print', AZURE_SQL_SERVER_FQDN: 'sql-not-to-print.database.windows.net',
+  AZURE_SQL_DATABASE_NAME: 'db-not-to-print', AZURE_ENV_NAME: 'env-not-to-print', PRODUCT_DEMO: 'true',
+};
+const envText = values => Object.entries(values).map(([k, v]) => k + '="' + v + '"').join('\n') + '\n';
+const SRC_FORWARD = SRC.replace(/\\/g, '/');
+
+// The tail of a real provision, with every name of the install made up.
+const PROVISION_TAIL = [
+  'Subscription: Sub-not-to-print (00000000-0000-4000-8000-0000000000f1)',
+  'Location: West Europe',
+  '',
+  '  (✓) Done: Resource group: rg-not-to-print (1.4s)',
+  '  (✓) Done: Function App: func-not-to-print (52.1s)',
+  'Applying 0010_change_authorization.sql',
+  'Schema version 10',
+  '\u001b[32mSUCCESS\u001b[0m: Your application was provisioned in Azure in 3 minutes 12 seconds.',
+  'You can view the resources created under the resource group rg-not-to-print in Azure Portal:',
+  'https://portal.azure.com/#@/resource/subscriptions/00000000-0000-4000-8000-0000000000f1/resourceGroups/rg-not-to-print/overview',
+].join('\r\n');
+const SEEDED_LINE = 'Seeded azuresql:sql-not-to-print.database.windows.net/db-not-to-print: working-set version 1 (abc), 913 rows.';
+
+test('shownLines leaves out azd\'s lines that name the install, rewrites the seed\'s store line and replaces every azd value', () => {
+  const values = { ...NOT_TO_PRINT, AZURE_LOCATION: 'westeurope', SQL_CLIENT_IP_ADDRESS: '203.0.113.7', PRODUCT_DIRECTORY_READS: 'Off', PRODUCT_MAX: '10' };
+  const text = [PROVISION_TAIL, SEEDED_LINE, 'The web app is built in ' + SRC_FORWARD + '/ui/harness/dist/app.', '  - Endpoint: https://func-not-to-print.azurewebsites.net/'].join('\n');
+  const lines = shownLines(text, values);
+  const shown = lines.join('\n');
+  assert.doesNotMatch(shown, /not-to-print/i, shown);
+  assert.doesNotMatch(shown, /SUCCESS|resource group|Subscription:|Location:|Endpoint:|Done:/i);
+  assert.ok(lines.includes('Schema version 10'));
+  assert.ok(lines.includes('Applying 0010_change_authorization.sql'));
+  assert.ok(lines.includes('Seeded the install\'s database: working-set version 1 (abc), 913 rows.'), 'the version, hash and row count stay');
+  assert.ok(lines.includes('The web app is built in src/ui/harness/dist/app.'), 'no checkout path');
+  assert.ok(!shown.includes(SRC) && !shown.includes(SRC_FORWARD));
+  // A value in a line that is kept prints as $NAME, ignoring case; short values, true, false and numbers are left alone.
+  assert.deepEqual(shownLines('copied to RG-NOT-TO-PRINT and env-not-to-print, Off by default, 10 tries, true', values), ['copied to $AZURE_RESOURCE_GROUP and $AZURE_ENV_NAME, Off by default, 10 tries, true']);
+  // A failure's tail keeps every line, so its error stays readable, with the values replaced, the names Bicep derives as
+  // <resource> and the rest redacted.
+  const failure = [
+    'SUCCESS: Your application was provisioned in Azure in 3 minutes.',
+    'ERROR: deployment of func-abc12def345gh failed: the storage account stabc12def345gh in rg-not-to-print is not ready.',
+    'Standardization of the 13 settings stays as written.',
+    'Retry at https://portal.azure.com/x from 203.0.113.7.',
+  ].join('\n');
+  const tail = shownLines(failure, values, { filter: false });
+  assert.equal(tail.length, 4, 'nothing is left out of a failure');
+  assert.equal(tail[1], 'ERROR: deployment of <resource> failed: the storage account <resource> in $AZURE_RESOURCE_GROUP is not ready.');
+  assert.equal(tail[2], 'Standardization of the 13 settings stays as written.', 'no English word is taken for a storage account');
+  assert.equal(tail[3], 'Retry at <url> from $SQL_CLIENT_IP_ADDRESS.');
+  // Without the values (a dry run), the patterns and the token rule still hold.
+  assert.deepEqual(shownLines('  (✓) Done: Key vault: kv-abc12def345gh\nUsing plan-abc12def345gh and id-directory-abc12def345gh'), ['Using <resource> and <resource>']);
+});
+
+test('a failure\'s tail names no subscription, account, home folder, all-letter storage name or short environment name', () => {
+  const values = { ...NOT_TO_PRINT, AZURE_ENV_NAME: 'sbx', AZURE_SUBSCRIPTION_ID: '00000000-0000-4000-8000-0000000000f1' };
+  const home = homedir();
+  const failure = [
+    'Subscription: Sub-not-to-print (00000000-0000-4000-8000-0000000000f1)',
+    '  Location: West Europe',
+    // The address is built at run time, so no literal address is in the source (the scrub gate refuses one).
+    "ERROR: (AuthorizationFailed) The client '" + ['operator', 'example.org'].join('@') + "' with object id '00000000-0000-4000-8000-0000000000a2' does not have authorization.",
+    'npm error A complete log of this run can be found in: ' + join(home, '.npm', '_logs', 'debug-0.log'),
+    'npm error at ' + home.replace(/\\/g, '/') + '/.nuget/packages/x',
+    'ERROR: the storage account stabcdefghijklm is not ready; func-abcdefghijklm failed',
+    'ERROR: the storage account stmnopqrstuvwxy is not ready.',
+    'Deployment Id: /subscriptions/00000000-0000-4000-8000-0000000000f1/providers/Microsoft.Resources/deployments/sbx-1732960000',
+    'Standardization of the 13 settings, the sbx2 tag, a device and react@18.3.1 stay as written.',
+  ].join('\n');
+  const tail = shownLines(failure, values, { filter: false });
+  const shown = tail.join('\n');
+  assert.equal(tail.length, 9, 'nothing is left out of a failure');
+  assert.equal(tail[0], 'Subscription: <subscription>');
+  assert.equal(tail[1], '  Location: <location>');
+  assert.match(tail[2], /The client '<account>' with object id '<id>'/);
+  assert.equal(tail[3], 'npm error A complete log of this run can be found in: ' + join('~', '.npm', '_logs', 'debug-0.log'));
+  assert.equal(tail[4], 'npm error at ~/.nuget/packages/x');
+  assert.equal(tail[5], 'ERROR: the storage account <resource> is not ready; <resource> failed', 'the token another derived name gives away');
+  assert.equal(tail[6], 'ERROR: the storage account <resource> is not ready.', 'a line that names a storage account');
+  assert.match(tail[7], /deployments\/\$AZURE_ENV_NAME-1732960000$/, 'a short environment name as a whole word');
+  assert.equal(tail[8], 'Standardization of the 13 settings, the sbx2 tag, a device and react@18.3.1 stay as written.');
+  for (const leak of ['not-to-print', 'West Europe', 'operator@', 'abcdefghijklm', 'mnopqrstuvwxy', '/sbx-']) assert.ok(!shown.includes(leak), leak);
+  assert.ok(!shown.toLowerCase().includes(home.toLowerCase()) && !shown.toLowerCase().includes(home.replace(/\\/g, '/').toLowerCase()), 'no home folder');
+});
+
+test('the printed commands name no azd environment: its folder prints as <env>, and a value as $NAME', () => {
+  const extraBinding = join(AZURE_DIR, '.azure', 'env-not-to-print', 'extra-binding.json'); // only computed; no file is written
+  const p = plan({ folder: join(AZURE_DIR, '.azure', 'demo-kit'), port: 5099, timeout: 240, binding: join(SEED_DIR, 'demo-binding.patch.json'), rows: join(SEED_DIR, 'demo-estate.json'), extraBinding, extraRows: null, platform: 'linux' });
+  const checkCommand = p.check.actions.find(a => a.kind === 'command');
+  for (const values of [null, { ...NOT_TO_PRINT }]) {
+    const line = commandLine(checkCommand, values);
+    assert.match(line, /demo\.mjs check --base http:\/\/127\.0\.0\.1:5099 --timeout 240 --extra-binding \.azure\/<env>\/extra-binding\.json$/, line);
+    assert.ok(!line.includes('env-not-to-print'), values ? 'with values read' : 'in a dry run');
+  }
+  assert.equal(checkCommand.args.at(-1).path, '.azure/env-not-to-print/extra-binding.json', 'the command still runs with the real path');
+  assert.equal(commandLine({ kind: 'command', command: 'azd', args: ['env', 'select', 'env-not-to-print'], cwd: AZURE_DIR }, NOT_TO_PRINT), '    $ azd env select $AZURE_ENV_NAME');
+  assert.equal(shownPath(join(AZURE_DIR, '.azure', 'demo-kit', 'deploy.log'), 'x'), '.azure/demo-kit/deploy.log', 'the kit\'s own folder keeps its name');
+  assert.equal(shownPath(join(AZURE_DIR, '.azure', 'env-not-to-print', '.env'), 'x'), '.azure/<env>/.env');
+});
+
+test('sandbox rebuild --yes --steps provision,seed with a fake runner prints no value of the install, and keeps the raw output in the step logs', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-sandbox-'));
+  const envFile = join(dir, 'env');
+  writeFileSync(envFile, envText(NOT_TO_PRINT));
+  const folder = join(dir, 'work');
+  const ran = [];
+  const runner = {
+    spawnSync: (command, args, options) => {
+      ran.push({ command, args, env: options.env });
+      const line = [command, ...args].join(' ');
+      if (line.startsWith('azd provision')) return { status: 0, stdout: PROVISION_TAIL, stderr: '' };
+      if (line.startsWith('dotnet build')) return { status: 0, stdout: '  Product.Azure.Server -> ' + join(SRC, 'adapters', 'azure', 'Product.Azure.Server', 'bin', 'Release', 'net10.0', 'Product.Azure.Server.dll') + '\n', stderr: '' };
+      if (args.includes('seed')) return { status: 0, stdout: 'Store schema version 10.\n' + SEEDED_LINE + '\n', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+    spawn: () => { throw new Error('no process may start'); },
+  };
+  try {
+    const c = capture();
+    assert.equal(await sandbox(parseArgs(['sandbox', 'rebuild', '--yes', '--steps', 'provision,seed', '--folder', folder, '--env-file', envFile, '--client-ip', '203.0.113.7']), c.out, runner), 0, c.text());
+    const text = c.text();
+    for (const v of [...Object.values(NOT_TO_PRINT).filter(v => v !== 'true'), '203.0.113.7', 'Sub-not-to-print', 'func-not-to-print', SRC, SRC_FORWARD, dir]) assert.ok(!text.includes(v), 'not printed: ' + v + '\n' + text);
+    assert.match(text, /\$ azd env set SQL_CLIENT_IP_ADDRESS "<this machine>"/);
+    assert.match(text, /Schema version 10/);
+    assert.match(text, /Seeded the install's database: working-set version 1 \(abc\), 913 rows\./);
+    assert.match(text, /azd: done; the full output is in <folder>\/provision\.log/);
+    assert.match(text, /dotnet: done; the full output is in <folder>\/seed\.log/);
+    // Each command ran with the values themselves.
+    assert.deepEqual(ran.find(r => r.args.includes('SQL_CLIENT_IP_ADDRESS')).args, ['env', 'set', 'SQL_CLIENT_IP_ADDRESS', '203.0.113.7']);
+    assert.match(ran.find(r => r.args.includes('seed')).env.ConnectionStrings__Product, /Server=tcp:sql-not-to-print\.database\.windows\.net,1433;Database=db-not-to-print;/);
+    // The step logs keep the raw output, for the operator.
+    const log = readFileSync(join(folder, 'provision.log'), 'utf8');
+    for (const v of ['rg-not-to-print', 'Sub-not-to-print', 'func-not-to-print']) assert.ok(log.includes(v), 'kept in provision.log: ' + v);
+    assert.ok(readFileSync(join(folder, 'seed.log'), 'utf8').includes(SEEDED_LINE));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('sandbox rebuild --dry-run: the deploy step builds the web app before azd deploy, and the local server serves this tree\'s web app', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-sandbox-'));
+  const envFile = join(dir, 'env');
+  writeFileSync(envFile, 'PRODUCT_DEMO="true"\n');
+  try {
+    for (const [platform, build] of [['linux', '$ sh ./infra/hooks/build-web-app.sh'], ['darwin', '$ sh ./infra/hooks/build-web-app.sh'], ['win32', '$ pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1']]) {
+      const c = capture();
+      assert.equal(await sandbox(parseArgs(['sandbox', 'rebuild', '--dry-run', '--env-file', envFile]), c.out, undefined, { platform }), 0);
+      const text = c.text();
+      const step = text.slice(text.indexOf('\n4. deploy: '), text.indexOf('\n5. seed: '));
+      assert.ok(step.includes(build), platform + ': ' + step);
+      assert.ok(step.indexOf(build) < step.indexOf('$ azd deploy --no-prompt'), platform + ': the build comes first');
+      assert.match(step, /azd deploy does not run the project's prepackage hook/);
+      assert.match(step, /and \/app\/ \(the web app of this build\)/);
+      assert.match(text, /dotnet Product\.Azure\.Server\/bin\/Release\/net10\.0\/Product\.Azure\.Server\.dll --environment Development .* --Product:WebApp:RootPath=\.\.\/\.\.\/ui\/harness\/dist\/app {3}\(in the background/);
+      assert.ok(!text.includes(SRC) && !text.includes(SRC_FORWARD), 'no absolute path');
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('webEntry and sameWebBuild: the same entry script, another one, and an index.html with none', () => {
+  const page = entry => '<!doctype html><html><head><script type="module" crossorigin src="/app/assets/' + entry + '"></script><link rel="stylesheet" href="/app/assets/index-BwWeyfLx.css"></head></html>';
+  assert.equal(webEntry(page('index-Bz5vE5Rp.js')), '/app/assets/index-Bz5vE5Rp.js');
+  assert.equal(webEntry('<html>Not found</html>'), null);
+  assert.equal(webEntry(null), null);
+  assert.ok(sameWebBuild(page('index-Bz5vE5Rp.js'), page('index-Bz5vE5Rp.js')));
+  assert.ok(!sameWebBuild(page('index-R6rLuBH9.js'), page('index-Bz5vE5Rp.js')), 'another build');
+  assert.ok(!sameWebBuild('<html></html>', '<html></html>'), 'two pages with no entry are not the same build');
+  assert.ok(!sameWebBuild(page('index-Bz5vE5Rp.js'), ''));
+});
+
+test('sandbox rebuild --steps deploy: builds the web app, deploys, and fails when the install serves another build after its retries', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-sandbox-'));
+  const page = entry => '<!doctype html><html><head><script type="module" crossorigin src="/app/assets/' + entry + '"></script></head></html>';
+  const webIndex = join(dir, 'index.html'); // this tree's build, as a temporary file: the real dist is never read
+  writeFileSync(webIndex, page('index-AAAA1111.js'));
+  let served = page('index-BBBB2222.js');
+  let asks = 0;
+  const server = createServer((req, res) => {
+    if (req.url === '/health/ready') return res.writeHead(200).end('{}');
+    if (req.url === '/app/config.json') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ demo: true, demoPersonas: PERSONAS.map(p => ({ name: p.name, label: p.label })) }));
+    }
+    if (req.url === '/app/') {
+      asks++;
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end(served);
+    }
+    res.writeHead(404).end('{}');
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const envFile = join(dir, 'env');
+  writeFileSync(envFile, envText({ ...NOT_TO_PRINT, PRODUCT_PUBLIC_BASE_URL: base }));
+  const readMask = () => { const m = process.umask(0o022); process.umask(m); return m; };
+  // A stricter mask than 022 while the kit runs, so the test sees the kit set its own and put this one back.
+  const before = process.platform === 'win32' ? null : process.umask(0o077);
+  const ran = [];
+  const runner = {
+    spawnSync: (command, args) => {
+      ran.push({ line: [command, ...args].join(' '), mask: process.platform === 'win32' ? null : readMask() });
+      return { status: 0, stdout: command === 'sh' ? 'added 412 packages\nvite v7 building for production...\nThe web app is built in ' + SRC + '/ui/harness/dist/app.\n' : 'Deploying service api\n  (✓) Done: Deploying service api\n  - Endpoint: ' + base + '/\nSUCCESS: Your application was deployed to Azure in 23 seconds.', stderr: '' };
+    },
+    spawn: () => { throw new Error('no process may start'); },
+  };
+  const waits = [];
+  const options = { platform: 'linux', webIndex, webWait: { every: 5, upTo: 15, wait: async ms => { waits.push(ms); } } };
+  const argv = ['sandbox', 'rebuild', '--yes', '--steps', 'deploy', '--folder', join(dir, 'work'), '--env-file', envFile];
+  try {
+    const failed = capture();
+    assert.equal(await sandbox(parseArgs(argv), failed.out, runner, options), 1, failed.text());
+    assert.deepEqual(ran.map(r => r.line), ['sh ./infra/hooks/build-web-app.sh', 'azd deploy --no-prompt'], 'the build, then the deploy');
+    assert.equal(asks, 4, 'asked at 0, 5, 10 and 15');
+    assert.deepEqual(waits, [5, 5, 5]);
+    assert.match(failed.text(), /\/app\/: another build \(index-BBBB2222\.js, this build index-AAAA1111\.js\); asking again/);
+    assert.match(failed.text(), /demo: The install serves another build of the web app: \/app\/ names index-BBBB2222\.js, and this build index-AAAA1111\.js\./);
+    assert.match(failed.text(), /The web app is built in src\/ui\/harness\/dist\/app\./);
+    assert.match(failed.text(), /sh: done; the full output is in <folder>\/deploy\.log/);
+    assert.ok(!failed.text().includes(base) && !failed.text().includes(SRC), 'no address and no checkout path');
+    if (before !== null) {
+      assert.deepEqual(ran.map(r => r.mask), [0o022, 0o022], 'the build and the deploy run with umask 022');
+      assert.equal(readMask(), 0o077, 'the mask the kit found is put back');
+      // One note before each command that carries the mask; only azd's names azd's own files.
+      const notes = failed.text().split('\n').filter(l => l.includes('note: this command runs with umask 022 in place of the shell\'s 077'));
+      assert.deepEqual(notes.map(l => l.trim()), [
+        'note: this command runs with umask 022 in place of the shell\'s 077, so the files it writes can be read by group and others',
+        'note: this command runs with umask 022 in place of the shell\'s 077, so the files it writes, azd\'s own among them, can be read by group and others',
+      ]);
+    }
+
+    served = page('index-AAAA1111.js');
+    ran.length = 0;
+    asks = 0;
+    const passed = capture();
+    assert.equal(await sandbox(parseArgs(argv), passed.out, runner, options), 0, passed.text());
+    assert.equal(asks, 1);
+    assert.match(passed.text(), /ready 200; config\.json: demo true, \d+ of \d+ personas/);
+    assert.match(passed.text(), /\/app\/: the web app of this build \(index-AAAA1111\.js\)/);
+    assert.match(passed.text(), /azd: done; the full output is in <folder>\/deploy\.log/);
+    assert.doesNotMatch(passed.text(), /SUCCESS|Endpoint/);
+
+    // This tree's web app not built: the step says so and how to build it.
+    rmSync(webIndex);
+    const unbuilt = capture();
+    assert.equal(await sandbox(parseArgs(argv), unbuilt.out, runner, options), 1);
+    assert.match(unbuilt.text(), /This tree's web app is not built \(its dist\/app\/index\.html\)/);
+  } finally {
+    if (before !== null) process.umask(before);
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('webAppIsStale: a dist older than its source is stale, a newer one is not, and no dist is missing', () => {
+  const harness = mkdtempSync(join(tmpdir(), 'kit-harness-'));
+  try {
+    mkdirSync(join(harness, 'src'), { recursive: true });
+    writeFileSync(join(harness, 'src', 'main.tsx'), 'export {};\n');
+    assert.equal(webAppIsStale(harness), 'missing');
+    mkdirSync(join(harness, 'dist', 'app'), { recursive: true });
+    const index = join(harness, 'dist', 'app', 'index.html');
+    writeFileSync(index, '<html></html>');
+    const t = Date.now() / 1000;
+    utimesSync(join(harness, 'src', 'main.tsx'), t, t);
+    utimesSync(index, t - 3600, t - 3600);
+    assert.equal(webAppIsStale(harness), 'stale');
+    utimesSync(index, t + 60, t + 60);
+    assert.equal(webAppIsStale(harness), null);
+    // The default is still this tree's own harness.
+    assert.ok([null, 'stale', 'missing'].includes(webAppIsStale()));
+  } finally {
+    rmSync(harness, { recursive: true, force: true });
   }
 });
 

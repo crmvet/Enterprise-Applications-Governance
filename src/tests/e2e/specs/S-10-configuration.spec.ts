@@ -1,14 +1,43 @@
 // S-10 Configuration admins: change the rules safely (src/docs/demo/scenarios/S-10-configuration.md). S-10.6 is the
 // optional Claude Code step: the configuration admin's draft, checked and not stored (validateOnly). S-10.7 checks a
 // fourth tier in the draft builder and saves nothing (wave 5: tiers are configuration rows).
-import { apiCall, apiData, mcpCall } from '../lib/api';
-import { scenario } from '../lib/demo';
+import { apiCall, apiData, appId, daysBetween, INSTALL_DAYS_BEFORE, mcpCall, storeAge } from '../lib/api';
+import { scenario, type Demo } from '../lib/demo';
 import { installOwn } from '../lib/install-own';
 import { STATEMENT, waitingFor } from '../lib/story';
 
 async function versionInForce(): Promise<number> {
   const r = await apiCall('yusuf', 'whoami', {});
   return Number(r.body?.configurationSetVersion ?? 0);
+}
+
+// The applications whose evidence packs hold the estate's seeded approval answers: Invoice Matching's two, and the
+// security reviewer's on the autonomy levels of the two agents.
+const APPROVAL_HISTORY = ['Invoice Matching', 'Visit Report Agent', 'Onboarding Buddy Agent'];
+
+// Version 1 is published on the estate's fictional install day, INSTALL_DAYS_BEFORE days before the day the store reads
+// as on, and before every approval it judged. Version 1 is read by its number, not as the version in force, so the
+// check holds after S-10.4 has put version 2 in force, and the store's age is read from the estate's anchor, so it
+// holds on an older store too.
+async function versionOneOnTheInstallDay(demo: Demo) {
+  await demo.api('version 1 is published on the install day, before the approvals it judged', async () => {
+    const listed = await apiData<any>('yusuf', 'list_configuration_changes', { view: 'versions', top: 100 });
+    const one = (listed?.versions ?? []).find((v: any) => Number(v.version) === 1);
+    const published = String(one?.publishedOn ?? '');
+    if (!demo.check(/^\d{4}-\d{2}-\d{2}T/.test(published), 'version 1 has a published moment', JSON.stringify(one ?? null))) return;
+    const age = await storeAge();
+    if (age.estateDay === null) demo.notCheckable(`version 1 is published ${INSTALL_DAYS_BEFORE} days before the estate day`, `the store's age cannot be read: ${age.why}; version 1 reads published ${published}`);
+    else demo.check(daysBetween(published.slice(0, 10), age.estateDay) === INSTALL_DAYS_BEFORE, `version 1 is published ${INSTALL_DAYS_BEFORE} days before the day the store reads as on (${age.estateDay})`, `publishedOn ${published}`);
+    const asked: string[] = [];
+    for (const name of APPROVAL_HISTORY) {
+      const pack = await apiData<any>('bianca', 'get_evidence', { businessApplicationId: await appId(name) });
+      for (const d of pack?.decisions ?? []) {
+        for (const a of d.approvals ?? []) if (a.configurationSetVersion !== null && a.configurationSetVersion !== undefined && a.requestedOn) asked.push(String(a.requestedOn));
+      }
+    }
+    const oldest = asked.sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+    demo.check(!!oldest && Date.parse(published) < Date.parse(oldest), 'version 1 is published before the oldest approval stamped with a version was asked', `publishedOn ${published}; oldest stamped approval asked ${oldest ?? 'none found'} (${APPROVAL_HISTORY.join(', ')})`);
+  });
 }
 
 scenario('S-10', 'Configuration admins: change the rules safely', step => {
@@ -31,6 +60,7 @@ scenario('S-10', 'Configuration admins: change the rules safely', step => {
     await demo.count('Data domain', 25);
     await demo.count('Data platform', 20);
     await demo.see('Gate levels for a normal change');
+    await versionOneOnTheInstallDay(demo);
   });
 
   step('S-10.2 The draft', async ({ demo }) => {
@@ -141,8 +171,16 @@ scenario('S-10', 'Configuration admins: change the rules safely', step => {
     await demo.fill('Rank', '4', 'dialog');
     await demo.click({ text: 'Add to the draft', scope: 'dialog' });
     await demo.click({ text: 'Check the change', scope: 'dialog' });
+    // The check can be slow on a remote store. The web app itself stops waiting at 30 seconds and says it did not
+    // answer, so the step waits 35 seconds for either answer, and a longer wait could not help.
+    const answered = await demo.see(/The rules check (found|passed)|did not answer within/, { scope: 'dialog', timeout: 35_000, what: 'the check answers in the sheet' });
+    if (!answered || /did not answer within/.test(answered[0])) {
+      if (answered) demo.check(false, "the check answered within the web app's 30 seconds", await demo.text('dialog'));
+      await demo.closeSheet();
+      return;
+    }
     // The section heading is written in capitals ("WHAT TIER 4 STILL NEEDS").
-    await demo.see(/What Tier 4 still needs/i, { scope: 'dialog', timeout: 20000, what: 'the check says what Tier 4 still needs' });
+    await demo.see(/What Tier 4 still needs/i, { scope: 'dialog', what: 'the check says what Tier 4 still needs' });
     await demo.see('Gate policies: 9 combinations of change type and target stage have none. The draft cannot be accepted until each one is covered.', { scope: 'dialog' });
     await demo.see(/Review cadences: Access check, Benefit review, Owner check, Tier check\./, { scope: 'dialog', what: 'the review cadences a fourth tier lacks' });
     await demo.see('Approval rules: Tier 3 has 8.', { scope: 'dialog' });

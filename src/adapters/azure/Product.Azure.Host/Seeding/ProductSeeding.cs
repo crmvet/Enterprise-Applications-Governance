@@ -112,9 +112,11 @@ public static class ProductSeeding
     /// Seeds a demo into an empty store: version 1 compiled from the preset, the overlays and the seed patch (principal
     /// kinds taken from the seed rows' Principal References), then the seed rows, and keeps the seed bundle version 1
     /// came from (the preset and overlays only, never the seed patch) so a later upgrade can compare against it. Refuses
-    /// a store that already has a version in force. Version 1's Published On is <paramref name="seededOnUtc"/>, the seed
-    /// moment (the validation date when none is given), so "in force since" and the configuration review date never move
-    /// with the clock (wave 4b verify round). The bundle's Staged On is the same moment.
+    /// a store that already has a version in force. Version 1's Published On is the rows file's top-level
+    /// <c>installedOn</c> when it has one (the day the fictional estate was installed, so its history from before that day
+    /// was never checked under version 1); otherwise it is <paramref name="seededOnUtc"/>, the seed moment (the validation
+    /// date when none is given), so "in force since" and the configuration review date never move with the clock (wave 4b
+    /// verify round). The validation facts and the bundle's Staged On keep the seed moment in both cases.
     /// </summary>
     public static SeedResult SeedDemo(
         IProductStore store,
@@ -136,13 +138,30 @@ public static class ProductSeeding
             throw new InvalidOperationException("The store already has a configuration version in force. Seeding only fills an empty store; a running product changes its configuration through activation.");
         }
 
+        DateTime? installedOn = InstalledOn(rows);
         CompiledSnapshot snapshot = CompileVersion(catalog, presetKey, overlays, bindingOperations, PrincipalKinds(rows), validatedOnUtc);
         DateTime seededOn = seededOnUtc ?? validatedOnUtc;
         SeedBundle bundle = ProductSeedBundles.Compose(catalog, snapshot.ConfigurationSetKey, presetKey, overlays, SeedBundleSources.Seed, snapshot.VersionNumber, null, seededOn);
-        store.SeedVersion(snapshot, seededOn);
+        store.SeedVersion(snapshot, installedOn ?? seededOn);
         store.KeepSeedBundle(bundle);
         int seeded = rows == null ? 0 : SeedRows(store, rows);
         return new SeedResult(snapshot.ConfigurationSetKey, snapshot.VersionNumber, snapshot.ContentHash, seeded, bundle.ContentHash);
+    }
+
+    /// <summary>
+    /// The install moment a seed file names at its top level, <c>{ "installedOn": "...", "rows": [...] }</c>, in UTC; null
+    /// when it names none. Throws when the value is not a date and time, so a typo never seeds the clock's moment instead.
+    /// </summary>
+    public static DateTime? InstalledOn(JsonTreeNode? seedFile)
+    {
+        JsonTreeNode? value = seedFile == null || seedFile.Kind != JsonTreeKind.Object ? null : Js.Member(seedFile, "installedOn");
+        if (value == null || value.Kind == JsonTreeKind.Null)
+        {
+            return null;
+        }
+
+        string? text = value.Kind == JsonTreeKind.String ? value.GetString() : null;
+        return Js.ParseMoment(text) ?? throw new InvalidOperationException("The seed file's installedOn is not a date and time: " + (text ?? value.Kind.ToString()) + ".");
     }
 
     /// <summary>The principal kinds of the Principal Reference rows of a seed file, for validation facts.</summary>

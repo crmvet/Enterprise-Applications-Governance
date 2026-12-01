@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ApprovalItem, DecisionApprovalRecord, DecisionDetail, QueueItem, StampedBy } from '../../data/contracts';
+import { versionNote } from '../ai-audit/auditLogic';
 import {
   ageText,
   answerableTotal,
@@ -12,11 +13,14 @@ import {
   cannotAnswerText,
   countExplained,
   decisionHistory,
+  decisionVersionText,
   expiryText,
   groupQueue,
   keptFromAnswering,
+  KEPT_NOTE,
   keptHeaderText,
   matchesText,
+  MINE_SUBTITLE,
   notSubmitted,
   optionsWeighed,
   ownerSubjectText,
@@ -221,6 +225,17 @@ test('counted or not, and why, from the stored flags only', () => {
   assert.equal(countExplained(record({ outcome: { label: 'Expired', meaning: 'expired' } })).state, 'closed');
 });
 
+test('an answer given after its request expired says so on the decision page, and never sends the reader elsewhere', () => {
+  const approved = { label: 'Approved', meaning: 'approved' as const };
+  const late = countExplained({ outcome: approved, isConsultation: false, countsTowardRequirement: false, respondedOn: '2026-10-14T09:00:00Z', expiresOn: '2026-10-13T09:00:00Z' });
+  assert.deepEqual(late, { state: 'not-counted', text: 'Did not count: the answer came after the request had expired.' });
+  // At the moment it expires is late too, as the engine judges it.
+  assert.equal(countExplained({ outcome: approved, isConsultation: false, countsTowardRequirement: false, respondedOn: '2026-10-13T09:00:00Z', expiresOn: '2026-10-13T09:00:00Z' }).text, late.text);
+  // In time, or with no expiry, the other reasons stand.
+  assert.equal(countExplained({ outcome: approved, isConsultation: false, countsTowardRequirement: false, respondedOn: '2026-10-12T09:00:00Z', expiresOn: '2026-10-13T09:00:00Z' }).text, 'Did not count toward the approval. The decision page shows why.');
+  assert.equal(countExplained({ outcome: approved, isConsultation: false, countsTowardRequirement: true, respondedOn: '2026-10-14T09:00:00Z', expiresOn: '2026-10-13T09:00:00Z' }).state, 'counted');
+});
+
 test('a request line names who it asks, how long it waited, when it expires and who else is asked', () => {
   const facts = requestFacts(approvalItem({}), NOW);
   assert.deepEqual(facts, ['Asks Business owner of the application', 'waiting 2 days', 'expires in 1 day', '1 other request pending on this decision']);
@@ -251,7 +266,9 @@ test('waiting for me splits the requests the person may answer now from the ones
 });
 
 test('after a leave, the kept requests say the person can no longer answer, and the header names the cause only when all share it (wave 5 verify round)', () => {
-  const message = 'You can no longer answer this request: a leave or account change is on record for you.';
+  // The engine's words (ApprovalAnswer step 4a, wave 6), shown as they are.
+  const message = 'You can no longer answer this request: a leave or account change is on record for you. If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the request stays open.';
+  const consentMessage = 'You can no longer answer this request: a leave or account change is on record for you. A consent is never asked of anyone else, so it stays open.';
   const leaver = (n: number) => approvalItem({
     approvalRecordId: `20000000-0000-4000-8000-00000000002${n}`,
     nextTool: null,
@@ -271,8 +288,10 @@ test('after a leave, the kept requests say the person can no longer answer, and 
   assert.deepEqual(split.notNow, []);
   // The row's words: the engine's own for a leaver, never a separation rule.
   assert.equal(cannotAnswerText(leaver(1).cannotAnswer), message);
-  assert.equal(cannotAnswerText(ruled.cannotAnswer), 'The separation rule No self-approval at tier 3 keeps you from answering. Another person who is asked answers it.');
-  assert.equal(cannotAnswerText({ code: 'rule_violation', message: 'Expired.', separationRule: null }), 'The engine would not take your answer on this request. Another person who is asked answers it.');
+  assert.equal(cannotAnswerText({ code: 'approval.answer-cannot-act', message: consentMessage, separationRule: null }), consentMessage);
+  // The two sibling rows promise no other answer (wave 6).
+  assert.equal(cannotAnswerText(ruled.cannotAnswer), 'The separation rule No self-approval at tier 3 keeps you from answering.');
+  assert.equal(cannotAnswerText({ code: 'rule_violation', message: 'Expired.', separationRule: null }), 'The engine would not take your answer on this request.');
   // The header: one cause named when every kept request is read and shares it.
   assert.equal(keptHeaderText(2, [mayAnswer, leaver(1), leaver(2)]), '2 more ask you, but you can no longer answer them: a leave or account change is on record for you.');
   assert.equal(keptHeaderText(1, [mayAnswer, ruled]), '1 more asks you, but a separation rule keeps you from answering.');
@@ -282,6 +301,23 @@ test('after a leave, the kept requests say the person can no longer answer, and 
   assert.equal(keptHeaderText(5, [mayAnswer, leaver(1), leaver(2)]), '5 more ask you, but you cannot answer them. Each request says why.');
   assert.ok(!keptHeaderText(5, [leaver(1)]).includes('separation rule'));
   assert.equal(keptHeaderText(0, [leaver(1)]), '');
+});
+
+test("the leaver's group note and the Waiting for me subtitle promise no answer the engine may not give", () => {
+  assert.equal(KEPT_NOTE.cannotAct, 'A leave or account change is on record for you. Each request says what happens to it.');
+  assert.equal(KEPT_NOTE.separated, 'A separation rule keeps you from answering these. Each request names the rule.');
+  assert.equal(KEPT_NOTE.notNow, 'Each row says why, such as a request whose time ran out before the daily check closed it.');
+  assert.equal(
+    MINE_SUBTITLE,
+    'Requests asked of you, through one of your roles or your owner role on the application. Open one to answer it on its decision page; your answer is final. A request you cannot answer shows apart and says why, such as a separation rule, or a leave or account change on record for you.',
+  );
+  const lines = [KEPT_NOTE.cannotAct, KEPT_NOTE.separated, KEPT_NOTE.notNow, MINE_SUBTITLE,
+    cannotAnswerText({ code: 'rule_violation', message: 'Expired.', separationRule: null }),
+    cannotAnswerText({ code: 'rule_violation', message: 'Refused.', separationRule: { key: 'no-self-approval-tier-3', label: 'No self-approval at tier 3' } })];
+  for (const line of lines) {
+    assert.doesNotMatch(line, /Another person who is asked answers|another person answers each/i, line);
+    assert.doesNotMatch(line, /[\u2013\u2014]/, line);
+  }
 });
 
 test('the count waiting for the person is answerableCount; a server without it gives the total (V1)', () => {
@@ -391,6 +427,30 @@ test('the options a proposal weighed read as a list; free text stays as written'
   assert.equal(optionsWeighed('[not json'), null);
   assert.equal(optionsWeighed('[1, 2]'), null);
   assert.equal(optionsWeighed(null), null);
+});
+
+test('a decision the engine never stamped reads the evidence pack\'s words on its page and its data panel, never a version', () => {
+  // Seeded history from before the install: get_decision gives null in both fields.
+  const seeded = decisionVersionText(null, true);
+  assert.equal(seeded.fact, 'No version stamp (seeded data).');
+  assert.equal(seeded.data, 'No version stamp (seeded data). Read as the data stands now.');
+  assert.equal(decisionVersionText(null, false).data, 'No version stamp (seeded data).');
+  // The same words as the evidence pack's row for the same decision.
+  assert.ok(seeded.fact.startsWith(versionNote(null, 2).text));
+  assert.ok(seeded.data.startsWith(versionNote(null, 2).text));
+  for (const line of [seeded.fact, seeded.data, decisionVersionText(null, false).fact, decisionVersionText(null, false).data]) {
+    assert.doesNotMatch(line, /\d|checked under|in force/i);
+    assert.doesNotMatch(line, /[\u2013\u2014]/);
+  }
+  // A stamped decision keeps today's words, with its own stamp.
+  assert.deepEqual(decisionVersionText(1, true), {
+    fact: 'Configuration version 1, the version the decision was checked under.',
+    data: 'Read under configuration version 1, as the data stands now.',
+  });
+  assert.deepEqual(decisionVersionText(3, false), {
+    fact: 'Configuration version 3, the version the decision was checked under.',
+    data: 'Read under configuration version 3.',
+  });
 });
 
 test('an approval asked under a decision right names the right, not a key in plain words', () => {

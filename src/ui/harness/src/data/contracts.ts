@@ -777,7 +777,9 @@ export interface DecisionDetail {
     supersededBy: Id | null;
     amends: Id | null;
     amendedBy: Id[];
-    configurationSetVersion: number;
+    // The configuration version the decision is stamped with. Null for a decision the engine never stamped, such as
+    // seeded data (wave 6): the read never falls back to the version in force.
+    configurationSetVersion: number | null;
     proposedBy: PrincipalRef | null;
     // An exception decision's standard and review date; null for other decisions.
     exception?: { standard: string | null; reviewOn: IsoDate | null } | null;
@@ -855,7 +857,8 @@ export interface DecisionDataFacts {
   approvalsNeeded: number;
   approvalsGiven: number | null;
   asked: DataApprover[];
-  configurationSetVersion: number;
+  // The decision's own stamp, as on the decision: null for a decision the engine never stamped, such as seeded data.
+  configurationSetVersion: number | null;
 }
 
 // ---- list_approvals ----
@@ -986,7 +989,9 @@ export interface DecisionLogItem {
   supersededBy: Id | null;
   amends: Id | null;
   approvalsSummary: ApprovalsSummary;
-  configurationSetVersion: number;
+  // The configuration version the decision was stamped with. Null for a decision the engine never stamped, such as
+  // seeded data.
+  configurationSetVersion: number | null;
   proposedBy: PrincipalRef | null;
   // For an ownership decision: each proposed change by owner role key and deputy flag. Empty for other decisions.
   ownerChanges?: { ownerRoleKey: Key; isDeputy: boolean; change: 'add' | 'end' }[];

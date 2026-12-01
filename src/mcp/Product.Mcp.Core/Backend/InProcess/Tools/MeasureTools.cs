@@ -507,7 +507,7 @@ internal static partial class ToolHandlers
         {
             long reviewDays = s.SettingNumber("configuration-review-days") ?? 180;
             var g = new Signal(5, "configuration-not-kept", "The configuration is not kept with the standards", "configuration-admin", 1,
-                "No configuration version in " + reviewDays + " days (the configuration-review-days setting)") { FromConfiguration = s.SettingNumber("configuration-review-days").HasValue };
+                "No configuration version in " + reviewDays + " days (the setting for the days between reviews of the whole configuration)") { FromConfiguration = s.SettingNumber("configuration-review-days").HasValue };
             DateTime? published = c.Rows("configuration-set-version").Where(v => v.Text("configurationSet") == s.Call.Snapshot.ConfigurationSetKey)
                 .Select(v => Js.ParseMoment(v.Text("publishedOn"))).Where(d => d.HasValue).Select(d => d.GetValueOrDefault()).OrderByDescending(d => d).Cast<DateTime?>().FirstOrDefault();
             int age = published.HasValue ? (int)(s.Now.Date - published.Value.Date).TotalDays : 0;
@@ -845,7 +845,7 @@ internal static partial class ToolHandlers
                     bool waiting = meaning == "draft" || (meaning == "proposed" && !hasApprovals);
                     submits.TryGetValue(row.Id, out StoredRow? submit);
                     string? forwardKind = submit?.Text("actorKind") ?? (!waiting && meaning is not ("withdrawn" or "discarded" or "cancelled") && row.Text("performedByActorKind") == "person" ? "person" : null);
-                    DateTime? draftedOn = created.TryGetValue(row.Id, out DateTime first) && first != DateTime.MinValue ? first : Js.ParseMoment(row.Text("createdOn")) ?? Js.ParseMoment(row.Text("engineCheckedOn"));
+                    DateTime? draftedOn = AiDraftedOn(created.TryGetValue(row.Id, out DateTime first) && first != DateTime.MinValue ? first : (DateTime?)null, row);
                     _drafts.Add(new AiDraft(row, draftedOn, waiting, forwardKind == "person", forwardKind != null && AiActorKinds.Contains(forwardKind, StringComparer.Ordinal)));
                 }
             }

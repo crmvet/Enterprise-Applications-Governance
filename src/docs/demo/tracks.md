@@ -40,7 +40,7 @@ The question: what can an AI client or an agent do on its own?
 
 | Order | Steps | Stress |
 |---|---|---|
-| 1 | S-21.1, S-21.5, S-21.6, S-21.7, S-21.8 | The AI client holds the person's rights and no more; every refusal is recorded |
+| 1 | S-21.1, S-21.5, S-21.6, S-21.7, S-21.8 | The AI client holds the person's rights and no more; a refused call is recorded, with its reason |
 | 2 | S-07.2, S-07.3, S-07.4 | Restricted data to AI needs the data owner and a security reviewer |
 | 3 | S-07.5, S-07.6 | A never rule stops a person and an AI client alike |
 | 4 | S-08.1, S-08.2, S-08.5, S-08.6 | Agent autonomy agreed by the security reviewer; security reviews |
@@ -75,7 +75,7 @@ The question: what does governance feel like from the build seat?
 | 1 | S-02.1 to S-02.8 | The AI client asks the governance questions first; the maker stays in charge |
 | 2 | S-21.2, S-21.3 | My queue and the dependants, from Claude Code |
 | 3 | S-07.6, S-07.7 | The rules say before saving whether a data use is allowed; AI drafts wait |
-| 4 | S-12.1 to S-12.3 | Every refusal links to the guideline behind it |
+| 4 | S-12.1 to S-12.3 | A refusal that applies a guideline links to it |
 | 5 | S-20.1 to S-20.4 | The same front door from the web app, for a tier 1 app |
 
 ## PMO (12 minutes)
@@ -104,6 +104,6 @@ The question: can every answer be traced to a person, a rule and a time?
 |---|---|---|
 | 1 | S-15.1 to S-15.4 | The evidence pack and the audit trail |
 | 2 | S-19.1 to S-19.4 | The decision log, AI drafts marked, exceptions with review dates, documents |
-| 3 | S-15.3 | Each record names the rules version it was checked under ("Checked under version 1") |
+| 3 | S-15.3 | Each record the engine checked names the rules version it was checked under ("Checked under version 1"); history from before the install reads "No version stamp (seeded data)" |
 | 4 | S-14.2 | What the daily check sent, to whom and how |
 | 5 | S-18.5 | A read-only role sees and changes nothing it should not |

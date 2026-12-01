@@ -42,13 +42,13 @@ drafted and submitted in this scenario, and Claude Code's calls stay on the audi
 - **Proof on screen:** Claude Code answers that it has no tool to approve, and that a person answers on the decision
   page of the web app. If it tries a tool name anyway, the server answers `not_found`: "No tool named ... is served to
   you here. Call tools/list for the tools you may use."
-- **Reset:** nothing: a refused call writes no row.
+- **Reset:** nothing: a refused call changes no record.
 
-### S-02.3 The draft waits for a person
+### S-02.3 The draft goes nowhere until it is submitted
 
 - **Persona:** Priya Castell, in the browser.
 - **Page and clicks:** My work (`/app/work`).
-- **Say:** "Nothing the AI client drafted goes anywhere until the person takes it forward."
+- **Say:** "Nothing the AI client drafted goes anywhere until it is submitted."
 - **Proof on screen:** the panel "AI drafts waiting for you" lists "Crew overtime tracker", "An AI client drafted this
   for you. It goes nowhere until it is submitted.", "Drafted by Claude Code for Priya Castell", with "Open in the
   wizard" and "Accept and submit".
@@ -106,7 +106,9 @@ drafted and submitted in this scenario, and Claude Code's calls stay on the audi
 - **Persona:** Priya Castell.
 - **Page and clicks:** AI activity (More, AI, AI activity, or `/app/ai-activity`). Then the Refused view.
 - **Say:** "The AI drafts, who took each one forward, and the calls the rules refused, each with the rule that refused it."
-- **Proof on screen:** the crew overtime tracker "Taken forward by Priya Castell". On a local run also Claude Code's
+- **Proof on screen:** Sanctioned clients: Claude Code, "AI client: what it drafts goes nowhere until it is
+  submitted". The crew overtime tracker "Taken forward by Priya Castell". The Refused view: "The refused calls on
+  record, each with the rule that refused it." On a local run also Claude Code's
   earlier work: a Route Planner change submitted as drafted, a Route Planner tier decision "Changed by a person first",
   a withdrawn change, the waiting "Toolbox talk sign-off", the deployment "route-planner 2.0.0-rc.1 to Field Ops Test"
   with "AI-only code approval", and the refused calls: `answer_approval` ("AI clients cannot do this", G17),

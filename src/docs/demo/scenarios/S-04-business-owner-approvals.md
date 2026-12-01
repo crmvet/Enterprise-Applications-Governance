@@ -128,7 +128,7 @@ Every answer below uses the same sheet: Approve, a typed reason, "Check my answe
   asked by name."
 - **Proof on screen:** "Now: Priya Castell holds the role, with Lena Okoro as deputy." The answer: "Submitted. 3
   approvals are asked." ASKED NOW: Business owner of the application, Owen Achterberg and Hugo Brandvold, each "asked by
-  name for the technical owner role".
+  name about the technical owner role".
 - **Reset:** a fresh store.
 
 ### S-04.11 Propose a deputy

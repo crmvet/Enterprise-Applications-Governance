@@ -22,7 +22,8 @@
 - **Page and clicks:** Invoice Matching's evidence pack
   (`/app/evidence/business-application/00000000-0000-4000-8000-000000001306`).
 - **Say:** "The auditor asks for proof, not assurances. Every decision with each answer, the changes, the deployments
-  with their flags, the reviews and the documents, each with the rules version it was checked under."
+  with their flags, the reviews and the documents, each with the rules version it was checked under, or a note when
+  it is history from before the install."
 - **Proof on screen:** the figures Decisions 5 ("2 approval answers"), Changes 2, Deployments 2 ("2 flagged"),
   Reviews 1, Documents 2, Evidence links 0, and "Print the pack".
 - **Reset:** nothing.
@@ -42,11 +43,12 @@
 
 - **Persona:** Bianca Ferro.
 - **Page and clicks:** "Deployments" and "Configuration versions" in the pack.
-- **Say:** "Both releases carry the flag that only an AI approved their code. Each row says which rules version
-  judged it."
+- **Say:** "Both releases carry the flag that only an AI approved their code. Each row the engine checked says which
+  rules version judged it; history from before the install says it has no version stamp."
 - **Proof on screen:** "invoice-matching 1.12.1, To Finance Prod ... Missing approval, AI-only code approval" and
-  "invoice-matching 1.12.0 ... AI-only code approval". Each row: "Checked under version 1". After S-10 the pack adds
-  "Version 2 is in force now, so one older version applies to some rows."
+  "invoice-matching 1.12.0 ... AI-only code approval". Each row the engine checked: "Checked under version 1"; a row
+  from before the install, such as the 2025 decisions and the wiki page: "No version stamp (seeded data)". After
+  S-10 the pack adds "Version 2 is in force now, so one older version applies to some rows."
 - **Reset:** nothing.
 
 ### S-15.4 The audit trail of AI calls
@@ -54,7 +56,8 @@
 - **Persona:** Bianca Ferro.
 - **Page and clicks:** the Audit trail with the Actor "AI client for a person" chosen
   (`/app/audit?actor=ai-client-for-person`). The pack's own "Audit trail" link opens the trail of this application.
-- **Say:** "Every call that wrote or was refused leaves one entry: who, through which client, for whom, and the rule."
+- **Say:** "Every write leaves one entry, and a refused call is recorded: who, through which client, for whom, and the
+  rule."
 - **Proof on screen:** the figures Entries, Refused calls, By AI clients. Entries such as "Refused the call to answer
   an approval request ... By Priya Castell through Claude Code", "The rule: AI never approves", G17, and "Refused the
   call to save a data use", "For the audit: code rule_violation, reason data.rule-never". Each entry offers "Everything

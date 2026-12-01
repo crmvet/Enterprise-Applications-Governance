@@ -12,6 +12,8 @@
 //   E2E_KIT_FOLDER   a local run: the demo kit's --folder of the server, for the rehearsal aids a step needs (lib/kit.ts)
 //   E2E_EXTRA_BINDING the install's own bindings, the --extra-binding file of "demo sandbox rebuild": the steps that
 //                    count bindings, rules or teams count without them (lib/install-own.ts)
+//   E2E_WEB_BUILD=any play a web app of another build on purpose: the global setup then records the build check in
+//                    run.json and does not stop on it (lib/global-setup.ts)
 //   DEMO_PLAY=1, DEMO_SLOW_MO_MS, DEMO_HOLD_MS, DEMO_CAPTIONS=1, DEMO_RECORD=1   "demo play" (src/demo/kit/lib/play.mjs)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,12 +66,17 @@ export const env = {
   runId,
   runDir,
   shotsDir: path.join(runDir, 'screenshots'),
+  // The file the global setup writes when it stops a run before its first step: the projects, the problems and the
+  // build check it made. summary.json and run.mjs read it, so a run that stopped there never reads as one that played.
+  setupStoppedFile: path.join(runDir, 'setup-stopped.json'),
   cdpPort: process.env.E2E_CDP_PORT ?? '',
   tokenVariable,
   token: mode === 'demo' ? (process.env[tokenVariable] ?? '').trim() : '',
   chrome: process.env.E2E_CHROME ?? '',
   kitFolder: mode === 'dev' ? (process.env.E2E_KIT_FOLDER ?? '').trim() : '',
   extraBinding: (process.env.E2E_EXTRA_BINDING ?? '').trim(),
+  // E2E_WEB_BUILD=any: the run plays whatever web app the server serves, on purpose.
+  anyWebBuild: (process.env.E2E_WEB_BUILD ?? '').trim().toLowerCase() === 'any',
   // The development identity reaches the MCP endpoint only on a local run. On a Demo install Claude Code works live.
   // Claude Code's seeded work is there on a local run, and on a demo install rebuilt by "demo sandbox rebuild" (its
   // director runs in dev mode over the install's database) or directed with the operator's Claude Code token: say so

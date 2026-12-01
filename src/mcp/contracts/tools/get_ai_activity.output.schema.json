@@ -267,7 +267,7 @@
                 "description": "draft: a row an AI client created; refusal: a call the product refused; answer: an approval answer by an AI actor; code-approval: a deployment whose only code approval came from an AI. A deployment an AI client recorded that relies on an AI-only code approval is one code-approval row, never a draft row too."
               },
               "occurredOn": {
-                "description": "When the AI acted: drafted, refused, answered or deployed. Null when no history records it.",
+                "description": "When the AI acted: drafted, refused, answered or deployed. A draft with no AI call on record reads its Created On, else its last engine check, as the AI work accepted measure does. Null when nothing records it.",
                 "anyOf": [
                   {
                     "$ref": "../common.schema.json#/$defs/dateTime"

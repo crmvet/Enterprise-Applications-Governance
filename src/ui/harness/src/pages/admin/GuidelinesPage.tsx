@@ -56,7 +56,7 @@ export function GuidelinesPage({ route }: { route: RouteOf<'guidelines'> }) {
     <PageHeader
       eyebrow="Govern"
       title="Guidelines and playbook"
-      subtitle="Why each rule exists. Every refusal, requirement and gate names the guideline it applies, and opens it here, with your organization's own copy when it keeps one."
+      subtitle="Why each rule exists. A refusal, requirement or gate that applies a guideline names it and opens it here, with your organization's own copy when it keeps one."
       meta={(
         <span className="flex flex-col gap-0.5">
           {data && !data.hubBaseUrl && <span>No guideline hub link is set, so the playbook chapters carry no link.</span>}

@@ -115,22 +115,50 @@ internal static class World
     // The directory and the estate, seeded outside the engine. Returns the application ID.
     public static string SeedDirectoryAndEstate(IStoreUnderTest store)
     {
+        SeedDirectory(store);
+        return SeedEstate(store, 0);
+    }
+
+    // The Principal References of DirectoryKinds.
+    public static void SeedDirectory(IStoreUnderTest store)
+    {
         foreach (KeyValuePair<string, PrincipalKind> principal in DirectoryKinds())
         {
             string kind = EngineContract.PrincipalKinds.ToWire(principal.Value);
             store.Seed("principal-reference", "{\"principalKind\":\"" + kind + "\",\"entraObjectId\":\"" + principal.Key + "\",\"displayLabel\":\"Fixture " + kind + " "
                 + principal.Key.Substring(principal.Key.Length - 3) + "\",\"isErased\":false}");
         }
+    }
 
+    // The estate. Round 0 is the one estate of a store; a later round (the measure cases run the engine scenario many
+    // times on one database) gives the application's record number and the target's External Id values of its own, so
+    // no store key meets an earlier round's row. Returns the application ID.
+    public static string SeedEstate(IStoreUnderTest store, int round)
+    {
         string portfolio = store.Seed("portfolio", "{\"level\":\"department\",\"isActive\":true}");
-        string application = store.Seed("business-application", "{\"recordNumber\":\"APP-0001\",\"purpose\":\"Fixture expense approvals\",\"applicationKind\":\"power-platform-app\","
+        string application = store.Seed("business-application", "{\"recordNumber\":\"" + ApplicationNumber(round) + "\",\"purpose\":\"Fixture expense approvals\",\"applicationKind\":\"power-platform-app\","
             + "\"portfolio\":\"" + portfolio + "\",\"status\":\"app-registered\",\"statusMeaning\":\"registered\",\"tier\":\"tier-1\",\"lifecycleStage\":\"operate\","
             + "\"stageSince\":\"2026-01-05T00:00:00Z\",\"configurationSetVersion\":1}");
         store.Seed("owner-assignment", "{\"businessApplication\":\"" + application + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Person1 + "\",\"isDeputy\":false,\"startOn\":\"2026-01-05\"}");
         store.Seed("deployment-target", "{\"targetKind\":\"environment\",\"targetStage\":\"production\",\"changePath\":\"pipeline-only\",\"linkKind\":\"power-platform-resource\","
-            + "\"externalId\":\"fixture-env-prod\",\"labelAsSeen\":\"Fixture production\"}");
+            + "\"externalId\":\"" + RoundValue("fixture-env-prod", round) + "\",\"labelAsSeen\":\"Fixture production\"}");
         return application;
     }
+
+    // A value of round 0 as it is; of a later round, with the round after it.
+    public static string RoundValue(string value, int round)
+    {
+        return round == 0 ? value : value + "-r" + round.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string ApplicationNumber(int round)
+    {
+        return "APP-" + (round + 1).ToString("D4", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // The client binding patch's operations as one JSON array: the shape the engine's bootstrap takes for its
+    // clientBinding argument.
+    public static JsonTreeNode ClientBinding => CanonicalJson.Parse("[" + BindingOperations + "]");
 
     private static string Binding(string key, string role, string group)
     {

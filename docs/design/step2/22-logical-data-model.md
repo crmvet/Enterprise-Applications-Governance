@@ -23,7 +23,7 @@
 4. **Five history classes** (new): append-only, freeze on final, effective-dated, mutable with history, configuration versioned. Every entity has one.
 5. **Decisions are append-only in effect.** Content can change only while a decision is proposed. Accepted, rejected and withdrawn decisions are frozen. A change is a new decision that supersedes the old one [S1]. "Superseded" is derived from the later decision, so the frozen row is never touched.
 6. **Approval records are immutable once answered.** The engine writes the request. Only the approval writer writes the outcome, once. The approval writer is the workload identity of the approval runner (the approval flows), and it holds the approval writer role through a workload grant (28, issue 7). Only an approved outcome from a person who holds the required role counts. AI never approves (D-02, D-10).
-7. **Deployment records are written once.** A retry with the same idempotency key from the same sender returns the existing record (I-189); the same key from another caller is a conflict, and nothing of the record is returned. A correction is a new record that names the one it corrects.
+7. **Deployment records are written once.** A retry with the same idempotency key from the same sender returns the existing record (I-189); a key another caller's record holds is kept in this caller's own form, and nothing of the other record is returned. A correction is a new record that names the one it corrects.
 8. **Every row says who performed it:** Created By Principal, Performed By Principal, Performed By Actor Kind, On Behalf Of, Client App and Client App Verified (three of these are new). Every row also carries the engine stamp, Engine Version and Engine Checked On, so a write outside the engine shows (28, issue 15 and Q16). Approval records add the approver kind (sweep proposal).
 9. **The gap check claim holds only a Microsoft ID, a link, a label as seen and a last-seen date** (D-15). One claim per Microsoft item and finding kind. No copy of Microsoft's inventory.
 10. **Deletes are restricted by default.** One owned child relationship cascades (Affected Application, while its change is a draft). Eight entities are never deleted.
@@ -736,7 +736,7 @@ Rules: exactly one of To Application and To Component. To Application is never t
 | Proposed Kind | ref(C15) | N | CFG | The application kind the requester expects |
 | Business Application | ref(O02) | N | OPS | The application this request is about, once known or created |
 | Status | ref(C05) | Y | CFG | Status label |
-| Status Meaning | meaning(record status) | Y | | Meaning copy: draft, submitted, in progress, completed, rejected, withdrawn or cancelled. An AI-drafted request stays draft until a person submits it |
+| Status Meaning | meaning(record status) | Y | | Meaning copy: draft, submitted, in progress, completed, rejected, withdrawn or cancelled. An AI-drafted request stays draft until it is submitted |
 | Duplicate Of | ref(O02) | N | OPS | An existing application this request matches |
 | Score | decimal | N | | The PMO score for demand that needs central capacity |
 | Horizon | ref(C07) | N | CFG | Now, next or later, from the `horizon` list |
@@ -888,7 +888,7 @@ Rules: exactly one of Required Owner Role and Required Role. Only the approval w
 | Is Other Path | bool | Y | | Yes when the route is not allowed by the target's change path (D-19) |
 | Is Missing Approval | bool | Y | | Yes when the change lacked the approvals its policy requires, at write time |
 | Is AI Only Code Approval (proposal) | bool | N | | Yes when the sender reported that the only code review approval came from an AI and the gate policy flags it (C33 AI Only Code Approval Handling). Computed by the engine at write time (B22-10) |
-| Idempotency Key | text(200) | Y | | The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns the existing record (I-189); the same key from another caller is a conflict. Engine-generated for records entered by a person |
+| Idempotency Key | text(200) | Y | | The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns that caller's existing record (I-189); a key another caller's record holds is kept in this caller's own form (document 25), and nothing of the other record is returned. Engine-generated for records entered by a person |
 | Corrects Record (new) | ref(O14) | N | OPS | The earlier record this one corrects. The earlier record stays, and views show the latest correction |
 | Tested In | ref(O14) | N | OPS | Later: the test deployment this production deployment came from (I-180) |
 
@@ -1291,7 +1291,7 @@ The approval runner is the set of approval flows that send the cards. The approv
 ### 8.3 Deployment records: written once
 
 1. **One write.** The record step, the owner's AI tool or a person sends a complete record after the deploy. There is no "in progress" record.
-2. **Idempotent retry.** A second write with the same Idempotency Key from the same sender returns the existing record and writes nothing, whatever its content, through MCP or the engine. The record endpoint refuses the same key with a different body as a conflict (409) before the engine runs, and writes nothing. The same key from another caller is refused as a conflict, and nothing of the record is returned (document 25, B25-26).
+2. **Idempotent retry.** A second write with the same Idempotency Key from the same sender returns the existing record and writes nothing, whatever its content, through MCP or the engine. The record endpoint refuses the same key with a different body as a conflict (409) before the engine runs, and writes nothing. A key another caller's record holds is kept in this caller's own form ("caller|" and a SHA-256 of the caller and the key), so the second caller's record is written, and nothing of the other record is returned (document 25).
 3. **Correction.** A wrong record is never edited. A person or the record step writes a new record with Corrects Record pointing to the old one. Views show the latest correction. The old one stays.
 4. **Flags are facts at write time.** Is Outside Window, Is Other Path and Is Missing Approval are computed from the change request, the target's change path and the gate policy in force at write time, and never recomputed. If an emergency approval follows later, a view shows the flag as resolved by that later decision.
 5. **Record steps never fail the deployment.** A governance write warns and lets the deployment finish (I-189). A missed write later shows up as a deployment the product never heard of, through Flag.
@@ -2051,6 +2051,8 @@ same key and hash returns the first result; a key another caller recorded first 
 Principle 7 and Deployment Record step 2 say the same. The generated drafts were written again with
 `node model/generate.mjs write`, and `node model/check-generated.mjs` is clean. Reason: the descriptions said a replay
 returns the first result with no word on who sends it, and the engine answers only the caller that recorded the key.
+(Amended by B22-18, 2026-11-30: a key another caller's record holds is kept in this caller's own form, no longer a
+conflict.)
 
 **Fix round 5 of wave 5** (2026-11-28, D-41): the model gains no column. Deployment Record step 2 (section 8.3) says
 what the code does: a second write with the same Idempotency Key from the same sender returns the existing record and
@@ -2060,3 +2062,23 @@ the engine refuses other content and writes an audit entry. `RecordDeploymentIn`
 the caller is the same, and the endpoint's `SameRun` check is the only refusal of another body
 (`FlowTests.ADeploymentReportUnderTheSameKeyFromTheSameCallerReturnsTheFirstRecordWhateverTheBody`,
 `RecordEndpointTests.ARetryWithTheSameKeyReturns200AndAnotherBodyIs409`).
+
+### B22-18 Wave 6: O14 Idempotency Key holds the caller's own form (built 2026-11-30, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-27. The model gains
+no column, and no store needs a migration: the schema version stays 10.
+
+- **O14 Idempotency Key holds the caller's own form** when another caller's record already holds the key as sent:
+  `caller|` and a SHA-256 of the caller and the key, 71 characters. Its description in `model/logical-model.json` now
+  reads "The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns that
+  caller's existing record (I-189); a key another caller's record holds is kept in this caller's own form (document
+  25), and nothing of the other record is returned. Engine-generated for records entered by a person". Principle 7,
+  the O14 Idempotency Key row and section 8.3 step 2 say the same. The generated drafts were written again with
+  `node model/generate.mjs write` (the description and the model's hash), and `node model/check-model.mjs` and
+  `node model/check-generated.mjs` are clean. Reason: the form fits the text(200) column, the Azure SQL column (400,
+  binary collation, filtered unique index) and the SQLite promoted column (400); the unique key and the Dataverse
+  alternate key stay; and every existing record keeps its key as sent. Rejected: a composite unique key, because O14
+  is an append-only ledger and the business key would change in three bindings for no gain.
+- **O07 Intake Request's Status Meaning** (fix round 1 of wave 6): "An AI-drafted request stays draft until it is
+  submitted", where it said "until a person submits it". Reason: under the default Tool Policy an AI client may also
+  submit for its person.

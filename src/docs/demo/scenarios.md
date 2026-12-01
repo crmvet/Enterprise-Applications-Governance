@@ -10,8 +10,8 @@ and ID here is fictional, except the two Microsoft portal hosts that the Defende
   [45 minutes](run-45-minutes.md) for the deep dive. [Tracks](tracks.md) give one route per audience.
 - **Claude Code:** [claude-code.md](claude-code.md) holds the exact prompts, the answers and the refusals.
 - **Before a demo:** [preparing.md](preparing.md). On stage: the one-page [cheat sheet](cheat-sheet.html).
-- **In the web app:** the Demo guide (`/app/demo-guide`) lists the same scenarios and steps, and each link switches to
-  the step's persona and opens the exact page.
+- **In the web app:** the Demo guide (`/app/demo-guide`) lists the same scenarios and steps, and each scenario names
+  the persona to act as and links to the pages it uses.
 
 ## How a scenario is written
 
@@ -231,7 +231,7 @@ steps. On a fresh local store after the director:
 | Configuration | Version 1 in force; Yusuf's change submitted for the second configuration admin |
 | Admin | The daily check's run with one review opened and its notices; Claude Code's calls and refused calls |
 | AI activity | Drafts taken forward, changed first, withdrawn and waiting; four refused calls; one AI answer (a recommendation only); three AI-only code approvals |
-| Audit trail, Evidence pack | Every director write and refused call; Invoice Matching's decisions, answers, deployments and flags |
+| Audit trail, Evidence pack | Every director write, and the director's refused calls on record; Invoice Matching's decisions, answers, deployments and flags |
 
 ## Every side sheet of the web app
 

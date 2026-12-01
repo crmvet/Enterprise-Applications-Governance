@@ -16,7 +16,7 @@ import type { ApprovalItem, StampedBy, SubmittableKind, WithdrawableKind } from 
 import { DATA_RULE_TEXT, DATA_RULE_TONE } from '../../data/dataTaxonomy';
 import { fmtDateTime } from '../../data/format';
 import type { Tone } from '../../data/meanings';
-import { askedPeopleText, cannotAnswerText, countExplained, expiryText, MOVE_BADGE, MOVE_LINE, moveMark, requestFacts, splitKept, type CountExplained, type CountState, type MoveMark } from './logic';
+import { askedPeopleText, cannotAnswerText, countExplained, expiryText, KEPT_NOTE, MOVE_BADGE, MOVE_LINE, moveMark, requestFacts, splitKept, type CountExplained, type CountState, type MoveMark } from './logic';
 
 // The time the page opened, so ages and expiries do not shift while the person reads.
 export function useNow(): number {
@@ -202,7 +202,7 @@ export function KeptFromAnswering({ items, now, count }: { items: ApprovalItem[]
       {separated.length > 0 && (
         <KeptGroup
           title="Asked of you, but another person answers"
-          note="A separation rule keeps you from answering these. Another person answers each, as its decision page says."
+          note={KEPT_NOTE.separated}
           items={separated}
           count={Math.max(separated.length, count - cannotAct.length - notNow.length)}
           now={now}
@@ -211,7 +211,7 @@ export function KeptFromAnswering({ items, now, count }: { items: ApprovalItem[]
       {cannotAct.length > 0 && (
         <KeptGroup
           title="Asked of you, but you can no longer answer"
-          note="A leave or account change is on record for you. Another person who is asked answers each, as its decision page says."
+          note={KEPT_NOTE.cannotAct}
           items={cannotAct}
           count={cannotAct.length}
           now={now}
@@ -220,7 +220,7 @@ export function KeptFromAnswering({ items, now, count }: { items: ApprovalItem[]
       {notNow.length > 0 && (
         <KeptGroup
           title="Asked of you, but it cannot be answered now"
-          note="Each row says why, such as a request whose time ran out before the daily check closed it."
+          note={KEPT_NOTE.notNow}
           items={notNow}
           count={notNow.length}
           now={now}

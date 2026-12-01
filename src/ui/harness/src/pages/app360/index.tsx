@@ -49,7 +49,7 @@ import { WorkSection } from './work';
 
 export { App360Scope, ReadDedupe, useApp360 } from './context';
 export { LifecycleStrip } from './lifecycle';
-export { tabOf, TAB_PATTERN, portfolioPathOf, deploymentExtras, changeStamp, type App360Tab } from './logic';
+export { tabOf, TAB_PATTERN, portfolioPathOf, deploymentExtras, changeStamp, ownerComparisonText, type App360Tab } from './logic';
 export { tabHref } from './nav';
 export { ChangeTypeBadge, CriticalityBadge, criticalityTone } from './parts';
 export {

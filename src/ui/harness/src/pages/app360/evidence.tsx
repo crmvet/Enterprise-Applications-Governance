@@ -1,7 +1,7 @@
 // AI and evidence (P10, UC-09, UC-11, A-EVIDENCE) for one application: what AI clients drafted on it and who took each
 // draft forward, what the product refused them, their recommendation-only answers and AI-only code approvals; and the
 // evidence pack in numbers, each opening the pack, with the audit trail for those who may read it. AI drafts, a person
-// accepts (D-28): a draft waits until a person takes it forward.
+// accepts (D-28): a draft goes nowhere until it is submitted.
 // Reads: get_ai_activity (this application), get_evidence (this application).
 import { ArrowRight, Bot, FileSearch, ScrollText } from 'lucide-react';
 import { evidenceHref, goTo, hrefTo, recordHref } from '../../app/links';
@@ -41,7 +41,7 @@ function stateWords(item: AiActivityItem): string | null {
   if (item.withdrawn) return `Withdrawn${item.withdrawn.principal ? ` by ${item.withdrawn.principal.displayLabel}` : ''}.`;
   if (item.decided) return `Decided${item.decided.outcome ? `: ${item.decided.outcome.label}` : ''}${item.decided.principal ? `, by ${item.decided.principal.displayLabel}` : ''}.`;
   if (item.takenForward) return `Taken forward by ${item.takenForward.principal?.displayLabel ?? 'a person'}${item.editedByPersonFirst ? ', edited first' : ''}.`;
-  if (item.state === 'waiting') return 'Waits for a person to take it forward.';
+  if (item.state === 'waiting') return 'Not submitted yet: it goes nowhere until it is submitted.';
   return null;
 }
 
@@ -127,7 +127,7 @@ function EvidencePanel({ ctx }: { ctx: App360Context }) {
         )}
       </Panel>
       {ctx.can('get_audit_trail') && (
-        <Panel title="Audit trail" subtitle="Every write and refusal on the application, who made it and through which client.">
+        <Panel title="Audit trail" subtitle="The writes on the application and the refused calls on record, who made each and through which client.">
           <Button variant="outline" size="sm" className="self-start" asChild>
             <a href={hrefTo({ page: 'audit', applicationId: ctx.applicationId })}><ScrollText aria-hidden />Open the audit trail</a>
           </Button>

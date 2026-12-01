@@ -11,6 +11,9 @@ scenario('S-04', 'Business owner: approvals, owners and the lifecycle', step => 
       await demo.see(statement, { what: `Waiting for me lists "${statement}"` });
     }
     await demo.see(/Accept that inspection photos stay on devices for up to 7 days while offline\..{0,200}You proposed this/, { what: 'the risk acceptance is marked "You proposed this"' });
+    // The subtitle says a request she cannot answer shows apart, and promises no answer by another person.
+    await demo.see('A request you cannot answer shows apart and says why', { what: 'the Waiting for me subtitle' });
+    await demo.notSee('Another person who is asked answers', { scope: 'main', what: 'the subtitle promises no answer by another person' });
   });
 
   step('S-04.2 A change on the decision page', async ({ demo }) => {
@@ -147,6 +150,12 @@ scenario('S-04', 'Business owner: approvals, owners and the lifecycle', step => 
   step('S-04.10 Hand over to IT', async ({ demo }) => {
     demo.writes('propose_owner_change@pages/app360/sheets#HandOverSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
     await demo.open(`records/business-application/${await appId('Inspection Scheduler')}`, 'nadia');
+    // Only a platform admin lists the people who are leaving; the application owner's page asks for her own rows.
+    await demo.noRefusedReads('Application 360 as Nadia makes no read her role is refused (list_owner_assignments)');
+    // The owners panel names the owner comparison (the estate's seeded flag and date), never the owner check.
+    await demo.see("The register keeps its own owners and does not store Microsoft's.", { what: 'the owners panel says the register keeps its own owners' });
+    await demo.see(/Owners compared with Microsoft's list on /, { what: 'the owners panel dates the owner comparison' });
+    await demo.notSee(/never copies that owner|Owner check last ran/, { what: 'the old owner check lines are gone' });
     await demo.act('Nadia hands the technical owner role over to IT', async () => {
       await demo.proposeAndSubmit({
         open: { text: 'Hand over', scope: 'main' },

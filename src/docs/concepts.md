@@ -167,8 +167,9 @@ retire most of them through a configuration change; the engine meanings named be
   client such as Claude Code on the MCP endpoint acts for the person who signed in: the actor kind is AI client for a
   person, On Behalf Of names the person, and Client App names the client by the label of its Known Client row.
 - **Drafted by.** A row an AI client creates records the client and the person it acted for, and the web app shows
-  "Drafted by Claude Code for <person>". It starts as a draft or a proposal, and the person takes it forward, edits it
-  or withdraws it. **AI activity** (`/app/ai-activity`) lists that work and every call the server refused.
+  "Drafted by Claude Code for <person>". It starts as a draft or a proposal, and it goes nowhere until it is
+  submitted; the person may edit it or withdraw it first. **AI activity** (`/app/ai-activity`) lists that work and the
+  refused calls on record.
 - **AI never approves.** No tool an AI client is served approves, rejects, accepts or activates anything. The one tool
   that records an approval answer, `answer_approval`, is served only to a person in the web app. The full rules, and
   how far an AI client may go with each tool, are in [mcp.md](mcp.md#what-an-ai-client-may-do).

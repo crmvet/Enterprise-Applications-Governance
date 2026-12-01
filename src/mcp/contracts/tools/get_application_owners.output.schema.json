@@ -44,7 +44,7 @@
           "description": "Owner roles with no holder or no deputy."
         },
         "microsoftOwnerDiffers": {
-          "description": "True when the last gap check found that Microsoft's listed owner differs from the register. Null when never checked. The Microsoft owner itself is never returned.",
+          "description": "True when the owner comparison found that Microsoft's listed owner differs from the register. This build has no owner comparison, so only seeded data sets it. Null when never compared. The Microsoft owner itself is never returned.",
           "anyOf": [
             {
               "type": "boolean"
@@ -55,7 +55,7 @@
           ]
         },
         "ownerCheckedOn": {
-          "description": "When the owner comparison last ran.",
+          "description": "When the owner comparison last ran. This build has no owner comparison, so only seeded data sets it.",
           "anyOf": [
             {
               "$ref": "../common.schema.json#/$defs/dateTime"

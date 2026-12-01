@@ -1,8 +1,11 @@
 # Runs every check of src/ with the repository's own check runner (src/tools/ci.mjs): build, tests, the Azure adapter
 # (its own solution, src/adapters/azure/Product.Azure.sln, built in Release with its two test projects run), presets,
-# fixtures, replays, dash check, JSON, model, content, UI harness packages, pipeline step samples and generated files.
+# fixtures, replays, dash check, JSON, model, content (with its tests), UI harness packages, the web app (lint, unit
+# tests, the web app build and the page harness build), the pipeline and change tool step samples, the demo kit, the
+# second MCP client, the end-to-end suite's file checks, product docs and generated files.
 # The adapter's Azure SQL store tests skip without a test database (PRODUCT_TEST_SQLSERVER is never set here).
-# --no-scrub: the scrub gate and its term list are not part of this repository, so that one check is skipped here.
+# --no-scrub: the scrub gate and its term list are not part of this repository, so that one check is skipped here,
+# and the content check runs as for a copy without the maintainers' source pointers file.
 # No secrets and no sign-in. Packages come from nuget.org and npmjs only.
 name: CI
 

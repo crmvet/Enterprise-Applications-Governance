@@ -67,7 +67,7 @@ scenario('S-02', 'Maker and Claude Code: governance inside the AI build loop', s
     await demo.open('ai-activity?view=refused');
   });
 
-  step('S-02.3 The draft waits for a person', async ({ demo }) => {
+  step('S-02.3 The draft goes nowhere until it is submitted', async ({ demo }) => {
     await demo.as('priya');
     await demo.open('work');
     await demo.see('AI drafts waiting for you');
@@ -158,6 +158,9 @@ scenario('S-02', 'Maker and Claude Code: governance inside the AI build loop', s
     await demo.as('priya');
     await demo.open('ai-activity');
     await demo.see('AI activity');
+    // The Sanctioned clients panel (the seeded Known Client list) says what an AI client's draft does: nothing until it
+    // is submitted, whoever submits it.
+    await demo.see('AI client: what it drafts goes nowhere until it is submitted', { what: 'Claude Code is an AI client whose drafts go nowhere until submitted' });
     if (await intakeByTitle('priya', CREW, 'mine')) await demo.see(new RegExp(`${CREW}.{0,200}Taken forward by Priya Castell`), { what: 'the crew overtime tracker is taken forward by Priya Castell', timeout: 15000 });
     if (demo.seeded("AI activity: Claude Code's earlier work for Priya")) {
       for (const row of ['Route Planner 2.1: depot closures', 'Route Planner 2.0: skip closed depots', 'Raise Route Planner to tier 2', TOOLBOX]) {
@@ -168,6 +171,9 @@ scenario('S-02', 'Maker and Claude Code: governance inside the AI build loop', s
       await demo.see('AI-only code approval');
     }
     await demo.open('ai-activity?view=refused');
+    // The subtitle names the refused calls on record, and claims no more.
+    await demo.see('The refused calls on record, each with the rule that refused it.', { what: 'the Refused view names the refused calls on record' });
+    await demo.notSee('kept in the audit trail', { scope: 'main', what: 'the old subtitle is gone' });
     await demo.see('AI clients cannot do this', { what: 'answer_approval: AI clients cannot do this' });
     await demo.see('No such tool', { what: 'approve_decision: No such tool' });
     if (demo.seeded('the refusals of the director\'s calls')) {

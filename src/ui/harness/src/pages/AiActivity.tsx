@@ -50,10 +50,12 @@ import { dataOf, type ToolState } from '../data/toolClient';
 import { cn } from '../lib/utils';
 import { FlagBadges } from './changes-records/parts';
 import {
+  AI_RULES,
   AI_VIEW_TEXT,
   aiStateText,
   answerHeadline,
   canAcceptHere,
+  clientKindText,
   clientSentence,
   clientStanding,
   DRAFT_ONLY,
@@ -75,6 +77,7 @@ import {
   submitKindsText,
   submittableEntity,
   viewCount,
+  type AiRuleKey,
   type DraftOnly,
   type StoryStep,
   type StoryTarget,
@@ -806,7 +809,7 @@ function ClientsPanel({ data, state }: { data: AiActivityData | null; state: Too
                   key={k.key}
                   lead={<LeadIcon tone={k.isAiClient ? 'brand' : 'subtle'}>{k.isAiClient ? <Bot /> : <ShieldCheck />}</LeadIcon>}
                   primary={k.label}
-                  secondary={k.isAiClient ? 'AI client: what it drafts waits for a person' : 'Not an AI client'}
+                  secondary={clientKindText(k.isAiClient)}
                   end={k.isAllowed
                     ? <ToneBadge tone="success">Allowed</ToneBadge>
                     : <ToneBadge tone="danger" icon={<X aria-hidden />}>Blocked</ToneBadge>}
@@ -827,15 +830,11 @@ function ClientsPanel({ data, state }: { data: AiActivityData | null; state: Too
 
 // ---------- the rules ----------
 
-// What the product lets an AI client do, in words: the AI write states of document 24 (section 6.0) and D-28. These are
-// engine contract facts, the same in every install; the Tool Policy can only tighten them.
+// What the product lets an AI client do, in words (AI_RULES, in the logic), each with its icon.
+const RULE_ICONS: Record<AiRuleKey, ReactNode> = { acts: <Bot />, may: <Check />, never: <CircleSlash />, sameEngine: <ShieldCheck /> };
+
 function RulesPanel() {
-  const rules: { icon: ReactNode; text: string }[] = [
-    { icon: <Bot />, text: 'An AI client acts for a person, through that person\'s own sign-in. The engine stamps the client and the person on every row it writes.' },
-    { icon: <Check />, text: 'It may draft, propose, report facts and add links. It submits only where the Tool Policy says so, and a submit is a request, never an approval.' },
-    { icon: <CircleSlash />, text: 'No tool an AI client is served approves, accepts or activates anything; the one answer tool is served only to a person in the web app. An AI answer to an approval request is kept as a recommendation and never counts.' },
-    { icon: <ShieldCheck />, text: 'An AI client\'s writes go through the same engine and rules as a person\'s, and meet the AI rules too. A refused call writes nothing and stays in the audit trail.' },
-  ];
+  const rules = (Object.keys(AI_RULES) as AiRuleKey[]).map(key => ({ icon: RULE_ICONS[key], text: AI_RULES[key] }));
   return (
     <Panel title="The rules AI clients work under" subtitle="The same in every install. Configuration can make them stricter, never looser.">
       <ul className="m-0 flex list-none flex-col gap-2.5 p-0">

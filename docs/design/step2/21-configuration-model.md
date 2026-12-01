@@ -2066,7 +2066,8 @@ today was due today, and no lead time was configured; 14 days is the cadence of 
 weeks. Fixtures: `op-09/v38-review-request-due-days-valid` and `op-09/v38-review-request-due-days-not-a-number`.
 The seed now writes Published On (the seed moment) on version 1's Configuration Set Version row, so "in force since" and
 the date `configuration-review-days` gives stay the same across calls; a store seeded before reads the oldest audit
-entry's moment instead (document 24, B24-23, item 3). A row value: the schema stays at version 8.
+entry's moment instead (document 24, B24-23, item 3). A row value: the schema stays at version 8. (Amended by B21-13,
+2026-11-30: a demo seed whose rows file names an `installedOn` publishes version 1 at that moment.)
 
 ### B21-12 Wave 5: a rejected change, linked mode per portfolio, four and two tiers, Microsoft's evidence link kinds, the bootstrap with the binding and the upgrade planner (built 2026-11-27, D-41)
 
@@ -2194,3 +2195,31 @@ and four.
   submitted draft stays frozen. Reason: in Regulated, `config-accepter-differs` compares the accepter with the
   instructing admin only, so an admin who rewrote another admin's draft could accept rows they wrote
   (`ConfigurationFlowTests.OnlyTheInstructingAdminRevisesADraftInRegulated`; three `g16-` fixtures).
+
+### B21-13 Wave 6: the demo seed publishes version 1 on its install day (built 2026-11-30, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-27.
+
+- **Version 1's Published On comes from the rows file.** `ProductSeeding.SeedDemo` reads a top-level `installedOn` in
+  the seed's rows file and writes it as version 1's Published On. The validation facts and the seed bundle's Staged On
+  keep the seed moment, and a rows file without `installedOn` gives the seed moment, as before. A value that is not a
+  date and time is refused before anything is written (`ProductSeeding.InstalledOn`). Every path that seeds the demo
+  estate reads it the same way: the server's `seed` command and the host tests that seed through `SeedDemo`. A real
+  install's bootstrap is unchanged: it reads no rows file, and version 1 is published when it runs. Reason: the demo's
+  history goes back years, and a version 1 published on the day the store was made read as in force over answers given
+  before it, while the Versions view said it was written when the product was installed. Tests:
+  `ServerCommandTests.TheSeedCommandPublishesVersion1AtTheRowsFilesInstalledOn` and
+  `ServerCommandTests.SeedDemoPublishesVersion1AtInstalledOnAndStagesItsBundleAtTheSeedMoment`. This amends the wave
+  4b paragraph of B21-11 ("the seed moment").
+- **The demo estate's install day** is 119 days before its estate day: 2026-08-01, for the estate day 2026-11-28
+  (`INSTALL_DAYS_BEFORE` in the seed's `estate-dates.mjs`). The demo kit moves it with the estate's other dates.
+  Reason: it is the first day of the third measure window on the estate day, so the measure history fits after the
+  install, and Balanced's 180-day configuration review (`configuration-review-days`) falls 61 days after the estate
+  day, not in the past. Rejected: a version 1 published before all the history, which would put that review years in
+  the past, and no stamps at all, which would lose the auditor's view of which rules judged each row.
+- **History from before it has no version stamp.** The seed writes no Configuration Set Version on a final or fact row
+  whose own day is before the install day: decisions accepted or rejected, answered approval records, deployment
+  records, change requests completed, rejected or withdrawn, reviews done or cancelled, document links and delivery
+  links. Rows still in flight keep version 1. On the estate as written that is 40 rows, 18 of them decisions. The
+  evidence pack and the decision page read them "No version stamp (seeded data)", and the engine judges an unstamped
+  final decision under version 1 (document 25, B25-27).

@@ -1,4 +1,8 @@
 // S-01 PMO: the portfolio at a glance (src/docs/demo/scenarios/S-01-portfolio-overview.md). Reads only.
+//
+// The overdue and stale counts move as the store's seeded estate ages: a review falls due, a document goes stale. They
+// are checked through demo.onEstateDay: exactly on a store that reads as on today, and as a lower bound on an older one
+// (they only grow on a store nobody writes to), with the exact count recorded as not checkable (lib/demo.ts).
 import { apiData, portfolioId } from '../lib/api';
 import { scenario } from '../lib/demo';
 
@@ -10,9 +14,9 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
     await demo.see('All portfolios. 48 applications in the register.');
     await demo.count('Applications', 48);
     await demo.count('Owner gaps', 6);
-    await demo.count('Reviews overdue', 4);
+    await demo.onEstateDay('Reviews overdue', 4, { atLeast: true });
     // Contract Clause Finder's architecture decision record is missing since the director raised it to tier 3 (S-06.7).
-    await demo.count('Documents missing or stale', 6);
+    await demo.onEstateDay('Documents missing or stale', 6, { atLeast: true });
     for (const tile of ['Approvals waiting', 'AI drafts waiting', 'Exceptions', 'Old drafts', 'Data gaps']) await demo.see(tile, { what: `the tile "${tile}" shows` });
   });
 
@@ -25,8 +29,9 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
     await demo.see('Field operations. ', { what: 'the overview narrows to Field operations' });
     await demo.count('Applications', 15);
     await demo.count('Owner gaps', 2);
-    await demo.count('Reviews overdue', 1);
-    await demo.count('Documents missing or stale', 2);
+    // Inspection Scheduler's owner check falls due two days after the estate day, so this count moves on an older store.
+    await demo.onEstateDay('Reviews overdue', 1, { atLeast: true });
+    await demo.onEstateDay('Documents missing or stale', 2, { atLeast: true });
     // Every tile follows the portfolio choice (wave 4b review): the approvals and the AI drafts waiting too.
     await demo.count('Approvals waiting', 14);
     await demo.see('Field operations, asked and not answered yet', { what: 'Approvals waiting names Field operations' });
@@ -60,7 +65,7 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
     await demo.open(`overview?portfolio=${field}`);
     await demo.click({ text: 'Reviews overdue', prefix: true, scope: 'main' });
     await demo.at(new RegExp(`/reviews\\?state=overdue&portfolio=${field}`), 'Reviews overdue opens Reviews, Overdue, filtered to Field operations');
-    await demo.count('Overdue reviews', 1);
+    await demo.onEstateDay('Overdue reviews', 1, { atLeast: true });
     await demo.seeAll(['Owner check', 'Safety Findings Tracker', 'Overdue by']);
     // A phone shows each review as a card, without the column that says what opened it.
     if (!demo.phone) await demo.see('Opened by an owner check or a leave');

@@ -18,7 +18,7 @@ as" menu (demo install) or the account menu (local run).
 | Time | Scenario | Steps | Persona | The point |
 |---|---|---|---|---|
 | 0:00 | [S-01](scenarios/S-01-portfolio-overview.md) The portfolio | S-01.2, S-01.3, S-01.4 | Mateo | One register; the owner gaps and the overdue reviews of Field operations |
-| 0:45 | [S-02](scenarios/S-02-ai-build-loop.md) The AI build loop | S-02.1, S-02.2, S-02.3, S-02.5, S-02.7, S-02.8 | Priya | Claude Code drafts and cannot approve; the person checks the tier and submits; AI activity shows every draft and refusal |
+| 0:45 | [S-02](scenarios/S-02-ai-build-loop.md) The AI build loop | S-02.1, S-02.2, S-02.3, S-02.5, S-02.7, S-02.8 | Priya | Claude Code drafts and cannot approve; the person checks the tier and submits; AI activity shows the drafts and the refused calls on record |
 | 3:00 | [S-03](scenarios/S-03-triage-gap-check-places-leavers.md) Triage and the gap check | S-03.2, S-03.3, S-03.6, S-03.9 | Owen | Who decides and who only advises; a claim from the estate; a leaver |
 | 4:15 | [S-04](scenarios/S-04-business-owner-approvals.md) The business owner | S-04.2, S-04.3, S-04.5, S-04.7, S-04.8, S-04.9 | Nadia, then Mateo, then Nadia | Answers on the decision page; the owner role never empty; the stale runbook on the Go-live gate |
 | 6:00 | [S-05](scenarios/S-05-changes-and-deployments.md) Changes and deployments | S-05.2, S-05.3, S-05.6 | Hugo | A change planned with its dependants; deployments only an AI approved |
@@ -29,7 +29,7 @@ as" menu (demo install) or the account menu (local run).
 | 11:15 | [S-10](scenarios/S-10-configuration.md) Configuration | S-10.3, S-10.4, S-10.5 | Yusuf, then Jonah | One admin proposes; here another accepts the exact change; version 2 in force |
 | 12:00 | [S-16](scenarios/S-16-teams-and-committees.md) Teams and committees | S-16.1, S-16.2, S-16.4 | Owen, then Marcus | Committees, support teams and what waits on each |
 | 12:45 | [S-11](scenarios/S-11-roles-and-access.md) Roles and access | S-11.1, S-11.4 | Owen | Roles only through Entra groups; the binding check |
-| 13:15 | [S-12](scenarios/S-12-guidelines.md) Guidelines | S-12.1 | Priya | Every refusal opens its guideline |
+| 13:15 | [S-12](scenarios/S-12-guidelines.md) Guidelines | S-12.1 | Priya | A refusal that applies a guideline opens it |
 | 13:30 | [S-13](scenarios/S-13-measures.md) Measures | S-13.1 | Mateo | Measures in pairs, and the slide-back signals |
 | 13:45 | [S-14](scenarios/S-14-admin.md) Admin | S-14.2 | Owen | What the daily check did, and to whom it sent |
 | 14:00 | [S-15](scenarios/S-15-auditor.md) The auditor | S-15.1, S-15.2, S-15.4 | Bianca | The evidence pack; an AI answer stored and not counted; the audit trail of AI calls |

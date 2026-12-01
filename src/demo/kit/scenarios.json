@@ -2037,7 +2037,7 @@
       "spec": "specs/S-21-claude-code-refusals.spec.ts",
       "script": "src/docs/demo/scenarios/S-21-claude-code-refusals.md",
       "section": "W1 Governance inside the AI build loop",
-      "reset": "Nothing to reset: the reads write nothing, and a refused call writes no row (it stays on the audit trail).",
+      "reset": "Nothing to reset: the reads write nothing, and a refused call changes no record.",
       "preconditions": [
         {
           "label": "Inspection Scheduler has dependants for Claude Code to name",

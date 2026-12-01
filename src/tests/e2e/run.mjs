@@ -18,7 +18,8 @@
 //   --extra-binding  the install's own bindings (E2E_EXTRA_BINDING), the --extra-binding file of "demo sandbox
 //                rebuild": the steps that count bindings, rules or teams count without them (wave 5)
 //   --run        the run folder's name under runs/ (default: the start time)
-// Exit code: 0 when every step passed, 1 when one failed or a writing run skipped a write, 2 for bad usage or setup.
+// Exit code: 0 when every step passed; 1 when one failed, a writing run skipped a write, the reset command failed or
+// the global setup stopped a project; 2 for bad usage, or when Playwright is not installed.
 // A writing run against a local server performs every write: a skipped write there means an earlier step left out the
 // state it needs, so the run fails and lists each one (wave 4b QA).
 import { spawnSync } from 'node:child_process';
@@ -81,6 +82,9 @@ const playwright = (args, extra = {}) => spawnSync(process.execPath, [CLI, ...ar
 console.log(`e2e run ${runId}: ${projects.join(', ')}${readOnly ? ', read only' : ''}. Run folder: ${runDir}`);
 const played = [];
 const notPlayed = [];
+// The projects whose global setup stopped them before the first step, with its problems.
+const stoppedInSetup = [];
+const setupStoppedFile = path.join(runDir, 'setup-stopped.json');
 let failed = false;
 const groups = readOnly ? [projects] : projects.map(p => [p]);
 for (const [i, group] of groups.entries()) {
@@ -99,9 +103,18 @@ for (const [i, group] of groups.entries()) {
       continue;
     }
   }
+  // The global setup writes setupStoppedFile when it stops an invocation before its first step (lib/env.ts).
+  fs.rmSync(setupStoppedFile, { force: true });
   const r = playwright(['test', ...group.map(p => `--project=${p}`), ...filters, ...passOn], { E2E_BLOB_NAME: group.join('+') });
-  played.push(...group);
-  if (r.status !== 0) failed = true;
+  let stop = null;
+  try {
+    stop = JSON.parse(fs.readFileSync(setupStoppedFile, 'utf8'));
+  } catch {
+    stop = null;
+  }
+  if (stop) stoppedInSetup.push({ projects: group, problems: stop.problems ?? [], webApp: stop.webApp ?? null });
+  else played.push(...group);
+  if (r.status !== 0 || stop) failed = true;
 }
 
 // One HTML report over the projects played.
@@ -115,15 +128,38 @@ let summary = null;
 try {
   summary = JSON.parse(fs.readFileSync(path.join(runDir, 'summary.json'), 'utf8'));
   summary.notPlayed = notPlayed;
+  summary.stoppedInSetup = stoppedInSetup;
+  // webApp is run.json's, the build check of the projects played. A run that played nothing gives its own stop's
+  // check, so a run folder used again never shows an earlier run's check beside this run's stop.
+  const stopCheck = stoppedInSetup.find(s => s.webApp)?.webApp ?? null;
+  if (!played.length && stoppedInSetup.length) summary.webApp = stopCheck;
+  else if (!summary.webApp) summary.webApp = stopCheck;
   fs.writeFileSync(path.join(runDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
 } catch {
   summary = null;
 }
 console.log('');
-console.log(`e2e run ${runId}: played ${played.join(', ') || 'nothing'}${notPlayed.length ? `; not played ${notPlayed.join(', ')}` : ''}.`);
-if (summary) {
+// A project the global setup stopped is never named as played, and its problems are printed again under this line.
+const stoppedProjects = stoppedInSetup.flatMap(s => s.projects);
+const playedText = played.length
+  ? `played ${played.join(', ')}${stoppedProjects.length ? `; ${stoppedProjects.join(', ')} stopped before the first step` : ''}`
+  : stoppedProjects.length ? 'played nothing: the global setup stopped the run before the first step' : 'played nothing';
+console.log(`e2e run ${runId}: ${playedText}${notPlayed.length ? `; not played ${notPlayed.join(', ')}` : ''}.`);
+for (const s of stoppedInSetup) for (const problem of s.problems) console.log(`  ${s.projects.join(', ')} stopped: ${problem}`);
+if (summary && !played.length) console.log(`  summary: ${path.join(runDir, 'summary.json')}`);
+if (summary && played.length) {
   for (const [p, c] of Object.entries(summary.projects ?? {})) console.log(`  ${p}: ${c.passed} passed, ${c.failed} failed, ${c.skipped} skipped`);
+  // A run that played another build, or a stale one, on purpose says so beside its counts.
+  const web = summary.webApp;
+  if (web?.anyBuild && (!web.matchesTree || web.stale)) {
+    console.log(`  the build check was bypassed (E2E_WEB_BUILD=any): the server's web app ${web.matchesTree ? 'is this tree\'s build' : 'is another build'}${web.stale ? `, and this tree's dist is ${web.stale === 'missing' ? 'missing' : 'older than its source'}` : ''}`);
+  }
   if (summary.failedSteps?.length) console.log(`  failed steps: ${summary.failedSteps.join(', ')}`);
+  // The checks a store's age keeps the suite from making (demo.onEstateDay, demo.notCheckable): never a failure.
+  const notCheckable = (summary.steps ?? []).filter(r => r.notCheckable?.length);
+  const total = notCheckable.reduce((n, r) => n + r.notCheckable.length, 0);
+  console.log(`  ${total} ${total === 1 ? 'check' : 'checks'} not checkable on this store (its age)${total ? ':' : ''}`);
+  for (const r of notCheckable) for (const what of r.notCheckable) console.log(`    ${r.project} ${r.step}: ${what}`);
   const skipped = localRun && !readOnly ? (summary.steps ?? []).filter(r => r.skipped?.length) : [];
   if (skipped.length) {
     console.log(`  skipped writes on a writing local run (each is a failure):`);

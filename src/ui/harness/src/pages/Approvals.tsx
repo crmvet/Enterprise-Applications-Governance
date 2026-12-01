@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import type { ApprovalItem, ApprovalList, ApprovalListView, ConfigurationRows, ListApprovalsInput } from '../data/contracts';
 import { useLabels } from '../data/labels';
 import { dataOf, useTool, type ToolState } from '../data/toolClient';
-import { answerableTotal, approvalRuleText, keptFromAnswering, keptHeaderText, matchesText, scopeText, separationRuleText, splitMine, type RuleLabels } from './work-approvals/logic';
+import { answerableTotal, approvalRuleText, keptFromAnswering, keptHeaderText, matchesText, MINE_SUBTITLE, scopeText, separationRuleText, splitMine, type RuleLabels } from './work-approvals/logic';
 import { ApprovalRow, KeptFromAnswering, useNow } from './work-approvals/parts';
 
 const PAGE_SIZE = 50;
@@ -39,7 +39,7 @@ const VIEW_TEXT: Record<ApprovalsView, { tab: string; title: string; subtitle: s
   mine: {
     tab: 'Waiting for me',
     title: 'Waiting for your answer',
-    subtitle: 'Requests asked of you, through one of your roles or your owner role on the application. Open one to answer it on its decision page; your answer is final. A request you cannot answer shows apart and says why, such as a separation rule, or a leave or account change on record for you. Another person who is asked answers it.',
+    subtitle: MINE_SUBTITLE,
     empty: 'No approval request waits for you. When someone asks you, it shows here and on My work.',
     filteredEmpty: 'No request waiting for you matches these filters.',
   },

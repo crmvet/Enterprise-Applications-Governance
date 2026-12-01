@@ -402,6 +402,8 @@ public static class ReasonCatalog
                 "Only the engine's own scheduled work, or a person holding the platform admin role, runs the due-state refresh."),
             Proposed(ReasonCodes.DueStateItemFailed, Warning, Outcome, "Runtime",
                 "One item of the due-state refresh did not run and wrote nothing, while the other items ran and the next refresh tries it again."),
+            Proposed(ReasonCodes.DueStateItemConflict, Warning, Outcome, "Runtime",
+                "A row this due-state refresh item writes changed first, or another row holds a key it writes, so the item wrote nothing, and the next refresh tries it again."),
             Proposed(ReasonCodes.DecisionConsentWaiting, Info, Outcome, "Runtime",
                 "The engine accepts this decision with no card once the person it makes an owner consents, so it waits for that person's answer."),
             Proposed(ReasonCodes.SubmitUnchangedSinceRejection, Warning, Outcome, "Runtime",

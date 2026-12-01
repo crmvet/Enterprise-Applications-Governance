@@ -58,6 +58,10 @@ scenario('S-11', 'Platform admin: roles and access', step => {
         await demo.see('The findings below are about workload identities.');
       }
       await demo.see('Group exists');
+      // Each workload grant's identity is in the estate's directory, so every finding names it; the findings stay,
+      // because the demo directory holds no app role assignments.
+      await demo.see("Customer services change tool's grant of Authorization reporter", { what: 'the binding check names the change tool by its directory label' });
+      await demo.notSee('Unknown principal', { scope: 'main', what: 'no finding names an unknown principal' });
     });
   });
 });

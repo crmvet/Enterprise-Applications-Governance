@@ -186,12 +186,24 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   });
 
   step('S-05.9 The change manager attests where no step reports', async ({ demo }) => {
-    await demo.open('changes?view=list', 'hugo');
-    await demo.see(new RegExp(`${SEEDED_LINKED}.{0,300}Linked`), { what: `"${SEEDED_LINKED}" is listed as Linked` });
+    // The change is read through the API first: the demo director submits it, so a store without it skips the step
+    // through demo.missing() (a failed check on a local writing run), never a thrown error.
     const change = await changeByTitle('Contractor Portal', SEEDED_LINKED);
-    if (!change) throw new Error(`no change "${SEEDED_LINKED}" (the director submits it)`);
+    await demo.open('changes?view=list', 'hugo');
+    if (!change) {
+      demo.missing(`no change "${SEEDED_LINKED}" on this store (the director submits it)`);
+      return;
+    }
+    await demo.see(new RegExp(`${SEEDED_LINKED}.{0,300}Linked`), { what: `"${SEEDED_LINKED}" is listed as Linked` });
     await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`);
-    if (!/Authorized: attested by/.test(await demo.text('main'))) await demo.see('Not authorized. A recorded number alone never counts.', { scope: 'main' });
+    // "Attest the authorization" is offered only while the change is not authorized: a store where Hugo already
+    // attested it (an earlier writing run on the same store) shows the attestation instead.
+    if (/Authorized: attested by/.test(await demo.text('main'))) {
+      await demo.see(/Authorized: attested by/, { scope: 'main', what: 'the change record reads "Authorized: attested by"' });
+      demo.missing(`the change "${SEEDED_LINKED}" is already attested on this store`);
+      return;
+    }
+    await demo.see('Not authorized. A recorded number alone never counts.', { scope: 'main' });
     await demo.see('Attest the authorization', { scope: 'main' });
     await demo.act('Hugo attests what the change tool says about the Contractor Portal change', async () => {
       demo.writes('record_change_authorization@pages/changes-records/AttestSheet#AttestAuthorizationSheet');

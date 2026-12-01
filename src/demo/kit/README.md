@@ -32,9 +32,9 @@ has an "In the demo" section with the scenarios its persona plays.
 | `demo local fail-card --decision <number> [--settled]` | Rehearsal and test aid, local run only: the approval card of one pending request of that decision fails, so the Admin page offers "Send again"; with `--settled`, the closed card of a request already answered, canceled or expired fails, so the Admin page offers "Close the card" |
 | `demo local itsm-report --change <number> --state <state>` | Rehearsal and test aid, local run only: the fictional change tool of the linked portfolio reports a change in linked mode as authorized, not authorized or canceled, through the record endpoint, so the change record reads "Authorized: reported by the change tool" |
 | `demo refresh --base <url>` | Asks again every story approval request that expired or expires within 48 hours, then reruns the director. Prints what it renewed |
-| `demo check --base <url>` | Go or no-go: health, config, personas, pending counts, the story's requests and every scenario's preconditions. Exit 1 if any scenario is not ready |
+| `demo check --base <url>` | Go or no-go: health, config, personas, pending counts, the story's requests, the day the store reads as on, and every scenario's preconditions. Exit 1 if any scenario is not ready |
 | `demo play <id> --base <url>` | Plays one scenario, a run (`run-5`, `run-15`) or a role track (`scenarios.json` "runs") in a visible browser through the Playwright suite |
-| `demo sandbox rebuild` | Designed to rebuild a demo install on Azure step by step, reading every value from the azd environment. `--dry-run` prints the commands and runs nothing; only the dry run is tested |
+| `demo sandbox rebuild` | Designed to rebuild a demo install on Azure step by step, reading every value from the azd environment. `--dry-run` prints the commands and runs nothing. The kit's tests run the dry run, and a run of some steps with a fake runner and a fake server: what it shows, its step logs and the deploy step's web app check |
 
 ## demo local up
 
@@ -212,6 +212,13 @@ It writes nothing. It prints a table of the global checks, each persona's pendin
   configuration version in force.
 - **Story requests:** none has expired (`get_demo_freshness`). One that expires within 48 hours makes the check name
   `demo refresh`.
+- **Estate day:** the day the store reads as on. The seeded estate moves with the day the store is made, so the kit
+  reads it from the estate's anchor, Invoice Matching 1.12.1 to Finance Prod (`get_deployments` as `hugo`), which
+  finished six days before that day (`seed/estate-dates.mjs`). It is never a failure. It is ok on a store that reads as
+  on today. It is a warning on a store made days before: S-01's overdue and stale counts are then higher than the
+  script's, so it names the rebuild, `demo local up` or `demo sandbox rebuild` with `--demo-day` when the store is made
+  before the demo day. It is also a warning on a store made for a later demo day (its counts match the script on that
+  day) and when the anchor cannot be read.
 - **Pending work by persona:** approvals asked of them (their own proposals counted), waiting on others, drafts (by
   AI), reviews, documents, owner gaps, claims and the length of My work.
 - **Scenarios:** each scenario of `scenarios.json` with its preconditions met or not, and what is missing.
@@ -295,20 +302,40 @@ The rebuild of a demo install on Azure, from `src/adapters/azure` (the azd proje
 | `files` | Writes the role binding patch and the rows the seed writes into `--folder` (default `src/adapters/azure/.azure/demo-kit`, which git ignores): the demo's own files, plus `--extra-binding` (a file with `bindingOperations`, such as the install's own admin groups) and `--extra-rows` (a file with `rows`, which may not reuse a demo row's ID). The demo's own files get the estate's dates moved to the demo day, as `local up` does (`--demo-day <date>`, default today; `--fixed-dates` keeps them as written); the extras keep theirs. It says how many bindings are the install's own |
 | `reset` | `az sql db delete`: the database, so the provision creates it empty |
 | `provision` | `azd env set PRODUCT_DEMO_PERSONAS true`; `azd provision --no-prompt --no-state` (after a reset the templates are unchanged, and a plain provision would skip the deployment that creates the database). `--client-ip <address>` sets `SQL_CLIENT_IP_ADDRESS` first |
-| `deploy` | `azd deploy --no-prompt` (its prepackage hook builds the web app), then `/health/ready` and `/app/config.json` (demo true, every persona offered) |
+| `deploy` | Builds the web app with the project's hook script (`sh ./infra/hooks/build-web-app.sh` on Linux and macOS, `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1` on Windows), because azd runs the project's prepackage hook around `azd package`, the command it is named for, and a bare `azd deploy` did not run it in wave 5; then `azd deploy --no-prompt`. On Linux and macOS both run with umask 022, because the Functions package keeps file modes. Then `/health/ready`, `/app/config.json` (demo true, every persona offered) and `/app/`, whose entry script must be the one in this tree's `ui/harness/dist/app/index.html`; it asks again every 20 seconds for up to 5 minutes, because Flex Consumption may serve an old instance for minutes, and then fails with "The install serves another build of the web app" |
 | `seed` | Builds the Release server and seeds the demo estate in the Demo environment over the install's database, signed in as the person signed in to the Azure CLI |
-| `director` | Starts a local server on loopback (`--local-port`, default 5099) over the install's database, in Development with the development identity, the demo flag and the directory mode Demo, and runs the director through it in dev mode (`--timeout`, default 240). The development personas carry the same fictional object IDs and groups as the demo personas, and no person's token is handled. Claude Code's seeded work is done too, as `priya` over the local MCP endpoint. The rows say "Web app" ("Claude Code" for Claude Code's); only a live persona switch on the install stamps "Web app, demo operator" |
-| `check` | The install's health and config.json, then `demo check` through the same local server, which stops after the last step that uses it. With `--extra-binding`, the check gets the same file (printed as `<extra-binding-file>`), so it names the install's own groups and leaves them out of its counts |
+| `director` | Starts a local server on loopback (`--local-port`, default 5099) over the install's database, in Development with the development identity, the demo flag and the directory mode Demo, and this tree's web app as its web root (`--Product:WebApp:RootPath=../../ui/harness/dist/app`, which the server reads from `src/adapters/azure`, the folder it starts in), and runs the director through it in dev mode (`--timeout`, default 240). The development personas carry the same fictional object IDs and groups as the demo personas, and no person's token is handled. Claude Code's seeded work is done too, as `priya` over the local MCP endpoint. The rows say "Web app" ("Claude Code" for Claude Code's); only a live persona switch on the install stamps "Web app, demo operator" |
+| `check` | The install's health, config.json and web app (`/app/`, as the deploy step reads them), then `demo check` through the same local server, which stops after the last step that uses it. With `--extra-binding`, the check gets the same file (printed as `<extra-binding-file>`), so it names the install's own groups and leaves them out of its counts |
 
 Every value comes from the azd environment (`azd env get-values`: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`,
 `AZURE_SQL_SERVER_FQDN`, `AZURE_SQL_DATABASE_NAME`, `PRODUCT_PUBLIC_BASE_URL`, `PRODUCT_DEMO`), or from `--env-file`.
 Every command is printed before it runs, with `$NAME` in place of each value, so no value of the install reaches the
-screen. A local path is printed relative to `src/adapters/azure`, where every command runs, such as
-`.azure/demo-kit/sandbox-world.json`; a file outside the source tree is printed as `<folder>/<file>` or as "the
-`--extra-binding` file", so no checkout path, drive letter or home folder shows either. The output of az, azd and
-dotnet goes to `<folder>/<step>.log`; the last lines are shown with IDs, URLs, host
-names and addresses left out. `--dry-run` prints the steps and commands and runs nothing: no az, azd or dotnet command,
-and no file written. A real run needs `--yes` whatever `--steps` says, and stops before its first step unless
+screen; `--client-ip` prints as `<this machine>`. A local path is printed relative to `src/adapters/azure`, where every
+command runs, such as `.azure/demo-kit/sandbox-world.json`, with an azd environment's own folder under `.azure/` as
+`<env>`; a file outside the source tree is printed as `<folder>/<file>` or as "the `--extra-binding` file", so no
+checkout path, drive letter or home folder shows either.
+
+The output of az, azd, dotnet and the web app build goes to `<folder>/<step>.log` as it is: the one full record of a
+run, which stays on the machine that ran it (the default folder, under `.azure/`, is git-ignored). Of it the kit shows
+the last 8 lines that are left after these rules, then one line, such as "azd: done; the full output is in
+`.azure/demo-kit/provision.log`":
+
+- azd's lines that name the install are left out: its `SUCCESS:` lines (each is followed by the resource group and a
+  portal link), any line about the resource group or the Azure Portal, its `(✓) Done:` lines, and its `Subscription:`,
+  `Location:` and `Endpoint:` lines.
+- The seed's line names "the install's database" in place of its store, and keeps the version, hash and row count.
+- Every value of the azd environment (every key `azd env get-values` prints, not only the ones above) is shown as
+  `$NAME`, ignoring case, except values under 4 characters, true, false and numbers.
+- The kit's own `src` folder is shown as `src`, so the build's last line reads "The web app is built in
+  src/ui/harness/dist/app."
+- A name Bicep derives from the resource token (`func-`, `plan-`, `appi-`, `log-`, `kv-`, `sql-` or `id-directory-`
+  with the 13-character token, and the storage account, `st` with a token that holds a digit) is shown as
+  `<resource>`.
+- IDs, URLs, host names and addresses are left out, as before.
+
+A failed command shows its last 8 lines with every rule but the first, so no line of its error is left out, and the
+error line that ends the run follows the same rules. `--dry-run` prints the steps and commands and runs nothing: no az, azd
+or dotnet command, and no file written. A real run needs `--yes` whatever `--steps` says, and stops before its first step unless
 `PRODUCT_DEMO` is true in the azd environment (it runs on a demo install only). Run it where .NET runs and where the
 install's azd environment is: on Windows with Smart App Control, a clone of the repository inside WSL, with
 `azd auth login` and `az login` run there (the copy `demo local up` makes leaves out `.azure/`).
@@ -329,7 +356,14 @@ without `--yes`, and no command at all on an install whose `PRODUCT_DEMO` is not
 and a run or track grouped by scenario) and the two rehearsal aids on a small SQLite store (the request and the card
 they change, and their refusals of a demo install, a non-loopback base and `--mode demo`), and the install's own
 bindings (what an `--extra-binding` file adds, the binding check that leaves its groups out and stays GO, the sandbox
-dry run that counts them and passes the file to its check, and `play` that hands it to the suite). From `src/`:
+dry run that counts them and passes the file to its check, and `play` that hands it to the suite). Since wave 6 they
+also test the estate day (the days between two days, the estate day read from the anchor of the moved seed, and the
+check's ok and warnings), what the sandbox rebuild shows of a run (azd's lines that name the install left out, the
+seed's line, every value as `$NAME`, the names Bicep derives as `<resource>`, an azd environment's folder as `<env>`,
+and a run of the provision and seed steps with a fake runner that prints no value and keeps the raw output in its
+logs), and the web app it deploys (the build before `azd deploy`, the local server's web root, the entry script
+compared, a deploy step with a fake runner and a fake server that fails on another build after its retries and passes
+on this one, umask 022 on Linux and macOS, and `webAppIsStale` on a temporary harness folder). From `src/`:
 
 ```
 node --test demo/kit/test/kit.test.mjs
@@ -418,3 +452,31 @@ Recorded in wave 5 (2026-11-27):
   pilot, a draft) take the change tool's fictional numbers. No step of the suite counted either: the submitted one now
   asks nobody, and it is the seeded linked change that S-05.9 attests. It opens no authorization decision, so the
   decision numbers after it are one lower (S-18.3 searches DEC-0220 for the hotfix exception).
+
+Recorded in wave 6 (2026-11-30):
+
+- **The deploy step builds the web app itself, with the project's hook script, before `azd deploy`.** Why: azd runs
+  the project's prepackage hook around `azd package`, and a bare `azd deploy` did not run it, so the install served
+  the web app of an earlier build beside the new server for a whole wave. Building first keeps the commands the
+  install guide names; moving the hook to the service level would change its paths and need its own proof.
+- **The deploy and check steps compare the entry script the install serves at `/app/` with this tree's build.** Why:
+  every other check reads the API, so a stale web app went unseen. Vite names the entry by a hash of the build, and
+  the comparison waits up to 5 minutes, because Flex Consumption may serve an old instance for minutes.
+- **The build and the deploy run with umask 022 on Linux and macOS, set in the kit's own process.** Why: the Functions
+  package keeps file modes; a `sh -c` around the commands would change the printed commands. The mask covers every
+  file those two commands write, azd's own among them, so with an operator's stricter mask (such as 077) those files
+  can be read by group and others; when that is so, the kit prints a note before each of the two commands (the web
+  build and `azd deploy`). The step logs, which hold the raw output, are written after the mask is put back, so they
+  keep the operator's own mask. WSL's default mask is 022, so nothing changes there.
+- **What the kit shows of a run is filtered, then each value is replaced, then redacted; the step logs keep it all.**
+  Why: patterns alone miss the names azd takes from the environment, values alone miss the names Bicep derives, and
+  the full log is the only record of a failed provision. The `src` folder is replaced before the values, so a value
+  that a checkout path holds cannot break that match. Values are matched ignoring case, because Azure names ignore
+  case and some tools print them in lower or upper case.
+- **A failure's lines are not filtered, only replaced and redacted, and the token rule covers them too.** Why: a
+  failure is when an operator is most likely to paste the screen, and its error must stay readable.
+- **The kit's line after a command names the command that ran** ("azd: done", "dotnet: done", "sh: done"). Why: most
+  steps run other commands than azd.
+- **"Estate day" in `demo check` is a warning, never a failure, and names `demo local up`, not `--rebuild`.** Why: an
+  older store still demos, only the counts in the script differ; `local up` always makes a fresh store, and
+  `--rebuild` only rebuilds the server and the web app.

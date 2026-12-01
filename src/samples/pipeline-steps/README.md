@@ -41,11 +41,13 @@ per deployment and the same for every retry of that deployment:
 | Power Platform Pipelines | `pp-pipelines-<stage run ID>` |
 
 A retry sends the same bytes with the same key, and the endpoint answers 200 with `created: false`. The same key
-with a different body is refused (409), which shows a key that is not unique enough. A key answers only the caller
-that recorded it: a report from another caller under a key that a record already holds is refused (409) too, and
-nothing of that record is returned. The samples build their keys from the run's own IDs, which can be guessed, so
-another caller allowed to record deployments could send a pipeline's key first; the pipeline's report then fails
-soft with that 409. The script retries only
+from the same caller with a different body is refused (409), which shows a key that is not unique enough. Keys are
+per caller, and a key answers only the caller that recorded it. The samples build their keys from the run's own IDs,
+which can be guessed, so another caller allowed to record deployments, such as an AI client acting for a person, could
+send a pipeline's key first. The pipeline's report is then still recorded as the pipeline's own new record (201), and
+nothing of the other caller's record is returned to it. Send each deployment from one identity: the same key sent by
+two callers, or by one identity whose workload grant changes between a report and its retry, gives two records, and
+a deployment record is never removed. The script retries only
 where `mcp/contracts/errors.json` says a retry may help (`rate_limited`, `upstream_unavailable`) and on transport
 faults, honoring `Retry-After`. It never retries `configuration_unavailable`: an admin must fix the
 configuration first.

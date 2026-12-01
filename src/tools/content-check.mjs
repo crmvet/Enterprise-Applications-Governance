@@ -17,10 +17,12 @@
 //     is neither an image (png, jpg, gif, webp) nor a Visio diagram source (vsdx, vssx);
 //   - a file holds a non-ASCII character, an internal marker, a data-store claim or a present-tense product claim
 //     (the source pointers file, the one file whose first line is POINTER_MARK, holds the source pointers, so only
-//     its working default table is checked).
+//     its working default table is checked);
+//   - with --no-sources, a file that carries the source pointers line on a line of its own.
 //
 // Usage: node tools/content-check.mjs [--root <content dir>] [--seed <guideline.json>] [--chapters <count>] [--no-sources]
-//   --no-sources   for a copy of src/ that has no source pointers file: skip the working default anchors
+//   --no-sources   for a copy of src/ published without the source pointers file: no working default anchors, and a
+//                  file that carries the source pointers line fails
 // Exit code: 0 clean, 1 findings, 2 usage error.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,9 +65,20 @@ for (const { full, rel } of walk(ROOT)) {
 // The source pointers file is found by its first line, not by its name. It holds the source pointers and the working
 // default anchors, so the hygiene checks after the non-ASCII check skip it, and only its working default table is checked.
 const POINTER_MARK = '<!-- content-check: source pointers -->';
-const pointerFiles = [...files].filter(([, text]) => text.split(/\r?\n/, 1)[0].trim() === POINTER_MARK).map(([rel]) => rel);
-if (pointerFiles.length > 1) fail(pointerFiles.join(', '), `more than one file starts with "${POINTER_MARK}"`);
-const POINTERS = pointerFiles.length > 0 ? pointerFiles[0] : null;
+// With --no-sources (a copy published without that file) no file is the pointers file: a file that carries the line
+// anywhere fails, and every file gets every check.
+let POINTERS = null;
+if (NO_SOURCES) {
+  for (const [rel, text] of files) {
+    if (text.split(/\r?\n/).some(l => l.trim() === POINTER_MARK)) {
+      fail(rel, `carries the line "${POINTER_MARK}", but --no-sources says this copy has no source pointers file; remove the line (a copy that keeps that file runs ci.mjs with --skip scrub, not --no-scrub)`);
+    }
+  }
+} else {
+  const pointerFiles = [...files].filter(([, text]) => text.split(/\r?\n/, 1)[0].trim() === POINTER_MARK).map(([rel]) => rel);
+  if (pointerFiles.length > 1) fail(pointerFiles.join(', '), `more than one file starts with "${POINTER_MARK}"`);
+  POINTERS = pointerFiles.length > 0 ? pointerFiles[0] : null;
+}
 
 // ---- helpers ----
 const G_RE = /\bG(\d{1,3})\b/g;
@@ -414,7 +427,8 @@ if (POINTERS === null) {
 
 // ---- result ----
 const retired = guidelines.size - activeG.size;
-const anchorNote = POINTERS !== null ? `${anchorCount} working default anchors` : 'no source pointers file, anchors not checked';
+const anchorNote = POINTERS !== null ? `${anchorCount} working default anchors`
+  : NO_SOURCES ? 'no source pointers file (--no-sources), anchors not checked' : 'no source pointers file, anchors not checked';
 const summary = `${chapters.size} chapters, ${processes.size} processes, ${guidelines.size} guideline numbers (${activeG.size} active, ${retired} retired), ${linkCount} relative links, ${imageCount} images, ${anchorNote}, root ${ROOT}`;
 if (!findings.length) {
   console.log(`Content check: clean. ${summary}.`);

@@ -19,6 +19,10 @@ services:
 hooks:
   # Builds the product's web app (npm ci and npm run build:app in ../../ui/harness) before the Functions project is
   # packaged; the project copies dist/app into wwwroot/app of the package, and the app serves it under /app.
+  # A command hook runs with the azd command of its name: this one runs around "azd package" and the commands that
+  # package, such as "azd up". A bare "azd deploy" did not run it in wave 5: the package then carried the dist/app an
+  # earlier build had left. Before a bare "azd deploy", run ./infra/hooks/build-web-app.sh (build-web-app.ps1 on
+  # Windows) from this folder; the demo kit's deploy step does that first.
   prepackage:
     windows:
       shell: pwsh

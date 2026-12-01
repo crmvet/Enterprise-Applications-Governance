@@ -23,7 +23,7 @@ chip of the refusal from S-07.5, or open `/app/guidelines?g=G17` directly.
 - **Persona:** Priya Castell, maker.
 - **Page and clicks:** AI activity, the Refused view (`/app/ai-activity?view=refused`). Choose the chip "G17 Let AI
   draft and recommend; people approve" on a refused `answer_approval` call.
-- **Say:** "Every refusal names the rule and the guideline behind it, so the maker learns why, not only no."
+- **Say:** "A refusal that applies a guideline names it, beside the rule, so the maker learns why, not only no."
 - **Proof on screen:** the chip opens `/app/guidelines?g=G17`. The page header "Guidelines and playbook", the figures In
   force 22, Retired 2, Playbook chapters 22.
 - **Reset:** nothing.

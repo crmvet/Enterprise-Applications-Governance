@@ -220,10 +220,13 @@ a domain the tenant has verified:
 
 ## Later changes
 
-- `azd deploy` publishes a new build. `azd provision` reapplies the infrastructure and runs the migrations again; they
-  are idempotent. Each build needs a database schema version (version 10 today) and refuses an Azure SQL schema older
-  than that, so run the migrations before a new build that needs a newer schema. Migration 0010 adds the `SeedBundle`
-  table.
+- `azd deploy` publishes a new build. A bare `azd deploy` does not run the prepackage hook that builds the web app (a
+  command hook runs with the azd command of its name: `azd package`, and the commands that package, such as `azd up`).
+  Before a bare `azd deploy`, run `./infra/hooks/build-web-app.sh` (on Windows,
+  `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1`) from `src/adapters/azure`.
+- `azd provision` reapplies the infrastructure and runs the migrations again; they are idempotent. Each build needs a
+  database schema version (version 10 today) and refuses an Azure SQL schema older than that, so run the migrations
+  before a new build that needs a newer schema. Migration 0010 adds the `SeedBundle` table.
 - **A configuration upgrade** after a new build: `upgrade-configuration --dry-run` on the local server compares the
   seed the version in force came from with this build's presets, and writes nothing
   ([admin.md](admin.md#configuration-and-presets), "Upgrade the configuration").

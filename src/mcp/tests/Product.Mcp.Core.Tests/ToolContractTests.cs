@@ -180,6 +180,23 @@ public sealed class ToolContractTests
         }
     }
 
+    // A decision the engine never stamped (seeded history) answers get_decision and get_decision_log with their contracts:
+    // the server checks each envelope against its output schema, so null is allowed in all three version fields (the
+    // decision, its data view, and the log item).
+    [Fact]
+    public void TheDecisionReadsAnswerWithTheirContractsForAnUnstampedDecision()
+    {
+        McpHarness h = McpHarness.Create(withData: true);
+        string decision = SeededHistoryTests.SeedDataUseDecision(h, "00000000-0000-4000-8000-0000000006e8", "DEC-0903", stamp: null);
+
+        JsonTreeNode page = McpHarness.Data(h.Ok(Reader, "get_decision", "{\"decisionId\":\"" + decision + "\"}"));
+        Assert.Equal("null", McpHarness.Text(page, "decision.configurationSetVersion"));
+        Assert.Equal("null", McpHarness.Text(page, "data.configurationSetVersion"));
+
+        JsonTreeNode logged = Js.Items(McpHarness.Data(h.Ok(Reader, "get_decision_log", "{}")), "items").Single(i => Js.Text(i, "decisionId") == decision);
+        Assert.Equal("null", McpHarness.Text(logged, "configurationSetVersion"));
+    }
+
     // A tool served only to a person answers on the person entry with its contract, stamped as the person's own act, and
     // an AI client is refused it. answer_approval is the one write tool whose output may hold approved: the person's own
     // answer (D-38). complete_review and complete_change hold done and completed, which an AI actor never sets (G-08).

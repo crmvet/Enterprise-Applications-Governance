@@ -49,6 +49,11 @@ export const OPERATION_TEXT: Record<AuditOperation, string> = {
   'change-authorization-recorded': 'Change authorizations',
 };
 
+// The "Reading the trail" line on refused calls (wave 6). The server keeps an entry for a
+// refused call only for a caller who holds a product role, and only so many per caller per hour, so the line never
+// implies that each refused call has one.
+export const REFUSED_TRAIL_NOTE = 'Nothing changes for a refused call but its entry in the trail, when one is kept. The entry names the rule that refused it.';
+
 // The write tools in words: what a call did ("Saved an intake draft") and what a refused call tried ("save an intake
 // draft"). A tool not listed here shows its name.
 const TOOL_WORDS: Record<string, [string, string]> = {
@@ -177,9 +182,13 @@ export function datesReversed(from: string | undefined, to: string | undefined):
 
 // ---------- the evidence pack ----------
 
+// The words for a row the engine never stamped, such as seeded data. The decision page and its data panel use them
+// too, so the page and the evidence pack say the same thing about one decision.
+export const NO_VERSION_STAMP = 'No version stamp (seeded data)';
+
 // What the configuration version stamped on a row says next to the version in force.
 export function versionNote(stamped: number | null, inForce: number): { text: string; older: boolean } {
-  if (stamped === null) return { text: 'No version stamp (seeded data)', older: false };
+  if (stamped === null) return { text: NO_VERSION_STAMP, older: false };
   if (stamped === inForce) return { text: `Checked under version ${stamped}, in force now`, older: false };
   return { text: `Checked under version ${stamped}; version ${inForce} is in force now`, older: stamped < inForce };
 }
@@ -191,7 +200,7 @@ export function versionsText(stamped: number[], inForce: number): string {
   const older = list.filter(v => v < inForce);
   const named = list.length === 1 ? `version ${list[0]}` : `versions ${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
   return older.length
-    ? `Rows were checked under ${named}. Version ${inForce} is in force now, so ${older.length === 1 ? 'one older version applies' : `${older.length} older versions apply`} to some rows.`
+    ? `Stamped rows were checked under ${named}. Version ${inForce} is in force now, so ${older.length === 1 ? 'one older version applies' : `${older.length} older versions apply`} to some rows.`
     : `Every stamped row was checked under ${named}, the version in force now.`;
 }
 

@@ -14,8 +14,8 @@
 prompts, the answers and the refusals to expect are in claude-code.md, section "S-21". The end-to-end test makes the
 same calls on the MCP endpoint with the persona header.
 
-**Reset.** Nothing to reset: S-21.1 to S-21.4 read, and S-21.5 to S-21.7 are refused, which writes no row. Each
-refused call stays on the audit trail, as it should.
+**Reset.** Nothing to reset: S-21.1 to S-21.4 read, and S-21.5 to S-21.7 are refused, which changes no record.
+Priya's refused calls are recorded, with their reasons, as they should be.
 
 ## Steps
 
@@ -86,11 +86,11 @@ refused call stays on the audit trail, as it should.
   with `rule_violation` and G16.
 - **Reset:** nothing.
 
-### S-21.8 Every refusal on the record
+### S-21.8 The refused calls on record
 
 - **Persona:** Priya Castell, in the browser.
 - **Page and clicks:** AI activity, the Refused view. Then switch to Owen Achterberg and open Admin, Clients.
-- **Say:** "A refused call is on the record, with the rule that refused it and the guideline behind it."
+- **Say:** "A refused call is recorded, with the rule that refused it, and the guideline when the rule applies one."
 - **Proof on screen:** each refused call of S-21.5 to S-21.7 that reached the server, such as "Claude Code called
   save_decision_proposal, and the product refused it", "Not allowed for this person", G4. On Admin, Claude Code's row
   counts its calls, refused calls and drafts.

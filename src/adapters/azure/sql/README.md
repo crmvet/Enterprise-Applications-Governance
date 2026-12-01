@@ -144,6 +144,88 @@ collection, one case at a time, because the cases share the database and a versi
 another case reads; each is marked with the trait `Store=SqlServer`, so
 `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServer` runs them alone.
 
-Not measured yet: the cost of the row-level security predicates per request, the cost of the store key rows on a
-bootstrap, and the error numbers a failover returns to the store's transient retries (`SqlTransientRetry`). The run used
-one database and no failover.
+## Measurements
+
+The counted run used one database and no failover, so it left three costs open. Three opt-in cases in
+`tests/Product.Azure.Stores.Tests` measure them (`SqlServerMeasureTests`, trait `Store=SqlServerMeasure`, in a
+collection of their own that runs one case at a time). They skip unless `PRODUCT_MEASURE_SQLSERVER` is set, so CI and
+every `Store=SqlServer` run leave them out. Their numbers are indicative, never a claim: one serverless database, one
+client, one run.
+
+- **The store key rows of a bootstrap** (`TheBootstrapWritesTheseStoreKeyRows`, report `bootstrap-store-keys.json`).
+  The engine bootstrap of Balanced with a fictional client binding patch, on the empty store after a small fictional
+  directory: the engine rows it writes per entity; the `host.StoreKey` rows per entity and key name, and in total; the
+  store key table's reserved and used KB before and after (the partition stats that `sp_spaceused` reads); the
+  bootstrap's client milliseconds; and the query stats over the bootstrap (worker time, logical reads, executions),
+  split between the statements that touch `[host].[StoreKey]` and all others. The case checks that the key rows equal
+  those of the same bootstrap on SQLite, and `BootstrapStoreKeyTests` checks the SQLite rows against the entity catalog
+  in CI.
+- **The cost of the row-level security predicates per engine call** (`TheRowLevelSecurityCostPerCall`, report
+  `rls-cost.json`). Every predicate but the configuration writer's has `DATABASE_PRINCIPAL_ID() = 1` as an OR term
+  (the configuration writer's has it only inside its seed branch), so the database owner can skip predicate work that
+  the app identity pays. The case therefore calls as a member of `product_app`, as the app's managed
+  identity is: the user `measure_app`, created `WITHOUT LOGIN`, through `EXECUTE AS USER` on each new connection. That
+  runs through a test seam of the store, which the product leaves null and no public member sets; connection pooling is
+  off, because an impersonated connection cannot go back to the pool. Each call runs with its own caller's store call
+  context, as the host enters it per request. Seeding runs as the owner, outside the measured part. The phases run in
+  the order on, off, on (`ALTER SECURITY POLICY [security].[ProductPolicy] WITH (STATE = OFF)` and back). Each starts
+  with `ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE` and one warm-up round that does not count, then
+  `PRODUCT_MEASURE_ROUNDS` rounds of the engine calls of the parity scenario (`EngineScenario.cs`), each round with an
+  estate and keys of its own. Per phase: client milliseconds per step (median and p95), and, from the query stats
+  around each round, the worker time in microseconds, logical reads and statements per engine call, leaving out the
+  harness's own statements (marked `/*eag-measure*/`). The results: on minus off per call, and the drift between the
+  two on phases in percent, which shows how much of a difference is noise. The case turns the policy off only on its
+  own database, turns it on again in a `finally` block, and ends by checking that `sys.security_policies` shows it
+  enabled.
+- **What a planned failover returns to the store** (`WhatAPlannedFailoverReturnsToTheStore`, report
+  `failover-errors.json`). Two stores on the database: raw (`TransientRetries` 0) and default (3 retries, 5 seconds
+  before the first). Every 500 ms each alternates a read of one row and a commit that changes it. When probing starts,
+  the case writes the file that `PRODUCT_MEASURE_FAILOVER_SIGNAL` names; the failover is then started from outside, and
+  the case never calls Azure management. For every failure: the store, the operation, the exception type, every
+  SqlError Number, Class and State, whether `SqlTransientRetry.IsTransient` holds, and the second. Also: the outage
+  window, the operations that failed through the default store's retries, the longest operation on that store, every
+  error number seen, and the numbers not in `SqlTransientRetry.TransientErrorNumbers`. It stops 120 seconds after the
+  first success that follows a failure, or after `PRODUCT_MEASURE_FAILOVER_MINUTES`, and fails with "no failover
+  observed" when nothing failed.
+
+A setup runs once per test run, before the first case: it stops unless the database is empty and is not the
+`PRODUCT_TEST_SQLSERVER` one, applies migrations 0001 to 0010, creates `measure_app` in `product_app`, and runs the
+bootstrap measurement, so the other cases find version 1 in any order. With unpooled connections SqlClient would ask
+for an access token on every open, so the setup keeps each token until five minutes before it expires (a test-only
+wrapper around SqlClient's own provider). The reports hold numbers, SQL error numbers, the edition and service
+objective, and the retry settings only: never the server, the database, a tenant or an address.
+
+| Variable | What it holds |
+|---|---|
+| `PRODUCT_MEASURE_SQLSERVER` | Required. The connection string of a new, empty database of its own, never the store tests' database, whose identity owns it (`Authentication=Active Directory Default`) |
+| `PRODUCT_MEASURE_OUT` | The folder for the reports. Default: the test run's output folder |
+| `PRODUCT_MEASURE_ROUNDS` | The counted rounds per phase of the row-level security case. Default 20 |
+| `PRODUCT_MEASURE_PRESET` | The preset of the bootstrap measurement: `balanced` (the default install preset), `starter` or `regulated` |
+| `PRODUCT_MEASURE_FAILOVER_SIGNAL` | Required by the failover case: the path of the file it writes when probing starts |
+| `PRODUCT_MEASURE_FAILOVER_MINUTES` | The failover case's longest wait. Default 10 |
+
+The command: `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServerMeasure`. The
+row-level security case opens a new connection for each store call, so it takes the longest of the three; a smaller
+`PRODUCT_MEASURE_ROUNDS` shortens it.
+
+The database: a new one for each run, General Purpose serverless, Gen5 at 1 vCore, with auto-pause off, so that a
+resume's error 40613 is never taken for the failover's; Microsoft Entra only authentication, with the person who runs
+the cases as its admin; a firewall rule for that one client address; and deleted after the run. With the Azure CLI:
+
+```sh
+az sql db create --resource-group <resource-group> --server <server> --name <database> \
+  --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 1 --auto-pause-delay -1
+```
+
+The failover: Azure SQL Database has no `az sql db failover` command. Once the signal file is there, start a planned
+failover through the Azure Resource Manager API (in PowerShell, `Invoke-AzSqlDatabaseFailover`; in the portal,
+Restart):
+
+```sh
+az rest --method post --url "https://management.azure.com/subscriptions/<subscription-id>/resourceGroups/<resource-group>/providers/Microsoft.Sql/servers/<server>/databases/<database>/failover?api-version=2025-01-01"
+```
+
+Expect 202 Accepted (or 200). Azure takes one failover call per database every 15 minutes; when it refuses the call,
+record the error code it answers. When the case reports "no failover observed", run it again on a new database.
+
+Not measured yet.

@@ -256,7 +256,7 @@ public sealed partial class EngineRuntime
             moves.Add(move);
             if (!moves1)
             {
-                call.AddReasons(new[] { new Reason(ReasonCodes.ApprovalNoOneElseToAsk, ReasonSeverity.Warning, "Nobody approval request " + record.Id + " asked can answer it, and nobody else can either, so it stays open. Propose a successor.", "Approval Record", record.Id) });
+                call.AddReasons(new[] { new Reason(ReasonCodes.ApprovalNoOneElseToAsk, ReasonSeverity.Warning, "Nobody who was asked can answer this request, and nobody else can either, so it stays open. Propose a successor.", "Approval Record", record.Id) });
                 continue;
             }
 
@@ -325,7 +325,7 @@ public sealed partial class EngineRuntime
                 ("cannotAct", RuntimeJson.Strings(move.CannotAct)),
                 ("askedNow", RuntimeJson.Strings(move.AskedNow)),
                 ("trigger", JsonTreeNode.FromString(trigger))), ApprovalMovedKeyPrefix + move.ApprovalRecordId, null);
-            call.AddReasons(new[] { new Reason(ReasonCodes.ApprovalMoved, ReasonSeverity.Info, "Nobody approval request " + move.ApprovalRecordId + " asked can answer it any more, so the engine canceled it and asked someone who can.", "Approval Record", move.ApprovalRecordId) });
+            call.AddReasons(new[] { new Reason(ReasonCodes.ApprovalMoved, ReasonSeverity.Info, "Nobody who was asked can answer this request any more, so the engine canceled it and asked someone who can.", "Approval Record", move.ApprovalRecordId) });
         }
 
         return moves;

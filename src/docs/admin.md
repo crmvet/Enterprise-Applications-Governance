@@ -175,8 +175,8 @@ It runs three ways:
 - **Configuration in force** and the role bindings.
 - **The daily check:** its last runs, with the reviews opened, the documents turned stale and the notices sent, and
   the button to run it now.
-- **Clients:** every client that wrote, drafted or was refused, and every client on the Known Client list, each
-  opening AI activity for that client.
+- **Clients:** every client that wrote or drafted, or has a refused call on record, and every client on the Known
+  Client list, each opening AI activity for that client.
 - **The approval outbox:** the requests the approval runner sends as cards or links, by state. A platform admin sends
   a failed card, or one sent more than two days ago, again with **Send again**, or closes it when its request has
   settled (`retry_approval_card`). Guide [A4](admin/A4-approval-runner-operations.md) covers the runner day to day.

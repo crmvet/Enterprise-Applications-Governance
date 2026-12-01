@@ -1,7 +1,8 @@
 // The decision page's data facts (rendered in Decision.tsx for a decision whose subject is data, get_decision data):
 // the domain path, the classification, the use or the copy it decides, the governing rule and where it is set, the AI
-// and de-identified flags, the state with "1 of 2 approvals", who is asked, and the configuration version the facts are
-// read under. Approve and reject stay in the decision page's own answer panel (D-38).
+// and de-identified flags, the state with "1 of 2 approvals", who is asked, and the configuration version the decision
+// is stamped with ("No version stamp (seeded data)" when the engine never stamped it). Approve and reject stay in the
+// decision page's own answer panel (D-38).
 import { ArrowRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { domainHref, recordHrefOf, withParams } from '../../app/links';
@@ -10,6 +11,7 @@ import { ClassificationBadge, DataOriginBadge, DataUseStateBadge, DomainLink } f
 import type { DecisionDetail } from '../../data/contracts';
 import { DATA_ACCESS_TEXT, DATA_USE_STATE_HELP } from '../../data/dataTaxonomy';
 import { tabHref } from '../app360/nav';
+import { decisionVersionText } from '../work-approvals/logic';
 import { aiText, deidentifiedText } from './logic';
 import { ApproverList, GoverningRuleLine, NeverRuleAlert, subhead } from './parts';
 
@@ -30,7 +32,7 @@ export function DecisionDataPanel({ detail }: { detail: DecisionDetail }) {
   return (
     <Panel
       title={SUBJECT_TITLE[data.subjectKind]}
-      subtitle={`Read under configuration version ${data.configurationSetVersion}${settled ? ', as the data stands now' : ''}.`}
+      subtitle={decisionVersionText(data.configurationSetVersion, settled).data}
       id="decision-data"
     >
       {data.state === 'breaks-rule' && data.domain && (

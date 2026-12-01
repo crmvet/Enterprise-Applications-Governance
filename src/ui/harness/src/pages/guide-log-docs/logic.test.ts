@@ -19,7 +19,7 @@ import {
   reviewText,
   subjectRoute,
 } from './decisionLog';
-import { COVERAGE_NOTES, DEMO_MINUTES, STORY_STEPS, coverageOf, lookupOf, personaOf, resolveLink, soonLabel, stepOf } from './demoStory';
+import { COVERAGE_NOTES, DEMO_MINUTES, STORY_STEPS, coverageOf, guideSubtitle, lookupOf, personaOf, resolveLink, soonLabel, stepOf } from './demoStory';
 import {
   actOf,
   countByOwner,
@@ -90,6 +90,17 @@ test('every link names a persona its step lists', () => {
   for (const s of STORY_STEPS) {
     for (const l of s.links) assert.ok(s.personas.some(p => p.name === personaOf(s, l)), `${s.title}: ${l.label}`);
   }
+});
+
+test('the guide says what its data holds, never that a link opens the exact page', () => {
+  const story = STORY_STEPS.filter(s => s.time !== null);
+  const deepDive = STORY_STEPS.filter(s => s.time === null);
+  const text = guideSubtitle(story, deepDive);
+  assert.equal(text, 'Govern AI development of your apps, on fictional data: the 15-minute story (S-01 to S-16) and the deep-dive scenarios (S-17 to S-23). Each scenario names the persona to act as and links to the pages it uses.');
+  assert.doesNotMatch(text, /opens the exact page|opens its page/);
+  assert.doesNotMatch(text, /[\u2013\u2014]/);
+  // With no deep-dive scenario, the line leaves that part out.
+  assert.equal(guideSubtitle(story, []), 'Govern AI development of your apps, on fictional data: the 15-minute story (S-01 to S-16). Each scenario names the persona to act as and links to the pages it uses.');
 });
 
 test('story text keeps to the style: no em or en dashes', () => {

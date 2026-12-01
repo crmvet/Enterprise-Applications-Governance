@@ -162,9 +162,16 @@
                 "$ref": "../common.schema.json#/$defs/approvalsSummary"
               },
               "configurationSetVersion": {
-                "type": "integer",
-                "minimum": 1,
-                "description": "The configuration set version the decision was judged by."
+                "description": "The configuration set version the decision was stamped with, which the engine judges it by. Null for a decision the engine never stamped, such as seeded data; the engine judges a final one under version 1, and explain_rules names it.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "ownerChanges": {
                 "type": "array",

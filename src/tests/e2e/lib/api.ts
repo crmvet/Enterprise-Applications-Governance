@@ -5,6 +5,14 @@
 // endpoint knows (priya for Claude Code acting for Priya Castell, config-admin for S-10.6), as claude-code.md says.
 import { env } from './env';
 import type { Persona } from './personas';
+// The date arithmetic the demo kit uses, from the kit's own module, so the suite and the kit count days by one rule
+// (the kit never imports the suite).
+import { daysBetween, INSTALL_DAYS_BEFORE, localDayOf } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { savedWords } from './saved-words.mjs';
+import { ANCHOR_NAME, ESTATE_ANCHOR, storeAgeOf } from './store-age.mjs';
+
+// INSTALL_DAYS_BEFORE: the days from the estate's fictional install (version 1 published) to the estate day.
+export { daysBetween, INSTALL_DAYS_BEFORE, localDayOf, savedWords };
 
 export class ToolRefused extends Error {
   code: string | null;
@@ -155,4 +163,30 @@ export function day(offset: number): string {
   d.setDate(d.getDate() + offset);
   const two = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
+// The day the store's seeded estate reads as on, and how many days before today that is (days 0: a store made today;
+// above 0: an older store; below 0: a store made for a later demo day). Nulls when the day cannot be read, with why.
+export interface StoreAge {
+  estateDay: string | null;
+  days: number | null;
+  why: string;
+}
+
+// The store's age, read once per worker from the estate's anchor (lib/store-age.mjs): the deployment of Invoice
+// Matching 1.12.1 to Finance Prod, through get_deployments as Hugo Brandvold, the change manager.
+let ageRead: Promise<StoreAge> | null = null;
+export function storeAge(): Promise<StoreAge> {
+  ageRead ??= readStoreAge();
+  return ageRead;
+}
+
+async function readStoreAge(): Promise<StoreAge> {
+  try {
+    const app = await appId(ESTATE_ANCHOR.applicationName);
+    const records = await apiAll<any>('hugo', 'get_deployments', { businessApplicationId: app, latestOnly: false });
+    return storeAgeOf(records, day(0)) as StoreAge;
+  } catch (e) {
+    return { estateDay: null, days: null, why: `the estate's anchor, the deployment of ${ANCHOR_NAME}, could not be read (${(e as Error).message})` };
+  }
 }

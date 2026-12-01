@@ -956,7 +956,7 @@ internal static partial class ToolHandlers
             ("supersededBy", Js.Str(d.Text("supersededBy"))),
             ("amends", Js.Str(d.Text("amends"))),
             ("approvalsSummary", ApprovalsSummary(s, d.Id)),
-            ("configurationSetVersion", JsonTreeNode.FromInt64(d.Number("configurationSetVersion") ?? s.Session.ConfigurationSetVersion)),
+            ("configurationSetVersion", Version(d)),
             ("proposedBy", s.PrincipalRef(ProposerOf(s, d))),
             ("ownerChanges", OwnerChangesOf(s, d)),
             ("isAiCreated", AiCreated(d)),

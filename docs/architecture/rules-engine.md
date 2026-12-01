@@ -127,7 +127,7 @@ A rule outcome is a result, not an error. "Not approved", "not ready", "outside 
 | Invalid input | A missing or malformed value, or an unknown key | HTTP 400 problem details |
 | Refused | The guard refuses a write, or the caller lacks the role | HTTP 403 or 422 problem details |
 | Not found | A referenced row does not exist | HTTP 404 |
-| Conflict | A key the same caller reused with a different payload (a deployment record tool returns its first record instead; the record endpoint refuses another body), or a deployment key another caller's record holds | HTTP 409 |
+| Conflict | A key the same caller reused with a different payload (a deployment record tool returns its first record instead; the record endpoint refuses another body from the same caller) | HTTP 409 |
 | Unavailable | No valid configuration in force, an unknown snapshot format, a hash mismatch, or a broken configuration such as a missing gate policy | HTTP 503 |
 | Unexpected | A bug | HTTP 500, logged with the correlation ID, never a stack trace to the user |
 
@@ -138,7 +138,7 @@ Problem details follow RFC 9457: the type ends in the reason code, the title is 
 | Case | Design |
 |---|---|
 | Reads | Pure functions over a fixed snapshot, so naturally safe to repeat |
-| Deployment records | Written once, keyed by the idempotency key the sender sends. A replay by the same caller returns the existing record. The same key from another caller is refused as a conflict, and nothing of the record is returned |
+| Deployment records | Written once, keyed by the idempotency key the sender sends. A replay by the same caller returns the existing record. A key another caller's record holds is recorded as this caller's own, and nothing of the other record is returned |
 | Other writes | An optional idempotency key (`clientRequestId`), or the required `idempotencyKey` of a change authorization. A replay by the same caller with the same content returns the first result, and the same caller's key with different content is refused. A key another caller used first is recorded as this caller's own, so it never blocks them and nothing of theirs is returned. A key may not start with `caller\|`, `approval-moved\|` or `due-state\|`, the forms the engine keeps for its own keys |
 | Approval answers | Writing the same answer again does nothing. A different answer after a final one is refused |
 | Activation | Activating a draft that is already activated returns its version and does nothing |

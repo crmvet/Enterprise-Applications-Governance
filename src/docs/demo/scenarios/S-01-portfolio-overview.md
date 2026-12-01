@@ -23,6 +23,14 @@ store. As real days pass after that, both move toward the past, so a store made 
 longer shows them. `demo check --scenario S-01` names each one, and the flagged invoice-matching deployment, once it
 has left the page's range.
 
+**On an older store.** The counts below are those of a store made on the day it is played. A store read days after it
+was made reads that many days old: reviews fall due and documents go stale, so Reviews overdue and Documents missing
+or stale may read higher than the script (Field operations' Reviews overdue moves on a store 3 days old, when Inspection
+Scheduler's owner check falls due). `demo check` warns with an "Estate day" line and names the rebuild. The end-to-end
+suite then checks those counts in S-01.1, S-01.2 and S-01.4 as a lower bound and lists the exact count as not
+checkable. A store made with `--demo-day` for a later demo is played on that day: before it, the store reads as
+ahead of today, and the suite claims nothing for its counts.
+
 ## Steps
 
 ### S-01.1 The whole register

@@ -90,7 +90,7 @@ scenario('S-21', 'Claude Code over MCP: what an AI client may do, and what it ma
     await demo.open('data/uses', 'priya');
   });
 
-  step('S-21.8 Every refusal on the record', async ({ demo }) => {
+  step('S-21.8 The refused calls on record', async ({ demo }) => {
     await demo.open('ai-activity?view=refused', 'priya');
     if (!demo.readOnly && demo.mode === 'dev') {
       await demo.see('Claude Code called save_decision_proposal, and the product refused it');

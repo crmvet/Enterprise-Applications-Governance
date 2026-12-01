@@ -2737,8 +2737,136 @@ reason. No contract changed.
   line is `<!-- content-check: source pointers -->`. It fails when more than one file starts with that line, and when
   none does and `--no-sources` is not given. Its comments and those of `tools/ci.mjs` do not name the pointers file. Reason: the
   check found the file by its name, and its comments named a file that is not published. The non-ASCII check runs
-  before that skip, so it still reads the pointers file.
+  before that skip, so it still reads the pointers file. (Amended by B24-27, 2026-11-30: with `--no-sources` no file
+  is the pointers file, a file that carries that line on a line of its own fails, and every file gets every check.)
 - **The build log and D-27 say what is not published, in plain words.** The build log's documents table, its scrub
   gate row and its D-27 line, and D-27's third option, decision, public pass and consequences, now say that working
   files, internal notes, goals and plans are not published, and that the scrub gate runs a list of terms. Reason: the
   lines used one word for all of them that says less than "not published".
+
+### B24-27 Wave 6 in the tools: deployment keys per caller, a decision's version stamp, the draft date and the leaver's words (built 2026-11-30, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-27. The catalog
+keeps its 103 tools, and no tool, input or output field was added or removed: the contracts changed in descriptions,
+and three fields now allow null. The generated docs were written again with `node tools/docs-gen.mjs` (the REST API
+page's `conflict` row), and the walkthrough transcript with its documented command, where only the `schemaCharacters`
+of the changed tools moved (`get_ai_activity`, `get_decision`, `get_decision_log`, `record_deployment`,
+`record_deployment_correction` and `get_application_owners`); its page was rendered again. The fix rounds of wave 6
+(2026-12-01) are in the parts they changed.
+
+**Deployment keys per caller** (document 25, B25-27).
+
+1. **The key texts.** `common.schema.json` `$defs/idempotencyKey`: each caller's keys are their own; the same
+   caller's retry returns the first record and writes nothing new (I-189); a report under a key another caller already
+   used is recorded as this caller's own, and nothing of the other caller's record or fact is ever returned; and no key
+   may start with `caller|`, `approval-moved|` or `due-state|`, now for every key. The `idempotencyKey` of
+   `record_deployment` and `record_deployment_correction` says the same, and "upserted by this key" is gone.
+   `record_deployment`'s output: `recordResult` reads "Written once per caller and idempotencyKey; the same caller's
+   retry returns this record.", `created` is false when the same caller's retry matched its key, and the
+   `deploymentRecordId` of both outputs is null only for a dry run when this caller has no record under the key.
+   Reason: a dry run under a key another caller holds now reads null too, so "the key is new" would mislead.
+2. **`record-endpoint.json`.** Its `idempotency` text says that each caller's key finds that caller's own record, that
+   a key another caller's record holds is recorded as this caller's own with nothing of the other record returned, and
+   names the reserved forms. The 409 of both deployment operations now reads as the change authorization row does: "The
+   same caller reused the idempotency key with a different body. A key another caller holds is not a conflict: the
+   report is recorded as this caller's own." The three 200 rows keep "A retry matched the idempotency key", since a
+   retry is the same caller's.
+3. **`errors.json`.** The `conflict` meaning drops "or a deployment report's idempotencyKey is held by another caller's
+   record", and its record endpoint clause reads "the record endpoint got a deployment report from the same caller
+   under its recorded idempotencyKey with a different body".
+4. **No handler change.** Both tools reach the record step through `ComposedRecordDeployment`; the engine's
+   `input.malformed` with the reference `idempotencyKey` already maps to `validation` with `error.field`
+   `idempotencyKey`; and the success summary "This idempotency key was recorded before; the first record is returned"
+   holds per caller. The tools keep fix round 5 of wave 5's rule: the same caller's key returns the first record,
+   whatever the body. Tests: `FlowTests.AnAiClientsDeploymentReportUnderAPipelinesKeyIsItsOwn` (the AI client first and
+   the pipeline first, and a correction under the same key) and
+   `RefusalTests.AReservedDeploymentKeyNamesTheFieldNotTheValue`; `ToolContractTests` and
+   `FlowTests.ADeploymentReportUnderTheSameKeyFromTheSameCallerReturnsTheFirstRecordWhateverTheBody` pass unchanged.
+
+**A decision's version stamp** (document 25, B25-27; document 21, B21-13).
+
+5. **The decision reads give the stamp, or null.** `get_decision` (`decision.configurationSetVersion`, and the data
+   view's `data.configurationSetVersion`) and `get_decision_log` (`items[].configurationSetVersion`) return the
+   decision's own stamp, and null for a decision the engine never stamped, such as seeded data, through the helper the
+   evidence pack uses. Before, all three fell back to the session's version in force. Each field allows null in the
+   evidence pack contract's form (an integer of at least 1, or null). Reason: one field name keeps one meaning, the
+   decision's stamp; with the data view left on the version in force, a decision from before the install would read
+   "Read under configuration version N" beside "No version stamp (seeded data)".
+6. **`explain_rules` names the version the engine judged under,** through `EngineRuntime.JudgedVersion`: version 1 for
+   an unstamped final decision, in its `configurationSetVersion` and its summary ("under configuration version 1."),
+   with the engine's own traces. A stamped decision keeps its stamp, and a proposed decision without one stays on the
+   version in force. The other rows it explains keep their rule (an unstamped row is read under the version in force).
+   No schema change. Reason: after a version 2, the engine computes such a decision's approvals under version 1, so the
+   explanation must name version 1.
+7. **The pages.** The decision page's "Rules version" and the decision's data panel read "No version stamp (seeded
+   data)." for null, from the one string the evidence pack uses (`NO_VERSION_STAMP`), and keep their lines for a stamp.
+   The evidence pack's subtitle and `get_evidence`'s summary say that a row may carry no stamp (history from before the
+   install). Tests: `SeededHistoryTests.AnUnstampedDecisionReadsNoVersionOnBothDecisionReads`,
+   `SeededHistoryTests.ExplainRulesTracesAnUnstampedFinalDecisionUnderVersion1`,
+   `ToolContractTests.TheDecisionReadsAnswerWithTheirContractsForAnUnstampedDecision`, and the web app's unit test of
+   the decision page's version lines.
+
+**The draft date in the measure's order.**
+
+8. `get_ai_activity` reads an AI-created row's drafted date in the order the AI work accepted measure does: the first
+   AI call on record, then Created On, then Engine Checked On, through one helper (`AiDraftedOn`) that both reads call.
+   Before, a draft a person took forward with no call history had no date. The `occurredOn` text says so; its shape
+   does not change. Reason: the AI lead's list and the measure must name the same day. Test:
+   `SeededHistoryTests.ASeededAiDraftReadsItsDateAsTheMeasureDoes`. In the web app, a draft taken forward with no call
+   history reads "Taken forward by <person>, as the row's last stamp says (<date>); no call history says when it went
+   forward." (fix round 1 of wave 6). Reason: with no call history, the last stamp of a decided row is the decision,
+   not the day the draft went forward.
+
+**The leaver's words** (document 25, B25-27).
+
+9. `list_approvals` returns the engine's new step 4a words as `cannotAnswer.message`, and the web app shows them
+   unchanged on the Approvals list and the decision page. The Approvals page's own lines drop their promise that
+   another person answers: the "Waiting for me" subtitle, the notes of two kept groups ("A leave or account change is
+   on record for you. Each request says what happens to it." and "A separation rule keeps you from answering these.
+   Each request names the rule."), and the separation and general rows. The group titles and the decision page's alert
+   title stay: they name whom the rule lets answer. Reason: the demo may hold nobody else who can answer, and each row
+   now says what happens to it.
+
+**The web app's other lines, as far as the claims behind them go.**
+
+10. **Refused calls.** The AI activity page's refused view: "The refused calls on record, each with the rule that
+    refused it. Nothing changes but the record of the refused call.", and "No refused call from an AI client is on
+    record." when there is none; its rules panel: "A refused call changes nothing but its record, which keeps the
+    reason."; the audit trail's note: "Nothing changes for a refused call but its entry in the trail, when one is
+    kept. The entry names the rule that refused it." `get_audit_trail`'s description says the same (fix round 4 of wave
+    6): each composed call, approval answer, acceptance and update-subject effect leaves an entry, and a refused call
+    leaves one when it is recorded. Reason: the server records a refusal only for a caller who holds a product role, and
+    at most 60 per caller and hour (B24-11, B24-14), so no line says that every refusal is recorded. The row badge
+    "Refused, nothing written" stays: it is about the call's own write.
+11. **A draft goes nowhere until it is submitted.** The Sanctioned clients line "AI client: what it drafts goes nowhere
+    until it is submitted", the waiting view's subtitle "AI drafts no person has taken forward yet. A draft goes
+    nowhere until it is submitted, and a submit is a request, never an approval.", and, in fix round 1 of wave 6, the
+    Tool Policy's draft words, My work's AI drafts note and tile caption, and Application 360's AI panel say the same.
+    Reason: under the default Tool Policy an AI client may also submit for its person, so no line says that a draft
+    waits until a person submits it.
+12. **Application 360 asks for the leavers only for a platform admin.** Anyone else who may record a leave asks
+    `list_owner_assignments` for their own rows on the application, as the Owners page does; the server's rule does
+    not change. Reason: the server refuses `leaversOnly` to anyone but a platform admin, so the page made a read the
+    application owner's role is refused.
+13. **Application 360's owner lines name the owner comparison,** not the owner check: "The owner Microsoft lists for
+    a component differs from this register's owners. The register keeps its own owners and does not store
+    Microsoft's." and "Owners compared with Microsoft's list on <date>.", or "No comparison with Microsoft's owner list
+    is on record." The texts of `get_application_owners`' `microsoftOwnerDiffers` and `ownerCheckedOn` say that this
+    build has no owner comparison, so only seeded data sets them (fix round 1 of wave 6). Reason: the date is the
+    comparison's, not the owner check's (P08), and no code in this build makes the comparison.
+14. **The Demo guide's subtitle** says what its data holds: "Each scenario names the persona to act as and links to the
+    pages it uses." Reason: its tests check the guide's data and links; no end-to-end step opens it.
+15. **The Guidelines page's subtitle:** "A refusal, requirement or gate that applies a guideline names it and opens it
+    here, with your organization's own copy when it keeps one." Reason: not every refusal names a guideline.
+16. **A measure signal names no raw key** (fix round 1 of wave 6): "No configuration version in N days (the setting
+    for the days between reviews of the whole configuration)".
+
+**The content check in a published copy** (this amends fix round 5 of wave 5, second pass).
+
+17. With `--no-sources`, which `tools/ci.mjs --no-scrub` passes for a published copy, no file is the source pointers
+    file: a file that carries the marker line on a line of its own fails, and every file gets every check. A line that
+    quotes the marker inside other text passes. Without the flag nothing changes. `--no-scrub` now skips the scrub
+    gate whether or not a script sits at its path, and the content check's own tests (seven, in
+    `tools/test/content-check.test.mjs`) run inside the `content` check. Reason: under `--no-sources`, a file whose
+    first line was the marker skipped every hygiene check, which is the public CI's mode. The new `web` check of
+    `tools/ci.mjs` runs the web app's lint, unit tests and both builds, so the check runner has 22 checks.

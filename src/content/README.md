@@ -27,7 +27,7 @@ The diagrams use Microsoft's official product icons, unchanged. Those icons stay
 
 ## The check
 
-`node tools/content-check.mjs` (from `src/`) checks this folder. `node tools/ci.mjs` runs it as the `content` step. It fails when:
+`node tools/content-check.mjs` (from `src/`) checks this folder; in a copy of `src/` without the maintainers' source pointers file, such as the public repository, add `--no-sources` (`ci.mjs --no-scrub` does). `node tools/ci.mjs` runs it as the `content` step, with its own tests (`node --test tools/test/content-check.test.mjs`). It fails when:
 
 - a chapter, a process or a guideline cites a guideline number that does not exist, or one that is retired;
 - a chapter cites a process that does not exist;
@@ -39,4 +39,5 @@ The diagrams use Microsoft's official product icons, unchanged. Those icons stay
 - a relative link points to a missing file or heading;
 - an image has no alt text or is not a local image file, an image file is shown by no page, or a binary file is neither an image nor a Visio diagram source;
 - the chapters are not numbered 0 to 22 with no gap;
-- the text holds a non-ASCII character or an internal marker.
+- the text holds a non-ASCII character, an internal marker, a data-store claim or a present-tense product claim;
+- with `--no-sources`, a file carries the source pointers line.

@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
-import { apiCall, callLog, logCall, ToolRefused } from './api';
+import { apiCall, callLog, logCall, storeAge, ToolRefused } from './api';
 import { Recorder } from './recorder';
 import { env, SRC } from './env';
 import { captionScript, checkAnswerNow, findChoice, findControl, findField, readText, sheetAnswered, sheetAnswerNow, sheetOpen, writeWatchScript, type FindSpec, type PageWrite } from './page-scripts';
@@ -21,6 +21,7 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 export const norm = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const shorten = (s: string, n = 400) => (s.length > n ? `${s.slice(0, n - 3)}...` : s);
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const dayWords = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
 type Scope = 'dialog' | 'main' | 'page';
 type Expected = string | RegExp;
@@ -104,6 +105,8 @@ export interface Shared {
   // (validateOnly), and whether the server answered it ok. A write counts as performed only when it was sent for real and
   // answered ok (wave 4b review).
   posted: PageWrite[];
+  // The REST calls the server refused with 403 this step (POST /api/<tool>), by tool name, for demo.noRefusedReads.
+  refusedReads: string[];
 }
 
 type WorkerFixtures = { width: number; height: number; shared: Shared };
@@ -152,7 +155,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       // demo play --record: one video per worker, which is one scenario in play mode (lib/recorder.ts).
       const videos = path.join(env.runDir, 'videos');
       const recorder = env.record ? new Recorder(path.join(videos, `recording-${process.pid}-${width}.avi`), width, height) : null;
-      const shared: Shared = { context, page, inflight: new Set(), errors: [], attached, persona: null, scenarios: new Set(), firstStep: '', recorder, posted };
+      const shared: Shared = { context, page, inflight: new Set(), errors: [], attached, persona: null, scenarios: new Set(), firstStep: '', recorder, posted, refusedReads: [] };
       await recorder?.start(context, page);
       page.on('request', r => {
         shared.inflight.add(r);
@@ -161,6 +164,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       });
       page.on('requestfinished', r => shared.inflight.delete(r));
       page.on('requestfailed', r => shared.inflight.delete(r));
+      // A call of the page's own that the server refused with 403 (a role refused the tool or one of its inputs).
+      page.on('response', r => {
+        if (r.status() !== 403) return;
+        const pathname = new URL(r.url()).pathname;
+        if (pathname.startsWith('/api/')) shared.refusedReads.push(pathname.slice('/api/'.length));
+      });
       page.on('pageerror', e => shared.errors.push(e.message));
       // No trace of the operator's own Chrome (security review): a trace's network log keeps request headers,
       // and the web app's /api calls carry the operator's bearer token.
@@ -266,6 +275,7 @@ export class Demo {
     if (!this.shared.firstStep) this.shared.firstStep = stepId;
     this.shared.errors.length = 0;
     this.shared.posted.length = 0;
+    this.shared.refusedReads.length = 0;
     this.declared = [];
     this.skippedWrite = false;
     if (!this.shared.attached) await this.shared.context.tracing.startChunk({ title: stepId }).catch(() => {});
@@ -510,6 +520,44 @@ export class Demo {
     // A wide screen reads "Data domain 25", a phone "Data domain (25)".
     const re = new RegExp(`${escape(label)} ?\\(?${expected}(?!\\d)`);
     return this.see(re, { ...o, what: o.what ?? `"${label}" reads ${expected}` });
+  }
+
+  // A count the presenter script names for a store made on the day it is played, such as S-01's "Reviews overdue 4",
+  // which moves as the store's seeded estate ages (lib/api.ts, storeAge). On a store that reads as on today it is
+  // checked exactly. On an older store with atLeast, it is checked as a lower bound (an overdue or stale count only
+  // grows on a store nobody writes to), and the exact count is recorded as not checkable. On a store made for a later
+  // demo day, or one whose age cannot be read, the step checks only that the label shows a number, and records why.
+  async onEstateDay(label: string, expected: number, o: { atLeast?: boolean; scope?: Scope; what?: string } = {}) {
+    const age = await storeAge();
+    if (age.days === 0) return this.count(label, expected, o);
+    const reason = age.days === null
+      ? `the store's age cannot be read: ${age.why}`
+      : `the store reads as on ${age.estateDay}, ${dayWords(Math.abs(age.days))} ${age.days > 0 ? 'before' : 'after'} today`;
+    // A wide screen reads "Reviews overdue 4", a phone may read "Reviews overdue (4)".
+    const m = await this.see(new RegExp(`${escape(label)} ?\\(?(\\d+)(?!\\d)`), { scope: o.scope, what: `the page shows a number for "${label}"` });
+    const shown = m ? Number(m[1]) : null;
+    if (age.days !== null && age.days > 0 && o.atLeast) {
+      this.check(shown !== null && shown >= expected, `"${label}" reads at least ${expected} on a store ${dayWords(age.days)} old`, `it reads ${shown ?? 'no number'}`);
+      this.notCheckable(`the script's "${label}" ${expected}`, `${reason}; the page reads ${shown ?? 'no number'}, and the script's count holds on a store made on the day it is played`);
+      return m;
+    }
+    this.notCheckable(`the script's "${label}" ${expected}`, `${reason}; the page reads ${shown ?? 'no number'}`);
+    return m;
+  }
+
+  // A check the suite cannot make on this store, with the reason (such as a count that moves with the store's age).
+  // Never a failure: the summary lists it per step and counts it, and run.mjs prints the total.
+  notCheckable(what: string, why: string) {
+    this.info.annotations.push({ type: 'not checkable', description: `${what}: ${why}` });
+  }
+
+  // The page made no read the persona's role is refused: once the page has settled, no REST call of the page's own this
+  // step was answered 403, writes left out (a refused write can be the point of a step). Opt in, per step: a page that
+  // shows a refusal on purpose would fail a check on every step.
+  async noRefusedReads(what: string) {
+    await this.settle();
+    const refused = [...new Set(this.shared.refusedReads.filter(tool => !WRITE_TOOLS.has(tool)))];
+    return this.check(refused.length === 0, what, `refused with 403: ${refused.join(', ')} (${this.url()})`);
   }
 
   // The address matches.

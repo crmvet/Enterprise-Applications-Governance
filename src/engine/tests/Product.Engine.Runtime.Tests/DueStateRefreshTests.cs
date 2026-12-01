@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Product.Engine.Core;
 using Product.Engine.Core.Canonical;
 using Product.Engine.Core.Contract;
 using Product.Engine.Core.Reasons;
@@ -197,6 +198,100 @@ public sealed class DueStateRefreshTests
         }
     }
 
+    // A row that already holds a key an item of the refresh writes fails that item alone (document 25, B25-27): here a
+    // person's Audit Entry under the key of the review the run would open, as a store written before the engine's keys
+    // were reserved could hold it (a concurrent writer that wins twice gives the same store conflict). The run still
+    // turns the document stale, reports the review item as failed with due-state.item-conflict and fixed words with IDs
+    // only, and writes its run Audit Entry with the failed item's IDs and code. The next run reports the same failure and
+    // writes one more run Audit Entry, and nothing else.
+    [Fact]
+    public void AnItemWhoseWriteMeetsAKeyAnotherRowHoldsFailsAloneAndTheRunGoesOn()
+    {
+        Harness h = Harness.Create();
+        string done = h.Store.Seed("review", "{\"businessApplication\":\"" + h.ApplicationId + "\",\"reviewType\":\"owner-check\",\"status\":\"review-done\",\"statusMeaning\":\"done\","
+            + "\"trigger\":\"cadence\",\"dueOn\":\"2025-11-20\",\"doneOn\":\"2025-11-22\",\"reviewer\":\"" + Harness.Person1 + "\",\"nextDueOn\":\"2026-11-22\",\"recordNumber\":\"REV-0001\"}");
+        string link = h.Store.Seed("document-link", "{\"businessApplication\":\"" + h.ApplicationId + "\",\"documentType\":\"wiki-page\",\"linkKind\":\"ado-wiki-page\","
+            + "\"url\":\"https://dev.example.org/wiki/1\",\"status\":\"document-current\",\"statusMeaning\":\"current\",\"lastCheckedOn\":\"2025-11-01\"}");
+        string taken = EngineRuntime.DueStateKeyPrefix + "open-review|" + done + "|2026-11-22";
+        SeedCallersEntry(h, taken);
+
+        RuntimeOutcome run = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+
+        Assert.Equal(RuntimeOutcome.Allowed, run.Outcome);
+        Assert.Equal(1, Count(run, "failed"));
+        AssertConflict(Assert.Single(Failed(run)), "review", done);
+        Assert.Equal(0, Count(run, "reviewsOpened"));
+        Assert.Single(h.Store.Rows("review"));
+        Assert.Equal(1, Count(run, "documentsStale"));
+        Assert.Equal("stale", h.Row("document-link", link).Text("statusMeaning"));
+        Reason warning = Assert.Single(run.Reasons, r => r.Code == ReasonCodes.DueStateItemFailed);
+        Assert.Equal(ReasonSeverity.Warning, warning.Severity);
+        Assert.Equal(done, warning.Ref);
+        Assert.DoesNotContain(taken, warning.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(run.Reasons, r => r.Severity == ReasonSeverity.Error);
+        AssertFailedItems(Assert.Single(RunEntries(h)), "review", done);
+        Assert.Single(h.Store.Rows("audit-entry"), a => a.Text("requestKey") == taken);
+
+        string rows = h.Store.DumpWithout("audit-entry");
+        int audits = h.Store.Rows("audit-entry").Count;
+        RuntimeOutcome again = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+
+        Assert.Equal(1, Count(again, "failed"));
+        AssertConflict(Assert.Single(Failed(again)), "review", done);
+        Assert.Empty(Notices(again));
+        Assert.Equal(rows, h.Store.DumpWithout("audit-entry"));
+        Assert.Equal(audits + 1, h.Store.Rows("audit-entry").Count);
+        Assert.Equal(2, RunEntries(h).Count);
+        foreach (StoredRow entry in RunEntries(h))
+        {
+            AssertFailedItems(entry, "review", done);
+        }
+    }
+
+    // The same with an approval move (document 25, B25-27): a person's Audit Entry under "approval-moved|" and one request's
+    // ID, as an older store could hold it, and a confirmed leave whose day has come. That decision's refresh fails alone and
+    // writes nothing, so its request stays pending for the next run; the other decision's request that asked the leaver
+    // still moves to the deputy, under the engine's own key.
+    [Fact]
+    public void AnOlderStoresRowUnderAMoveKeyFailsOnlyThatDecisionsItem()
+    {
+        Harness h = Harness.Create();
+        string main = h.Store.Rows("owner-assignment").Single(o => Harness.Text(o, "businessApplication") == h.ApplicationId && !o.Flag("isDeputy")).Id;
+        h.Store.Seed("owner-assignment", "{\"businessApplication\":\"" + h.ApplicationId + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Harness.Person3 + "\",\"isDeputy\":true,\"deputyFor\":\"" + main + "\",\"startOn\":\"2026-01-05\"}");
+        (string stuck, string stuckRecord) = Requested(h, "{\"decisionType\":\"retirement\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Retire the expense app\",\"outcome\":\"complete\",\"status\":\"decision-proposed\"}");
+        (string other, string otherRecord) = Requested(h, "{\"decisionType\":\"risk-acceptance\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Accept the fixture risk\",\"status\":\"decision-proposed\"}");
+        string taken = EngineRuntime.ApprovalMovedKeyPrefix + stuckRecord;
+        SeedCallersEntry(h, taken);
+
+        string reference = h.Store.Rows("principal-reference").Single(r => Harness.Text(r, "entraObjectId") == Harness.Person1).Id;
+        Harness.Ok(h.Runtime.Compose(Harness.PersonTwo, new ComposeRequest("record_owner_leave"), call =>
+        {
+            call.RecordPrincipalFacts(reference, "2026-11-25", null);
+            call.MoveOpenApprovals(new[] { Harness.Person1 }, "record-owner-leave");
+            return null;
+        }));
+        Assert.Equal("pending", Harness.Text(h.Row("approval-record", stuckRecord), "outcomeMeaning"));
+        Assert.Equal("pending", Harness.Text(h.Row("approval-record", otherRecord), "outcomeMeaning"));
+
+        h.Clock.UtcNow = new DateTime(2026, 11, 25, 9, 0, 0, DateTimeKind.Utc);
+        RuntimeOutcome run = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
+
+        Assert.Equal(1, Count(run, "failed"));
+        AssertConflict(Assert.Single(Failed(run)), "decision", stuck);
+        Assert.Equal("pending", Harness.Text(h.Row("approval-record", stuckRecord), "outcomeMeaning"));
+        Assert.DoesNotContain(h.Store.Rows("approval-record"), r => Harness.Text(r, "movedFrom") == stuckRecord);
+        Assert.Equal("proposed", Harness.Text(h.Row("decision", stuck), "statusMeaning"));
+
+        Assert.Equal("cancelled", Harness.Text(h.Row("approval-record", otherRecord), "outcomeMeaning"));
+        StoredRow moved = h.Store.Rows("approval-record").Single(r => Harness.Text(r, "movedFrom") == otherRecord);
+        Assert.Equal("pending", Harness.Text(moved, "outcomeMeaning"));
+        Assert.Equal(other, Harness.Text(moved, "decision"));
+        StoredRow move = Assert.Single(h.Store.Rows("audit-entry"), a => a.Text("requestKey") == EngineRuntime.ApprovalMovedKeyPrefix + otherRecord);
+        Assert.Equal("engine", Harness.Text(move, "actorKind"));
+        AssertFailedItems(Assert.Single(RunEntries(h)), "decision", stuck);
+        Assert.Equal("person", Harness.Text(Assert.Single(h.Store.Rows("audit-entry"), a => a.Text("requestKey") == taken), "actorKind"));
+    }
+
     [Fact]
     public void OnlyTheEngineOrAPlatformAdminRunsItAndADryRunWritesNothing()
     {
@@ -266,6 +361,53 @@ public sealed class DueStateRefreshTests
         RuntimeOutcome again = Harness.Ok(h.Runtime.RefreshDueStates(CallerIdentity.Engine(), Timer()));
         Assert.Empty(RuntimeJsonTestHelpers.Member(again.Payload, "subjectsReturned")!.Items);
         Assert.Equal(audits, h.Store.Rows("audit-entry").Count);
+    }
+
+    // A person's Audit Entry under a key the engine keeps for itself, as a store written before those keys were reserved
+    // could hold it (seeded outside the engine: no caller can send such a key now).
+    private static void SeedCallersEntry(Harness h, string requestKey)
+    {
+        h.Store.Seed("audit-entry", "{\"entityName\":\"Intake Request\",\"rowId\":\"fixture-intake-old\",\"operation\":\"create\",\"actor\":\"" + Harness.Person2 + "\",\"actorKind\":\"person\","
+            + "\"clientApp\":\"Product page\",\"occurredOn\":\"2026-11-01T09:00:00Z\",\"correlationId\":\"call-older\",\"requestKey\":\"" + requestKey + "\"}");
+    }
+
+    // A decision person 2 proposes, and its one counting request.
+    private static (string Decision, string Record) Requested(Harness h, string decisionJson)
+    {
+        string decision = Harness.Ok(h.Runtime.Write(Harness.PersonTwo, WriteCommand.Create("decision", decisionJson))).RowId!;
+        return (decision, h.CountingRecord(Harness.Ok(h.Runtime.RequestApprovals(Harness.PersonTwo, decision)).Payload));
+    }
+
+    // A failed item of the report as an item conflict: the entity and row, the code and the fixed words, which name no key.
+    private static void AssertConflict(JsonTreeNode failed, string entity, string rowId)
+    {
+        Assert.Equal(entity, RuntimeJsonTestHelpers.Text(failed, "entity"));
+        Assert.Equal(rowId, RuntimeJsonTestHelpers.Text(failed, "rowId"));
+        Assert.Equal(ReasonCodes.DueStateItemConflict, RuntimeJsonTestHelpers.Text(failed, "code"));
+        Assert.Equal("Another write to a row this item writes came first, or another row holds a key it writes, so it was not written. The rest of the run went on.", RuntimeJsonTestHelpers.Text(failed, "message"));
+    }
+
+    // The run Audit Entry's failed items: entity, row ID and reason code only, never a message.
+    private static void AssertFailedItems(StoredRow runEntry, string entity, string rowId)
+    {
+        JsonTreeNode? items = Member(runEntry.Column("changedValuesJson"), "failedItems");
+        Assert.NotNull(items);
+        JsonTreeNode item = Assert.Single(items!.Items);
+        Assert.Equal(new[] { "code", "entity", "rowId" }, item.Members.Select(m => m.Key).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal(entity, RuntimeJsonTestHelpers.Text(item, "entity"));
+        Assert.Equal(rowId, RuntimeJsonTestHelpers.Text(item, "rowId"));
+        Assert.Equal(ReasonCodes.DueStateItemConflict, RuntimeJsonTestHelpers.Text(item, "code"));
+    }
+
+    private static System.Collections.Generic.List<StoredRow> RunEntries(Harness h)
+    {
+        return h.Store.Rows("audit-entry").Where(a => a.Text("operation") == EngineRuntime.DueStateRunOperation).ToList();
+    }
+
+    private static JsonTreeNode[] Failed(RuntimeOutcome outcome)
+    {
+        JsonTreeNode? failed = Member(outcome.Payload, "failed");
+        return failed == null || failed.Kind != JsonTreeKind.Array ? Array.Empty<JsonTreeNode>() : failed.Items.ToArray();
     }
 
     private static int Count(RuntimeOutcome outcome, string name)

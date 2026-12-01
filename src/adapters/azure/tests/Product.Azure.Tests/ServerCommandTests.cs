@@ -435,6 +435,86 @@ public sealed class ServerCommandTests
         }
     }
 
+    // The demo estate names the day its fictional install was made (installedOn, at the top of the rows file). The seed
+    // command publishes version 1 then, so the estate's history from before that day was never checked under version 1;
+    // the seed bundle stays staged at the seed moment.
+    [Fact]
+    public void TheSeedCommandPublishesVersion1AtTheRowsFilesInstalledOn()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string rows = Path.Combine(folder, "rows.json");
+            File.WriteAllText(rows, Js.Write(Js.With(DemoSeed.Rows, ("installedOn", JsonTreeNode.FromString("2026-08-01T09:00:00Z")))), new UTF8Encoding(false));
+            string file = Path.Combine(folder, "product.db");
+            DateTime before = DateTime.UtcNow;
+            Assert.Equal(0, Run(ServerCommands.Seed, file, out string seeded, "--validated-on", "2026-11-22", "--rows", rows));
+            DateTime after = DateTime.UtcNow;
+            Assert.Contains("version 1", seeded, StringComparison.Ordinal);
+
+            using SqliteProductStore store = Open(file);
+            Assert.Equal(new DateTime(2026, 8, 1, 9, 0, 0, DateTimeKind.Utc), PublishedOn(store));
+            SeedBundle kept = Assert.Single(store.SeedBundles("working-set"));
+            Assert.InRange(kept.StagedOnUtc, before.AddSeconds(-1), after.AddSeconds(1));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // SeedDemo reads installedOn itself, so every caller that seeds the demo estate gets the same published moment: rows
+    // with a top-level installedOn give version 1 that Published On and keep the bundle's Staged On at the seed moment;
+    // rows without one publish at the seed moment, as before. A value that is not a date and time seeds nothing.
+    [Fact]
+    public void SeedDemoPublishesVersion1AtInstalledOnAndStagesItsBundleAtTheSeedMoment()
+    {
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            DateTime installed = new(2026, 8, 1, 9, 0, 0, DateTimeKind.Utc);
+            using (SqliteProductStore store = Open(Path.Combine(folder, "installed.db")))
+            {
+                JsonTreeNode rows = Js.With(DemoSeed.Rows, ("installedOn", JsonTreeNode.FromString("2026-08-01T09:00:00Z")));
+                Assert.Equal(installed, ProductSeeding.InstalledOn(rows));
+                SeedResult result = ProductSeeding.SeedDemo(store, DemoSeed.Catalog, DemoSeed.Preset, null, DemoSeed.Binding, rows, DemoSeed.ValidatedOn, DemoSeed.Start);
+                Assert.Equal(1, result.VersionNumber);
+                Assert.Equal(installed, PublishedOn(store));
+                Assert.Equal(DemoSeed.Start, Assert.Single(store.SeedBundles("working-set")).StagedOnUtc);
+            }
+
+            using (SqliteProductStore store = Open(Path.Combine(folder, "today.db")))
+            {
+                Assert.Null(ProductSeeding.InstalledOn(DemoSeed.Rows));
+                ProductSeeding.SeedDemo(store, DemoSeed.Catalog, DemoSeed.Preset, null, DemoSeed.Binding, DemoSeed.Rows, DemoSeed.ValidatedOn, DemoSeed.Start);
+                Assert.Equal(DemoSeed.Start, PublishedOn(store));
+                Assert.Equal(DemoSeed.Start, Assert.Single(store.SeedBundles("working-set")).StagedOnUtc);
+            }
+
+            using (SqliteProductStore store = Open(Path.Combine(folder, "typo.db")))
+            {
+                JsonTreeNode typo = Js.With(DemoSeed.Rows, ("installedOn", JsonTreeNode.FromString("the first of August")));
+                InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => ProductSeeding.SeedDemo(store, DemoSeed.Catalog, DemoSeed.Preset, null, DemoSeed.Binding, typo, DemoSeed.ValidatedOn, DemoSeed.Start));
+                Assert.Contains("installedOn", refused.Message, StringComparison.Ordinal);
+                Assert.False(store.HasInForceVersion);
+                Assert.Empty(store.SeedBundles("working-set"));
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // Version 1's Published On, as the store keeps it on the Configuration Set Version row.
+    private static DateTime? PublishedOn(SqliteProductStore store)
+    {
+        StoredRow version = Assert.Single(store.Query(RowQuery.For("configuration-set-version")), v => v.Number("versionNumber") == 1);
+        return Js.ParseMoment(version.Text("publishedOn"));
+    }
+
     private static int Run(Func<string[], TextWriter, int> command, string file, out string output, params string[] args)
     {
         using var writer = new StringWriter();

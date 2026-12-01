@@ -30,7 +30,7 @@ answer, so it is the last step of the suite.
   Feedback Bot (she builds both), the change "Field Data Lake 1.4: fleet table refresh", and two data use drafts
   (Mileage Claims reads Personnel records; Customer Self-Service Hub reads Client orders). For Owen: the locations
   "Depot key cabinet" and "Depot canteen menu", each with a mapping. Then AI activity, Waiting, as Priya.
-- **Say:** "An AI client drafts; nobody is asked until a person takes it forward."
+- **Say:** "An AI client drafts; nobody is asked until the draft is submitted."
 - **Proof on screen:** each draft answers "The decision is recorded as proposed. Nobody is asked yet" or its own draft
   words. AI activity, Waiting, lists the Warehouse Stock Count draft.
 - **Reset:** a fresh store.
@@ -435,8 +435,8 @@ answer, so it is the last step of the suite.
 - **Page and clicks:** as Mateo, deputy business owner of Field Knowledge MCP Server, Owners, "Record a leave": Hugo
   Brandvold, today, "Leaves the organization", a note. Record the leave, and confirm. As Owen, Owners, Leavers,
   "Confirm the leave" for Hugo Brandvold: Check first, then Confirm the leave, and confirm. Then, as Mateo, My work and
-  the go-live decision of Field Knowledge MCP Server; as Hugo, the same decision page; as Bianca, the audit trail of
-  that decision (Audit trail, filtered to the decision).
+  the go-live decision of Field Knowledge MCP Server; as Hugo, the same decision page, then Approvals, "Waiting for me"
+  (`/app/approvals?view=mine`); as Bianca, the audit trail of that decision (Audit trail, filtered to the decision).
 - **Say:** "When an owner can no longer act, the product cancels each request that waits only on them and asks someone
   who can. A consent and a product role request never move. A leave a co-owner reports waits for the person or a
   platform admin to confirm it. Nothing is approved by this. The deputy still decides."
@@ -445,6 +445,9 @@ answer, so it is the last step of the suite.
   would move; the answer "N open approvals moved to someone who can answer them." (N is the open approvals that waited
   only on Hugo, after every earlier scenario: 4 on a fresh store), and "Nothing is approved by this: the people asked
   now still decide." Mateo's My work: "Hugo Brandvold can no longer answer, and you are the deputy business owner." The
-  go-live request reads Moved. Hugo reads "You can no longer answer this request". Bianca's audit trail of the decision
-  lists "Approval moved".
+  go-live request reads Moved. Hugo reads "You can no longer answer this request". His "Waiting for me" sets the
+  requests he can no longer answer apart, under "Asked of you, but you can no longer answer", and each says what
+  happens to it: "If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the
+  request stays open.", or for a consent "A consent is never asked of anyone else, so it stays open." Bianca's audit
+  trail of the decision lists "Approval moved".
 - **Reset:** a fresh store.

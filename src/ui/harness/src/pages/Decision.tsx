@@ -27,7 +27,7 @@ import { useLabels, type Labels } from '../data/labels';
 import { rejectNoteText, rejectSendsBack } from '../data/sentBack';
 import { dataOf, useTool } from '../data/toolClient';
 import { EditProposalSheet, EvidenceSheet, SupersedeSheet } from './work-approvals/decisionSheets';
-import { askedOfText, askedPeopleText, askedUnderText, cancelReasonText, cannotActOf, countExplained, decisionHistory, expiryText, MODE_WORDS, MOVE_LINE, moveMark, notSubmitted, optionsWeighed, ownerSubjectText, proposedByMe, recordOutcomeText, splitRecords } from './work-approvals/logic';
+import { askedOfText, askedPeopleText, askedUnderText, cancelReasonText, cannotActOf, countExplained, decisionHistory, decisionVersionText, expiryText, MODE_WORDS, MOVE_LINE, moveMark, notSubmitted, optionsWeighed, ownerSubjectText, proposedByMe, recordOutcomeText, splitRecords } from './work-approvals/logic';
 import { GateHold } from '../components/gateHold';
 import { DecisionDataPanel } from './data-records';
 import { ConsultedBadge, CountNote, ExpiryBadge, MoveBadge, Quote, Sticky, SubmitSheet, subjectHref, useFocusAfterSheet, useNow, WithdrawSheet } from './work-approvals/parts';
@@ -434,7 +434,7 @@ function DecisionFacts({ detail }: { detail: DecisionDetail }) {
             ? `${d.decider ? `${d.decider.displayLabel}, ` : ''}${fmtDateTime(d.decidedOn)}`
             : settled ? 'Not recorded' : 'Not yet'}
         </Fact>
-        <Fact label="Rules version">Configuration version {d.configurationSetVersion}, the version the decision was checked under.</Fact>
+        <Fact label="Rules version">{decisionVersionText(d.configurationSetVersion, settled).fact}</Fact>
       </dl>
     </Panel>
   );

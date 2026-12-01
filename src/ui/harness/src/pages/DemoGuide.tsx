@@ -1,10 +1,10 @@
 // Demo guide (screen "Demo guide (Demo installs only)", priority 1): the demo scenarios of src/docs/demo/scenarios.md,
-// S-01 to S-22, each with its presenter steps by step ID. Each scenario names the persona to act as and opens the exact
-// page, with the persona switch one click away. S-01 to S-16 are the 15-minute story, S-17 to S-22 the deep dive.
+// S-01 to S-23, each with its presenter steps by step ID. Each scenario names the persona to act as and links to the
+// pages it uses, with the persona switch one click away. S-01 to S-16 are the 15-minute story, S-17 to S-23 the deep dive.
 //   /app/demo-guide?step=<n>   (also /app/demo). The shell renders it only in a demo install (config.json demo true);
 //                              anywhere else the address is "page not found", and the menu never lists it. step is the
 //                              page's own parameter: the scenario whose page the operator opened last (its place in the
-//                              guide, 1 to 22), so Back returns to it.
+//                              guide, 1 to 23), so Back returns to it.
 //   ?fresh=expired|soon        the freshness panel shows only the story requests that expired, or expire within 48 hours
 // Reads: useInstall() (app/install.ts) for the persona switch (D-39: personas.current(), personas.choose(name)), or on a
 // local run the development sign-in (devPersonas), find_applications and list_portfolios (the IDs of the applications and
@@ -63,7 +63,7 @@ import {
 import {
   COVERAGE_NOTES,
   coverageOf,
-  DEMO_MINUTES,
+  guideSubtitle,
   lookupOf,
   personaOf,
   resolveLink,
@@ -184,14 +184,13 @@ export function DemoGuide() {
   const next = lastStep ? STORY_STEPS.find(s => s.number === lastStep + 1) ?? null : null;
   const story = STORY_STEPS.filter(s => s.time !== null);
   const deepDive = STORY_STEPS.filter(s => s.time === null);
-  const span = (list: StoryStep[]) => (list.length ? `${list[0].id} to ${list[list.length - 1].id}` : '');
 
   return (
     <>
       <PageHeader
         eyebrow="Demo"
         title="Demo guide"
-        subtitle={`Govern AI development of your apps, on fictional data: the ${DEMO_MINUTES}-minute story (${span(story)})${deepDive.length ? ` and the deep-dive scenarios (${span(deepDive)})` : ''}. Each scenario names the persona to act as, and each link opens the exact page.`}
+        subtitle={guideSubtitle(story, deepDive)}
         meta={local ? 'A local run with the development sign-in. Every name and record here is fictional.' : 'A demo install only. Every name and record here is fictional.'}
       />
 
@@ -244,8 +243,8 @@ function PersonaPanel({ switcher, local }: { switcher: DemoPersonaSwitch | null;
           <AlertTitle>No persona switch in this install</AlertTitle>
           <AlertDescription>
             <p className="m-0">
-              This demo install lists no demo personas, so the guide cannot switch the person you act as. Each link still
-              opens its page. Sign in as the persona a step names, or ask the person who runs the install to list the
+              This demo install lists no demo personas, so the guide cannot switch the person you act as. Sign in as the
+              persona a scenario names before you follow its links, or ask the person who runs the install to list the
               demo personas.
             </p>
           </AlertDescription>

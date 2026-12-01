@@ -91,9 +91,10 @@ public sealed partial class EngineRuntime
     //      its draft, and a configuration draft left submitted under its rejected change decision is discarded, with the
     //      planner the rejection uses and one Audit Entry each (document 25, B25-26). A rerun finds nothing left to send
     //      back, and a request whose decision is still proposed is never touched.
-    // 3. One Audit Entry for the run, when it changed something or a person ran it.
+    // 3. One Audit Entry for the run, when it changed something, a person ran it, or an item failed.
     //
-    // The payload is the run's report. The outcome is allowed even when items failed: their reasons are warnings.
+    // The payload is the run's report. The outcome is allowed even when items failed: their reasons are warnings. An item
+    // whose write meets a key another row holds fails alone too (ProcessDueItems), so the rest of the run goes on.
     public RuntimeOutcome RefreshDueStates(CallerIdentity caller, DueStateRefreshRequest request)
     {
         if (request == null)
@@ -137,7 +138,12 @@ public sealed partial class EngineRuntime
 
         report.More = more;
         JsonTreeNode payload = report.ToJson();
-        if (!request.DryRun && (report.Changed || request.Trigger == DueStateRefreshRequest.PersonTrigger))
+
+        // The run's Audit Entry: when the run changed something, when a person ran it, or when any item failed (document
+        // 25, B25-27), on the timer too, so a stuck item leaves a trace each day. Its failed items carry IDs and reason
+        // codes only, never a message, and are written only when an item failed, so a run without a failure writes the
+        // same entry as before.
+        if (!request.DryRun && (report.Changed || report.FailedCount > 0 || request.Trigger == DueStateRefreshRequest.PersonTrigger))
         {
             Run(caller, SnapshotPurpose.Write, call =>
             {
@@ -148,6 +154,7 @@ public sealed partial class EngineRuntime
                     ("reviewsOpened", report.ReviewsJson()),
                     ("documentsStale", report.DocumentsJson()),
                     ("subjectsReturned", report.ReturnedJson()),
+                    ("failedItems", report.FailedItemsJson()),
                     ("more", JsonTreeNode.FromBoolean(more))), null, null);
                 return new CallAnswer(RuntimeOutcome.Allowed);
             }, request.CorrelationId);
@@ -158,32 +165,62 @@ public sealed partial class EngineRuntime
 
     // Each item in its own call: one that fails is reported, and the others still commit. An item already done this run
     // (a notice keyed by the item and the step) changes nothing the second time.
+    //
+    // A store conflict that outlives the call's one retry (Run) fails that item alone (document 25, B25-27): a row that
+    // already holds a key the item writes, such as a caller's Audit Entry under an engine key in a store written before
+    // those keys were reserved, or a concurrent writer that won twice. The item is reported with
+    // due-state.item-conflict and fixed words with IDs only (never the store's message, which can name the key), and the
+    // run goes on. Reason: the item's write used to escape the refresh, so every item after it was skipped, and because
+    // the same item is planned every day the refresh stopped for good. The run's reasons carry due-state.item-failed for
+    // it, as for any item that did not finish, and the report's failed list names the conflict code.
     private void ProcessDueItems(CallerIdentity caller, DueStateRefreshRequest request, IEnumerable<DueItem> items, DueStateReport report, List<Reason> reasons)
     {
         foreach (DueItem item in items)
         {
-            RuntimeOutcome outcome = Run(caller, SnapshotPurpose.Write, call =>
+            RuntimeOutcome outcome;
+            try
             {
-                call.DryRun = request.DryRun;
-                JsonTreeNode? done = RunDueItem(call, item, request);
-                return new CallAnswer(RuntimeOutcome.Allowed, item.RowId, false, done, dryRun: request.DryRun);
-            }, request.CorrelationId);
+                outcome = Run(caller, SnapshotPurpose.Write, call =>
+                {
+                    call.DryRun = request.DryRun;
+                    JsonTreeNode? done = RunDueItem(call, item, request);
+                    return new CallAnswer(RuntimeOutcome.Allowed, item.RowId, false, done, dryRun: request.DryRun);
+                }, request.CorrelationId);
+            }
+            catch (StoreConflictException)
+            {
+                var conflict = new Reason(ReasonCodes.DueStateItemConflict, ReasonSeverity.Warning, ItemConflictMessage, item.EntityName, item.RowId);
+                report.Failed(item, conflict);
+                reasons.Add(ItemFailed(item, conflict));
+                continue;
+            }
 
             if (!outcome.Succeeded)
             {
                 Reason? first = outcome.Reasons.FirstOrDefault(r => r.Severity == ReasonSeverity.Error) ?? outcome.Reasons.FirstOrDefault();
                 report.Failed(item, first);
-                reasons.Add(new Reason(
-                    ReasonCodes.DueStateItemFailed,
-                    ReasonSeverity.Warning,
-                    "The due-state refresh could not finish " + item.Describe() + (first == null ? "." : ": " + first.Message),
-                    item.EntityName,
-                    item.RowId));
+                reasons.Add(ItemFailed(item, first));
                 continue;
             }
 
             report.Done(item, outcome.Payload);
         }
+    }
+
+    // The fixed words of an item that met a store conflict: IDs only, never the key or the store's message. The store
+    // throws the same exception for a key another row holds and for a row another write changed or deleted first, and the
+    // catch cannot tell them apart, so the words name both.
+    private const string ItemConflictMessage = "Another write to a row this item writes came first, or another row holds a key it writes, so it was not written. The rest of the run went on.";
+
+    // The run's warning for an item that did not finish.
+    private static Reason ItemFailed(DueItem item, Reason? why)
+    {
+        return new Reason(
+            ReasonCodes.DueStateItemFailed,
+            ReasonSeverity.Warning,
+            "The due-state refresh could not finish " + item.Describe() + (why == null ? "." : ": " + why.Message),
+            item.EntityName,
+            item.RowId);
     }
 
     // Only the engine's own scheduled work, or a person holding the platform admin role (a fixed key, open design
@@ -1138,6 +1175,18 @@ public sealed partial class EngineRuntime
             {
                 _notices.AddRange(notices.Items);
             }
+        }
+
+        public int FailedCount => _failed.Count;
+
+        // The items that did not finish, for the run's Audit Entry: entity, row ID and reason code only (document 25,
+        // B25-27). An Audit Entry keeps no message, which can carry text from a store or a row. Null when none failed.
+        public JsonTreeNode? FailedItemsJson()
+        {
+            return _failed.Count == 0 ? null : JsonTreeNode.CreateArray(_failed.Select(f => RuntimeJson.Object(
+                ("entity", RuntimeJson.OptionalText(RuntimeJson.Text(f, "entity"))),
+                ("rowId", RuntimeJson.OptionalText(RuntimeJson.Text(f, "rowId"))),
+                ("code", RuntimeJson.OptionalText(RuntimeJson.Text(f, "code"))))));
         }
 
         public void Failed(DueItem item, Reason? reason)

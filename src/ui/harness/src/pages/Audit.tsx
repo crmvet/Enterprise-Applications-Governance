@@ -57,6 +57,7 @@ import {
   isIsoDate,
   OPERATION_TEXT,
   parseOperations,
+  REFUSED_TRAIL_NOTE,
   scopeOnly,
   statusAfterText,
   versionNote,
@@ -131,7 +132,7 @@ export function Audit({ route }: { route: RouteOf<'audit'> }) {
       <PageHeader
         eyebrow="Record"
         title="Audit trail"
-        subtitle="Who did what, as which kind of actor, through which client, and for whom. Every composed call, refused call, approval answer, acceptance and effect leaves one entry. Entries are never changed."
+        subtitle="Who did what, as which kind of actor, through which client, and for whom. Every composed call, approval answer, acceptance and effect leaves one entry, and a refused call is recorded with its reason. Entries are never changed."
         actions={<Button asChild variant="outline" size="sm"><a href={hrefTo({ page: 'ai-activity' })}>AI activity</a></Button>}
       />
       <AuditFigures filters={filters} go={go} />
@@ -183,7 +184,7 @@ function AuditFigures({ filters, go }: { filters: AuditFilters; go: (f: Partial<
   return (
     <div className={kpiRowClass} role="group" aria-label="Key figures">
       <KpiTile className="narrow:col-span-full" label="Entries" value={total(all)} failed={readFailed(all)} caption="In this scope, every kind" onClick={() => go({ actorKinds: undefined, operations: undefined })} />
-      <KpiTile label="Refused calls" value={total(refused)} failed={readFailed(refused)} caption="Nothing was written" attention={!!total(refused)} onClick={() => go({ actorKinds: undefined, operations: ['call-refused'] })} />
+      <KpiTile label="Refused calls" value={total(refused)} failed={readFailed(refused)} caption="Nothing changed but their record" attention={!!total(refused)} onClick={() => go({ actorKinds: undefined, operations: ['call-refused'] })} />
       <KpiTile label="By AI clients" value={total(ai)} failed={readFailed(ai)} caption="For a person, or an agent identity" onClick={() => go({ actorKinds: AI_KINDS, operations: undefined })} />
       <KpiTile label="Approval answers" value={total(answers)} failed={readFailed(answers)} caption="Each answer written" onClick={() => go({ actorKinds: undefined, operations: ['approval-outcome-written'] })} />
       <KpiTile label="Decisions accepted" value={total(accepted)} failed={readFailed(accepted)} caption="And their effects" onClick={() => go({ actorKinds: undefined, operations: ['decision-accepted'] })} />
@@ -447,7 +448,7 @@ function AboutPanel() {
       <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 text-sm leading-5 text-navy-2">
         <li>The actor kind comes from the way in and the sign-in token, never from what a caller says.</li>
         <li>An AI client always acts for a person: the entry names both, and the client.</li>
-        <li>A refused call writes nothing. Its entry names the rule that refused it.</li>
+        <li>{REFUSED_TRAIL_NOTE}</li>
         <li>Entries of one call share its call reference.</li>
       </ul>
     </Panel>
@@ -529,7 +530,7 @@ export function EvidencePack({ subjectKind, subjectId }: { subjectKind: Evidence
       <PageHeader
         eyebrow={`Evidence pack, ${kindText}`}
         title={pack.subject.label || `This ${kindText}`}
-        subtitle={`Every decision with each approval answer, the changes, the deployments with their flags, the reviews, the documents and the evidence links of this ${kindText}, each with the configuration version it was checked under.`}
+        subtitle={`Every decision with each approval answer, the changes, the deployments with their flags, the reviews, the documents and the evidence links of this ${kindText}, each with the configuration version it was checked under, or a note when the engine never stamped it.`}
         meta={(
           <span className="flex flex-col gap-0.5">
             <span><DataStamp envelope={envelope} /></span>

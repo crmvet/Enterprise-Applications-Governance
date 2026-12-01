@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "operation": "approval-answer",
   "case": "owner-role-holder-who-cannot-act-refused",
-  "description": "The business owner of the application left today (a confirmed leave), and still holds the owner role on record. A person who can no longer act answers no owner role request, so nothing is recorded. When nobody else the request asked can answer it, the engine asks someone who can, if there is someone.",
+  "description": "The business owner of the application left today (a confirmed leave), and still holds the owner role on record. A person who can no longer act answers no owner role request, so the answer is refused and the request keeps waiting. If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the request stays open.",
   "tags": [
     "owner-leave"
   ],

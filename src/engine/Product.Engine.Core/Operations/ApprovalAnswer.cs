@@ -438,7 +438,7 @@ public static class ApprovalAnswerOperation
                     : "a " + EngineContract.PrincipalKinds.ToWire(actor.PrincipalKind) + ", not a user";
             return Refuse(
                 ReasonCodes.ApprovalAnswerPersonOnly,
-                "Only a person signed in as a user answers an approval, on the product's decision page. The caller is " + who + ". Nothing is recorded, and the request keeps waiting for a person.",
+                "Only a person signed in as a user answers an approval, on the product's decision page. The caller is " + who + ". The answer is not recorded, and the request keeps waiting for a person.",
                 "Approval Record",
                 id);
         }
@@ -488,7 +488,7 @@ public static class ApprovalAnswerOperation
             {
                 return Refuse(
                     ReasonCodes.ApprovalAnswerNotAsked,
-                    "This approval request asks one person by name, and the person signed in is someone else. Nothing is recorded.",
+                    "This approval request asks one person by name, and the person signed in is someone else. The answer is not recorded.",
                     "Approval Record",
                     id);
             }
@@ -516,7 +516,7 @@ public static class ApprovalAnswerOperation
                 : "the owner role " + SnapshotRead.Quote(record.RequiredOwnerRoleKey!) + " on the decision's application, as its holder or deputy";
             return Refuse(
                 ReasonCodes.ApprovalAnswerNotAsked,
-                "This approval request asks for " + asked + ", and the person signed in does not hold it now. Nothing is recorded.",
+                "This approval request asks for " + asked + ", and the person signed in does not hold it now. The answer is not recorded.",
                 record.RequiredRoleKey != null ? "Role" : "Owner Role",
                 record.RequiredRoleKey ?? record.RequiredOwnerRoleKey);
         }
@@ -524,17 +524,17 @@ public static class ApprovalAnswerOperation
         // 4a. A person who can no longer act answers no request asked by name or through an owner role. The words never name
         // the date or the cause beyond what the person knows of themselves (document 24, B24-14). They say what happens to
         // the request as P08 step 3 does: a consent (the named business owner's on an intake, or a proposed owner's) is
-        // never asked of anyone else, and any other request is asked again only when nobody else it asked can answer and
-        // someone else can, else it stays open.
+        // never asked of anyone else, so it stays open; any other request is asked of someone who can answer it only when
+        // nobody else who was asked can, and if there is nobody, it stays open. The words promise no other answer.
         if (request.ResponderCannotAct && record.RequiredRoleKey == null && (byName || record.RequiredOwnerRoleKey != null))
         {
             bool consent = byName && (proposedOwner || string.Equals(record.ApprovalRuleKey, "intake-business-owner-consent", StringComparison.Ordinal));
             return Refuse(
                 ReasonCodes.ApprovalAnswerCannotAct,
-                "You can no longer answer this request: a leave or account change is on record for you. Nothing is recorded. "
+                "You can no longer answer this request: a leave or account change is on record for you. "
                     + (consent
                         ? "A consent is never asked of anyone else, so it stays open."
-                        : "When nobody else it asked can answer it, the engine asks someone who can, if there is someone."),
+                        : "If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the request stays open."),
                 "Approval Record",
                 id);
         }

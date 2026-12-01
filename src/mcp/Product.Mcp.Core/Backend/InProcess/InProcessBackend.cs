@@ -551,6 +551,7 @@ internal sealed class ToolHandler
 
     public Func<ToolScope, JsonTreeNode> Run { get; }
 
-    // False for the record step tools, whose idempotency key is the Deployment Record's own upsert key.
+    // False for the record step tools, whose idempotency key is the Deployment Record's own key, per caller (the engine
+    // keeps it in the caller's own form when another caller's record holds it).
     public bool UsesClientRequestId { get; }
 }

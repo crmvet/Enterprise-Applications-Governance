@@ -251,7 +251,7 @@ As designed, the approval runner is a small group of solution-aware Power Automa
 
 ### Who may answer, shown before the answer
 
-The decision page and the Approvals list ask the engine, before they show Approve and Reject, whether it would take the signed-in person's answer now. It is the same check the answer runs: the role or owner role held now, the request still pending, and the separation rules. When a rule keeps the person from answering, for example the default rule that refuses self-approval at tier 3, the page names the rule and says that another person who is asked answers it, instead of offering buttons that would be refused.
+The decision page and the Approvals list ask the engine, before they show Approve and Reject, whether it would take the signed-in person's answer now. It is the same check the answer runs: the role or owner role held now, the request still pending, and the separation rules. When a rule keeps the person from answering, for example the default rule that refuses self-approval at tier 3, the page names the rule instead of offering buttons that would be refused.
 
 ### Step-up sign-in
 

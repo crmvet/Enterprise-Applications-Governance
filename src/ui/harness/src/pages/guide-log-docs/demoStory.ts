@@ -54,7 +54,7 @@ export interface StoryPoint {
 }
 
 export interface StoryStep {
-  // The guide's own position of the scenario, 1 to 21, for its address (?step=3).
+  // The guide's own position of the scenario, 1 to 23, for its address (?step=3).
   number: number;
   // The scenario ID of src/docs/demo/scenarios.md, such as S-03.
   id: string;
@@ -731,6 +731,19 @@ export const STORY_STEPS: StoryStep[] = [
 // for none or several (wave 4b QA).
 export function soonLabel(count: number, withinHours: number): string {
   return `${count === 1 ? 'expires' : 'expire'} within ${withinHours} ${withinHours === 1 ? 'hour' : 'hours'}`;
+}
+
+// The Demo guide's subtitle: the story and the deep dive by their first and last scenario, and what the guide holds
+// (wave 6). The tests show that each scenario names its persona and that each link builds an address in the web app; no
+// end-to-end step opens the guide, so the line claims no more than links to the pages a scenario uses. A list with no
+// scenario is left out.
+export function guideSubtitle(story: readonly StoryStep[], deepDive: readonly StoryStep[]): string {
+  const span = (list: readonly StoryStep[]) => `${list[0].id} to ${list[list.length - 1].id}`;
+  const parts = [
+    ...(story.length ? [`the ${DEMO_MINUTES}-minute story (${span(story)})`] : []),
+    ...(deepDive.length ? [`the deep-dive scenarios (${span(deepDive)})`] : []),
+  ];
+  return `Govern AI development of your apps, on fictional data${parts.length ? `: ${parts.join(' and ')}` : ''}. Each scenario names the persona to act as and links to the pages it uses.`;
 }
 
 // Use cases the story shows across the whole run, or does not show, rather than in one scenario.

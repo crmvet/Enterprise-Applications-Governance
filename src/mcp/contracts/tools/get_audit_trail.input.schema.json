@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "get_audit_trail input",
-  "description": "The product's audit entries (O24), newest first: the history of one record, the acts of one person (as the actor or as the person an AI client acted for), the entries on one application's records, or every entry. Each composed tool call, each refused call, each approval answer, acceptance and update-subject effect leaves one. Only the auditor and the platform admin read them (document 26, section 5.3). Writes nothing.",
+  "description": "The product's audit entries (O24), newest first: the history of one record, the acts of one person (as the actor or as the person an AI client acted for), the entries on one application's records, or every entry. Each composed tool call, each approval answer, acceptance and update-subject effect leaves one, and a refused call leaves one when it is recorded. Only the auditor and the platform admin read them (document 26, section 5.3). Writes nothing.",
   "x-tool": "get_audit_trail",
   "type": "object",
   "properties": {

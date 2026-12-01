@@ -1535,7 +1535,9 @@ reason.
   never asked of anyone else, so it stays open.", and on any other request "When nobody else it asked can answer it,
   the engine asks someone who can, if there is someone." Both still start "You can no longer answer this request".
   Reason: the refusal said "The engine asks someone who can answer it.", which is false for a consent and for a request
-  nobody else can answer (document 25, B25-26).
+  nobody else can answer (document 25, B25-26). (Amended 2026-11-30, document 25, B25-27: the other request now reads
+  "If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the request stays
+  open.", and neither text says "Nothing is recorded." any more.)
 
 **Fix round 5 of wave 5** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the reason.
 

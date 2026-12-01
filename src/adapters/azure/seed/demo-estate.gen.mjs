@@ -3,10 +3,11 @@
 // What it is: the generator of the fictional demo estate for a demo install (D-33). It writes
 // seed/demo-estate.json, a rows file for the local server's seed command, in the shape
 // { "rows": [ { "entity", "id", "columns" } ] } (Product.Azure.Host/Seeding/ProductSeeding.cs, SeedRows).
-// The estate tells one story, seen from about 2026-11-24 for several weeks: 48 business applications in five
-// portfolios, their owners (with six deliberate gaps), dependencies, deployment targets, deployments of the last
-// 30 days (some flagged), change windows over the next weeks, decisions, reviews, documents, delivery links,
-// components, a few intake requests and two past approval answers. It reuses the story and the fictional names of the design harness fixtures
+// The estate tells one story, seen from the estate day (ESTATE_DAY in seed/estate-dates.mjs) for several weeks, after a
+// fictional install 119 days earlier: 48 business applications in five portfolios, their owners (with six deliberate
+// gaps), dependencies, deployment targets, deployments of the last 30 days (some flagged), change windows over the next
+// weeks, decisions, reviews, documents, delivery links, components, a few intake requests and the past approval answers
+// of the months since the install. It reuses the story and the fictional names of the design harness fixtures
 // (src/ui/harness/fixtures), as store rows that the real engine reads.
 //
 // The file is a superset of seed/walkthrough-world.json: every walkthrough row is read from that file and kept with
@@ -64,10 +65,17 @@
 //   and the review date. Two answers on the Invoice Matching 1.12 authorization show that an agent identity's answer is
 //   stored as a recommendation only and a person's counts. A seeded approval record is a past fact: no open request is
 //   seeded.
+// - The install (section 19). The output names the day the fictional install was made, installedOn at its top level,
+//   and the seed command publishes version 1 then. A final or fact row the evidence pack shows whose own day is before
+//   the install carries no configurationSetVersion, because no version judged it; every other row keeps version 1.
+// - The measure history (section 18). Six accepted decisions were drafted by Claude Code for the person who proposes
+//   that kind of decision and taken forward by that person, and three decisions carry the approval answers they were
+//   accepted with, all after the install, so Measures has values in earlier windows. No decision is added.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ESTATE_DAY, INSTALL_DAYS_BEFORE } from './estate-dates.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const walkthroughPath = join(here, 'walkthrough-world.json');
@@ -89,6 +97,8 @@ const monthDay = moment => MONTHS[Number(moment.slice(5, 7)) - 1] + ' ' + Number
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const CSV = 1; // configurationSetVersion: the seed version is always 1
+// The moment the fictional install was made and version 1 published (section 19): ESTATE_DAY minus 119 days, at 09:00.
+const INSTALLED_ON = addDays(ESTATE_DAY, -INSTALL_DAYS_BEFORE) + 'T09:00:00Z';
 
 const rows = [];
 function add(entity, rowId, columns) {
@@ -183,7 +193,21 @@ const P = {
   INES: id(215), // Ines Varga
   RUNNER: id(301), // Approval runner
   FOPIPE: id(302), // Field ops release pipeline
+  CHANGETOOL: id(304), // Customer services change tool (below)
 };
+
+// The change tool's step of Customer services, the portfolio that keeps its own change tool. The demo binding's
+// change-tool workload grant names this object ID, so the binding check and the change tool's reports name it, as the
+// approval runner and the release pipeline are named (walkthrough rows 0714 and 0715, whose shape it takes: no last
+// seen). 0724 is the ID the host test fixture of linked changes gives the same object ID.
+add('principal-reference', id(724), {
+  principalKind: 'service-principal',
+  entraObjectId: P.CHANGETOOL,
+  displayLabel: 'Customer services change tool',
+  isErased: false,
+  directoryState: 'enabled',
+  directoryStateOn: '2026-11-20T06:00:00Z',
+});
 
 const PEOPLE = [
   ['JONAH', 'Jonah Pereira', 'user'],
@@ -1665,7 +1689,128 @@ const OWNED = new Set(['data-domain', 'vocabulary-mapping']);
 binding.draftOperations = [...(binding.draftOperations ?? []).filter(o => !OWNED.has(o.entity)), ...configurationOperations];
 
 // ---------------------------------------------------------------------------------------------------------------
-// 18. Checks: IDs, references, store keys, value keys, dates and wording. The script stops on the first problem.
+// 18. The measure history: AI drafts a person took forward, and answered approval requests, in the months after the
+//     install (section 19), so Measures shows AI work accepted and decisions on time in earlier windows, with a
+//     baseline older than the newest window. It changes existing decisions and appends approval records 5802..; no
+//     decision is added, so every record number stays as it is. Every row and stamp is on or after the install.
+// ---------------------------------------------------------------------------------------------------------------
+
+const decisionRow = key => rows.find(r => r.id === D[key]);
+
+// Six accepted decisions on applications that use AI were drafted by Claude Code for the person who proposes that kind
+// of decision for the application (a Balanced decision right: the builder for a tier, the application's business owner
+// for a data use, an architect for a design, the AI lead for an autonomy level), and that person took each forward.
+// Never for Priya Castell: her own AI work is the director's, live. The measure dates a draft by its first AI audit
+// entry, else Created On, else Engine Checked On (MeasureTools.AiDrafts). The two autonomy decisions, whose approvals
+// are seeded below, were decided in the same minute as Engine Checked On, so each gets a Created On, its drafted day,
+// the day before its first request. [decision key, drafted for, created on]
+const AI_DRAFTS = [
+  ['IS-TIER', P.SANA],
+  ['VRA-DATA', P.RAVI],
+  ['MCP-DESIGN', P.ELIF],
+  ['VRA-AUTO', P.DMITRI, '2026-10-06T10:00:00Z'],
+  ['OBA-AUTO', P.DMITRI, '2026-10-08T10:00:00Z'],
+  ['CFB-DESIGN', P.MARCUS],
+];
+for (const [key, person, createdOn] of AI_DRAFTS) {
+  Object.assign(decisionRow(key).columns, clean({
+    isAiCreated: true,
+    draftedByClientApp: 'Claude Code',
+    draftedForPrincipal: person,
+    performedByActorKind: 'person',
+    performedByPrincipal: person,
+    createdOn,
+  }));
+}
+
+// Warehouse's appointment names the owners it proposes, as propose_owner_change writes them, so the engine asks each
+// of them by name (ownership-top-domain-proposed-owners).
+decisionRow('OWN-warehouse').columns.proposedChangesJson = {
+  owners: [
+    { ownerRoleKey: 'data-owner', addObjectId: P.TOMAS },
+    { ownerRoleKey: 'data-owner', addObjectId: P.AMARA, isDeputy: true },
+  ],
+};
+
+// Answered approval requests, as the engine opens them under version 1 (OP-02 with Balanced, the most specific rule
+// group that matches): the security reviewer agrees the two autonomy levels (autonomy-level-approval: first to
+// respond, no timeout, so no Expires On, and a typed reason; the AI lead's consultation is never counted and is not
+// seeded), and Warehouse's two proposed owners and the data governance lead answer its top-level domain appointment
+// (ownership-top-domain-proposed-owners and ownership-top-domain-lead, 10 days each). The lead's first answer came
+// through the approval runner a day after its request expired: it is kept and never counted (OP-03 counts no answer
+// given at or after Expires On), and it is the one late answer Decisions on time shows. The engine then asked the lead
+// again, and the second answer, on the decision page, accepted the decision.
+const daysAfter = (moment, n) => addMinutes(moment, n * 24 * 60);
+let historySeq = 2; // 5800 and 5801 are the Invoice Matching answers (section 16)
+function historyRecord(decisionKey, rule, ask, requestedOn, timeoutDays, answer) {
+  return add('approval-record', id(5800 + historySeq++), clean({
+    decision: D[decisionKey],
+    approvalRule: rule,
+    requiredRole: ask.role,
+    requiredOwnerRole: ask.ownerRole,
+    askedPrincipal: ask.person,
+    // Who the engine asked when it opened the request: the person asked by name; a product role request names nobody.
+    askedPrincipalsJson: ask.person ? [ask.person] : [],
+    isConsultation: false,
+    requestedOn,
+    expiresOn: timeoutDays ? daysAfter(requestedOn, timeoutDays) : undefined,
+    ...answer,
+  }));
+}
+// A person's yes, in the app unless the approval runner recorded it from a card. counts is false only for an answer
+// given at or after Expires On.
+const yes = (person, respondedOn, extra = {}) => ({
+  approver: person, approverActorKind: 'person', approverActorMeaning: 'person', approverPrincipalKind: 'user',
+  outcome: 'approval-approved', outcomeMeaning: 'approved', countsTowardRequirement: true, approverHoldsRequiredRole: true,
+  respondedOn, channel: 'in-app', ...extra,
+});
+const SECURITY = { role: 'security-reviewer' };
+const LEAD = { role: 'data-governance-lead' };
+historyRecord('VRA-AUTO', 'autonomy-level-approval', SECURITY, '2026-10-07T09:00:00Z', null,
+  yes(P.NOOR, '2026-10-09T14:00:00Z', { typedReason: 'The agent only drafts; an inspector reads and sends every report.' }));
+historyRecord('OBA-AUTO', 'autonomy-level-approval', SECURITY, '2026-10-09T09:00:00Z', null,
+  yes(P.NOOR, '2026-10-13T10:00:00Z', { typedReason: 'The agent answers and suggests only, and a person books each training.' }));
+const ASKED_ON = '2026-10-01T09:00:00Z';
+historyRecord('OWN-warehouse', 'ownership-top-domain-proposed-owners', { ownerRole: 'data-owner', person: P.TOMAS }, ASKED_ON, 10,
+  yes(P.TOMAS, '2026-10-05T10:00:00Z'));
+historyRecord('OWN-warehouse', 'ownership-top-domain-proposed-owners', { ownerRole: 'data-owner', person: P.AMARA }, ASKED_ON, 10,
+  yes(P.AMARA, '2026-10-06T11:00:00Z'));
+const LATE_ON = '2026-10-12T09:00:00Z';
+historyRecord('OWN-warehouse', 'ownership-top-domain-lead', LEAD, ASKED_ON, 10,
+  yes(P.HANA, LATE_ON, { countsTowardRequirement: false, channel: 'teams', flowRunUrl: 'https://runner.example.org/runs/approvals/6904' }));
+historyRecord('OWN-warehouse', 'ownership-top-domain-lead', LEAD, LATE_ON, 10, yes(P.HANA, decisionRow('OWN-warehouse').columns.decidedOn));
+
+// ---------------------------------------------------------------------------------------------------------------
+// 19. The install: the fictional install was made on INSTALLED_ON (installedOn at the top of the output), 119 days
+//     before the estate day (seed/estate-dates.mjs), and the seed command publishes version 1 then. A final or fact
+//     row of the seven entities the evidence pack shows whose own day is before the install carries no
+//     configurationSetVersion, because no version judged it: the product reads it as "No version stamp (seeded data)",
+//     and the engine judges an unstamped final decision under version 1. Rows still in flight keep version 1.
+// ---------------------------------------------------------------------------------------------------------------
+
+// The day a row is dated by when it is final or a fact; null for a row still in flight.
+const FINAL_DAY = {
+  decision: c => (['accepted', 'rejected'].includes(c.statusMeaning) ? c.decidedOn : null),
+  'approval-record': c => c.respondedOn ?? null,
+  'deployment-record': c => c.finishedOn,
+  'change-request': c => (['completed', 'rejected', 'withdrawn'].includes(c.statusMeaning) ? c.createdOn : null),
+  review: c => (['done', 'cancelled'].includes(c.statusMeaning) ? c.doneOn ?? null : null),
+  'document-link': c => c.lastUpdatedOn ?? null,
+  'delivery-link': c => c.linkedOn,
+};
+// A date (YYYY-MM-DD) is before the install when it is an earlier day; a date and time, when it is an earlier moment.
+const beforeInstall = day => (day.length === 10 ? day < INSTALLED_ON.slice(0, 10) : Date.parse(day) < Date.parse(INSTALLED_ON));
+const unstamped = [];
+for (const row of rows) {
+  const day = FINAL_DAY[row.entity]?.(row.columns);
+  if (day && beforeInstall(day)) {
+    delete row.columns.configurationSetVersion;
+    unstamped.push(row);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 20. Checks: IDs, references, store keys, value keys, dates and wording. The script stops on the first problem.
 // ---------------------------------------------------------------------------------------------------------------
 
 const problems = [];
@@ -1694,7 +1839,7 @@ const REF_COLUMNS = {
   subjectDataUse: 'data-use', subjectDataLocation: 'data-location', dataLocation: 'data-location', parentLocation: 'data-location',
   copiedFrom: 'data-mapping', hostedByApplication: 'business-application',
 };
-const PRINCIPAL_COLUMNS = ['principal', 'documentOwner', 'decider', 'deployedBy', 'reviewer', 'requester', 'accountablePrincipal', 'approver', 'askedPrincipal', 'assessedBy'];
+const PRINCIPAL_COLUMNS = ['principal', 'documentOwner', 'decider', 'deployedBy', 'reviewer', 'requester', 'accountablePrincipal', 'approver', 'askedPrincipal', 'assessedBy', 'draftedForPrincipal', 'performedByPrincipal'];
 for (const row of rows) {
   for (const [col, entity] of Object.entries(REF_COLUMNS)) {
     const v = row.columns[col];
@@ -1705,6 +1850,8 @@ for (const row of rows) {
     const v = row.columns[col];
     if (v !== undefined && !principals.has(v)) fail(row.entity + ' ' + row.id + ' ' + col + ' names no principal: ' + v);
   }
+  for (const v of row.columns.askedPrincipalsJson ?? []) if (!principals.has(v)) fail(row.entity + ' ' + row.id + ' askedPrincipalsJson names no principal: ' + v);
+  for (const o of row.columns.proposedChangesJson?.owners ?? []) if (!principals.has(o.addObjectId)) fail(row.entity + ' ' + row.id + ' proposes no principal: ' + o.addObjectId);
   // Data domains are configuration keys of the demo configuration patch.
   for (const col of ['dataDomain', 'subjectDataDomain']) {
     const v = row.columns[col];
@@ -1817,7 +1964,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MOMENT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const DATE_COLUMNS = ['startOn', 'endOn', 'dueOn', 'doneOn', 'nextReviewOn', 'nextDueOn', 'lastUpdatedOn', 'lastCheckedOn', 'retiredOn', 'leavesOn', 'exceptionReviewOn', 'confirmedOn', 'endedOn'];
 const MOMENT_COLUMNS = ['stageSince', 'windowStart', 'windowEnd', 'startedOn', 'finishedOn', 'decidedOn', 'engineCheckedOn', 'createdOn', 'lastSeenOn', 'ownerCheckedOn', 'linkedOn', 'directoryStateOn', 'requestedOn', 'respondedOn', 'expiresOn'];
-const BOOLEAN_COLUMNS = ['isErased', 'isActive', 'usesAi', 'isDeputy', 'ownerDiffers', 'isOutsideWindow', 'isOtherPath', 'isMissingApproval', 'isAiOnlyCodeApproval', 'isMoved', 'isConsultation', 'countsTowardRequirement', 'approverHoldsRequiredRole', 'reachesAi', 'isDeidentified'];
+const BOOLEAN_COLUMNS = ['isErased', 'isActive', 'usesAi', 'isDeputy', 'ownerDiffers', 'isOutsideWindow', 'isOtherPath', 'isMissingApproval', 'isAiOnlyCodeApproval', 'isMoved', 'isConsultation', 'countsTowardRequirement', 'approverHoldsRequiredRole', 'reachesAi', 'isDeidentified', 'isAiCreated'];
 for (const row of rows) {
   const c = row.columns;
   for (const [col, allowed] of Object.entries(KEYS)) {
@@ -1836,12 +1983,20 @@ for (const row of rows) {
     if (c.subjectDeploymentRecord && ids.get(c.subjectDeploymentRecord)?.columns.businessApplication !== c.subjectApplication) fail('decision ' + row.id + ' names a deployment of another application');
   }
   if (row.entity === 'approval-record') {
-    // Only a person signed in as a user counts (AN-03); any other answer is a recommendation only.
+    // Only a person signed in as a user counts (AN-03), and only an answer given before Expires On (OP-03); any other
+    // answer by an AI actor is a recommendation only.
     const person = c.approverActorMeaning === 'person' && c.approverPrincipalKind === 'user';
-    if (c.countsTowardRequirement !== (person && c.outcomeMeaning === 'approved')) fail('approval-record ' + row.id + ' counts wrongly');
+    const late = c.expiresOn !== undefined && c.respondedOn >= c.expiresOn;
+    if (c.countsTowardRequirement !== (person && c.outcomeMeaning === 'approved' && !late)) fail('approval-record ' + row.id + ' counts wrongly');
     if (!person && c.outcomeMeaning !== 'recommendation-only') fail('approval-record ' + row.id + ' is an AI answer that is not a recommendation only');
-    if (!(c.requestedOn < c.respondedOn && c.respondedOn < c.expiresOn)) fail('approval-record ' + row.id + ' dates are out of order');
+    if (!(c.requestedOn < c.respondedOn && (c.expiresOn === undefined || c.requestedOn < c.expiresOn))) fail('approval-record ' + row.id + ' dates are out of order');
+    // Asked after the install and, for an AI draft, on or after its drafted day; answered on or before the decision.
+    const d = ids.get(c.decision)?.columns ?? {};
+    const drafted = d.isAiCreated ? d.createdOn ?? d.engineCheckedOn : null;
+    if (c.requestedOn < INSTALLED_ON || (drafted && c.requestedOn < drafted)) fail('approval-record ' + row.id + ' is asked before the install or before its decision was drafted');
+    if (d.decidedOn && c.respondedOn > d.decidedOn) fail('approval-record ' + row.id + ' is answered after its decision was decided');
   }
+  if (c.isAiCreated && (c.draftedForPrincipal === P.PRIYA || (c.createdOn ?? c.engineCheckedOn) < INSTALLED_ON)) fail(row.entity + ' ' + row.id + ' is an AI draft for Priya Castell or from before the install');
   if (row.entity === 'change-request' && c.statusMeaning !== 'draft' && !c.authorizationDecision) fail('change ' + row.id + ' is past draft with no authorization decision');
   if (row.entity === 'intake-request' && c.statusMeaning !== 'draft' && !c.triageDecision) fail('intake ' + row.id + ' is past draft with no triage decision');
   const pair = STATUS_PAIRS[row.entity];
@@ -1874,12 +2029,26 @@ for (const row of rows.filter(r => r.entity === 'deployment-record')) {
   }
 }
 
+// Every row of the evidence pack's seven entities from before the install has no stamp, and every row after it keeps
+// version 1; the install is after the oldest history and before the newest.
+for (const row of rows) {
+  const day = FINAL_DAY[row.entity]?.(row.columns);
+  if (day && beforeInstall(day) !== (row.columns.configurationSetVersion === undefined)) fail(row.entity + ' ' + row.id + ' has the wrong version stamp for its day ' + day);
+  if (!day && row.columns.configurationSetVersion !== CSV) fail(row.entity + ' ' + row.id + ' is not final, a fact or dated, and has no version 1 stamp');
+}
+if (!(unstamped.length > 0 && INSTALLED_ON < ESTATE_DAY)) fail('The install is not between the oldest history and the estate day');
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const answers = rows.filter(r => r.entity === 'approval-record').length;
+if (!WORDS[answers]) fail('The description has no word for ' + answers + ' approval answers');
 const text = JSON.stringify({
   description: 'The fictional demo estate for a demo install (D-33), generated by seed/demo-estate.gen.mjs (node seed/demo-estate.gen.mjs from src/adapters/azure). '
     + 'A superset of seed/walkthrough-world.json: every walkthrough row, enriched, plus 44 more business applications in five portfolios, their owners, '
-    + 'dependencies, deployment targets, components, deployments, change requests, decisions (two standing exceptions among them), two past approval answers, reviews, documents, delivery links, pipeline references and intake requests, '
+    + 'dependencies, deployment targets, components, deployments, change requests, decisions (two standing exceptions among them), ' + WORDS[answers] + ' past approval answers, reviews, documents, delivery links, pipeline references and intake requests, '
     + 'and the data taxonomy: data locations, data mappings, data uses, the owners of data domains and locations with their ownership decisions, and one tier assessment (the domain tree itself is configuration, in seed/demo-binding.patch.json). '
-    + 'The story is seen from about 2026-11-24. Every ID is a patterned placeholder and every name, organization and URL is fictional.',
+    + 'The story is told from the estate day, ' + ESTATE_DAY + ' (seed/estate-dates.mjs). The fictional install was made ' + INSTALL_DAYS_BEFORE + ' days earlier, at installedOn: the seed command publishes version 1 of the configuration then, '
+    + 'and the history from before the install carries no configuration version stamp. Every ID is a patterned placeholder and every name, organization and URL is fictional.',
+  installedOn: INSTALLED_ON,
   rows,
 }, null, 2) + '\n';
 
@@ -1902,7 +2071,7 @@ writeFileSync(outputPath, text, 'utf8');
 writeFileSync(bindingPath, JSON.stringify(binding, null, 2) + '\n', 'utf8');
 
 // ---------------------------------------------------------------------------------------------------------------
-// 19. Summary: row counts, and the key figures the Overview would show on a few days, by the read rules of the
+// 21. Summary: row counts, and the key figures the Overview would show on a few days, by the read rules of the
 //     product's tools (get_portfolio_summary, get_deployments, get_change_schedule) with the Balanced preset.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -1956,6 +2125,24 @@ function figures(day) {
 
 console.log('Wrote ' + outputPath + ' with ' + rows.length + ' rows.');
 console.log('Rows per entity: ' + JSON.stringify(byEntity));
+const unstampedBy = {};
+for (const r of unstamped) unstampedBy[r.entity] = (unstampedBy[r.entity] ?? 0) + 1;
+console.log('Installed on ' + INSTALLED_ON + ': ' + unstamped.length + ' rows from before it have no version stamp ' + JSON.stringify(unstampedBy) + '.');
+// The measure history on the estate day, by the window arithmetic of get_measures (six windows of 30 days, index 5
+// ending on the day): decisions on time as on time / answered, AI work accepted as drafts taken forward by a person.
+const windowOf = moment => {
+  const age = Math.round((Date.parse(ESTATE_DAY) - Date.parse(moment.slice(0, 10))) / DAY_MS);
+  return age < 0 || age >= 180 ? -1 : 5 - Math.floor(age / 30);
+};
+const onTime = Array.from({ length: 6 }, () => [0, 0]);
+for (const r of of('approval-record').filter(r => !r.isConsultation && (r.outcomeMeaning === 'approved' || r.outcomeMeaning === 'rejected'))) {
+  const due = r.expiresOn ? addDays(r.requestedOn.slice(0, 10), (Date.parse(r.expiresOn) - Date.parse(r.requestedOn)) / DAY_MS) : null;
+  const at = windowOf(r.respondedOn);
+  if (at >= 0) onTime[at] = [onTime[at][0] + (!due || r.respondedOn.slice(0, 10) <= due ? 1 : 0), onTime[at][1] + 1];
+}
+const drafts = Array(6).fill(0);
+for (const d of of('decision').filter(d => d.isAiCreated)) if (windowOf(d.createdOn ?? d.engineCheckedOn) >= 0) drafts[windowOf(d.createdOn ?? d.engineCheckedOn)]++;
+console.log('On ' + ESTATE_DAY + ', by window 0 to 5: decisions on time ' + JSON.stringify(onTime) + '; AI drafts taken forward ' + JSON.stringify(drafts) + '.');
 for (const day of ['2026-11-24', '2026-12-08', '2026-12-22', '2027-01-12']) {
   const { gapList, ...f } = figures(day);
   console.log(day + ': ' + JSON.stringify(f));

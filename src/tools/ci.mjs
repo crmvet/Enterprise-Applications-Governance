@@ -2,16 +2,19 @@
 // Check runner for src/. The same command runs on a developer machine and in the public repository's CI workflow
 // (.github/workflows/ci.yml runs "node tools/ci.mjs --no-scrub" from src/).
 // Checks, in order: tool packages, restore, build, offline tests, test, Azure adapter, preset build, fixtures, replay,
-// dash check, scrub gate, JSON check, model check, content check, UI harness packages, pipeline record step samples
-// and the change tool's step samples, demo kit, the second MCP client (the official TypeScript SDK against a local
-// server), end-to-end suite (packages and specs, no browser), product docs, model generators.
+// dash check, scrub gate, JSON check, model check, content check (and its tests), UI harness packages, the web app
+// (lint, unit tests, both builds), pipeline record step samples and the change tool's step samples, demo kit, the
+// second MCP client (the official TypeScript SDK against a local server), end-to-end suite (packages and specs, no
+// browser), product docs, model generators.
 // Every check runs. Then a summary prints, and the exit code is 1 if any check failed.
 //
 // Usage: node tools/ci.mjs [--configuration Release] [--skip <name,name>] [--no-scrub]
 //   --skip       skip checks by name: packages, restore, build, offline, test, azure, presets, fixtures, replay, dash,
-//                scrub, json, model, content, ui, samples, kit, mcp-clients, e2e, docs, generated
-//   --no-scrub   for a copy of src/ without the workspace scrub script, such as the public repository. The content
-//                check then also runs with --no-sources, since such a copy has no source pointers file either
+//                scrub, json, model, content, ui, web, samples, kit, mcp-clients, e2e, docs, generated
+//   --no-scrub   for a published copy of src/, such as the public repository: the scrub gate is skipped (its script
+//                and terms are not published) and the content check runs with --no-sources, so a file that carries
+//                the source pointers line fails it. A copy that keeps the source pointers file but not the scrub
+//                script uses --skip scrub instead.
 //
 // No sign-in and no tenant. Package restore uses the public nuget.org and npmjs feeds only.
 import fs from 'node:fs';
@@ -157,10 +160,11 @@ check('dash', 'Dash check (no U+2013, no U+2014)',
   () => ({ code: run(process.execPath, [path.join(TOOLS, 'dash-check.mjs')], SRC) }));
 
 check('scrub', 'Scrub gate (source files only)', () => {
+  // --no-scrub skips the gate even when a file sits at that path, so a published copy's result never depends on one.
+  if (noScrub) return { code: 'skip', note: 'skipped by --no-scrub' };
   if (!fs.existsSync(SCRUB_SCRIPT)) {
-    if (noScrub) return { code: 'skip', note: 'no scrub script here (--no-scrub)' };
     console.error(`  scrub script not found: ${SCRUB_SCRIPT}`);
-    return { code: 1, note: 'scrub script not found' };
+    return { code: 1, note: 'scrub script not found (--no-scrub for a published copy, --skip scrub for another copy)' };
   }
   // Third-party DLLs in bin/ hold words that match blocked terms (for example localized resource strings).
   // Build output never leaves this machine, so the gate scans a copy of the source files only.
@@ -184,12 +188,33 @@ check('json', 'JSON check (parse, schemas, schema map)',
   () => ({ code: run(process.execPath, [path.join(TOOLS, 'json-check.mjs')], SRC) }),
   ['packages']);
 check('model', 'Model check (logical model)', () => ({ code: run(process.execPath, [path.join(SRC, 'model', 'check-model.mjs')], SRC) }), ['packages']);
-check('content', 'Content check (playbook and guidelines)',
-  () => ({ code: run(process.execPath, [path.join(TOOLS, 'content-check.mjs'), ...(noScrub ? ['--no-sources'] : [])], SRC) }));
+// The content check, then its own tests (tools/test/content-check.test.mjs: copies of content/ in the system temporary
+// folder, with fictional planted files). Both run even when the first fails.
+check('content', 'Content check (playbook and guidelines)', () => {
+  const content = run(process.execPath, [path.join(TOOLS, 'content-check.mjs'), ...(noScrub ? ['--no-sources'] : [])], SRC);
+  const tests = run(process.execPath, ['--test', path.join('tools', 'test', 'content-check.test.mjs')], SRC);
+  return { code: content || tests, note: 'check and its tests' + (content ? ' (check failed)' : '') + (tests ? ' (tests failed)' : '') };
+});
 // The page harness: exact versions, registry sources, licenses, and THIRD-PARTY.md against the lock file.
-// It reads files only. Building the harness and its screenshots stays a separate step (ui/README.md).
+// It reads files only. Building it is the web check; its screenshots stay a separate step (ui/README.md).
 check('ui', 'UI harness packages',
   () => ({ code: run(process.execPath, [path.join(SRC, 'ui', 'harness', 'scripts', 'check-packages.mjs')], SRC) }));
+// The web app (ui/harness; docs/testing.md, "The web app checks"): npm ci when the lock file is newer than the install,
+// then the four commands that page lists: lint (the type check and the package check), the unit tests, the web app
+// build (dist/app) and the page harness build (dist/harness). No browser and no server; npm reads the registry only.
+// It runs after azure, so this run's Functions build never picks up a dist/app made here. All four commands run even
+// when one fails, and the note names the failures.
+const HARNESS = path.join(SRC, 'ui', 'harness');
+check('web', 'Web app: lint, unit tests, both builds', () => {
+  const lock = path.join(HARNESS, 'package-lock.json');
+  const installed = path.join(HARNESS, 'node_modules', '.package-lock.json');
+  if (!fs.existsSync(installed) || fs.statSync(installed).mtimeMs < fs.statSync(lock).mtimeMs) {
+    const code = run('npm', ['ci', '--no-audit', '--no-fund', '--ignore-scripts'], HARNESS, process.platform === 'win32');
+    if (code !== 0) return { code, note: 'npm ci failed' };
+  }
+  const failed = ['lint', 'test', 'build:app', 'build'].filter(s => run('npm', ['run', s], HARNESS, process.platform === 'win32') !== 0);
+  return { code: failed.length ? 1 : 0, note: failed.length ? `failed: ${failed.join(', ')}` : 'lint, test, build:app, build' };
+}, ['ui']);
 // The pipeline record step samples and the change tool's step samples (samples/itsm-steps): each script against a local
 // stub that validates every request against the record endpoint contract. They listen on 127.0.0.1 only. No sign-in,
 // no tenant, no network beyond the loopback. The change tool's step test runs the bash sample where bash and curl are

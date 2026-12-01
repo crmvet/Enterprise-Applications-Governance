@@ -587,7 +587,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
-      "description": "The sender's retry key, such as run ID plus stage plus attempt. A retry with the same key from the same caller returns the existing record and writes nothing new (I-189). Nothing of the first record ever goes to another caller: a deployment report under a key another caller's record holds returns conflict, and a change authorization report is recorded as that caller's own. A change authorization report's key may not start with caller|, approval-moved| or due-state|: the engine keeps those forms for its own keys."
+      "description": "The sender's retry key, such as run ID plus stage plus attempt. Each caller's keys are their own. A retry with the same key from the same caller returns the first record and writes nothing new (I-189). A report under a key that another caller already used is recorded as this caller's own, and nothing of the other caller's record or fact is ever returned. No key may start with caller|, approval-moved| or due-state|: the engine keeps those forms for its own keys."
     },
     "evidenceInput": {
       "type": "object",

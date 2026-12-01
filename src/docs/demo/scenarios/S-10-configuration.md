@@ -13,6 +13,10 @@
 **Before it starts.** Act as Yusuf Brennan ("Yusuf Brennan, configuration admin"). Version 1 is in force, and Yusuf's
 draft waits for a second configuration admin.
 
+**Versions.** Version 1 was published at the estate's fictional install, 119 days before the day the store reads as
+on, so the Versions view and "Version 1 is in force since" date it then, before the oldest approval it judged. History
+from before the install carries no version stamp, and the evidence pack says so (S-15.3).
+
 **Reset.** A fresh store: Jonah's answer puts version 2 in force, and every write after it is stamped with version 2.
 
 ## Steps

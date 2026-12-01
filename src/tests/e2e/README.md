@@ -61,6 +61,29 @@ E2E_BASE_URL=http://127.0.0.1:5080/app/ npx playwright test --project=desktop-12
 
 A writing run that selects both projects at once is refused before the first step, with the reason. Write `--project=<name>` with the equals sign: `--project` takes several names, so a spec after `--project <name>` would be read as another project.
 
+### The web app the server serves
+
+Before the first step the global setup (`lib/global-setup.ts`) checks that the server serves the web app of this tree,
+built from its current source:
+
+- It reads the entry script that the server's `/app/` names and the one that this tree's
+  `ui/harness/dist/app/index.html` names. Vite names the entry by a hash of the build, so the same entry means the
+  same build. The rule is the demo kit's own (`webEntry()` in `src/demo/kit/lib/local.mjs`).
+- It asks the demo kit whether that dist is older than the web app's source, or missing (`webAppIsStale()`, the rule
+  `demo local up` builds by). The entries alone match when the server and the suite read the same old dist.
+
+When the entries differ, or the dist is older than its source, the run stops before the first step, says which
+(with both entries when they differ), and says how to fix it: build the web app of this tree and serve that build. `demo local up` builds a stale
+web app before it starts the server; `demo local up --rebuild`, or `npm run build:app` in `ui/harness`, builds it
+anyway. `E2E_WEB_BUILD=any` plays another build on purpose: the setup prints what it found and goes on. `run.json`
+and `summary.json` record what the check found (`webApp`), and `run.mjs` prints one line beside the counts when the
+check was bypassed, so a pass count never hides that the run played another build. When the setup stops a run, it
+writes `setup-stopped.json` (the projects, the problems and the build check), `summary.json` lists the stop
+(`stoppedInSetup`), and `run.mjs` closes with "played nothing: the global setup stopped the run before the first step"
+or, when another project played, names the stopped one beside the projects played ("played desktop-1280; phone-390
+stopped before the first step"), with the problems again, never with a stopped project as played. A run the setup
+stopped exits 1.
+
 ### On Windows with Smart App Control
 
 Smart App Control can stop the product's freshly built server from running on Windows, so the server runs in WSL and
@@ -83,6 +106,33 @@ A step that stands on a record an earlier step writes (S-22.25 corrects the depl
 record first. When it is not on the store, the step calls `demo.missing()`: a read-only run skips the step and the
 summary names what was missing, and a local writing run fails it, since every earlier write ran there. So a read-only
 run on a fresh store passes, and a writing run still proves the whole story in order.
+
+### On an older store
+
+The counts the presenter scripts name are those of a store made on the day it is played. The demo kit moves the
+estate's dates to that day (or to `--demo-day`), so a store read days after it was made reads that many days old:
+reviews fall due and documents go stale. The suite reads the store's age once per worker from the estate's anchor,
+the seeded deployment of Invoice Matching 1.12.1 to Finance Prod, which finished six days before the estate day
+(`storeAge()` in `lib/api.ts` and `lib/store-age.mjs`, with the kit's `src/adapters/azure/seed/estate-dates.mjs`).
+`demo check` reads the same row for its "Estate day" line.
+
+- **A store that reads as on today:** every count is checked exactly.
+- **An older store:** the overdue and stale counts of S-01.1, S-01.2 and S-01.4 are checked as a lower bound, since
+  they only grow on a store nobody writes to, and each exact count is recorded as not checkable, never failed
+  (`demo.onEstateDay`). `summary.json` lists them per step (`notCheckable`) with a total, `run.mjs` prints "N checks
+  not checkable on this store (its age)", and `demo check` warns to make the store again. The other S-01 checks that
+  may move with age (the approvals waiting, old drafts and data gaps of S-01.2, the flagged list and Coming up of
+  S-01.5) stay exact.
+- **A store made for a later demo day** (`--demo-day` after today) is played on that day. Before it, the store reads
+  as ahead of today: the wrapped counts only check that a number shows and are recorded as not checkable, and the
+  suite claims nothing for the other steps.
+- **The demo director's own rows** (S-20.1's draft, the director's approvals and drafts) are stamped when the director
+  runs, with the real clock, so `--demo-day` ages only the seeded estate. S-20.1 counts its draft's age from the
+  draft's own stamp, as the page does. How the director's rows read once they are days old is not shown by a run yet.
+
+On a store made with `demo local up --demo-day` three days back, whose seeded estate read 3 days old and whose
+director's rows were new, S-01, S-05, S-06, S-10 and S-20 passed read only at both widths, with S-01's five wrapped
+counts per width listed as not checkable, and `demo check` showed the Estate day warning.
 
 ### The install's own bindings
 
@@ -127,11 +177,12 @@ Each run writes one folder, `runs/<run>/` (git ignores `runs/`):
 | Path | What it holds |
 |---|---|
 | `screenshots/` | One full-page screenshot per step and width, `<scenario>-<step>-<width>.png`, taken at the end of the step, also when it failed, from the top of the page |
-| `summary.json` | Every step played: project, outcome, seconds, the checks that failed, the writes it skipped, the write tools the page performed (`performed`: sent for real and answered ok), the side sheets it performed (`sites`, as `tool@sheet`), the writes the server refused (`refusedWrites`), the engine's answer of each side sheet (`answers`), its notes and its screenshot; totals per project and the failed steps |
+| `summary.json` | Every step played: project, outcome, seconds, the checks that failed, the writes it skipped, the write tools the page performed (`performed`: sent for real and answered ok), the side sheets it performed (`sites`, as `tool@sheet`), the writes the server refused (`refusedWrites`), the engine's answer of each side sheet (`answers`), its notes, the checks it could not make on this store (`notCheckable`, with the reason) and its screenshot; totals per project, the failed steps, the total not checkable, the build check (`webApp`, as in `run.json`; when the run played nothing, the check of the invocation the setup stopped, so a run folder used again never shows an earlier run's check), and each invocation the global setup stopped before its first step, with its problems (`stoppedInSetup`) |
 | `report/index.html` | Playwright's HTML report (`npx playwright show-report runs/<run>/report`) |
 | `test-results/` | For a failed step: its trace (`npx playwright show-trace <file>`) and the error context |
 | `videos/` | `demo play --record` only: one video per scenario, `<scenario>-<width>.avi` (Motion JPEG) |
-| `run.json` | The run's settings: the web app, the mode, read only or not, the projects |
+| `setup-stopped.json` | Only when the global setup stopped the last invocation before its first step: its projects, its problems and the build check it made |
+| `run.json` | The run's settings: the web app, the mode, read only or not, the projects, and the build check (`webApp`: the entry the server names, this tree's entry, whether they match, whether the dist is stale, and whether `E2E_WEB_BUILD=any` was set) |
 
 The run's name is its start time, or `--run <name>` (`E2E_RUN_ID`).
 
@@ -152,7 +203,13 @@ that writes needs a fresh store, as any writing run does.
 `npm run check` here, or the `e2e` check of `node tools/ci.mjs` from `src/`:
 
 - `tools/check-suite.mjs`: every scenario of `src/demo/kit/scenarios.json` has its spec and its presenter script, and
-  each spec has one test per step of the script, with the same ID and title, in the same order, and no other test.
+  each spec has one test per step of the script, with the same ID and title, in the same order, and no other test. No
+  spec throws for a state an earlier step or the demo director makes ("did not run on this store", "(the director
+  submits it)"). `savedWords` (`lib/saved-words.mjs`) gives "today", "1 day ago", "2 days ago" and "3 days ago" for 0
+  to 3 days, as the intake list writes them: no run shows the words for 2 or 3 days, since the draft S-20.1 reads is
+  saved on the day the store is made. `storeAgeOf` (`lib/store-age.mjs`) reads the store's age from the estate's
+  anchor for a store made today, three days back (across a month end and a year end), for a later day, and with no
+  anchor or only its correction.
 - `tools/check-actions.mjs`: every side sheet of the web app (each `<ActionSheet>` in `src/ui/harness/src`, keyed
   `<path>#<component>`, such as `pages/app360/sheets#DocumentCurrentSheet`) is declared by a step's test
   (`demo.writes('<tool>@<key>')`) and has a row in the catalog's table "Every side sheet of the web app", and each
@@ -193,6 +250,9 @@ hooks set the caption and the trace before each step and take its screenshot aft
 | `demo.act(what, fn)` | A write and what it checks after. Read-only mode skips it and the summary names it |
 | `demo.writes('tool@sheet', ...)` | Declares the side sheets the step performs in the web app, by the sheet's key (`data-action-site` on the page). The step fails when one was not submitted for real (not "Check first") and answered ok, unless the run is read only or the step skipped its write (`demo.skip(why)`). A plain `'tool'` declares a tool from any sheet |
 | `demo.missing(what)` | A state an earlier step makes is not on the store: skipped on a demo install, a read-only run or a store without Claude Code's seeded work, and a failed check on a local writing run. Every step that stands on an earlier step's record calls it, never a thrown error, and returns |
+| `demo.onEstateDay(label, n, { atLeast })` | A count that moves as the store ages: exact on a store that reads as on today; on an older one, with `atLeast`, at least `n`, and the exact count recorded as not checkable ([On an older store](#on-an-older-store)) |
+| `demo.notCheckable(what, why)` | A check this store cannot answer, with the reason: listed in `summary.json`, never a failure |
+| `demo.noRefusedReads(what)` | Once the page settles, no read the page made this step was refused with 403 (writes left out). Opt in, per step (S-04.10) |
 | `sheet({ closes: true })` | The sheet closes itself after the write (its record leaves the page), so the step checks the page after it. Without it, a sheet that closed with no answer and no `answerShows` is a failed check |
 | `demo.mcp(what, fn)`, `demo.mcpRead(what, fn)` | Claude Code's calls on the MCP endpoint (`lib/api.ts`, `mcpCall`) as a development identity; writes and refusals, or reads |
 | `demo.api(what, fn)` | A check that reads the REST API as a persona |
@@ -288,6 +348,38 @@ Recorded in wave 5 (2026-11-27):
     that needs a moment of the estate reads it from the store (S-22.5 and S-22.25 read the window of "Rotate the
     reminder flow connection"). The suite's API calls send the run's own calendar day (`X-Product-Local-Day`), and
     `day(n)` counts from it, as the web app does. A run that crosses midnight accepts what the new day shows: S-20.1
-    reads "Last saved today" or "1 day ago", and S-14.3 runs the new day's daily check through the API first, so the
-    page still shows a rerun that changes nothing. Why: S-01.5 failed on stores made after the estate's deployment
-    left the 30-day range, and S-20.1 failed on a run that passed midnight.
+    reads its draft's age from the draft's own stamp and accepts one day more, and S-14.3 runs the new day's daily
+    check through the API first, so the page still shows a rerun that changes nothing. Why: S-01.5 failed on stores
+    made after the estate's deployment left the 30-day range, and S-20.1 failed on a run that passed midnight.
+
+Recorded in wave 6 (2026-11-30):
+
+22. **The suite stops before it plays a web app of another build, or a build older than its source.** Why: a demo
+    install served a web app built days before the server beside it, and the steps that failed on it read like product
+    faults; `summary.json` alone could not tell them apart. The entries alone match when the server and the suite read
+    the same old dist, so the setup also asks the kit's `webAppIsStale()`: one rule in the kit and the suite.
+    `E2E_WEB_BUILD=any` is the way out when another build is played on purpose, or if Vite ever names the same source
+    by another hash on another platform.
+23. **The store's age comes from the estate's anchor, one seeded deployment record.** Why: the kit moves it with the
+    estate, whatever day the store is made for, no step writes it, and the kit's "Estate day" check reads the same row
+    by the same rule (`isEstateAnchor` and `estateDayFromAnchor` in the kit's `seed/estate-dates.mjs`). The kit never
+    imports the suite.
+24. **On an older store an overdue or stale count is a lower bound, and its exact number is not checkable, never a
+    failure.** Why: those counts only grow on a store nobody writes to, so the tile is still checked, and an older
+    store still demos; only the numbers in the script differ. S-01.2 and S-01.4 are wrapped too: Inspection
+    Scheduler's owner check falls due two days after the estate day, so Field operations' overdue count moves on a
+    store 3 days old.
+25. **S-20.1 counts its draft's age from the draft's own stamp, not from the store's age.** Why: the demo director
+    saves the draft when it runs, with the real clock, so the director's day, not the estate's, decides that line.
+26. **S-10.7 waits 35 seconds for the rules check, and stops when the page gave up.** Why: the web app itself stops
+    waiting at 30 seconds and says it did not answer; a longer wait cannot help, and a page that gave up is one failed
+    check, not a list of missing lines.
+27. **The check that a page makes no read the role is refused is opt in, on one step (S-04.10, Application 360 as
+    the application owner).** Why: some steps show a refusal on purpose, so a check on every step would fail them; a
+    wider sweep can follow once a run shows which pages it catches.
+28. **Checks that hold at any store age read the history through the API.** S-13.1 reads `get_measures`: Decisions on
+    time and AI work accepted hold values in earlier windows, and each baseline is older than the newest value. S-10.1
+    reads version 1 by its number (`list_configuration_changes`): it is published on the install day, 119 days before
+    the day the store reads as on, and before the oldest approval stamped with a version in the packs that hold the
+    seeded approvals. Why: the estate's history moves with the store, so these properties hold on an older store and
+    after S-10.4 has put version 2 in force, where the numbers on the page do not.

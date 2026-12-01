@@ -109,6 +109,93 @@ public sealed class FlowTests
         Assert.Equal(before, CanonicalJson.Write(h.Store.Get("deployment-record", first)!.Columns, CanonicalProfile.Request));
     }
 
+    // Deployment keys are per caller (G-15 per caller; document 25, B25-27). The release pipeline records a run as its
+    // workload identity, as the record endpoint calls the engine; the owner's AI client then reports under the same key
+    // through MCP. Its report is its own new record, stored under its own form of the key, and nothing of the pipeline's
+    // record comes back. Each caller's retry replays its own record, a correction keys the same way, and an AI client
+    // that takes a pipeline's key first never stops the pipeline's report.
+    [Fact]
+    public void AnAiClientsDeploymentReportUnderAPipelinesKeyIsItsOwn()
+    {
+        McpHarness h = McpHarness.Create();
+        CallerIdentity pipeline = CallerIdentity.Workload(McpHarness.Pipeline, clientApp: "Fixture release pipeline");
+        DateTime finished = new DateTime(2026, 11, 22, 8, 30, 0, DateTimeKind.Utc);
+        DeploymentReport Report(string key, string version, string? corrects = null) => new DeploymentReport(key, McpHarness.Expense, "Expense solution", version, finished)
+        {
+            TargetId = McpHarness.TestTarget,
+            ResultMeaning = "succeeded",
+            CorrectsRecordId = corrects,
+            Description = corrects == null ? null : "The version was wrong",
+        };
+        string Stored(string id) => CanonicalJson.Write(h.Store.Get("deployment-record", id)!.Columns, CanonicalProfile.Request);
+
+        // The pipeline's run comes first.
+        const string key = "gh-fixture-expense-118-deploy-1";
+        RuntimeOutcome first = h.Runtime.RecordDeployment(pipeline, Report(key, "1.0.0"));
+        Assert.True(first.Succeeded, first.ToString());
+        Assert.True(first.Created);
+        string pipelineRecord = first.RowId!;
+        string pipelineBefore = Stored(pipelineRecord);
+
+        // The AI client's report under the same key, with another body: a new record of its own.
+        string body = Scenarios.DeploymentArguments(key).Replace("\"artifactVersion\":\"1.0.0\"", "\"artifactVersion\":\"9.9.9\"", StringComparison.Ordinal);
+        JsonTreeNode reported = h.Ok(McpHarness.TokenOwner, "record_deployment", body);
+        JsonTreeNode mine = McpHarness.Data(reported);
+        string aiRecord = McpHarness.Text(mine, "deploymentRecordId");
+        Assert.NotEqual(pipelineRecord, aiRecord);
+        Assert.Equal(true, Js.Flag(mine, "created"));
+        Assert.Equal("ai-tool", McpHarness.Text(mine, "route.meaning"));
+        Assert.Equal("ai-client-for-person", McpHarness.Text(mine, "performedBy.actorKind"));
+        Assert.DoesNotContain(pipelineRecord, Js.Write(reported), StringComparison.Ordinal);
+        Assert.DoesNotContain(McpHarness.Pipeline, Js.Write(reported), StringComparison.Ordinal);
+        StoredRow aiRow = h.Store.Get("deployment-record", aiRecord)!;
+        Assert.StartsWith(EngineRuntime.CallerKeyPrefix, aiRow.Text("idempotencyKey"), StringComparison.Ordinal);
+        Assert.Equal(pipelineRecord, Assert.Single(h.Store.Query(RowQuery.For("deployment-record").Where("idempotencyKey", key))).Id);
+        Assert.Equal(pipelineBefore, Stored(pipelineRecord));
+
+        // Each caller's retry replays its own record and writes nothing.
+        string aiBefore = Stored(aiRecord);
+        JsonTreeNode again = McpHarness.Data(h.Ok(McpHarness.TokenOwner, "record_deployment", body));
+        Assert.Equal(aiRecord, McpHarness.Text(again, "deploymentRecordId"));
+        Assert.Equal(false, Js.Flag(again, "created"));
+        RuntimeOutcome pipelineRetry = h.Runtime.RecordDeployment(pipeline, Report(key, "1.0.0"));
+        Assert.True(pipelineRetry.Succeeded, pipelineRetry.ToString());
+        Assert.False(pipelineRetry.Created);
+        Assert.Equal(pipelineRecord, pipelineRetry.RowId);
+        Assert.Equal(2, h.Store.Rows("deployment-record").Count);
+        Assert.Equal(pipelineBefore, Stored(pipelineRecord));
+        Assert.Equal(aiBefore, Stored(aiRecord));
+
+        // A correction keys the same way: the pipeline corrects its record first, then the AI client its own, under one key.
+        const string fixKey = "gh-fixture-expense-118-deploy-1-fix";
+        RuntimeOutcome pipelineFix = h.Runtime.RecordDeployment(pipeline, Report(fixKey, "1.0.1", pipelineRecord));
+        Assert.True(pipelineFix.Succeeded && pipelineFix.Created, pipelineFix.ToString());
+        JsonTreeNode corrected = McpHarness.Data(h.Ok(McpHarness.TokenOwner, "record_deployment_correction",
+            "{\"correctsDeploymentRecordId\":\"" + aiRecord + "\",\"idempotencyKey\":\"" + fixKey + "\",\"reason\":\"The version was wrong\",\"artifactVersion\":\"9.9.10\"}"));
+        string aiFix = McpHarness.Text(corrected, "deploymentRecordId");
+        Assert.NotEqual(pipelineFix.RowId, aiFix);
+        Assert.Equal(aiRecord, McpHarness.Text(corrected, "correctsRecordId"));
+        Assert.Equal(true, Js.Flag(corrected, "created"));
+        Assert.StartsWith(EngineRuntime.CallerKeyPrefix, h.Store.Get("deployment-record", aiFix)!.Text("idempotencyKey"), StringComparison.Ordinal);
+        Assert.Equal(pipelineRecord, h.Store.Get("deployment-record", pipelineFix.RowId!)!.Text("correctsRecord"));
+
+        // The other way round: the AI client takes a pipeline's predictable key first, and the pipeline's report is still
+        // recorded, as its own, with the route of a pipeline step.
+        const string taken = "gh-fixture-expense-119-deploy-1";
+        string squat = McpHarness.Text(McpHarness.Data(h.Ok(McpHarness.TokenOwner, "record_deployment", Scenarios.DeploymentArguments(taken))), "deploymentRecordId");
+        Assert.Equal(taken, h.Store.Get("deployment-record", squat)!.Text("idempotencyKey"));
+        string squatBefore = Stored(squat);
+        RuntimeOutcome real = h.Runtime.RecordDeployment(pipeline, Report(taken, "1.0.0"));
+        Assert.True(real.Succeeded, real.ToString());
+        Assert.True(real.Created);
+        Assert.NotEqual(squat, real.RowId);
+        StoredRow realRow = h.Store.Get("deployment-record", real.RowId!)!;
+        Assert.Equal("pipeline", realRow.Text("performedByActorKind"));
+        Assert.StartsWith(EngineRuntime.CallerKeyPrefix, realRow.Text("idempotencyKey"), StringComparison.Ordinal);
+        Assert.Equal(squatBefore, Stored(squat));
+        Assert.Equal(6, h.Store.Rows("deployment-record").Count);
+    }
+
     // WORKING DEFAULT (open design question 8): the engine accepts with no card only for the locked list, here a
     // lowest-tier intake for a new application (B25-15), whose requester named its business owner. The named person
     // consents first, on their own request (B25-18); then the engine accepts. The AI client's own write still never shows

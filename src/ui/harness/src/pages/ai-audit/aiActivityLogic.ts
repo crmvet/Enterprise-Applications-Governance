@@ -15,6 +15,16 @@ export interface ViewText {
   empty: string;
 }
 
+// The waiting view's subtitle (wave 6). Under the default tool policy an AI client may also submit for
+// its person, so the line never says a draft waits until a person submits it; it does not say who submits.
+export const WAITING_SUBTITLE = 'AI drafts no person has taken forward yet. A draft goes nowhere until it is submitted, and a submit is a request, never an approval.';
+
+// The refused view's subtitle and empty text (wave 6). The server records a refusal only for a caller who holds a
+// product role, and only so many per caller per hour, so the lines describe the refused calls on record and say that
+// nothing changes but that record.
+export const REFUSED_SUBTITLE = 'The refused calls on record, each with the rule that refused it. Nothing changes but the record of the refused call.';
+export const REFUSED_EMPTY = 'No refused call from an AI client is on record.';
+
 export const AI_VIEW_TEXT: Record<AiActivityView, ViewText> = {
   all: {
     tab: 'Everything',
@@ -31,7 +41,7 @@ export const AI_VIEW_TEXT: Record<AiActivityView, ViewText> = {
   waiting: {
     tab: 'Waiting for a person',
     title: 'AI drafts waiting for a person',
-    subtitle: 'Nothing an AI client drafts goes anywhere until the person it was drafted for accepts it, changes it or withdraws it.',
+    subtitle: WAITING_SUBTITLE,
     empty: 'No AI draft is waiting for a person.',
   },
   accepted: {
@@ -49,8 +59,8 @@ export const AI_VIEW_TEXT: Record<AiActivityView, ViewText> = {
   refused: {
     tab: 'Refused',
     title: 'Calls the product refused an AI client',
-    subtitle: 'Each with the rule that refused it. A refused call writes nothing, and it is kept in the audit trail.',
-    empty: 'The product has refused no call from an AI client.',
+    subtitle: REFUSED_SUBTITLE,
+    empty: REFUSED_EMPTY,
   },
   answers: {
     tab: 'AI answers',
@@ -92,6 +102,26 @@ export const DRAFT_ONLY_TEXT: Record<DraftOnly, ViewText> = {
     empty: 'No AI client has recorded a fact.',
   },
 };
+
+// ---------- the rules and the sanctioned clients ----------
+
+// What the product lets an AI client do, in words: the AI write states of document 24 (section 6.0) and D-28. These are
+// engine contract facts, the same in every install; the Tool Policy can only tighten them. The rules panel shows them in
+// this order, each with its icon. sameEngine (wave 6): a refused call is recorded with its reason.
+// The server keeps a refusal only for a caller who holds a product role, and only so many per hour.
+export const AI_RULES = {
+  acts: "An AI client acts for a person, through that person's own sign-in. The engine stamps the client and the person on every row it writes.",
+  may: 'It may draft, propose, report facts and add links. It submits only where the Tool Policy says so, and a submit is a request, never an approval.',
+  never: 'No tool an AI client is served approves, accepts or activates anything; the one answer tool is served only to a person in the web app. An AI answer to an approval request is kept as a recommendation and never counts.',
+  sameEngine: "An AI client's writes go through the same engine and rules as a person's, and meet the AI rules too. A refused call changes nothing but its record, which keeps the reason.",
+} as const;
+export type AiRuleKey = keyof typeof AI_RULES;
+
+// The line under a client on the Known Client list (wave 6). An AI client may also submit for its person
+// under the default tool policy, so the line never says its drafts wait for a person.
+export function clientKindText(isAiClient: boolean): string {
+  return isAiClient ? 'AI client: what it drafts goes nowhere until it is submitted' : 'Not an AI client';
+}
 
 // ---------- the actor ----------
 
@@ -311,7 +341,11 @@ export function draftState(item: AiActivityItem, mine: string | null): StateWord
         } else {
           label = 'Taken forward by a person';
           tone = 'success';
-          parts.push(`Taken forward by ${who ?? 'a person'}${on}${forward.fromHistory ? '' : ' (from the last stamp on the row)'}.`);
+          // Without call history the last stamp names the person, and its date is the row's last write (for a decided
+          // row, the decision), not the day the draft went forward, so the line never gives that date as the day.
+          parts.push(forward.fromHistory
+            ? `Taken forward by ${who ?? 'a person'}${on}.`
+            : `Taken forward by ${who ?? 'a person'}, as the row's last stamp says${forward.on ? ` (${fmtDateTime(forward.on)})` : ''}; no call history says when it went forward.`);
         }
       }
       if (item.editedByPersonFirst) parts.push('The person changed it before it went forward.');
@@ -433,8 +467,8 @@ export function clientSentence(c: Pick<ClientActivity, 'calls' | 'drafts' | 'acc
 // so. An unknown state shows in plain words.
 export const AI_STATE_TEXT: Record<string, string> = {
   'read-only': 'Reads only',
-  draft: 'Drafts only: the person takes it forward',
-  candidate: 'Drafts a candidate: a person submits it',
+  draft: 'Drafts only: it goes nowhere until it is submitted',
+  candidate: 'Drafts a candidate: it goes nowhere until it is submitted',
   proposed: 'Proposes only: people decide',
   submitted: 'Submits for the person: a request, never an approval',
   withdrawn: 'Withdraws only what it drafted',

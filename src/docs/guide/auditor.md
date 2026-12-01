@@ -8,12 +8,13 @@ for whom, and under which rules. Under Balanced an auditor answers no approval a
 ## What an auditor does
 
 - **Reads the audit trail.** **Audit trail** (`/app/audit`, auditor and platform admin only; `get_audit_trail`): every
-  write and every refused call, with the actor kind (person, AI client for a person, agent identity, pipeline, approval
-  runner, engine), the client and the person an AI client acted for. Filters narrow it to one record, one person, one
-  application, one actor kind or one client ("Everything through <client>").
+  write, and the refused calls on record, with the actor kind (person, AI client for a person, agent identity,
+  pipeline, approval runner, engine), the client and the person an AI client acted for. Filters narrow it to one
+  record, one person, one application, one actor kind or one client ("Everything through <client>").
 - **Opens an evidence pack.** The **evidence pack** of an application or a decision
   (`/app/evidence/business-application/<id>`, `get_evidence`): every decision and approval answer with who, when and
-  whether it counted, the deployments and their flags, the AI marks, and the configuration version stamped on each.
+  whether it counted, the deployments and their flags, the AI marks, and the configuration version stamped on each, or
+  "No version stamp (seeded data)" for a row the engine never stamped, such as seeded history from before the install.
 - **Reads the decision log.** **Decisions** (`/app/decisions`): what was decided, by whom and why, with the
   exceptions as their own view.
 - **Reads the rest.** The gap check's claims and runs, the configuration as files (`export_configuration`) and the
@@ -28,7 +29,8 @@ few writes; the engine checks each one, and an auditor is asked for nothing.
 
 - **S-15:** Invoice Matching's evidence pack: the Finance Approvals Agent's answer stored as a recommendation only,
   Clara Voss's answer that counts, the AI-only code approval flags on 1.12.0 and 1.12.1, and the configuration version
-  on each. Then the audit trail: the calls an AI client made, and each refused call with the rule that refused it.
+  on each. Then the audit trail: the calls an AI client made, and the refused calls on record, each with the rule that
+  refused it.
 - **S-19:** the decision log, the decisions an AI client drafted, the exceptions with their review dates, and the
   documents.
 

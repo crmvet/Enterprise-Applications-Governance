@@ -153,11 +153,28 @@ export function serverIsStale() {
   return built === 0 ? 'missing' : newestTime(SERVER_SOURCES(), { match: SERVER_FILES }) > built ? 'stale' : null;
 }
 
-const WEB_SOURCES = () => ['src', 'public', 'index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'package-lock.json'].map(p => join(HARNESS, p));
+const WEB_SOURCES = harness => ['src', 'public', 'index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'package-lock.json'].map(p => join(harness, p));
 
-export function webAppIsStale() {
-  const built = fileTime(join(WEB_APP, 'index.html'));
-  return built === 0 ? 'missing' : newestTime(WEB_SOURCES()) > built ? 'stale' : null;
+// 'missing' when the harness has no built web app (dist/app/index.html), 'stale' when a source is newer than it, else
+// null. harness: the web app's folder, src/ui/harness by default; a test passes a temporary one. The end-to-end suite's
+// global setup calls it too, so the kit and the suite judge a stale build by one rule.
+export function webAppIsStale(harness = HARNESS) {
+  const built = fileTime(join(harness, 'dist', 'app', 'index.html'));
+  return built === 0 ? 'missing' : newestTime(WEB_SOURCES(harness)) > built ? 'stale' : null;
+}
+
+// The entry script a built index.html names, such as "/app/assets/index-Bz5vE5Rp.js", or null. Vite names it by a hash
+// of the build, so two index.html files with the same entry come from the same build of the web app.
+export function webEntry(html) {
+  const m = /\/app\/assets\/index-[\w-]+\.js/.exec(String(html ?? ''));
+  return m ? m[0] : null;
+}
+
+// True when two index.html texts (the one an install serves at /app/ and the one in this tree's dist) name the same
+// entry script. An index.html with no entry never matches.
+export function sameWebBuild(served, local) {
+  const a = webEntry(served);
+  return a !== null && a === webEntry(local);
 }
 
 function buildServer(args, out) {

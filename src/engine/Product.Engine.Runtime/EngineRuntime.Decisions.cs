@@ -691,11 +691,17 @@ public sealed partial class EngineRuntime
             .LastOrDefault();
     }
 
-    // The version a row was stamped with (Configuration Set Version on create). OP-03 recomputes OP-02 with the
+    // The version a decision was stamped with (Configuration Set Version on create). OP-03 recomputes OP-02 with the
     // decision's stamped version (document 25, section 5.5), so a later version never changes a running decision's bar.
+    // The engine stamps every decision it creates, so a decision without a stamp is seeded or imported history. A final
+    // one (accepted, rejected, superseded or withdrawn: any status meaning but proposed) is judged under version 1, the
+    // earliest rules the store knows (every store's bootstrap writes it), never the version in force: its approvals and,
+    // for an accepted data use or mapping, the classification rank and governing rule it was judged by (the re-decide
+    // state) then stay what they were when a later version tightens the rules. A proposed decision without a stamp, or a
+    // row without a known status meaning, is read under the version in force, as before.
     private CompiledSnapshot StampedSnapshot(RuntimeCall call, StoredRow row)
     {
-        long? stamped = row.Number("configurationSetVersion");
+        long? stamped = JudgedVersion(row);
         if (!stamped.HasValue || stamped.Value == call.Snapshot.VersionNumber)
         {
             return call.Snapshot;
@@ -703,6 +709,31 @@ public sealed partial class EngineRuntime
 
         SnapshotLoad load = Cache.LoadVersion(_configuration, call.Snapshot.ConfigurationSetKey, (int)stamped.Value);
         return load.Snapshot ?? throw new CallFailure(OperationOutcomes.Unavailable, new[] { load.Problem! });
+    }
+
+    // The version an unstamped final decision is judged under: version 1, the version every store's bootstrap writes.
+    public const int UnstampedFinalDecisionVersion = 1;
+
+    // The configuration version the engine judges a decision under: its stamp, else version 1 for a final decision
+    // without one, else null, which means the version in force (a proposed decision without a stamp). A read that names
+    // the version a decision was judged under (an explanation of its rules) takes the same rule, so it names the version
+    // the engine used.
+    public static long? JudgedVersion(StoredRow decision)
+    {
+        if (decision == null)
+        {
+            throw new ArgumentNullException(nameof(decision));
+        }
+
+        long? stamped = decision.Number("configurationSetVersion");
+        if (stamped.HasValue)
+        {
+            return stamped;
+        }
+
+        return EngineContract.DecisionStatusMeanings.TryParse(decision.Text("statusMeaning"), out DecisionStatusMeaning meaning) && meaning != DecisionStatusMeaning.Proposed
+            ? UnstampedFinalDecisionVersion
+            : null;
     }
 
     private static EvaluationResult<JsonTreeNode?> RequiredApprovals(RuntimeCall call, DecisionScope scope, CompiledSnapshot snapshot)
@@ -1085,24 +1116,28 @@ public sealed partial class EngineRuntime
 
     // G-15 per caller (fix round 3 of wave 5): every caller has idempotency keys of their own. The store keeps one Audit
     // Entry per Request Key, so a key another caller already holds is recorded under the caller's own form of it:
-    // "caller|" and the SHA-256 of the caller's actor kind, principal (lower case) and the key. No caller may send a key
-    // that starts with "caller|" (OwnPriorRequest refuses it), so nobody can take another caller's own form first.
-    // Reason: an AI client that sent the change tool step's predictable key first, with any keyed write, made the step's
-    // later report a conflict, and an earlier "authorized" fact then kept deciding.
+    // "caller|" and the SHA-256 of the caller's actor kind, principal (lower case) and the key. A Deployment Record's
+    // Idempotency Key takes the same form when another caller's record holds the key as sent (document 25, B25-27;
+    // OwnDeploymentRecord). No caller may send a key that starts with "caller|" (RefuseReservedKey refuses it), so nobody
+    // can take another caller's own form first. Reason: an AI client that sent the change tool step's predictable key
+    // first, with any keyed write, made the step's later report a conflict, and an earlier "authorized" fact then kept
+    // deciding; an AI client that sent a pipeline's predictable deployment key first made the pipeline's real report a
+    // conflict, so its own record stood in the evidence in place of the pipeline's.
     public const string CallerKeyPrefix = "caller|";
 
     // The key forms the engine writes under its own name (settle 3 of fix round 3, wave 5). They share the Audit Entry's
     // Request Key with every caller's keys: one approval move ("approval-moved|" and the canceled request's ID,
     // MoveUnanswerableRequests), and the due-state refresh's notices and the review it opens ("due-state|"). No caller
-    // may send a key in one of these forms either (OwnPriorRequest refuses it, as it refuses "caller|"), so nobody can
-    // take the engine's own key first. Reason: a caller who sent "approval-moved|<record>" first made the leave that
-    // moves that request fail with a store conflict, and the runner's claim and the daily refresh, which run the same
-    // move, failed the same way; a caller who sent a due-state key first stopped that notice, or that cadence review,
-    // for good.
+    // may send a key in one of these forms either (RefuseReservedKey refuses it, as it refuses "caller|"), on a keyed
+    // write, an engine API call, a composed call and a deployment report alike, so nobody can take the engine's own key
+    // first. Reason: a caller who sent "approval-moved|<record>" first made the leave that moves that request fail with
+    // a store conflict, and the runner's claim and the daily refresh, which run the same move, failed the same way; a
+    // caller who sent a due-state key first stopped that notice, or that cadence review, for good.
     public const string ApprovalMovedKeyPrefix = "approval-moved|";
     public const string DueStateKeyPrefix = "due-state|";
 
-    // Every key form the engine keeps for itself: no caller's idempotency key may start with one of them.
+    // Every key form the engine keeps for itself: no caller's idempotency key may start with one of them, a deployment
+    // report's key among them (document 25, B25-27).
     public static readonly IReadOnlyList<string> ReservedKeyPrefixes = new[] { CallerKeyPrefix, ApprovalMovedKeyPrefix, DueStateKeyPrefix };
 
     // The input field that carries a caller's key, which a refused key names as the field at fault (the envelope's
@@ -1117,27 +1152,182 @@ public sealed partial class EngineRuntime
         return CallerKeyPrefix + CanonicalHash.Sha256Hex(EngineContract.ActorKindMeanings.ToWire(actor.ActorKind) + "\n" + actor.PrincipalId.ToLowerInvariant() + "\n" + idempotencyKey);
     }
 
+    // A key sent in a form the engine keeps for itself (ReservedKeyPrefixes: a caller's own form, an approval move's key,
+    // a due-state key) is refused as malformed input before anything is read back or written. The refusal names keyField,
+    // the input field that carried the key, as the field at fault, never the key itself. One rule for every key a caller
+    // sends: a keyed write, an engine API call and a composed call (OwnPriorRequest), and a deployment report
+    // (RecordDeploymentIn and OwnDeploymentRecordId; document 25, B25-27). The check refuses a key when any of its
+    // readings starts with a reserved form (ReservedFormAtStart), so "CALLER|", "Caller|", a full-width or accented
+    // form, or a form with a soft hyphen, a zero-width space, an emoji or a mathematical letter inside, is refused too.
+    // Reason: a caller's own form is a hash of public inputs, and on a store whose key comparison ignores case or
+    // accents (a Dataverse alternate key does), a key that differs from another caller's own form only in case, in marks
+    // or in code points the store gives no weight would be the same key, so a caller could take another caller's own
+    // form first.
+    internal static void RefuseReservedKey(string idempotencyKey, string keyField)
+    {
+        string? reserved = ReservedFormAtStart(idempotencyKey);
+        if (reserved == null)
+        {
+            return;
+        }
+
+        throw CallFailure.Of(
+            OperationOutcomes.InvalidInput,
+            ReasonCodes.InputMalformed,
+            "The " + keyField + " may not start with \"" + reserved + "\": the engine keeps that form for "
+                + (reserved == CallerKeyPrefix ? "each caller's own keys" : "its own records") + ". Use another key.",
+            null,
+            keyField);
+    }
+
+    // The reserved form that some reading of the key starts with, or null when no reading starts with one. The key is
+    // read code point by code point. A printable ASCII character (U+0020 to U+007E) reads as itself, A to Z in lower
+    // case. An ASCII control character reads as nothing. A code point outside ASCII reads either as nothing or as the
+    // printable ASCII of its own compatibility decomposition (ReservedCheckAsciiOf: a full-width letter reads as its plain
+    // form, an accented letter as its base letter, a mathematical bold C as "c"); a lone surrogate, or a code point the
+    // runtime cannot normalize, reads as nothing. Every reading counts, so a key of "c", a mathematical bold C and
+    // "aller|" is refused (the bold C read as nothing), while "ccaller|" is not (both c are ASCII and read as
+    // themselves). The walk keeps, for each form, the set of lengths of that form some reading spells so far (bit n of
+    // the mask: the first n characters), so it takes one step per code point and no backtracking, and it stops once no
+    // reading can still spell a form. Only the reserved check reads the key this way; the key is stored and compared as
+    // sent. Reason: every reserved form is printable ASCII, and which code points outside ASCII a store gives no weight
+    // depends on its collation (by Microsoft's documentation, a version 80 SQL Server collation does not compare
+    // supplementary characters, such as an emoji or the bold C), so the check lets each of them read as nothing, with no
+    // table of weights and no Unicode categories. The cost: a key that reads as a reserved form only once some of its
+    // code points outside ASCII are read as nothing is refused too. A runtime whose Unicode data does not decompose a
+    // code point yet reads it as nothing only, so a runtime with newer Unicode data refuses every key that one refuses.
+    internal static string? ReservedFormAtStart(string key)
+    {
+        int count = ReservedKeyPrefixes.Count;
+        var spelled = new long[count];
+        for (int f = 0; f < count; f++)
+        {
+            spelled[f] = 1L;
+        }
+
+        for (int i = 0; i < key.Length; i++)
+        {
+            char c = key[i];
+            string reading;
+            bool mayReadAsNothing;
+            if (c >= 'A' && c <= 'Z')
+            {
+                reading = ((char)(c + ('a' - 'A'))).ToString();
+                mayReadAsNothing = false;
+            }
+            else if (c >= ' ' && c <= '~')
+            {
+                reading = c.ToString();
+                mayReadAsNothing = false;
+            }
+            else if (c < 0x80)
+            {
+                continue;
+            }
+            else
+            {
+                string codePoint;
+                if (char.IsHighSurrogate(c) && i + 1 < key.Length && char.IsLowSurrogate(key[i + 1]))
+                {
+                    codePoint = key.Substring(i, 2);
+                    i++;
+                }
+                else if (char.IsSurrogate(c))
+                {
+                    continue;
+                }
+                else
+                {
+                    codePoint = c.ToString();
+                }
+
+                reading = ReservedCheckAsciiOf(codePoint);
+                mayReadAsNothing = true;
+                if (reading.Length == 0)
+                {
+                    continue;
+                }
+            }
+
+            bool anyLeft = false;
+            for (int f = 0; f < count; f++)
+            {
+                string form = ReservedKeyPrefixes[f];
+                long next = mayReadAsNothing ? spelled[f] : 0L;
+                for (int n = 0; n < form.Length; n++)
+                {
+                    if ((spelled[f] & (1L << n)) == 0)
+                    {
+                        continue;
+                    }
+
+                    int take = Math.Min(reading.Length, form.Length - n);
+                    if (string.CompareOrdinal(form, n, reading, 0, take) != 0)
+                    {
+                        continue;
+                    }
+
+                    if (n + take == form.Length)
+                    {
+                        return form;
+                    }
+
+                    next |= 1L << (n + take);
+                }
+
+                spelled[f] = next;
+                anyLeft |= next != 0;
+            }
+
+            if (!anyLeft)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    // The printable ASCII (U+0020 to U+007E) of a code point's compatibility decomposition, A to Z in lower case, every
+    // other code point of it dropped; empty when it decomposes to none, or when the runtime cannot normalize it
+    // (ReservedFormAtStart). Each code point is decomposed alone.
+    private static string ReservedCheckAsciiOf(string codePoint)
+    {
+        string decomposed;
+        try
+        {
+            decomposed = codePoint.Normalize(System.Text.NormalizationForm.FormKD);
+        }
+        catch (Exception e) when (e is ArgumentException or PlatformNotSupportedException)
+        {
+            return string.Empty;
+        }
+
+        var ascii = new System.Text.StringBuilder(decomposed.Length);
+        foreach (char d in decomposed)
+        {
+            if (d >= 'A' && d <= 'Z')
+            {
+                ascii.Append((char)(d + ('a' - 'A')));
+            }
+            else if (d >= ' ' && d <= '~')
+            {
+                ascii.Append(d);
+            }
+        }
+
+        return ascii.ToString();
+    }
+
     // This caller's prior request under the key, or null when they have none: their Audit Entry under the key as sent, or
     // under their own form of it. Another caller's entry is never returned, so its answer is never handed to this caller.
     // recordKey is the key a new request of this caller records: the key as sent when nobody holds it, or the caller's own
-    // form when another caller holds the key. A key sent in a form the engine keeps for itself (ReservedKeyPrefixes: a
-    // caller's own form, an approval move's key, a due-state key) is refused before anything is replayed, and the refusal
-    // names keyField, the input field that carried the key, as the field at fault. Should another caller still hold this
-    // caller's own form (a row written before this rule), the call is refused as a reused key, as before
-    // (RequireSameCaller).
+    // form when another caller holds the key. A key sent in a form the engine keeps for itself is refused before anything
+    // is replayed (RefuseReservedKey). Should another caller still hold this caller's own form (a row written before this
+    // rule), the call is refused as a reused key, as before (RequireSameCaller).
     internal static StoredRow? OwnPriorRequest(RuntimeCall call, FactSet facts, string idempotencyKey, string callerKey, string keyField, out string recordKey)
     {
-        string? reserved = ReservedKeyPrefixes.FirstOrDefault(p => idempotencyKey.StartsWith(p, StringComparison.Ordinal));
-        if (reserved != null)
-        {
-            throw CallFailure.Of(
-                OperationOutcomes.InvalidInput,
-                ReasonCodes.InputMalformed,
-                "The " + keyField + " may not start with \"" + reserved + "\": the engine keeps that form for "
-                    + (reserved == CallerKeyPrefix ? "each caller's own keys" : "its own records") + ". Use another key.",
-                null,
-                keyField);
-        }
+        RefuseReservedKey(idempotencyKey, keyField);
 
         IReadOnlyList<StoredRow> sent = facts.All(PriorRequestFact);
         StoredRow? own = sent.FirstOrDefault(r => SameCaller(call.Actor, r.Text("actor"), r.Text("actorKind")));
@@ -1168,9 +1358,9 @@ public sealed partial class EngineRuntime
     // recorded it, the same principal on the same entry (a person, an AI client acting for them, a workload). Another
     // caller's entry is never handed to this caller, such as a person's attestation returned to the change tool's step as
     // its own report. Since fix round 3 a key another caller holds is recorded under the caller's own form
-    // (OwnPriorRequest), so this refusal is left only for that form held by someone else. A Deployment Record's key keeps
-    // a refusal of its own (RecordDeploymentIn). prior is the Audit Entry that holds the key, and its Actor and Actor Kind
-    // are the caller that wrote it.
+    // (OwnPriorRequest), so this refusal is left only for that form held by someone else. A Deployment Record's key
+    // follows the same rule since B25-27 (OwnDeploymentRecord), with the same refusal for its caller's own form held by
+    // someone else. prior is the Audit Entry that holds the key, and its Actor and Actor Kind are the caller that wrote it.
     internal static void RequireSameCaller(RuntimeCall call, StoredRow prior, string idempotencyKey)
     {
         if (SameCaller(call.Actor, prior.Text("actor"), prior.Text("actorKind")))
@@ -1178,11 +1368,18 @@ public sealed partial class EngineRuntime
             return;
         }
 
-        throw CallFailure.Of(
+        throw KeyHeldByAnotherCaller(idempotencyKey, null);
+    }
+
+    // The refusal of a caller's own key form that another caller holds: a conflict that returns nothing of the first
+    // call. entityName names the row that holds it (null for an Audit Entry's Request Key).
+    internal static CallFailure KeyHeldByAnotherCaller(string idempotencyKey, string? entityName)
+    {
+        return CallFailure.Of(
             RuntimeOutcome.Conflict,
             ReasonCodes.RequestIdempotencyKeyReused,
             "The idempotency key \"" + idempotencyKey + "\" was used before by another caller, so this call is refused and nothing from the first call is returned. Use a new key for a new request.",
-            null,
+            entityName,
             idempotencyKey);
     }
 

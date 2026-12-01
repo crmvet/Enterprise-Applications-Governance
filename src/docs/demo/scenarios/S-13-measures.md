@@ -26,7 +26,8 @@ script names the measures and signals, not their numbers.
 - **Proof on screen:** the header "9 of 9 measures have a target set in your configuration; 4 of 10 signal thresholds
   are set in your configuration, the rest are the playbook's defaults." The figures Signals firing, Measures improving,
   Measures slipping, Nothing to compare and "Targets met, Of 9 measures with a target". "The measures" with the count
-  9, from "Lead time from idea to production" to "Slide-back signals".
+  9, from "Lead time from idea to production" to "Slide-back signals". Decisions on time and AI work accepted each
+  show values in earlier windows than the newest, and each baseline sits in an older window than its newest value.
 - **Reset:** nothing.
 
 ### S-13.2 One measure, its target and its rows

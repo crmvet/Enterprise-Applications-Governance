@@ -244,6 +244,123 @@ public sealed class RecordEndpointTests
         Assert.Equal("ChangeAuthorization.Record", auth.ChangeAuthorizationAppRole);
     }
 
+    // Deployment keys are per caller (document 25, B25-27). An AI client whose person may record a deployment sends the
+    // release pipeline's key first, through MCP, with a body of its own. The pipeline's real report under that key is still
+    // recorded, as the pipeline's own new record under its own form of the key, and nothing of the AI client's record
+    // reaches the pipeline. The route compares a retry only with the pipeline's own record: the same body again is 200
+    // with the same ID, and another body from the pipeline is 409. The AI client's own retry still finds its own record.
+    [Fact]
+    public async Task AKeyAnotherCallerHoldsIsRecordedAsThePipelinesOwn()
+    {
+        await using ProductTestHost host = ProductTestHost.Start();
+        IRecordStore records = host.Get<IRecordStore>();
+        const string key = "release-400-prod";
+
+        JsonNode taken = await host.Call(Personas.Priya, "record_deployment", Inspection(key, "4.0.0", "2026-11-23T08:30:00Z"));
+        Assert.True(taken["ok"]!.GetValue<bool>(), taken.ToJsonString() + "\n" + host.Logs);
+        string aiRecord = taken["data"]!["deploymentRecordId"]!.GetValue<string>();
+        Assert.Equal("ai-client-for-person", records.Get("deployment-record", aiRecord)!.Text("performedByActorKind"));
+        string aiRow = Rows(host, "deployment-record", aiRecord);
+
+        // The pipeline's report under the same key, with another body: a new record of the pipeline's own.
+        string body = Inspection(key, "4.0.1", "2026-11-23T08:52:00Z");
+        HttpCall created = await host.Post("/api/deployments", Personas.Pipeline, body);
+        Assert.True(created.Status == 201, created.ToString() + "\n" + host.Logs);
+        JsonNode data = created.Json!["data"]!;
+        Assert.True(data["created"]!.GetValue<bool>());
+        string pipelineRecord = data["deploymentRecordId"]!.GetValue<string>();
+        Assert.NotEqual(aiRecord, pipelineRecord);
+        Assert.DoesNotContain(aiRecord, created.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("pipeline-step", data["route"]!["meaning"]!.GetValue<string>());
+        Assert.Equal("pipeline", data["performedBy"]!["actorKind"]!.GetValue<string>());
+        Assert.DoesNotContain(created.Json["warnings"]?.AsArray() ?? new JsonArray(), w => w!["code"]?.GetValue<string>() == "request.idempotency-key-reused");
+
+        // As stored: the pipeline's record holds its own form of the key (71 characters), the AI client's record keeps the
+        // key as sent and is unchanged, and exactly one record holds the key as sent.
+        StoredRow pipelineRow = records.Get("deployment-record", pipelineRecord)!;
+        Assert.Equal("pipeline", pipelineRow.Text("performedByActorKind"));
+        string stored = pipelineRow.Text("idempotencyKey")!;
+        Assert.StartsWith(Product.Engine.Runtime.EngineRuntime.CallerKeyPrefix, stored, StringComparison.Ordinal);
+        Assert.Equal(71, stored.Length);
+        Assert.DoesNotContain(stored, created.Body, StringComparison.Ordinal);
+        Assert.Equal(aiRow, Rows(host, "deployment-record", aiRecord));
+        Assert.Equal(aiRecord, Assert.Single(records.Query(RowQuery.For("deployment-record").Where("idempotencyKey", key))).Id);
+
+        // The pipeline's retry: the same bytes and the optional header give its own first record, and nothing new.
+        string before = Rows(host, "deployment-record") + "\n" + Rows(host, "artifact-version");
+        HttpCall replay = await host.Post("/api/deployments", Personas.Pipeline, body, r => r.Headers.TryAddWithoutValidation("Idempotency-Key", key));
+        Assert.True(replay.Status == 200, replay.ToString());
+        Assert.False(replay.Json!["data"]!["created"]!.GetValue<bool>());
+        Assert.Equal(pipelineRecord, replay.Json["data"]!["deploymentRecordId"]!.GetValue<string>());
+        Assert.DoesNotContain(aiRecord, replay.Body, StringComparison.OrdinalIgnoreCase);
+
+        // Another body from the pipeline under its key is the route's conflict, compared with the pipeline's own record.
+        HttpCall conflict = await host.Post("/api/deployments", Personas.Pipeline, Inspection(key, "4.0.2", "2026-11-23T08:52:00Z"));
+        Assert.True(conflict.Status == 409, conflict.ToString());
+        Assert.Equal("conflict", conflict.Json!["error"]!["code"]!.GetValue<string>());
+        Assert.StartsWith("This caller recorded the idempotency key", conflict.Json["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain(aiRecord, conflict.Body, StringComparison.OrdinalIgnoreCase);
+
+        // The AI client's own retry, with its own body, still returns its own record.
+        JsonNode again = await host.Call(Personas.Priya, "record_deployment", Inspection(key, "4.0.0", "2026-11-23T08:30:00Z"));
+        Assert.True(again["ok"]!.GetValue<bool>(), again.ToJsonString());
+        Assert.False(again["data"]!["created"]!.GetValue<bool>());
+        Assert.Equal(aiRecord, again["data"]!["deploymentRecordId"]!.GetValue<string>());
+
+        Assert.Equal(before, Rows(host, "deployment-record") + "\n" + Rows(host, "artifact-version"));
+        Assert.Equal(2, records.Query(RowQuery.For("deployment-record")).Count);
+    }
+
+    // A key in a form the engine keeps for itself (caller|, approval-moved|, due-state|) is refused on both deployment
+    // routes as validation (400) with the field idempotencyKey, before anything is written, and the answer never repeats
+    // the key.
+    [Fact]
+    public async Task AKeyInAnEngineFormIs400()
+    {
+        await using ProductTestHost host = ProductTestHost.Start();
+        HttpCall recorded = await host.Post("/api/deployments", Personas.Pipeline, Inspection("release-500-prod", "5.0.0", "2026-11-23T08:52:00Z"));
+        Assert.True(recorded.Status == 201, recorded.ToString() + "\n" + host.Logs);
+        string record = recorded.Json!["data"]!["deploymentRecordId"]!.GetValue<string>();
+        string dump = StoreDumps.WithoutAudit(host);
+
+        foreach (string prefix in new[] { Product.Engine.Runtime.EngineRuntime.CallerKeyPrefix, Product.Engine.Runtime.EngineRuntime.ApprovalMovedKeyPrefix, Product.Engine.Runtime.EngineRuntime.DueStateKeyPrefix })
+        {
+            string key = prefix + "release-501-prod";
+            HttpCall report = await host.Post("/api/deployments", Personas.Pipeline, Inspection(key, "5.0.1", "2026-11-23T08:52:00Z"));
+            AssertReservedKey(report, prefix, key);
+            HttpCall correction = await host.Post("/api/deployments/corrections", Personas.Pipeline,
+                "{\"correctsDeploymentRecordId\":\"" + record + "\",\"idempotencyKey\":\"" + key + "\",\"reason\":\"The run reported the wrong version.\",\"artifactVersion\":\"5.0.2\"}");
+            AssertReservedKey(correction, prefix, key);
+        }
+
+        Assert.Equal(dump, StoreDumps.WithoutAudit(host));
+        Assert.Single(host.Get<IRecordStore>().Query(RowQuery.For("deployment-record")));
+    }
+
+    private static void AssertReservedKey(HttpCall call, string prefix, string key)
+    {
+        Assert.True(call.Status == 400, prefix + ": " + call);
+        Assert.Equal("validation", call.Json!["error"]!["code"]!.GetValue<string>());
+        Assert.Equal("idempotencyKey", call.Json["error"]!["field"]!.GetValue<string>());
+        Assert.Contains("\"" + prefix + "\"", call.Json["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain(key, call.Body, StringComparison.Ordinal);
+    }
+
+    // A deployment of Inspection Scheduler to Field Ops Prod with no change named, as the pipeline or an AI client
+    // reports it.
+    private static string Inspection(string key, string version, string finishedOn)
+    {
+        return "{\"idempotencyKey\":\"" + key + "\",\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"artifactName\":\"InspectionScheduler_managed\",\"artifactVersion\":\"" + version + "\",\"artifactKindKey\":\"managed-solution\","
+            + "\"deploymentTargetId\":\"" + Personas.FieldOpsProd + "\",\"startedOn\":\"2026-11-23T08:10:00Z\",\"finishedOn\":\"" + finishedOn + "\",\"resultMeaning\":\"succeeded\",\"codeApprovalKind\":\"person\"}";
+    }
+
+    // The store's dump lines of one entity, or of one row.
+    private static string Rows(ProductTestHost host, string entity, string? id = null)
+    {
+        string prefix = entity + " " + (id ?? string.Empty);
+        return string.Join("\n", Dump(host).Split('\n').Where(l => l.StartsWith(prefix, StringComparison.Ordinal)));
+    }
+
     // A deployment of the case desk to Field Ops Prod, on the change, as the release pipeline reports it.
     private static string Deployment(string change, string key)
     {

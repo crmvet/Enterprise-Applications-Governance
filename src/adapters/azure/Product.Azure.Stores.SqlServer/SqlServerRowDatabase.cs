@@ -57,15 +57,20 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
     private readonly int _commandTimeoutSeconds;
     private readonly bool _setSessionContext;
     private readonly SqlTransientRetry _retry;
+    private readonly Action<SqlConnection>? _afterOpen;
     private readonly ConcurrentDictionary<string, string> _statements = new(StringComparer.Ordinal);
 
-    public SqlServerRowDatabase(string connectionString, EntityCatalog catalog, int commandTimeoutSeconds, bool setSessionContext, SqlTransientRetry? retry = null)
+    // afterOpen is a test seam and null in the product: the store tests' measure cases run it on each new connection,
+    // after the open and before the session context is set. Only the internal SqlServerProductStore constructor passes
+    // it; SqlServerStoreOptions has no member that sets it.
+    public SqlServerRowDatabase(string connectionString, EntityCatalog catalog, int commandTimeoutSeconds, bool setSessionContext, SqlTransientRetry? retry = null, Action<SqlConnection>? afterOpen = null)
     {
         _connectionString = connectionString;
         _catalog = catalog;
         _commandTimeoutSeconds = commandTimeoutSeconds;
         _setSessionContext = setSessionContext;
         _retry = retry ?? new SqlTransientRetry();
+        _afterOpen = afterOpen;
     }
 
     public StoredRowData? Get(EntityInfo entity, string id)
@@ -664,6 +669,7 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
         try
         {
             connection.Open();
+            _afterOpen?.Invoke(connection);
             if (_setSessionContext)
             {
                 IReadOnlyList<KeyValuePair<string, object>> values = SessionValues(context, engineOperation);

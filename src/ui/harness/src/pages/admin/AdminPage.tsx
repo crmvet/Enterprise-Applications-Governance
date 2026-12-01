@@ -474,7 +474,7 @@ function ConfigurationPanel({ status, health }: { status: StatusState; health: T
 
 function ClientsPanel({ status, days }: { status: StatusState; days: number }) {
   return (
-    <Panel title="Clients" id="clients" state={status} notes={[]} count={dataOf(status)?.clients.length} subtitle={`Every client that wrote, drafted or was refused in the last ${days} days, and every client on the Known Client list. Reads leave no record, so they are not counted.`}>
+    <Panel title="Clients" id="clients" state={status} notes={[]} count={dataOf(status)?.clients.length} subtitle={`Every client that wrote or drafted, or has a refused call on record, in the last ${days} days, and every client on the Known Client list. Reads leave no record, so they are not counted.`}>
       {d => d.clients.length === 0 ? <Empty>No client called in this window, and the Known Client list is empty.</Empty> : (
         <RowList label="Clients">
           {d.clients.map(c => <ClientRow key={c.key ?? c.label} client={c} />)}

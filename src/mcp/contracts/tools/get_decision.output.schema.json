@@ -871,9 +871,16 @@
                   "description": "Everyone the decision asks, so a person sees who else is asked."
                 },
                 "configurationSetVersion": {
-                  "type": "integer",
-                  "minimum": 1,
-                  "description": "The configuration version the decision is stamped with."
+                  "description": "The configuration version the decision is stamped with. Null for a decision the engine never stamped, such as seeded data.",
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "additionalProperties": false
@@ -1063,9 +1070,16 @@
           "description": "Later decisions that amend this one."
         },
         "configurationSetVersion": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The configuration set version the decision is judged by."
+          "description": "The configuration set version the decision is stamped with, which the engine judges it by. Null for a decision the engine never stamped, such as seeded data; the engine judges a final one under version 1, and explain_rules names it.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "proposedBy": {
           "description": "Who proposed it (Created By Principal): the person, also when their AI client drafted it. Null for a seeded decision.",

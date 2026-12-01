@@ -19,7 +19,7 @@ import { ProposalBanner, ProposeOwnerChangeSheet, RecordLeaveSheet } from '../ow
 import { DocumentLinkSheet } from '../Records';
 import { WithdrawSheet } from '../work-approvals/parts';
 import { ownsOrAdmin, useApp360 } from './context';
-import { APP360_TABS, deputiesOf, holderOf, isActiveAssignment, sameId, TAB_LABELS, type App360Tab } from './logic';
+import { APP360_TABS, deputiesOf, holderOf, isActiveAssignment, leaveDateRead, sameId, TAB_LABELS, type App360Tab } from './logic';
 import { tabHref } from './nav';
 import { KeepMounted } from './parts';
 import { checkedLabel, DocumentCheckedSheet, DocumentCurrentSheet, HandOverSheet } from './sheets';
@@ -158,8 +158,15 @@ export function OwnerRowActions({ assignment }: { assignment: OwnerAssignment })
   const ctx = useApp360();
   // The holders of this application who have a leave on record (one read for every row: the client keeps it), so a
   // person who has one is offered "Change the leave date", as on Owners (wave 4b QA walk: Ines was offered a second
-  // "Record a leave").
-  const leavers = useRead('list_owner_assignments', ctx && ctx.can('record_owner_leave') ? { businessApplicationId: ctx.applicationId, leaversOnly: true, top: 100 } : null);
+  // "Record a leave"). Only a platform admin lists the leavers (wave 6: the application owner's read was refused); anyone
+  // else reads their own rows, where the server shows their own leave date. Hooks run before the return below, so the
+  // read guards a missing context itself.
+  const leavers = useRead('list_owner_assignments', ctx ? leaveDateRead({
+    applicationId: ctx.applicationId,
+    objectId: ctx.session.objectId,
+    isAdmin: ctx.session.hasRole('platform-admin'),
+    mayRecordLeave: ctx.can('record_owner_leave'),
+  }) : null);
   if (!ctx || !isActiveAssignment(assignment, ctx.today)) return null;
   const mayPropose = ctx.can('propose_owner_change') && ownsOrAdmin(ctx);
   const isPerson = assignment.principal.principalKind !== 'group';

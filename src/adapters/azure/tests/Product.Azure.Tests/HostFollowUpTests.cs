@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -12,6 +13,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Product.Azure.Host;
+using Product.Azure.Stores;
+using Product.Engine.Core;
+using Product.Engine.Core.Canonical;
+using Product.Engine.Core.Contract;
+using Product.Engine.Runtime;
+using Product.Engine.Runtime.Ports;
+using Product.Mcp.Core.Json;
 using Product.Mcp.Core.Telemetry;
 using Xunit;
 
@@ -154,7 +162,104 @@ public sealed class HostFollowUpTests
         Assert.Equal(day, checkedToday.Json!["data"]!["lastCheckedOn"]!.GetValue<string>());
     }
 
+    // ---- The daily refresh past a store conflict (document 25, B25-27) ----
+
+    // One item of the timer's run meets a key another row holds in the SQLite store: a person's Audit Entry under the key
+    // of the review the run would open, as a store written before the engine reserved its keys could hold it (a concurrent
+    // writer that wins twice gives the same refusal). The row store's unique key refusal reaches the engine's catch as the
+    // in-memory store's does: the run finishes as the engine, reports that item alone as failed with
+    // due-state.item-conflict and words that name no key, still opens the other review that is due, and writes its run
+    // Audit Entry with the failed item's IDs and code. The next run reports the same one failure and finishes again.
+    [Fact]
+    public async Task TheTimerRunFinishesWhenOneItemMeetsAStoreConflict()
+    {
+        await using ProductTestHost host = ProductTestHost.Start();
+        IStoreSeeder seeder = host.Get<IStoreSeeder>();
+        IRecordStore records = host.Get<IRecordStore>();
+        string today = host.Clock.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string stuck = seeder.Seed("review", CanonicalJson.Parse(DoneReview(Personas.InspectionScheduler, today, "REV-0901")));
+        string other = seeder.Seed("review", CanonicalJson.Parse(DoneReview(Personas.RoutePlanner, today, "REV-0902")));
+        string taken = EngineRuntime.DueStateKeyPrefix + "open-review|" + stuck + "|" + today;
+        seeder.Seed("audit-entry", CanonicalJson.Parse("{\"entityName\":\"Intake Request\",\"rowId\":\"fixture-intake-old\",\"operation\":\"create\",\"actor\":\"" + Personas.PriyaId + "\",\"actorKind\":\"person\","
+            + "\"clientApp\":\"Product page\",\"occurredOn\":\"2026-11-01T09:00:00Z\",\"correlationId\":\"call-older\",\"requestKey\":\"" + taken + "\"}"));
+
+        RuntimeOutcome run = DueStateRefreshRunner.RunOnce(host.Get<EngineRuntime>(), DueStateRefreshRequest.TimerTrigger, dryRun: false, DueStateRefreshRequest.DefaultMaxItems, null);
+
+        Assert.True(run.Succeeded, run + "\n" + host.Logs);
+        Assert.Equal(RuntimeOutcome.Allowed, run.Outcome);
+        Assert.Equal(1, Count(run, "failed"));
+        Assert.Equal(1, Count(run, "reviewsOpened"));
+        AssertConflict(Assert.Single(Js.Member(run.Payload, "failed")!.Items), stuck);
+        Assert.DoesNotContain(run.Reasons, r => r.Severity == ReasonSeverity.Error);
+        Assert.Contains(run.Reasons, r => r.Code == "due-state.item-failed" && r.Severity == ReasonSeverity.Warning && r.Ref == stuck);
+        Assert.All(run.Reasons, r => Assert.DoesNotContain(taken, r.Message, StringComparison.Ordinal));
+        Assert.DoesNotContain(taken, Js.Write(run.Payload!), StringComparison.Ordinal);
+
+        // The stuck review opened nothing; the other review that is due opened, as the engine.
+        Assert.Equal(new[] { stuck }, records.Query(RowQuery.For("review").Where("businessApplication", Personas.InspectionScheduler)).Select(r => r.Id));
+        StoredRow opened = Assert.Single(records.Query(RowQuery.For("review").Where("businessApplication", Personas.RoutePlanner)), r => r.Id != other);
+        Assert.Equal("due", opened.Text("statusMeaning"));
+        Assert.Equal(today, opened.Text("dueOn"));
+        Assert.Equal("engine", opened.Text("performedByActorKind"));
+
+        // The run's Audit Entry, as the engine, names the failed item by IDs and code only. The older row is untouched.
+        StoredRow entry = Assert.Single(RunEntries(records));
+        Assert.Equal(EngineKeys.EnginePrincipalId, entry.Text("actor"));
+        Assert.Equal("engine", entry.Text("actorKind"));
+        AssertFailedItem(entry, stuck);
+        StoredRow older = Assert.Single(records.Query(RowQuery.For("audit-entry").Where("requestKey", taken)));
+        Assert.Equal("person", older.Text("actorKind"));
+
+        // The next run on the same day: the same one failure, and the run finishes again with one more run entry.
+        RuntimeOutcome again = DueStateRefreshRunner.RunOnce(host.Get<EngineRuntime>(), DueStateRefreshRequest.TimerTrigger, dryRun: false, DueStateRefreshRequest.DefaultMaxItems, null);
+        Assert.True(again.Succeeded, again + "\n" + host.Logs);
+        Assert.Equal(1, Count(again, "failed"));
+        Assert.Equal(0, Count(again, "reviewsOpened"));
+        AssertConflict(Assert.Single(Js.Member(again.Payload, "failed")!.Items), stuck);
+        Assert.Equal(2, RunEntries(records).Count);
+        Assert.All(RunEntries(records), e => AssertFailedItem(e, stuck));
+        Assert.Equal(2, records.Query(RowQuery.For("review").Where("businessApplication", Personas.RoutePlanner)).Count);
+    }
+
     // ---- Helpers ----
+
+    // A done owner check whose next one is due on the given day.
+    private static string DoneReview(string application, string nextDueOn, string number)
+    {
+        return "{\"businessApplication\":\"" + application + "\",\"reviewType\":\"owner-check\",\"status\":\"review-done\",\"statusMeaning\":\"done\",\"trigger\":\"cadence\","
+            + "\"dueOn\":\"2025-11-20\",\"doneOn\":\"2025-11-22\",\"reviewer\":\"" + Personas.NadiaId + "\",\"nextDueOn\":\"" + nextDueOn + "\",\"recordNumber\":\"" + number + "\"}";
+    }
+
+    // A failed item of the refresh's report as an item conflict: the review, the code and the fixed words, which name no
+    // key.
+    private static void AssertConflict(JsonTreeNode failed, string reviewId)
+    {
+        Assert.Equal("review", Js.Text(failed, "entity"));
+        Assert.Equal(reviewId, Js.Text(failed, "rowId"));
+        Assert.Equal("due-state.item-conflict", Js.Text(failed, "code"));
+        Assert.Equal("Another write to a row this item writes came first, or another row holds a key it writes, so it was not written. The rest of the run went on.", Js.Text(failed, "message"));
+    }
+
+    // The run Audit Entry's failed items: the one review, with entity, row ID and code only, never a message.
+    private static void AssertFailedItem(StoredRow runEntry, string reviewId)
+    {
+        JsonTreeNode item = Assert.Single(Js.Member(runEntry.Column("changedValuesJson"), "failedItems")!.Items);
+        Assert.Equal(new[] { "code", "entity", "rowId" }, item.Members.Select(m => m.Key).OrderBy(k => k, StringComparer.Ordinal));
+        Assert.Equal("review", Js.Text(item, "entity"));
+        Assert.Equal(reviewId, Js.Text(item, "rowId"));
+        Assert.Equal("due-state.item-conflict", Js.Text(item, "code"));
+    }
+
+    private static List<StoredRow> RunEntries(IRecordStore records)
+    {
+        return records.Query(RowQuery.For("audit-entry").Where("operation", EngineRuntime.DueStateRunOperation)).ToList();
+    }
+
+    private static int Count(RuntimeOutcome outcome, string name)
+    {
+        JsonTreeNode? value = Js.Member(Js.Member(outcome.Payload, "counts"), name);
+        return value != null && value.TryGetInt64(out long n) ? (int)n : -1;
+    }
 
     private static DefaultHttpContext Context(ListLogger logs)
     {

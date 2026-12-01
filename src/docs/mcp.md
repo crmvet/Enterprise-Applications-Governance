@@ -95,9 +95,8 @@ Ask Claude Code to call `whoami`. It answers who the person is, the actor kind o
   takes. A key answers only the caller that sent it. From that caller, the same key again returns the first result and
   writes nothing new; the same `clientRequestId` or change authorization key with another payload is a conflict, and a
   deployment record tool returns its first record. Nothing from another caller's call under the same value is ever
-  returned. A `clientRequestId` or change authorization key that another caller used first is recorded as this
-  caller's own, so it never blocks them; a deployment report under a key that another caller's record holds is a
-  conflict. A `clientRequestId` or change authorization key may not start with `caller|`, `approval-moved|` or
+  returned. A `clientRequestId`, change authorization key or deployment key that another caller used first is
+  recorded as this caller's own, so it never blocks them. A key may not start with `caller|`, `approval-moved|` or
   `due-state|`, the forms the engine keeps for its own keys: it is refused as `validation`, and `error.field` names
   the field.
 

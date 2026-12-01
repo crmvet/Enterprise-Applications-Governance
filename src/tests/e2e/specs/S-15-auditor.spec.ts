@@ -29,6 +29,8 @@ scenario('S-15', 'Auditor: answer from the record', step => {
     await demo.see(/invoice-matching 1\.12\.1.{0,60}To Finance Prod.{0,300}Missing approval.{0,100}AI-only code approval/, { what: 'invoice-matching 1.12.1 to Finance Prod: missing approval and AI-only code approval' });
     await demo.see(/invoice-matching 1\.12\.0.{0,300}AI-only code approval/, { what: 'invoice-matching 1.12.0: AI-only code approval' });
     await demo.see('Checked under version 1');
+    // History from before the install (the 2025 decisions, the July wiki page) has no version stamp: no version judged it.
+    await demo.see('No version stamp (seeded data)', { what: 'a row from before the install reads "No version stamp (seeded data)"' });
     const r = await apiCall('bianca', 'whoami', {});
     if (Number(r.body?.configurationSetVersion) >= 2) await demo.see('Version 2 is in force now, so one older version applies to some rows.');
     await demo.notSee(/Invoice Matching 1\.13 Normal\.[^.]*\. Authorized on its decision/, { what: 'the pack does not call the submitted change "Invoice Matching 1.13" authorized while its decision is only proposed' });

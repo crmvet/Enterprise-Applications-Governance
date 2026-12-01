@@ -13,7 +13,7 @@
       "Any other app role."
     ]
   },
-  "idempotency": "idempotencyKey in the body is the upsert key of the Deployment Record (unique), and the retry key of a change authorization fact. A key answers only the caller that recorded it. The Idempotency-Key header of the Azure binding (document 25, section 12.1) is optional; when sent it must equal idempotencyKey.",
+  "idempotency": "idempotencyKey in the body is the retry key of a Deployment Record and of a change authorization fact. Each caller's key finds that caller's own record, and a key answers only the caller that recorded it: a key that another caller's record holds is recorded as this caller's own, and nothing of the other record is returned. No key may start with caller|, approval-moved| or due-state|. The Idempotency-Key header of the Azure binding (document 25, section 12.1) is optional; when sent it must equal idempotencyKey.",
   "endpoints": [
     {
       "operation": "record-deployment",
@@ -55,7 +55,7 @@
         {
           "status": 409,
           "errorCode": "conflict",
-          "when": "The idempotency key was reused with a different body, or by another caller."
+          "when": "The same caller reused the idempotency key with a different body. A key another caller holds is not a conflict: the report is recorded as this caller's own."
         },
         {
           "status": 422,
@@ -114,7 +114,7 @@
         {
           "status": 409,
           "errorCode": "conflict",
-          "when": "The idempotency key was reused with a different body, or by another caller."
+          "when": "The same caller reused the idempotency key with a different body. A key another caller holds is not a conflict: the report is recorded as this caller's own."
         },
         {
           "status": 422,

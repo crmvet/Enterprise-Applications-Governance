@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AiActivity, AiActivityItem, RecordRef } from '../../data/contracts';
 import {
+  AI_RULES,
+  AI_VIEW_TEXT,
   aiStateText,
   answerHeadline,
   canAcceptHere,
+  clientKindText,
   clientSentence,
   clientStanding,
   draftedLine,
@@ -26,6 +29,7 @@ import {
   toolPolicyKey,
   viewCount,
 } from './aiActivityLogic';
+import { REFUSED_TRAIL_NOTE } from './auditLogic';
 
 const PRIYA = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Priya Castell', principalKind: 'user' as const };
 const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira', principalKind: 'user' as const };
@@ -107,8 +111,13 @@ test('a draft taken forward names who took it forward, from the history or from 
   assert.equal(fromHistory.tone, 'success');
   assert.match(fromHistory.detail ?? '', /Taken forward by Priya Castell, 24 Nov 2026, 09:00 UTC\./);
   const fromStamp = draftState(draft({ state: 'submitted', takenForward: { actorKind: 'person', principal: PRIYA, on: null, fromHistory: false }, editedByPersonFirst: null, hasCallHistory: false }), null);
-  assert.match(fromStamp.detail ?? '', /from the last stamp/);
+  assert.match(fromStamp.detail ?? '', /^Taken forward by Priya Castell, as the row's last stamp says; no call history says when it went forward\.$/);
   assert.match(fromStamp.note ?? '', /No call history/);
+  // The last stamp's date is the row's last write, such as the decision, so it is named as the stamp's, never as the
+  // day the draft went forward.
+  const stampDated = draftState(draft({ state: 'decided', takenForward: { actorKind: 'person', principal: PRIYA, on: '2026-11-24T09:00:00Z', fromHistory: false }, editedByPersonFirst: null, hasCallHistory: false }), null);
+  assert.match(stampDated.detail ?? '', /Taken forward by Priya Castell, as the row's last stamp says \(24 Nov 2026, 09:00 UTC\); no call history says when it went forward\./);
+  assert.doesNotMatch(stampDated.detail ?? '', /Taken forward by Priya Castell, 24 Nov/);
 });
 
 test('a draft the AI client submitted itself says people still decide; a decided one names the outcome', () => {
@@ -267,4 +276,29 @@ test('each drafts sub-filter counts its own figure, so "Recorded as facts" agree
   // A server before the recorded count sends none: the filter counts 0, and step 1 leaves the figure out.
   assert.equal(draftOnlyCount(COUNTS, 'recorded'), 0);
   assert.equal(storySteps(COUNTS)[0].more.some(f => f.key === 'recorded'), false);
+});
+
+test('the refused calls read as the ones on record, never as every refusal', () => {
+  assert.equal(AI_VIEW_TEXT.refused.subtitle, 'The refused calls on record, each with the rule that refused it. Nothing changes but the record of the refused call.');
+  assert.equal(AI_VIEW_TEXT.refused.empty, 'No refused call from an AI client is on record.');
+  assert.equal(AI_RULES.sameEngine, "An AI client's writes go through the same engine and rules as a person's, and meet the AI rules too. A refused call changes nothing but its record, which keeps the reason.");
+  assert.equal(REFUSED_TRAIL_NOTE, 'Nothing changes for a refused call but its entry in the trail, when one is kept. The entry names the rule that refused it.');
+  const refusedView = AI_VIEW_TEXT.refused;
+  for (const line of [refusedView.tab, refusedView.title, refusedView.subtitle, refusedView.empty, ...Object.values(AI_RULES), REFUSED_TRAIL_NOTE]) {
+    assert.doesNotMatch(line, /kept in|stays in|writes nothing|every refus|always/i, line);
+  }
+  // The other three rules keep their words, and the panel shows the four in this order.
+  assert.deepEqual(Object.keys(AI_RULES), ['acts', 'may', 'never', 'sameEngine']);
+  assert.equal(AI_RULES.acts, "An AI client acts for a person, through that person's own sign-in. The engine stamps the client and the person on every row it writes.");
+  assert.equal(AI_RULES.may, 'It may draft, propose, report facts and add links. It submits only where the Tool Policy says so, and a submit is a request, never an approval.');
+  assert.equal(AI_RULES.never, 'No tool an AI client is served approves, accepts or activates anything; the one answer tool is served only to a person in the web app. An AI answer to an approval request is kept as a recommendation and never counts.');
+});
+
+test("a sanctioned AI client and the waiting view say a draft goes nowhere until it is submitted, never 'waits for a person'", () => {
+  assert.equal(clientKindText(true), 'AI client: what it drafts goes nowhere until it is submitted');
+  assert.equal(clientKindText(false), 'Not an AI client');
+  assert.equal(AI_VIEW_TEXT.waiting.subtitle, 'AI drafts no person has taken forward yet. A draft goes nowhere until it is submitted, and a submit is a request, never an approval.');
+  for (const line of [clientKindText(true), clientKindText(false), AI_VIEW_TEXT.waiting.subtitle]) {
+    assert.doesNotMatch(line, /waits for a person|until (a|the) person/i, line);
+  }
 });

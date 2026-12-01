@@ -19,9 +19,12 @@ using Product.Azure.Host.Seeding;
 using Product.Azure.Stores;
 using Product.Azure.Stores.Sqlite;
 using Product.Engine.Core.Contract;
+using Product.Engine.Runtime;
 using Product.Engine.Runtime.Callers;
 using Product.Engine.Runtime.Ports;
 using Xunit;
+using Js = Product.Mcp.Core.Json.Js;
+using JsonTreeNode = Product.Engine.Core.Canonical.JsonTreeNode;
 
 namespace Product.Azure.Tests;
 
@@ -496,6 +499,136 @@ public sealed class DemoPersonaTests
         // Hugo Brandvold's "member of": the change managers and the Service Desk.
         JsonNode hugo = (await host.Send(HttpMethod.Post, "/api/list_teams", null, "{\"memberObjectId\":\"00000000-0000-4000-8000-000000001117\"}", EntraTokens.Bearer(token, "theo"))).Json!["data"]!;
         Assert.Equal(new[] { "Change managers", "Service Desk" }, hugo["items"]!.AsArray().Select(t => t!["team"]!["displayLabel"]!.GetValue<string>()).OrderBy(n => n, StringComparer.Ordinal));
+    }
+
+    // ---- The measure history of the demo estate (Decisions on time) ----
+
+    // Every seeded approval record names a rule the engine requires of its decision under version 1 (OP-02, as the decision
+    // page reads it), with the role or owner role that rule asks; a person asked by name is one the rule asks (a proposed
+    // owner, or the holder of the owner role on the subject application); a person who answers a role's request holds that
+    // role through the demo binding. The answers count when they came in time (the rule's timeoutDays, else the record's
+    // expiresOn), and get_decision reads DEC-0107, DEC-0117 and DEC-0174 as seeded: answered, one of them late.
+    [Fact]
+    public async Task TheSeededApprovalHistoryNamesTheRulesItsDecisionsRequire()
+    {
+        string estateFile = Path.Combine(TestPaths.Adapter, "seed", "demo-estate.json");
+        string file = Path.Combine(TestPaths.NewScratchFolder(), "product.db");
+        using (var store = new SqliteProductStore(new SqliteStoreOptions { ConnectionString = ProductTestHost.ConnectionString(file), NewSeedId = RowIds.EntityCounter() }))
+        {
+            store.EnsureSchema();
+            ProductSeeding.SeedDemo(store, DemoSeed.Catalog, DemoSeed.Preset, null, DemoSeed.Binding, ProductSeeding.ReadJson(estateFile), DemoSeed.ValidatedOn);
+        }
+
+        HostSettings settings = Demo();
+        settings.DatabaseFile = file;
+        await using ProductTestHost host = ProductTestHost.Start(settings);
+        IRecordStore records = host.Get<IRecordStore>();
+        EngineRuntime runtime = host.Get<EngineRuntime>();
+
+        // Who holds which role: the persona file's people and their groups, through the demo binding.
+        JsonNode binding = JsonNode.Parse(File.ReadAllText(TestPaths.DemoBinding))!;
+        Dictionary<string, string> roleOfGroup = binding["bindingOperations"]!.AsArray()
+            .Where(o => o!["entity"]!.GetValue<string>() == "role-group-binding")
+            .ToDictionary(o => o!["values"]!["entraGroupObjectId"]!.GetValue<string>(), o => o!["values"]!["roleKey"]!.GetValue<string>(), StringComparer.OrdinalIgnoreCase);
+        IConfiguration personaFile = new ConfigurationBuilder().AddJsonFile(PersonasFile).Build();
+        List<ProductDemoPersona> people = ProductDemo.ReadFile(PersonasFile).Concat(personaFile.GetSection("members").Get<List<ProductDemoPersona>>() ?? new List<ProductDemoPersona>()).ToList();
+        bool HoldsRole(string principal, string role) => people.Any(p => string.Equals(p.ObjectId, principal, StringComparison.OrdinalIgnoreCase)
+            && p.Groups.Any(g => roleOfGroup.TryGetValue(g, out string? bound) && bound == role));
+
+        List<StoredRow> approvals = records.Query(RowQuery.For("approval-record")).ToList();
+        Assert.Equal(8, approvals.Count);
+        CallerIdentity reader = CallerIdentity.Person("00000000-0000-4000-8000-000000001127");
+        var numbers = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (StoredRow record in approvals)
+        {
+            StoredRow decision = records.Get("decision", record.Text("decision")!)!;
+            string number = decision.Text("recordNumber")!;
+            numbers[record.Id] = number;
+            string rule = record.Text("approvalRule")!;
+
+            // The rule is one the engine requires of the decision under version 1.
+            RuntimeOutcome required = runtime.GetRequiredApprovals(reader, decision.Id);
+            Assert.True(required.Succeeded, number + ": " + required);
+            Assert.Equal(1L, Js.Number(required.Results["OP-02"], "configurationVersion"));
+            JsonTreeNode? requirement = Js.Items(required.Payload, "requirements")
+                .Concat(Js.Items(required.Payload, "consultations"))
+                .FirstOrDefault(r => Js.Text(r, "ruleKey") == rule);
+            Assert.True(requirement != null, number + " has a record of " + rule + ", which the engine does not require of it under version 1: " + required.Payload);
+            Assert.Equal(Js.Text(requirement, "approverRoleKey"), record.Text("requiredRole"));
+            Assert.Equal(Js.Flag(requirement, "isConsultation") ?? false, record.Flag("isConsultation"));
+            bool proposedOwners = Js.Flag(requirement, "approverProposedOwners") ?? false;
+            string? ownerRole = Js.Text(requirement, "approverOwnerRoleKey");
+            if (!proposedOwners)
+            {
+                Assert.Equal(ownerRole, record.Text("requiredOwnerRole"));
+            }
+
+            // The person asked by name is one the rule asks.
+            string? asked = record.Text("askedPrincipal");
+            DateTime requestedOn = Js.ParseMoment(record.Text("requestedOn"))!.Value;
+            if (proposedOwners)
+            {
+                string[] proposed = Js.Items(decision.Column("proposedChangesJson"), "owners")
+                    .Select(o => Js.Text(o, "addObjectId")).Where(o => o != null).Select(o => o!).ToArray();
+                Assert.True(asked != null && proposed.Contains(asked, StringComparer.OrdinalIgnoreCase), number + ": " + asked + " is not a proposed owner.");
+            }
+            else if (ownerRole != null)
+            {
+                string application = decision.Text("subjectApplication")!;
+                Assert.True(asked != null && records.Query(RowQuery.For("owner-assignment").Where("businessApplication", application)).Any(o =>
+                    o.Text("ownerRole") == ownerRole && string.Equals(o.Text("principal"), asked, StringComparison.OrdinalIgnoreCase)
+                    && Js.ParseMoment(o.Text("startOn"))!.Value <= requestedOn
+                    && (o.Text("endOn") == null || Js.ParseMoment(o.Text("endOn"))!.Value >= requestedOn)), number + ": " + asked + " does not hold " + ownerRole + " on the application.");
+            }
+            else
+            {
+                Assert.Null(asked);
+            }
+
+            // A person's counted answer: the asked person, or a holder of the asked role; and it counts only in time.
+            if (record.Text("approverActorKind") == "person")
+            {
+                string approver = record.Text("approver")!;
+                Assert.True(asked != null ? string.Equals(approver, asked, StringComparison.OrdinalIgnoreCase) : HoldsRole(approver, record.Text("requiredRole")!), number + ": " + approver + " is not a person the rule asks.");
+                DateTime respondedOn = Js.ParseMoment(record.Text("respondedOn"))!.Value;
+                long? timeoutDays = Js.Number(requirement, "timeoutDays");
+                DateTime? expiresOn = Js.ParseMoment(record.Text("expiresOn"));
+                bool onTime = timeoutDays.HasValue ? respondedOn <= requestedOn.AddDays(timeoutDays.Value) : expiresOn == null || respondedOn <= expiresOn.Value;
+                Assert.True(requestedOn <= respondedOn, number + ": answered before it was asked.");
+                Assert.True(respondedOn <= Js.ParseMoment(decision.Text("decidedOn"))!.Value, number + ": answered after it was decided.");
+                Assert.Equal(onTime, record.Flag("countsTowardRequirement"));
+            }
+        }
+
+        // The measure history's three decisions read their approvals as seeded, through the REST API as the web app reads them.
+        string token = EntraTokens.Token(EntraTokens.WebApp(OperatorId));
+        var expected = new Dictionary<string, (string SettledBy, int Answers, int Late)>(StringComparer.Ordinal)
+        {
+            ["DEC-0107"] = ("answers", 1, 0),
+            ["DEC-0117"] = ("answers", 1, 0),
+            ["DEC-0174"] = ("recorded", 4, 1),
+        };
+        foreach ((string number, (string settledBy, int answers, int late)) in expected)
+        {
+            string decisionId = records.Query(RowQuery.For("decision")).Single(d => d.Text("recordNumber") == number).Id;
+            HttpCall page = await host.Send(HttpMethod.Post, "/api/get_decision", null, "{\"decisionId\":\"" + decisionId + "\"}", EntraTokens.Bearer(token, "theo"));
+            Assert.True(page.Status == 200, number + ": " + page + "\n" + host.Logs);
+            JsonNode state = page.Json!["data"]!["approvals"]!;
+            Assert.Equal(settledBy, state["settledBy"]!.GetValue<string>());
+            JsonArray read = state["records"]!.AsArray();
+            Assert.Equal(answers, read.Count);
+            Assert.All(read, r => Assert.Equal("approved", r!["outcome"]!["meaning"]!.GetValue<string>()));
+            Assert.Equal(late, read.Count(r => !r!["countsTowardRequirement"]!.GetValue<bool>()));
+            foreach (JsonNode? r in read)
+            {
+                StoredRow seeded = records.Get("approval-record", r!["approvalRecordId"]!.GetValue<string>())!;
+                Assert.Equal(number, numbers[seeded.Id]);
+                Assert.Equal(seeded.Text("approvalRule"), r["approvalRuleKey"]!.GetValue<string>());
+                Assert.Equal(seeded.Text("approver"), r["approver"]!["objectId"]!.GetValue<string>(), StringComparer.OrdinalIgnoreCase);
+                Assert.Equal(Js.ParseMoment(seeded.Text("respondedOn")), Js.ParseMoment(r["respondedOn"]!.GetValue<string>()));
+                Assert.Equal(seeded.Flag("countsTowardRequirement"), r["countsTowardRequirement"]!.GetValue<bool>());
+            }
+        }
     }
 
     // On a local run (Development, the development identity on, directory mode Demo) the directory is the development

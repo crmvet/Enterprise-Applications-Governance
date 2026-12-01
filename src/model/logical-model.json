@@ -7084,7 +7084,7 @@
           "meaning": "record-status",
           "required": "Y",
           "meaningCopyOf": "Status",
-          "description": "Meaning copy: draft, submitted, in progress, completed, rejected, withdrawn or cancelled. An AI-drafted request stays draft until a person submits it"
+          "description": "Meaning copy: draft, submitted, in progress, completed, rejected, withdrawn or cancelled. An AI-drafted request stays draft until it is submitted"
         },
         {
           "name": "Duplicate Of",
@@ -8808,7 +8808,7 @@
           "type": "text",
           "length": 200,
           "required": "Y",
-          "description": "The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns the existing record (I-189); the same key from another caller is a conflict. Engine-generated for records entered by a person"
+          "description": "The sender's run and stage identifier. Unique. A retry with the same key from the same caller returns that caller's existing record (I-189); a key another caller's record holds is kept in this caller's own form (document 25), and nothing of the other record is returned. Engine-generated for records entered by a person"
         },
         {
           "name": "Corrects Record",

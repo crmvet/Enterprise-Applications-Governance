@@ -46,11 +46,19 @@ public sealed class SqlServerProductStore : RowStore
     public override int? RequiredSchemaVersion => SqlServerMigrations.RequiredVersion;
 
     public SqlServerProductStore(SqlServerStoreOptions options)
-        : this(options ?? throw new ArgumentNullException(nameof(options)), Check(options), EntityCatalog.Embedded)
+        : this(options, null)
     {
     }
 
-    private SqlServerProductStore(SqlServerStoreOptions options, SqlConnectionStringBuilder builder, EntityCatalog catalog)
+    // The store tests' seam (Product.Azure.Stores.Tests, the measure cases): afterOpen runs on each new connection after
+    // the open and before the session context is set. Internal, so the product cannot reach it; the public constructor
+    // passes null.
+    internal SqlServerProductStore(SqlServerStoreOptions options, Action<SqlConnection>? afterOpen)
+        : this(options ?? throw new ArgumentNullException(nameof(options)), Check(options), EntityCatalog.Embedded, afterOpen)
+    {
+    }
+
+    private SqlServerProductStore(SqlServerStoreOptions options, SqlConnectionStringBuilder builder, EntityCatalog catalog, Action<SqlConnection>? afterOpen)
         : base(
             new RowStoreOptions
             {
@@ -58,7 +66,7 @@ public sealed class SqlServerProductStore : RowStore
                 NewId = options.NewId ?? RowIds.RandomGuid,
                 NewSeedId = options.NewSeedId ?? RowIds.RandomGuid,
             },
-            new SqlServerRowDatabase(options.ConnectionString, catalog, options.CommandTimeoutSeconds, options.SetSessionContext, new SqlTransientRetry(options.TransientRetries, options.TransientRetryFirstDelay)),
+            new SqlServerRowDatabase(options.ConnectionString, catalog, options.CommandTimeoutSeconds, options.SetSessionContext, new SqlTransientRetry(options.TransientRetries, options.TransientRetryFirstDelay), afterOpen),
             catalog)
     {
     }

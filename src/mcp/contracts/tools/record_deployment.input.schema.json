@@ -15,7 +15,7 @@
   "properties": {
     "idempotencyKey": {
       "$ref": "../common.schema.json#/$defs/idempotencyKey",
-      "description": "The sender's retry key, such as run ID plus stage plus attempt. The record is upserted by this key, so a retry never creates a second row (I-189). A retry from the same caller returns the existing record; a key that another caller's record holds is a conflict, and nothing of that record is returned."
+      "description": "The sender's retry key, such as run ID plus stage plus attempt. Each caller's keys are their own. A retry from the same caller returns that caller's first record and never creates a second row (I-189). A key that another caller's record holds is recorded as this caller's own new record, and nothing of the other record is returned. The key may not start with caller|, approval-moved| or due-state|: the engine keeps those forms for its own keys."
     },
     "businessApplicationId": {
       "$ref": "../common.schema.json#/$defs/id",

@@ -6,11 +6,21 @@
 // 3. Each spec has one step() per step of the presenter script ("### S-03.2 Title"), with the same ID and title, in the
 //    same order, and no other step.
 // 4. Every step ID appears once in the whole suite.
+// 5. No spec throws for a state an earlier step or the demo director makes ("did not run on this store", "(the
+//    director submits it)"): such a step calls demo.missing() and returns, so a read-only run skips it.
+// 6. savedWords (lib/saved-words.mjs), from which S-20.1 builds "Draft. Last saved ...", gives "today", "1 day ago",
+//    "2 days ago" and "3 days ago" for 0 to 3 days, as the web app's intake list writes them. No proof run can show
+//    the words for 2 or 3 days: the draft S-20.1 reads is saved on the day the store is made.
+// 7. storeAgeOf (lib/store-age.mjs) reads the store's age from the estate's anchor: 0 on a store made today, 3 on one
+//    made three days back, below 0 on one made for a later day, and none when the anchor is missing or only its
+//    correction is there.
 //
 // Usage: node tools/check-suite.mjs     Exit code: 0 clean, 1 problems found, 2 setup error.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { savedWords } from '../lib/saved-words.mjs';
+import { ESTATE_ANCHOR, storeAgeOf } from '../lib/store-age.mjs';
 
 const E2E = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = path.resolve(E2E, '..', '..');
@@ -86,9 +96,53 @@ for (const f of fs.readdirSync(path.join(E2E, 'specs'))) {
   if (f.endsWith('.spec.ts') && !named.has(f)) problems.push(`specs/${f} is not named in scenarios.json`);
 }
 
+// 5. A state an earlier step or the director makes is missing: demo.missing(), never a thrown error.
+const RAW_THROW = /throw new Error\([^;]*?(did not run on this store|\(the director submits it\))/g;
+for (const f of fs.readdirSync(path.join(E2E, 'specs')).filter(f => f.endsWith('.spec.ts')).sort()) {
+  const text = fs.readFileSync(path.join(E2E, 'specs', f), 'utf8');
+  for (const m of text.matchAll(RAW_THROW)) {
+    const line = text.slice(0, m.index).split('\n').length;
+    problems.push(`specs/${f}:${line}: a thrown error says "${m[1]}": call demo.missing() and return instead`);
+  }
+}
+
+// 6. The draft's age in words, as the web app's intake list writes them.
+const SAVED = ['today', '1 day ago', '2 days ago', '3 days ago'];
+SAVED.forEach((want, n) => {
+  if (savedWords(n) !== want) problems.push(`lib/saved-words.mjs: savedWords(${n}) gives "${savedWords(n)}", expected "${want}"`);
+});
+const LIST_PAGE = path.join(SRC, 'ui', 'harness', 'src', 'pages', 'intake', 'ListPage.tsx');
+let listPage = '';
+try {
+  listPage = fs.readFileSync(LIST_PAGE, 'utf8');
+} catch {
+  listPage = '';
+}
+if (!/Last saved \$\{[^\n]*'today'[^\n]*'1 day ago'[^\n]*\$\{\w+\} days ago/.test(listPage)) {
+  problems.push(`${path.relative(SRC, LIST_PAGE).split(path.sep).join('/')} no longer writes "Last saved today", "1 day ago" or "N days ago" as lib/saved-words.mjs does: bring the two together`);
+}
+
+// 7. The store's age from the anchor, on records shaped as get_deployments returns them (fictional IDs).
+const anchorOn = finishedOn => ({ applicationName: ESTATE_ANCHOR.applicationName, artifactVersion: ESTATE_ANCHOR.artifactVersion, targetLabel: ESTATE_ANCHOR.targetLabel, finishedOn, correctsRecordId: null });
+const other = { applicationName: ESTATE_ANCHOR.applicationName, artifactVersion: '1.12.0', targetLabel: ESTATE_ANCHOR.targetLabel, finishedOn: '2026-10-01T09:00:00Z', correctsRecordId: null };
+const correction = { ...anchorOn('2026-11-20T09:00:00Z'), correctsRecordId: '00000000-0000-4000-8000-00000000ffff' };
+const AGES = [
+  ['a store made today (the engine\'s seven-digit fraction)', [other, anchorOn('2026-11-25T09:30:00.1234567Z')], '2026-12-01', '2026-12-01', 0],
+  ['a store made three days back, across a month end', [anchorOn('2026-11-22T09:30:00Z'), other], '2026-12-01', '2026-11-28', 3],
+  ['a store made three days back, across a year end', [anchorOn('2026-12-28')], '2027-01-06', '2027-01-03', 3],
+  ['a store made for a later demo day', [anchorOn('2026-11-28T09:30:00Z')], '2026-12-01', '2026-12-04', -3],
+  ['a store with only a correction of the anchor', [correction, other], '2026-12-01', null, null],
+  ['a store without the anchor', [], '2026-12-01', null, null],
+];
+for (const [what, records, today, wantDay, wantDays] of AGES) {
+  const got = storeAgeOf(records, today);
+  if (got.estateDay !== wantDay || got.days !== wantDays) problems.push(`lib/store-age.mjs: ${what}: storeAgeOf gives ${JSON.stringify(got)}, expected estate day ${wantDay} and ${wantDays} days`);
+  if (wantDay === null && !got.why) problems.push(`lib/store-age.mjs: ${what}: storeAgeOf gives no reason`);
+}
+
 const count = (catalog.scenarios ?? []).length;
 if (!problems.length) {
-  console.log(`Suite check: clean. ${count} specs, ${steps} steps; every presenter step has its test, in order.`);
+  console.log(`Suite check: clean. ${count} specs, ${steps} steps; every presenter step has its test, in order; no spec throws for a missing state; savedWords gives the web app's words for 0 to 3 days; storeAgeOf reads ${AGES.length} stores right.`);
   process.exit(0);
 }
 console.log(`Suite check: ${problems.length} problem(s).`);

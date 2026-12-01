@@ -445,8 +445,9 @@ public sealed class FullWriteTests
     // keys of their own (G-15 per caller, fix round 3): the same body under the same key from another caller, or from the
     // same person on another entry, is that caller's own new request. It is never handed the first caller's result, it is
     // recorded under the caller's own form of the key, its retry replays its own result, and its other request under
-    // that key is a conflict. This holds on a table write and an engine API call, and the first caller's retry still
-    // replays. A deployment report under a key another caller holds is still refused and reads nothing back.
+    // that key is a conflict. This holds on a table write, an engine API call and a deployment report (document 25,
+    // B25-27), and the first caller's retry still replays. A deployment report under a key another caller's record holds
+    // is a new record of its own, under its own form of the key, and reads nothing of the first record back.
     [Fact]
     public void AKeyAnotherCallerRecordedIsNeverReplayedAndNeverBlocks()
     {
@@ -487,13 +488,23 @@ public sealed class FullWriteTests
 
         DeploymentReport report = Report(h, "run-key-0002");
         string recorded = Harness.Ok(h.Runtime.RecordDeployment(Harness.BuildPipeline, report)).RowId!;
+        RuntimeOutcome deployment = Harness.Ok(h.Runtime.RecordDeployment(Harness.AiClientOf1, report));
+        Assert.True(deployment.Created);
+        Assert.False(deployment.HasReason(ReasonCodes.RequestIdempotencyKeyReused), deployment.ToString());
+        Assert.NotEqual(recorded, deployment.RowId);
+        Assert.Equal(deployment.RowId, RuntimeJsonTestHelpers.Text(deployment.Payload, "deploymentRecordId"));
+        Assert.StartsWith(EngineRuntime.CallerKeyPrefix, Harness.Text(h.Row("deployment-record", deployment.RowId!), "idempotencyKey"), StringComparison.Ordinal);
+
         dump = h.Store.Dump();
-        RuntimeOutcome deployment = h.Runtime.RecordDeployment(Harness.AiClientOf1, report);
-        Assert.Equal(RuntimeOutcome.Conflict, deployment.Outcome);
-        Assert.True(deployment.HasReason(ReasonCodes.RequestIdempotencyKeyReused), deployment.ToString());
-        Assert.Null(deployment.Payload);
+        RuntimeOutcome deploymentRetry = Harness.Ok(h.Runtime.RecordDeployment(Harness.AiClientOf1, report));
+        Assert.False(deploymentRetry.Created);
+        Assert.Equal(deployment.RowId, deploymentRetry.RowId);
+        RuntimeOutcome pipelineRetry = Harness.Ok(h.Runtime.RecordDeployment(Harness.BuildPipeline, report));
+        Assert.False(pipelineRetry.Created);
+        Assert.Equal(recorded, pipelineRetry.RowId);
         Assert.Equal(dump, h.Store.Dump());
-        Assert.Equal(recorded, Harness.Ok(h.Runtime.RecordDeployment(Harness.BuildPipeline, report)).RowId);
+        Assert.Single(h.Store.Rows("deployment-record"), r => r.Text("idempotencyKey") == "run-key-0002");
+        Assert.Equal(2, h.Store.Rows("deployment-record").Count);
     }
 
     // The engine keeps the "caller|" form for each caller's own keys (G-15 per caller, fix round 3), so no caller may

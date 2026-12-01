@@ -1436,7 +1436,7 @@ reason; the engine's side is document 25, B25-26.
   record a deployment can send a pipeline's guessable key first, and the pipeline's report then gets 409 and fails
   soft. Nothing of the first record goes to the other caller. Reason: the key is the record's own unique column, so a
   per-caller form needs a new column and a migration; until then a pipeline's key should hold something hard to
-  guess.
+  guess. (Closed by B26-24, 2026-11-30: a deployment key is per caller, in the same column, with no migration.)
 
 **Fix round 4 of wave 5, second pass** (2026-11-28, D-41). Each choice is the AI sessions' under D-41, with the
 reason.
@@ -1451,3 +1451,55 @@ reason.
 - **The outcome route's comment on a relayed answer from someone who cannot act** says that the engine opens a new
   request for the requirement, as for any answer that does not count, instead of "asks again of someone who can act".
   Reason: a consent is never asked of anyone else (document 25, B25-26).
+
+### B26-24 Wave 6: deployment keys per caller, the reserved forms in every reading, and the stores' test seam (built 2026-11-30, D-41)
+
+The security side of document 25, B25-27, and of the Azure SQL measurement cases. Each choice is the AI sessions'
+under D-41, with the reason.
+
+- **A Deployment Record's key is per caller.** This closes B26-23's residual "a Deployment Record's key stays global".
+  A pipeline's guessable key that another caller sent first no longer blocks the pipeline's report: the report is
+  recorded as the pipeline's own new record, under its own form of the key, with its flags computed as for any report.
+  Nothing of the other caller's record, its ID or its principal is returned. Reason: an AI client whose person may
+  record a deployment could otherwise keep a pipeline's flagged deployment out of the evidence by taking its key first.
+  Tests: `RecordEndpointTests.AKeyAnotherCallerHoldsIsRecordedAsThePipelinesOwn` (an AI client records the key through
+  MCP; the pipeline's report under it with another body is 201 with a new ID, its retry 200, and another body from the
+  pipeline 409; no answer holds the AI client's record ID or the stored key),
+  `FlowTests.AnAiClientsDeploymentReportUnderAPipelinesKeyIsItsOwn` and
+  `DeploymentKeyTests.AnAiClientThatTakesAPipelinesKeyFirstDoesNotStopItsReport`.
+- **The record endpoint reads only the caller's own record.** It asks the engine (`OwnDeploymentRecordId`) for the
+  caller's own record under the key; it no longer reads the key from the store and never computes the caller's form.
+  Its 409 ("This caller recorded the idempotency key ... before with a different body.") compares a body only with that
+  record. A caller without a current deployment recorder grant is refused by that read (403 `not_authorized`), as by
+  the write, so the read tells it nothing. The route makes one more read per request; ten concurrent posts of one key
+  still give one record (`LoadTests.ConcurrentDuplicatesOfOneDeploymentRecordOneRow`).
+- **The reserved forms on the deployment routes.** A key any of whose readings starts with `caller|`, `approval-moved|`
+  or `due-state|` (document 25, B25-27) is refused on both deployment routes with 400 `validation` and `error.field`
+  `idempotencyKey`, and no answer holds the key (`RecordEndpointTests.AKeyInAnEngineFormIs400`,
+  `RefusalTests.AReservedDeploymentKeyNamesTheFieldNotTheValue`). Reason: once a deployment key can take a caller's own
+  form, no caller may send that form, and on a store that compares keys without case or accents, a variant in another
+  case or with marks would be the same key.
+- **Residual, accepted: one sender, two identities.** The same key from two callers, such as a person and their AI
+  client, or from a workload whose grant changes between a report and its retry, gives two records, and a deployment
+  record is never removed. A second caller's stored key is a hash, not the run ID; Run Url and Pipeline Reference still
+  name the run. No shipped sender does either, and the pipeline samples' README says to send each deployment from one
+  identity.
+- **The daily refresh's conflict names no key.** An item that meets a store conflict is reported in fixed words, and
+  the run's Audit Entry lists the failed items by entity, row ID and reason code only. The store's own conflict
+  message, which names the key, reaches no answer and no entry
+  (`HostFollowUpTests.TheTimerRunFinishesWhenOneItemMeetsAStoreConflict`).
+- **The stores' test seam is test-only.** The Azure SQL measurement cases (trait `Store=SqlServerMeasure`; the Azure
+  adapter's `sql/README.md`, "Measurements") measure the row-level security cost as an app identity, through `EXECUTE AS
+  USER` on each new connection, because the predicates let the database owner skip their work (the configuration
+  writer's only inside its seed branch). The seam that runs it is one nullable `Action<SqlConnection>` in
+  `SqlServerRowDatabase`, run after the connection opens and before the session context is set, and set only through an
+  internal `SqlServerProductStore` constructor that only the test projects reach. `SqlServerStoreOptions` has no member
+  for it, and the product passes null
+  (`SqlServerMeasureSeamTests.NoPublicMemberOfTheStoreOrItsOptionsSetsTheConnectionSeam`). Reason: the shipped server
+  must never carry a command or a setting that turns row-level security off or runs as another user.
+- **The measurement cases guard their own database.** Each skips unless `PRODUCT_MEASURE_SQLSERVER` names a
+  database; the shared setup refuses the store suite's database (`PRODUCT_TEST_SQLSERVER`) and any database that holds
+  a user table. The row-level security case turns the security policy off only on that database, turns it on again in
+  a `finally` block, and ends by asserting that it is on. No measurement has run yet; the README says "Not measured
+  yet". Reason: the policy toggle and the empty-store bootstrap must never touch a database the product or the store
+  suite uses.

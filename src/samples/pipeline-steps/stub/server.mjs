@@ -4,7 +4,8 @@
 // - It validates every request body against the record endpoint contract (mcp/contracts/record-endpoint/)
 //   with the pinned ajv in src/tools/node_modules. No new package.
 // - It keeps idempotency keys in memory: the same key and body gives 200 with created false; the same key with
-//   another body gives 409 conflict (mcp/contracts/record-endpoint.json, statuses).
+//   another body gives 409 conflict (mcp/contracts/record-endpoint.json, statuses). It serves one caller, so it keeps
+//   no per caller keys; the product keeps each caller's keys apart.
 // - It answers with the response envelope and validates its own answer against the response schema, so a
 //   contract drift fails the test instead of passing silently.
 // - It serves both platform branches: POST /api/deployments (and /corrections) as on the Azure binding, and

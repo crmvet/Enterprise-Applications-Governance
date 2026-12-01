@@ -32,8 +32,8 @@ is refused, with the rule named, when it reaches for something only a person may
   application (`claim_resource`), and its owners are asked to confirm.
 - **Asks for a review.** `request_architecture_review` sends a design to the architects.
 - **Reads why.** **AI activity** shows what the maker's AI client did: drafts taken forward, edited, withdrawn or
-  waiting, and every call the server refused with the rule that refused it. A refused call's guideline chip opens
-  **Guidelines** at that guideline.
+  waiting, and the refused calls on record, each with the rule that refused it. A refusal that applies a guideline
+  names it in a chip that opens **Guidelines** at that guideline.
 
 ## What a maker cannot do
 

@@ -85,9 +85,12 @@ public sealed class DeploymentReport
 
 public sealed partial class EngineRuntime
 {
-    // The record step (document 25, section 8: upsert by Idempotency Key; section 5.6: OP-04 in record mode). A replay of
-    // the same key returns the existing record with created false and writes nothing. A workload caller needs the
-    // deployment recorder role from a current workload grant (document 26, RA-07: only for that grant's workload role).
+    // The record step (document 25, section 8: upsert by Idempotency Key; section 5.6: OP-04 in record mode). Deployment
+    // keys are per caller (G-15 per caller; document 25, B25-27): a retry of the same key from the same caller returns
+    // that caller's existing record with created false and writes nothing; a key another caller's record holds is this
+    // caller's own new report, recorded under the caller's own form of the key, and nothing of the other record is ever
+    // returned. A workload caller needs the deployment recorder role from a current workload grant (document 26, RA-07:
+    // only for that grant's workload role).
     public RuntimeOutcome RecordDeployment(CallerIdentity caller, DeploymentReport report)
     {
         if (report == null)
@@ -98,39 +101,47 @@ public sealed partial class EngineRuntime
         return Run(caller, SnapshotPurpose.Write, call => RecordDeploymentIn(call, report));
     }
 
-    // The record step inside a call: also used by a composed call (the MCP tool record_deployment).
+    // The caller's own Deployment Record under a key, for the record endpoint (document 25, B25-27): its row ID, or null
+    // when this caller has none under that key, whoever else does. The same rule as the record step (OwnDeploymentRecord),
+    // so the route compares a retry's body only with the caller's own record and never reads another caller's. A key in
+    // a form the engine keeps for itself is invalid input, a workload without the deployment recorder grant is refused,
+    // and the caller's own form held by another caller is a conflict, as the record step answers them.
+    public RuntimeOutcome OwnDeploymentRecordId(CallerIdentity caller, string idempotencyKey)
+    {
+        if (string.IsNullOrEmpty(idempotencyKey))
+        {
+            throw new ArgumentException("A deployment report carries its idempotency key.", nameof(idempotencyKey));
+        }
+
+        return Run(caller, SnapshotPurpose.Read, call =>
+        {
+            RequireDeploymentRecorder(call.Actor);
+            RefuseReservedKey(idempotencyKey, IdempotencyKeyField);
+            string callerKey = CallerKey(call.Actor, idempotencyKey);
+            FactSet facts = FactSet.Run(call.Tx, f => new[] { FactPlan.Of(DeploymentKeyQueries(idempotencyKey, callerKey)) });
+            call.FactRounds += facts.Rounds;
+            StoredRow? own = OwnDeploymentRecord(call.Actor, facts, idempotencyKey, callerKey, out _);
+            return new CallAnswer(RuntimeOutcome.Allowed, own?.Id);
+        });
+    }
+
+    // The record step inside a call: also used by a composed call (the MCP tools record_deployment and
+    // record_deployment_correction).
     private CallAnswer RecordDeploymentIn(RuntimeCall call, DeploymentReport report)
     {
         {
             ActorInfo actor = call.Actor;
-            bool workload = actor.ActorKind == ActorKindMeaning.Pipeline || actor.ActorKind == ActorKindMeaning.ApprovalRunner;
-            if (workload && !actor.HoldsRole(EngineKeys.DeploymentRecorderRole))
-            {
-                throw CallFailure.Of(
-                    OperationOutcomes.Refused,
-                    ReasonCodes.ActorWorkloadGrantMissing,
-                    "The app-only caller holds no current workload grant of " + EngineKeys.DeploymentRecorderRole + ", so it cannot record a deployment.",
-                    "Workload Grant",
-                    EngineKeys.DeploymentRecorderRole);
-            }
+            RequireDeploymentRecorder(actor);
 
-            FactSet facts = FactSet.Run(call.Tx, f => RecordFacts(f, report));
+            // The key is the caller's own (G-15 per caller; document 25, B25-27). A key in a form the engine keeps for
+            // itself is refused first, and nothing is written.
+            RefuseReservedKey(report.IdempotencyKey, IdempotencyKeyField);
+            string callerKey = CallerKey(actor, report.IdempotencyKey);
+            FactSet facts = FactSet.Run(call.Tx, f => RecordFacts(f, report, callerKey));
             call.FactRounds += facts.Rounds;
-            StoredRow? existing = facts.One("existing");
+            StoredRow? existing = OwnDeploymentRecord(actor, facts, report.IdempotencyKey, callerKey, out string recordKey);
             if (existing != null)
             {
-                // The record answers a retry of the caller that wrote it only (G-15 per caller, security review of wave
-                // 5): another caller's report under the same key is refused as a reused key, and reads nothing back.
-                if (!SameCaller(actor, existing.Text("performedByPrincipal"), existing.Text("performedByActorKind")))
-                {
-                    throw CallFailure.Of(
-                        RuntimeOutcome.Conflict,
-                        ReasonCodes.RequestIdempotencyKeyReused,
-                        "The idempotency key \"" + report.IdempotencyKey + "\" was used before by another caller, so this deployment is not recorded and nothing from the first record is returned. Use a new key for a new deployment.",
-                        "Deployment Record",
-                        report.IdempotencyKey);
-                }
-
                 return new CallAnswer(RuntimeOutcome.Allowed, existing.Id, false, DeploymentPayload(existing, facts.One("artifact")?.Id ?? existing.Text("artifactVersion"), false));
             }
 
@@ -195,17 +206,85 @@ public sealed partial class EngineRuntime
                 ("startedByAiClient", RuntimeJson.OptionalText(report.StartedByAiClient)),
                 ("correctsRecord", RuntimeJson.OptionalText(report.CorrectsRecordId)),
                 ("description", RuntimeJson.OptionalText(report.Description)),
-                ("idempotencyKey", JsonTreeNode.FromString(report.IdempotencyKey)));
+                ("idempotencyKey", JsonTreeNode.FromString(recordKey)));
             WriteStep step = GuardedWrite(call, new WriteSpec("deployment-record", WriteOperation.Create) { After = after, CodeApprovalKind = report.CodeApprovalKind })!;
             StoredRow written = call.Tx.Get("deployment-record", step.RowId)!;
             return new CallAnswer(RuntimeOutcome.Allowed, step.RowId, true, DeploymentPayload(written, artifactId, true));
         }
     }
 
-    private static IEnumerable<FactPlan> RecordFacts(FactSet facts, DeploymentReport report)
+    // A workload records a deployment only with the deployment recorder role from a current workload grant (document 26,
+    // RA-07). A person and an AI client acting for one are judged by the tool policy and OP-08 instead.
+    private static void RequireDeploymentRecorder(ActorInfo actor)
     {
+        bool workload = actor.ActorKind == ActorKindMeaning.Pipeline || actor.ActorKind == ActorKindMeaning.ApprovalRunner;
+        if (workload && !actor.HoldsRole(EngineKeys.DeploymentRecorderRole))
+        {
+            throw CallFailure.Of(
+                OperationOutcomes.Refused,
+                ReasonCodes.ActorWorkloadGrantMissing,
+                "The app-only caller holds no current workload grant of " + EngineKeys.DeploymentRecorderRole + ", so it cannot record a deployment.",
+                "Workload Grant",
+                EngineKeys.DeploymentRecorderRole);
+        }
+    }
+
+    // The facts that hold a deployment key's records: the Deployment Record under the key as sent, and the one under the
+    // caller's own form of it (CallerKey). Both are in one round.
+    private const string DeploymentKeyFact = "existing";
+    private const string DeploymentCallerKeyFact = "existing-caller";
+
+    private static FactQuery[] DeploymentKeyQueries(string idempotencyKey, string callerKey)
+    {
+        return new[]
+        {
+            FactQuery.Where(DeploymentKeyFact, RowQuery.For("deployment-record").Where("idempotencyKey", idempotencyKey)),
+            FactQuery.Where(DeploymentCallerKeyFact, RowQuery.For("deployment-record").Where("idempotencyKey", callerKey)),
+        };
+    }
+
+    // G-15 per caller for deployment keys (document 25, B25-27), as OwnPriorRequest does for Audit Entries. The caller's
+    // own record (Performed By Principal and Performed By Actor Kind name this caller, SameCaller) under the key as sent is
+    // returned first, then their own record under their own form of the key. Another caller's record is never returned,
+    // so nothing of it reaches this caller. recordKey is the key a new record of this caller is written under: the key as
+    // sent when no record holds it, and the caller's own form when another caller's record does. Should another caller
+    // hold this caller's own form, the report is refused as a reused key (KeyHeldByAnotherCaller); no caller can send
+    // that form (RefuseReservedKey), so only a row written outside the engine could hold it. Reason: an AI client whose
+    // person may record a deployment could send a pipeline's predictable key first, and the pipeline's real report then
+    // failed as a conflict, which could keep a flagged deployment out of the evidence.
+    private static StoredRow? OwnDeploymentRecord(ActorInfo actor, FactSet facts, string idempotencyKey, string callerKey, out string recordKey)
+    {
+        IReadOnlyList<StoredRow> sent = facts.All(DeploymentKeyFact);
+        StoredRow? own = sent.FirstOrDefault(r => SameCaller(actor, r.Text("performedByPrincipal"), r.Text("performedByActorKind")));
+        if (own != null)
+        {
+            recordKey = idempotencyKey;
+            return own;
+        }
+
+        IReadOnlyList<StoredRow> scoped = facts.All(DeploymentCallerKeyFact);
+        own = scoped.FirstOrDefault(r => SameCaller(actor, r.Text("performedByPrincipal"), r.Text("performedByActorKind")));
+        if (own != null)
+        {
+            recordKey = callerKey;
+            return own;
+        }
+
+        if (scoped.Count > 0)
+        {
+            throw KeyHeldByAnotherCaller(idempotencyKey, "Deployment Record");
+        }
+
+        recordKey = sent.Count == 0 ? idempotencyKey : callerKey;
+        return null;
+    }
+
+    private static IEnumerable<FactPlan> RecordFacts(FactSet facts, DeploymentReport report, string callerKey)
+    {
+        FactQuery[] keys = DeploymentKeyQueries(report.IdempotencyKey, callerKey);
         yield return FactPlan.Of(
-            FactQuery.Where("existing", RowQuery.For("deployment-record").Where("idempotencyKey", report.IdempotencyKey)),
+            keys[0],
+            keys[1],
             FactQuery.ById("application", "business-application", report.ApplicationId),
             report.TargetId != null ? FactQuery.ById("target", "deployment-target", report.TargetId)
                 : report.TargetExternalId != null ? FactQuery.Where("target", RowQuery.For("deployment-target").Where("externalId", report.TargetExternalId)) : null,

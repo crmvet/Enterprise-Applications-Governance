@@ -17,11 +17,13 @@ import {
   groupApprovals,
   holderOf,
   isProblem,
+  leaveDateRead,
   lifecycleSteps,
   mayEditEdge,
   reviewOrder,
   myOwnerRoles,
   nodesInBucket,
+  ownerComparisonText,
   portfolioPathOf,
   proposableTypes,
   retirementStep,
@@ -366,4 +368,34 @@ test('buildHandOver names the new holder and deputy and ends the ones they repla
   assert.ok(isProblem(buildHandOver({ applicationId: APP, ownerRoleKey: 'technical-owner', holderObjectId: '', endingHolder: null, deputyObjectId: '', endingDeputy: null, startOn: '', reason: 'x' })));
   assert.ok(isProblem(buildHandOver({ applicationId: APP, ownerRoleKey: 'technical-owner', holderObjectId: ME, endingHolder: null, deputyObjectId: ME, endingDeputy: null, startOn: '', reason: 'x' })));
   assert.ok(isProblem(buildHandOver({ applicationId: APP, ownerRoleKey: 'technical-owner', holderObjectId: ME, endingHolder: null, deputyObjectId: '', endingDeputy: null, startOn: '', reason: ' ' })));
+});
+
+test('only a platform admin asks for the leavers; an application owner asks for their own rows, so the page makes no read the role is refused', () => {
+  // A platform admin lists the holders of this application with a leave on record, as before.
+  assert.deepEqual(leaveDateRead({ applicationId: APP, objectId: ME, isAdmin: true, mayRecordLeave: true }), { businessApplicationId: APP, leaversOnly: true, top: 100 });
+  // An application owner reads their own current rows on this application, where the server shows their own leave date.
+  const owner = leaveDateRead({ applicationId: APP, objectId: YOU, isAdmin: false, mayRecordLeave: true });
+  assert.deepEqual(owner, { businessApplicationId: APP, principalObjectId: YOU, state: 'current', top: 100 });
+  assert.ok(owner && !('leaversOnly' in owner));
+  // No read for a person who may not record a leave, an admin too, nor for a person with no object ID who is not an admin.
+  assert.equal(leaveDateRead({ applicationId: APP, objectId: ME, isAdmin: true, mayRecordLeave: false }), null);
+  assert.equal(leaveDateRead({ applicationId: APP, objectId: YOU, isAdmin: false, mayRecordLeave: false }), null);
+  assert.equal(leaveDateRead({ applicationId: APP, objectId: null, isAdmin: false, mayRecordLeave: true }), null);
+});
+
+test('the owners panel names the owner comparison, never the owner check, and promises no copy and no next check', () => {
+  const differs = ownerComparisonText({ microsoftOwnerDiffers: true, ownerCheckedOn: '2026-11-19T12:00:00Z' });
+  assert.deepEqual(differs, {
+    differs: "The owner Microsoft lists for a component differs from this register's owners. The register keeps its own owners and does not store Microsoft's.",
+    compared: "Owners compared with Microsoft's list on 19 Nov 2026.",
+  });
+  const same = ownerComparisonText({ microsoftOwnerDiffers: false, ownerCheckedOn: '2026-11-19T12:00:00Z' });
+  assert.equal(same.differs, null);
+  assert.equal(same.compared, "Owners compared with Microsoft's list on 19 Nov 2026.");
+  // A real install, where nothing sets the flag or the date, says what is on record.
+  const none = ownerComparisonText({ microsoftOwnerDiffers: null, ownerCheckedOn: null });
+  assert.deepEqual(none, { differs: null, compared: "No comparison with Microsoft's owner list is on record." });
+  for (const line of [differs.differs, differs.compared, none.compared]) {
+    assert.doesNotMatch(line ?? '', /owner check|never copies|next|yet/i, line ?? '');
+  }
 });

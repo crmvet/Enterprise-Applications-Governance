@@ -24,13 +24,12 @@ Content-Type: application/json
   the HTTP status of the error code below. A `rate_limited` answer carries `Retry-After`.
 - **Idempotency and dry runs** work as on MCP: `clientRequestId`, or `idempotencyKey` for `record_deployment`,
   `record_deployment_correction` and `record_change_authorization`, and `validateOnly`
-  ([mcp.md](mcp.md#what-the-client-sees)). A key answers only the caller that sent it, and a `clientRequestId` or
-  change authorization key may not start with `caller|`, `approval-moved|` or `due-state|`, the engine's own forms
-  (`validation`, with `error.field` naming the field). The record routes below,
-  `POST /api/deployments`, `POST /api/deployments/corrections` and `POST /api/change-authorizations`, take
-  `idempotencyKey` in the body, and an optional `Idempotency-Key` header that must equal it. On them, the same key
-  from the same caller with another body is a conflict (409), and so is a deployment report under a key that another
-  caller's record holds.
+  ([mcp.md](mcp.md#what-the-client-sees)). A key answers only the caller that sent it, and no key may start with
+  `caller|`, `approval-moved|` or `due-state|`, the engine's own forms (`validation`, with `error.field` naming the
+  field). The record routes below, `POST /api/deployments`, `POST /api/deployments/corrections` and
+  `POST /api/change-authorizations`, take `idempotencyKey` in the body, and an optional `Idempotency-Key` header that
+  must equal it. On them, the same key from the same caller with another body is a conflict (409). A key that another
+  caller's record holds is recorded as this caller's own, and nothing of the other record is returned.
 
 ## Sign-in and the two kinds of caller
 
@@ -103,7 +102,7 @@ link to update instead of linking a second one. The codes never change and are n
 | `rule_violation` | 422 | No | A configuration rule refused the write, for example a gate requirement or a window rule. ruleKey names the refusing row. | Explain the rule to the person. Change the input, or start the decision the rule needs. |
 | `validation` | 400 | No | An input is missing, malformed or not an allowed key. | Fix the field named in error.field, then call again. |
 | `not_found` | 404 | No | The ID or key does not exist, or the caller cannot see it. | Check the ID or key, for example with find_applications. |
-| `conflict` | 409 | No | The record changed since it was read, the baseVersionNumber is stale, the same caller reused a clientRequestId or a change authorization's idempotencyKey with a different payload, the record endpoint got a deployment report under a recorded idempotencyKey with a different body, or a deployment report's idempotencyKey is held by another caller's record. | Read the record again, then call again with the fresh state. |
+| `conflict` | 409 | No | The record changed since it was read, the baseVersionNumber is stale, the same caller reused a clientRequestId or a change authorization's idempotencyKey with a different payload, or the record endpoint got a deployment report from the same caller under its recorded idempotencyKey with a different body. | Read the record again, then call again with the fresh state. |
 | `locked` | 422 | No | The write touches a locked setting or an engine contract value. | Do not retry. A locked value does not change through any tool. |
 | `rate_limited` | 429 | Yes, later | The Tool Policy limit of calls per person per hour was reached. The error carries retryAfterSeconds. | Wait for retryAfterSeconds, then call again. |
 | `upstream_unavailable` | 503 | Yes, later | A Microsoft API the tool needs did not answer, for example the inventory or Microsoft Graph. | Wait a little, then call again. For the gap check, compare_inventory_list is the fallback. |

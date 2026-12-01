@@ -81,8 +81,8 @@ test('a row checked under an older version says so next to the version in force'
 test('the versions of the pack in words', () => {
   assert.equal(versionsText([], 3), 'No row in the pack carries a version stamp. Version 3 is in force now.');
   assert.equal(versionsText([3, 3], 3), 'Every stamped row was checked under version 3, the version in force now.');
-  assert.equal(versionsText([1, 3, 2], 3), 'Rows were checked under versions 1, 2 and 3. Version 3 is in force now, so 2 older versions apply to some rows.');
-  assert.equal(versionsText([1, 3], 3), 'Rows were checked under versions 1 and 3. Version 3 is in force now, so one older version applies to some rows.');
+  assert.equal(versionsText([1, 3, 2], 3), 'Stamped rows were checked under versions 1, 2 and 3. Version 3 is in force now, so 2 older versions apply to some rows.');
+  assert.equal(versionsText([1, 3], 3), 'Stamped rows were checked under versions 1 and 3. Version 3 is in force now, so one older version applies to some rows.');
 });
 
 test('whether an approval answer counted, and why', () => {

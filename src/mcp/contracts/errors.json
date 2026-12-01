@@ -87,7 +87,7 @@
     },
     {
       "code": "conflict",
-      "meaning": "The record changed since it was read, the baseVersionNumber is stale, the same caller reused a clientRequestId or a change authorization's idempotencyKey with a different payload, the record endpoint got a deployment report under a recorded idempotencyKey with a different body, or a deployment report's idempotencyKey is held by another caller's record.",
+      "meaning": "The record changed since it was read, the baseVersionNumber is stale, the same caller reused a clientRequestId or a change authorization's idempotencyKey with a different payload, or the record endpoint got a deployment report from the same caller under its recorded idempotencyKey with a different body.",
       "retryable": false,
       "httpStatus": 409,
       "clientAction": "Read the record again, then call again with the fresh state.",

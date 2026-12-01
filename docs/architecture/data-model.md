@@ -10,7 +10,7 @@
 4. **Five history classes.** Every entity has one: append-only, freeze on final, effective-dated, mutable with history, or configuration versioned.
 5. **Decisions are append-only in effect.** A decision can change only while it is proposed. A change after that is a new decision that supersedes the old one.
 6. **Approval records are immutable once answered.** The answer is written once: the person's own answer on the decision page, or, where an organization keeps cards, the approval runner's for a card. Only an approved answer from a person who holds the required role counts.
-7. **Deployment records are written once.** A retry with the same key from the same sender returns the existing record; the same key from another caller is a conflict, and nothing of the record is returned. A correction is a new record that names the one it corrects.
+7. **Deployment records are written once.** A retry with the same key from the same sender returns the existing record; a key another caller's record holds is recorded as this caller's own, and nothing of the other record is returned. A correction is a new record that names the one it corrects.
 8. **Every row says who performed it,** as what kind of actor, through which client, on behalf of whom, and under which configuration version.
 9. **Links, not copies.** For anything another tool owns, the model holds the tool's ID, a link, a label as last seen and a "last seen" date.
 10. **Small volumes.** For a 5,000-person organization, the planning estimate is about 43,000 operational rows in year 1 and about 172,000 by year 5, under about 2.5 GB of data.
@@ -160,7 +160,7 @@ An answer counts only when the approver's actor kind is person and the approver 
 ### Deployment records
 
 1. **One write.** A pipeline step, the owner's AI tool or a person sends a complete record after the deploy. There is no "in progress" record.
-2. **Safe retry.** A second write with the same idempotency key from the same sender returns the existing record. The record endpoint refuses the same key with different content as a conflict. A key answers only the sender that recorded it: a report from another caller under that key is refused as a conflict, and nothing of the first record is returned.
+2. **Safe retry.** A second write with the same idempotency key from the same sender returns the existing record. The record endpoint refuses the same key with different content as a conflict. A key answers only the sender that recorded it: a report from another caller under that key is recorded as that caller's own, and nothing of the first record is returned.
 3. **Correction.** A wrong record is never edited. A new record points to the one it corrects.
 4. **Flags are facts at write time.** Outside window, other path and missing approval are worked out from the change request, the target's change path and the gate policy in force when the record arrives. They are never worked out again later.
 5. **Never fail the deployment.** A pipeline step that cannot write warns and lets the deployment finish. A missed write later shows up as a deployment the product never heard of.

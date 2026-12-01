@@ -19,6 +19,7 @@ import type {
 } from '../../data/contracts';
 import { fmtDateTime, forSomeoneElse } from '../../data/format';
 import { sentBackFirst, sentBackLine } from '../../data/sentBack';
+import { NO_VERSION_STAMP } from '../ai-audit/auditLogic';
 
 // ---------- time in words ----------
 
@@ -192,6 +193,8 @@ export function countExplained(
     countsTowardRequirement: boolean;
     refusedBySeparationRuleKey?: string | null;
     approverActorKind?: ActorKind | string | null;
+    respondedOn?: string | null;
+    expiresOn?: string | null;
   },
   separationLabel?: (key: string) => string,
   cancelReason?: string | null,
@@ -209,6 +212,11 @@ export function countExplained(
     return { state: 'not-counted', text: `Did not count: the separation rule "${rule}" applies to this answer.` };
   }
   if (r.countsTowardRequirement) return { state: 'counted', text: 'Counted toward the approval.' };
+  // An answer given at or after the request's Expires On never counts (the engine's approval status judges it expired).
+  // A late answer is on record only when it reached the store, such as seeded history; the engine refuses one sent now.
+  if (r.respondedOn && r.expiresOn && Date.parse(r.respondedOn) >= Date.parse(r.expiresOn)) {
+    return { state: 'not-counted', text: 'Did not count: the answer came after the request had expired.' };
+  }
   return { state: 'not-counted', text: 'Did not count toward the approval. The decision page shows why.' };
 }
 
@@ -275,7 +283,7 @@ export function cannotActOf(c: { code: string } | null | undefined): boolean {
 
 // The rows of view mine in two groups: the requests the person may answer now (nextTool answer_approval), and the ones
 // that ask them but that they may not answer, such as their own proposal under a separation rule (cannotAnswer). The
-// second group shows apart, because another person answers it. Order within each group is the server's.
+// second group shows apart, because the person may not answer it. Order within each group is the server's.
 export function splitMine(items: readonly ApprovalItem[]): { answerable: ApprovalItem[]; others: ApprovalItem[] } {
   const answerable: ApprovalItem[] = [];
   const others: ApprovalItem[] = [];
@@ -284,10 +292,10 @@ export function splitMine(items: readonly ApprovalItem[]): { answerable: Approva
 }
 
 // The requests the person may not answer, in three kinds (wave 4b review; wave 5): the ones a separation rule keeps
-// them from (cannotAnswer.separationRule), which another person answers; the ones they can no longer answer, because a
-// leave or account change is on record for them (approval.answer-cannot-act), which another person who is asked answers;
-// and the ones that cannot be answered now for another reason, such as a request whose time ran out before the daily
-// check closed it. Each keeps the server's order.
+// them from (cannotAnswer.separationRule); the ones they can no longer answer, because a leave or account change is on
+// record for them (approval.answer-cannot-act); and the ones that cannot be answered now for another reason, such as a
+// request whose time ran out before the daily check closed it. Each keeps the server's order. What happens to each
+// request is the engine's to say, on its row (wave 6: the words promise no answer the engine may not give).
 export function splitKept(items: readonly ApprovalItem[]): { separated: ApprovalItem[]; cannotAct: ApprovalItem[]; notNow: ApprovalItem[] } {
   const separated: ApprovalItem[] = [];
   const cannotAct: ApprovalItem[] = [];
@@ -297,13 +305,26 @@ export function splitKept(items: readonly ApprovalItem[]): { separated: Approval
 }
 
 // What a row says for a request that asks the person but that they may not answer: the separation rule that keeps them
-// out, the engine's own words for a person who can no longer answer (never the date or the cause), or the engine's
-// refusal in general words. Approvals, My work and the person page say the same.
+// out, the engine's own words for a person who can no longer answer (never the date or the cause; they say what happens
+// to the request), or the engine's refusal in general words. Approvals, My work and the person page say the same. None
+// promises that another person answers (wave 6): the demo may hold nobody else who can.
 export function cannotAnswerText(c: ApprovalItem['cannotAnswer']): string {
-  if (c?.separationRule) return `The separation rule ${c.separationRule.label} keeps you from answering. Another person who is asked answers it.`;
+  if (c?.separationRule) return `The separation rule ${c.separationRule.label} keeps you from answering.`;
   if (c && cannotActOf(c)) return c.message;
-  return 'The engine would not take your answer on this request. Another person who is asked answers it.';
+  return 'The engine would not take your answer on this request.';
 }
+
+// The notes under the three groups of requests that ask the person but that they may not answer (wave 6). Each row says
+// what happens to its request, so no note promises that another person answers.
+export const KEPT_NOTE = {
+  separated: 'A separation rule keeps you from answering these. Each request names the rule.',
+  cannotAct: 'A leave or account change is on record for you. Each request says what happens to it.',
+  notNow: 'Each row says why, such as a request whose time ran out before the daily check closed it.',
+} as const;
+
+// The subtitle of Approvals' Waiting for me (wave 6: it no longer ends with a promise that another person answers).
+export const MINE_SUBTITLE =
+  'Requests asked of you, through one of your roles or your owner role on the application. Open one to answer it on its decision page; your answer is final. A request you cannot answer shows apart and says why, such as a separation rule, or a leave or account change on record for you.';
 
 // The Approvals header's words for the requests that ask the person but that they may not answer (wave 5 verify round:
 // after a leave, the header named only a separation rule). kept is the server's count (keptFromAnswering); rows are the
@@ -423,6 +444,21 @@ export interface HistoryEvent {
   at: IsoDateTime;
   title: string;
   detail: string | null;
+}
+
+// The configuration version a decision is stamped with, in words: fact is the decision page's "Rules version" line
+// (get_decision decision.configurationSetVersion), data is its data panel's subtitle (data.configurationSetVersion).
+// Null means the engine never stamped the decision, such as seeded data, and both read the evidence pack's words, never
+// the version in force. settled adds that a settled decision's data facts read as the data stands now.
+export function decisionVersionText(version: number | null, settled: boolean): { fact: string; data: string } {
+  const now = settled ? ', as the data stands now' : '';
+  if (version === null) {
+    return { fact: `${NO_VERSION_STAMP}.`, data: `${NO_VERSION_STAMP}.${settled ? ' Read as the data stands now.' : ''}` };
+  }
+  return {
+    fact: `Configuration version ${version}, the version the decision was checked under.`,
+    data: `Read under configuration version ${version}${now}.`,
+  };
 }
 
 type CancelFacts = Pick<DecisionApprovalRecord, 'approvalRecordId' | 'askedOwnerRole' | 'askedPrincipal' | 'requestedOn' | 'isConsultation' | 'movedTo'>;

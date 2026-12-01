@@ -333,7 +333,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 14475
+                "schemaCharacters": 14608
               },
               {
                 "name": "get_application_card",
@@ -456,7 +456,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 21401
+                "schemaCharacters": 21605
               },
               {
                 "name": "get_approval_status",
@@ -512,7 +512,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 24246
+                "schemaCharacters": 24467
               },
               {
                 "name": "get_deployments",
@@ -636,7 +636,7 @@
                   "idempotentHint": true,
                   "readOnlyHint": false
                 },
-                "schemaCharacters": 18712
+                "schemaCharacters": 18928
               },
               {
                 "name": "explain_rules",
@@ -663,7 +663,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 45592
+                "schemaCharacters": 45891
               },
               {
                 "name": "list_approvals",
@@ -753,7 +753,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 28501
+                "schemaCharacters": 28620
               },
               {
                 "name": "get_tier_assessment",

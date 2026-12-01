@@ -153,6 +153,32 @@ public sealed class RefusalTests
         Assert.Equal(before, h.Store.Rows("intake-request").Count);
     }
 
+    // A deployment key in a form the engine keeps for its own keys is refused the same way on both record step tools
+    // (document 25, B25-27): validation, and error.field names the input field, idempotencyKey, never the value sent.
+    // Nothing is written, not even the artifact version.
+    [Fact]
+    public void AReservedDeploymentKeyNamesTheFieldNotTheValue()
+    {
+        McpHarness h = McpHarness.Create();
+        string old = Scenarios.Deployment(h);
+        int records = h.Store.Rows("deployment-record").Count;
+        int artifacts = h.Store.Rows("artifact-version").Count;
+        foreach (string reserved in new[] { "due-state|run-7", "approval-moved|run-7", "caller|run-7" })
+        {
+            string report = Scenarios.DeploymentArguments(reserved).Replace("\"artifactVersion\":\"1.0.0\"", "\"artifactVersion\":\"7.0.0\"", StringComparison.Ordinal);
+            JsonTreeNode refused = h.Fails(McpHarness.TokenOwner, "record_deployment", report, McpErrorCodes.Validation);
+            Assert.Equal("idempotencyKey", McpHarness.Text(refused, "error.field"));
+            Assert.DoesNotContain(reserved, Js.Write(refused), StringComparison.Ordinal);
+
+            JsonTreeNode correction = h.Fails(McpHarness.TokenOwner, "record_deployment_correction", "{\"correctsDeploymentRecordId\":\"" + old + "\",\"idempotencyKey\":\"" + reserved + "\",\"reason\":\"The version was wrong\",\"artifactVersion\":\"7.0.1\"}", McpErrorCodes.Validation);
+            Assert.Equal("idempotencyKey", McpHarness.Text(correction, "error.field"));
+            Assert.DoesNotContain(reserved, Js.Write(correction), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(records, h.Store.Rows("deployment-record").Count);
+        Assert.Equal(artifacts, h.Store.Rows("artifact-version").Count);
+    }
+
     [Fact]
     public void ALockedSettingNeverChanges()
     {

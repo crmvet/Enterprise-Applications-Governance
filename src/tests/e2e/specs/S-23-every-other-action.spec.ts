@@ -1259,6 +1259,12 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       await demo.see('Moved', { scope: 'main', what: 'the go-live request reads Moved' });
       await demo.open(`records/decision/${String(goLive.decision.decisionId).toLowerCase()}`, 'hugo');
       await demo.see('You can no longer answer this request', { scope: 'main' });
+      // Hugo's own list sets apart the requests he can no longer answer, and each says what happens to it, in the
+      // engine's words: a request moves only when someone else can answer it, and a consent never moves.
+      await demo.open('approvals?view=mine', 'hugo');
+      await demo.see('Asked of you, but you can no longer answer', { what: "Hugo's kept requests sit apart" });
+      await demo.see(/If nobody else who was asked can answer it, the engine asks someone who can\. If there is nobody, the request stays open\.|A consent is never asked of anyone else, so it stays open\./, { what: "the leaver's line says what happens to the request" });
+      await demo.notSee('else it asked', { scope: 'main', what: 'the old words are gone' });
       // The auditor reads the move on the audit trail of the go-live decision (one entry per moved request).
       await demo.open(`audit?record=${String(goLive.decision.decisionId).toLowerCase()}`, 'bianca');
       await demo.see('Approval moved', { scope: 'main', what: 'the audit trail of the go-live decision lists "Approval moved"' });

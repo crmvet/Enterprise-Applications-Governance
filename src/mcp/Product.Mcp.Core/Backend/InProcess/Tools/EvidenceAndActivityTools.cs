@@ -596,13 +596,24 @@ internal static partial class ToolHandlers
         return s.Answer(
             data,
             "The evidence pack of " + label + ": " + Count(decisions.Count, "decision", "decisions") + ", " + Count(changes.Count, "change", "changes") + ", " + Count(deployments.Count, "deployment", "deployments") + ", " + Count(reviews.Count, "review", "reviews") + ", "
-            + Count(documents.Count, "document", "documents") + ", " + Count(evidence.Count, "evidence link", "evidence links") + ". Each row names the configuration version it was checked under; version " + s.Session.ConfigurationSetVersion + " is in force now.",
+            + Count(documents.Count, "document", "documents") + ", " + Count(evidence.Count, "evidence link", "evidence links") + ". Each row names the configuration version it was checked under, or none when the engine never stamped it (history from before the install); version " + s.Session.ConfigurationSetVersion + " is in force now.",
             Js.Text(subject, "recordUrl"));
     }
 
+    // The configuration version a row was stamped with, or null for a row the engine never stamped, such as seeded data.
+    // The evidence pack, get_decision and get_decision_log read a stamp this way, so a seeded row reads the same on each.
     private static JsonTreeNode Version(StoredRow row)
     {
         return row.Number("configurationSetVersion") is long v ? JsonTreeNode.FromInt64(v) : JsonTreeNode.Null;
+    }
+
+    // The day an AI client drafted a row: its first AI call on record, else its Created On, else its last engine check. A
+    // seeded draft has no call history, and once a person takes it forward the last stamp is the person's, so the row's
+    // own dates come next. get_ai_activity and the AI work accepted measure read it this way, so the AI lead's list and
+    // the measure name the same day.
+    private static DateTime? AiDraftedOn(DateTime? firstAiCall, StoredRow row)
+    {
+        return firstAiCall ?? Js.ParseMoment(row.Text("createdOn")) ?? Js.ParseMoment(row.Text("engineCheckedOn"));
     }
 
     private static bool AiCreatedRow(StoredRow row)
@@ -956,7 +967,7 @@ internal static partial class ToolHandlers
         // The drafted by pair (document 22, B22-15) names the first AI client and person even after a person edits the row.
         string? client = row.Text("draftedByClientApp") ?? created?.Text("clientApp") ?? (lastByAi ? row.Text("clientApp") : null);
         string forPerson = row.Text("draftedForPrincipal") ?? row.Text("createdByPrincipal") ?? string.Empty;
-        DateTime? draftedOn = Js.ParseMoment(created?.Text("occurredOn")) ?? (lastByAi ? Js.ParseMoment(row.Text("engineCheckedOn")) : null);
+        DateTime? draftedOn = AiDraftedOn(Js.ParseMoment(created?.Text("occurredOn")), row);
         // A record a person takes forward has a draft state; a fact, a link, a claim or a run an AI client reports is
         // simply recorded.
         string meaning = DraftableEntities.Contains(row.Entity, StringComparer.Ordinal) ? row.Text("statusMeaning") ?? row.Text("draftStatus") ?? string.Empty : string.Empty;

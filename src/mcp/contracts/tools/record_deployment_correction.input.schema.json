@@ -18,7 +18,7 @@
     },
     "idempotencyKey": {
       "$ref": "../common.schema.json#/$defs/idempotencyKey",
-      "description": "The sender's retry key. A retry with the same key from the same caller returns the first correction; a key that another caller's record holds is a conflict, and nothing of that record is returned."
+      "description": "The sender's retry key. Each caller's keys are their own. A retry with the same key from the same caller returns that caller's first correction and never creates a second row. A key that another caller's record holds is recorded as this caller's own new correction, and nothing of the other record is returned. The key may not start with caller|, approval-moved| or due-state|: the engine keeps those forms for its own keys."
     },
     "reason": {
       "type": "string",

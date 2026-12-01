@@ -58,7 +58,9 @@ internal static partial class ToolHandlers
             ("supersededBy", Js.Str(d.Text("supersededBy"))),
             ("amends", Js.Str(d.Text("amends"))),
             ("amendedBy", Ids(s.Query("decision", ("amends", d.Id)).Select(a => a.Id).OrderBy(a => a, StringComparer.Ordinal))),
-            ("configurationSetVersion", JsonTreeNode.FromInt64(d.Number("configurationSetVersion") ?? s.Session.ConfigurationSetVersion)),
+            // The decision's own stamp, as the evidence pack reads it: null for a decision the engine never stamped (seeded
+            // or imported history), never the version in force.
+            ("configurationSetVersion", Version(d)),
             ("proposedBy", s.PrincipalRef(ProposerOf(s, d))),
             ("exception", d.Text("exceptionStandard") == null && d.Text("exceptionReviewOn") == null ? JsonTreeNode.Null : Js.Obj(
                 ("standard", Js.Str(d.Text("exceptionStandard"))),
@@ -174,7 +176,8 @@ internal static partial class ToolHandlers
     // What a data decision page shows (docs/architecture/data-taxonomy.md, Screens, decision page additions; slice 3): the domain path, the
     // classification, the governing rule and where it is set, the AI and de-identified flags, the use or copy itself, the
     // computed state with "1 of 2 approvals", who is asked (all approvers, so a person sees who else is asked), and the
-    // configuration version the decision was stamped with. Null for a decision with no data subject.
+    // configuration version the decision was stamped with (null when the engine never stamped it). Null for a decision
+    // with no data subject.
     private static JsonTreeNode DataDecisionView(ToolScope s, StoredRow d)
     {
         string? kind = d.Text("subjectKind");
@@ -219,7 +222,7 @@ internal static partial class ToolHandlers
             ("approvalsNeeded", JsonTreeNode.FromInt64(Js.Number(evaluation, "approvalsNeeded") ?? 0)),
             ("approvalsGiven", Js.Number(evaluation, "approvalsGiven") is long given ? JsonTreeNode.FromInt64(given) : JsonTreeNode.Null),
             ("asked", Arr(Js.Items(evaluation, "approvers").Select(a => ApproverValue(s, tree, a)))),
-            ("configurationSetVersion", JsonTreeNode.FromInt64(d.Number("configurationSetVersion") ?? s.Session.ConfigurationSetVersion)));
+            ("configurationSetVersion", Version(d)));
     }
 
     // The data facts an approval list item carries (slice 3): enough to read the card without opening it.

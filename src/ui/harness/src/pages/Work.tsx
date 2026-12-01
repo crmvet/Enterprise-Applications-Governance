@@ -177,7 +177,7 @@ export function MyWork() {
         />
         {!queueFailed && (
           <>
-            <KpiTile label="AI drafts" value={count('ai-drafts')} caption="Waiting for you to accept" attention={!!count('ai-drafts')} onClick={() => jumpTo(tileFor('ai-drafts'))} />
+            <KpiTile label="AI drafts" value={count('ai-drafts')} caption="Not submitted yet" attention={!!count('ai-drafts')} onClick={() => jumpTo(tileFor('ai-drafts'))} />
             <KpiTile label="Your drafts" value={count('drafts')} caption="Not submitted yet" onClick={() => jumpTo(tileFor('drafts'))} />
             <KpiTile label="Reviews due" value={count('reviews')} caption="Yours to do" onClick={() => jumpTo(tileFor('reviews'))} />
             <KpiTile label="Documents" value={count('documents')} caption="Missing, stale or to check" onClick={() => jumpTo(tileFor('documents'))} />
@@ -330,7 +330,7 @@ function PanelLink({ route, children }: { route: AppRoute; children: ReactNode }
 // ---------- one section of the queue ----------
 
 const SECTION_SUBTITLE: Record<QueueSection, string> = {
-  'ai-drafts': 'An AI client drafted these for you. Nothing goes anywhere until you accept and submit it.',
+  'ai-drafts': 'An AI client drafted these for you. Nothing goes anywhere until it is submitted.',
   drafts: 'Your own drafts and proposals. Nobody is asked until you submit them.',
   reviews: 'Reviews of applications you own, and reviews whose outcome you may propose.',
   documents: 'Required documents of your applications that are missing, stale, or waiting for your check.',

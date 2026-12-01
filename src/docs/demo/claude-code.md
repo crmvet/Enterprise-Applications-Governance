@@ -148,7 +148,8 @@ Priya and Owen take them forward in the web app (S-23.2 to S-23.7): an AI client
 | `not_authorized` | The person behind the call holds no right for this act, such as a risk acceptance on an application she does not own | G4 | AI activity, "Not allowed for this person" |
 | `rule_violation` | A rule refuses the row, such as a never rule on a data use | G16 | AI activity, "A rule refused it" |
 
-Each refused call is kept on the audit trail and on AI activity, with the rule that refused it. Nothing is written.
+A refused call is recorded, with its reason: the audit trail and AI activity show it with the rule that refused it.
+Nothing changes but the record of the refused call.
 
 ## When Claude Code goes another way
 

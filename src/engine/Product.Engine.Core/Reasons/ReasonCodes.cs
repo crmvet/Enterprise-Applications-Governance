@@ -205,9 +205,12 @@ public static class ReasonCodes
     public const string ApprovalAlreadyRenewed = "approval.already-renewed";
 
     // The due-state refresh (document 23, S2; document 25, B25-18): only the engine's own scheduled work or
-    // a person holding the platform admin role runs it; an item that fails is reported and the others go on.
+    // a person holding the platform admin role runs it; an item that fails is reported and the others go on. An item
+    // whose write meets a key another row holds, after the call's one retry, fails alone with its own warning (document
+    // 25, B25-27).
     public const string DueStateRefreshNotAllowed = "due-state.refresh-not-allowed";
     public const string DueStateItemFailed = "due-state.item-failed";
+    public const string DueStateItemConflict = "due-state.item-conflict";
 
     // A decision the engine accepts with no card waits for the consent of the person it would make an owner (document 25,
     // B25-18): the business owner an intake names.

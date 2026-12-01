@@ -13,6 +13,7 @@ import type {
   DeploymentRouteMeaning,
   GateLevel,
   ImpactNode,
+  ListOwnerAssignmentsInput,
   OwnerAssignment,
   ProposeOwnerChangeInput,
   Requirements,
@@ -20,6 +21,7 @@ import type {
   StampedBy,
   TierAssessmentDetail,
 } from '../../data/contracts';
+import { fmtDate } from '../../data/format';
 import type { Tone } from '../../data/meanings';
 
 export type ConfigRow = ConfigurationRows['rows'][number];
@@ -146,6 +148,33 @@ export function holderOf(owners: ApplicationOwners | null, ownerRoleKey: string,
 
 export function deputiesOf(owners: ApplicationOwners | null, ownerRoleKey: string, today: string): OwnerAssignment[] {
   return owners?.owners.filter(o => o.ownerRoleKey === ownerRoleKey && o.isDeputy && isActiveAssignment(o, today)) ?? [];
+}
+
+// The read behind "Change the leave date" on an owner row: only a platform admin lists the people who are leaving
+// (list_owner_assignments leaversOnly, refused to anyone else); anyone else who may record a leave reads their own rows
+// on this application, where the server shows their own leave date. Null when the person may not record a leave, or
+// when a person who is not an admin has no object ID. The same rule as Owners (wave 6: an application owner's read was
+// refused).
+export function leaveDateRead(a: { applicationId: string; objectId: string | null; isAdmin: boolean; mayRecordLeave: boolean }): ListOwnerAssignmentsInput | null {
+  if (!a.mayRecordLeave) return null;
+  if (a.isAdmin) return { businessApplicationId: a.applicationId, leaversOnly: true, top: 100 };
+  return a.objectId ? { businessApplicationId: a.applicationId, principalObjectId: a.objectId, state: 'current', top: 100 } : null;
+}
+
+// The owners panel's lines on the owner comparison (get_application_owners microsoftOwnerDiffers and ownerCheckedOn):
+// whether the owner Microsoft lists for a component differs from the register's, and when the owners were last
+// compared. Wave 6: the date is the owner comparison's, never the owner check's (run_owner_check reads the directory,
+// not Microsoft's owner), and the words promise neither a copy nor a next comparison. differs is null when the flag is
+// not set; compared says no comparison is on record when no date is set.
+export function ownerComparisonText(o: Pick<ApplicationOwners, 'microsoftOwnerDiffers' | 'ownerCheckedOn'>): { differs: string | null; compared: string } {
+  return {
+    differs: o.microsoftOwnerDiffers
+      ? "The owner Microsoft lists for a component differs from this register's owners. The register keeps its own owners and does not store Microsoft's."
+      : null,
+    compared: o.ownerCheckedOn
+      ? `Owners compared with Microsoft's list on ${fmtDate(o.ownerCheckedOn)}.`
+      : "No comparison with Microsoft's owner list is on record.",
+  };
 }
 
 // Hand over (graduation, D-36): one ownership decision that names the new holder of an owner role, ends
