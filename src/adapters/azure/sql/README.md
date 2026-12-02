@@ -205,7 +205,8 @@ objective, and the retry settings only: never the server, the database, a tenant
 | `PRODUCT_MEASURE_FAILOVER_MINUTES` | The failover case's longest wait. Default 10 |
 
 The command: `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServerMeasure`. The
-row-level security case opens a new connection for each store call, so it takes the longest of the three; a smaller
+row-level security case opens a new connection for each store call, so it takes the longest of the three: about nine
+hours with the default 20 rounds on the database below (about 8.5 minutes a round). A smaller
 `PRODUCT_MEASURE_ROUNDS` shortens it.
 
 The database: a new one for each run, General Purpose serverless, Gen5 at 1 vCore, with auto-pause off, so that a
@@ -228,4 +229,53 @@ az rest --method post --url "https://management.azure.com/subscriptions/<subscri
 Expect 202 Accepted (or 200). Azure takes one failover call per database every 15 minutes; when it refuses the call,
 record the error code it answers. When the case reports "no failover observed", run it again on a new database.
 
-Not measured yet.
+### Measured on 2026-12-01
+
+One run of the three cases on the wave 6 tree, 2026-12-01 and early 2026-12-02 (UTC), on a new General Purpose
+serverless database (Gen5, 1 vCore, auto-pause off, Microsoft Entra only authentication), with one client in WSL over
+the internet, deleted after the run. All three cases passed. The numbers are indicative, never a claim: one database,
+one client, one run. Before them, the store suite ran on another new database of the same run: 270 cases, 243
+passed, 0 failed, 27 skipped (23 cases of the in-memory store that do not apply, 1 Azure SQL case that needs a database
+of its own, and the 3 measurement cases).
+
+**The store key rows of a bootstrap.** Balanced wrote 666 engine rows and 735 `host.StoreKey` rows, the same 735 as the
+same bootstrap on SQLite: 661 are the `Key` row of a configuration row, 73 are the second key that 9 entities add (such
+as a rank, or `Number+Version` on a guideline), and 1 is the record number of the one decision. The key table grew from
+32 KB used to 280 KB used (144 KB to 336 KB reserved). Over the bootstrap, the statements on `[host].[StoreKey]` took 46
+ms of worker time and 3,235 logical reads in 735 executions; all other statements took 168 ms and 6,144 logical reads in
+2,002 executions. The bootstrap took 363 seconds at the client, nearly all of it in opening a new connection for each
+call, which this case does and the product, which pools its connections, does not.
+
+**The cost of the row-level security predicates per engine call.** 20 counted rounds per phase, 34 engine calls a
+round, so 680 calls per phase:
+
+| Phase | Worker time per call | Logical reads per call | Statements per call | Client median per step |
+|---|---|---|---|---|
+| On | 1,945 µs | 85.7 | 9.94 | 3,845 ms |
+| Off | 2,521 µs | 108.3 | 9.70 | 3,821 ms |
+| On again | 4,125 µs | 178.9 | 9.94 | 3,868 ms |
+
+On minus off, per call: 514 µs of worker time, 24 logical reads and 0.24 statements, about a fifth more than with the
+policy off. The drift between the two on phases is 112% for worker time and 109% for logical reads: every round adds an
+estate of its own, and the cost of a call grew with the rows in the tables, from the first phase to the last. The
+order on, off, on cancels a cost that grows evenly; a cost that grows faster than that would not cancel, so the on
+minus off figure is the order of the predicates' cost, not its value. That reads per call grow with the row count
+suggests that some engine reads touch rows beyond their own estate; their query plans are the next thing to read before
+a large estate. The client
+times (3.8 s median, 25.5 s at p95, per step) are those of an impersonated connection opened for each store call; they
+say nothing of the product's response time, and the predicates add 35 ms to them, within their noise.
+
+**What a planned failover returns to the store.** The failover call was answered without an error. The probes ran for
+189 seconds (546 operations). The first failure came 22 seconds after probing started, the last at 45 seconds, and the
+first success after a failure at 69 seconds. Two error numbers came back:
+
+- **Number 0, class 20,** once on each store at the moment the connection was cut (a commit on the raw store, a read on
+  the default store), each within 161 ms. It is not in `SqlTransientRetry.TransientErrorNumbers`, so the default store
+  did not retry it, and that one read failed through to its caller.
+- **40613, class 20, state 1** ("database not currently available"), three times on the raw store, each after about 11
+  seconds. It is in the list. The default store recorded no failure in that window; its longest operation took 46
+  seconds, its retries waiting out the outage.
+
+So, on this run, the retries cover what a failover returns while the database is away, but not the error at the moment
+the connection breaks. Retrying that error is safe for a read but not for a commit, whose outcome is unknown, so it
+waits for a change of its own with its own tests; until then a caller can see one failed request at a failover.

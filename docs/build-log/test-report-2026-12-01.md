@@ -22,15 +22,15 @@ The [test report of 2026-11-28](test-report-2026-11-28.md) records the runs of w
   `node tools/ci.mjs --no-scrub` from `src/`. Since wave 6 the check runner also runs the web app's lint, unit tests and
   both builds (the `web` check), so CI runs 22 checks. Its runs are listed on the repository's
   [Actions page](https://github.com/crmvet/Enterprise-Applications-Governance/actions/workflows/ci.yml).
-- **Where the runs in this report ran.** On one developer machine, with no cloud, no tenant and no sign-in as a person:
+- **Where the runs of sections 2 to 4 ran.** On one developer machine, with no cloud, no tenant and no sign-in as a
+  person:
   - The check runner ran on Linux (WSL2), so the .NET tests ran on their net10.0 target only. The CI job on Windows
     also runs the three engine test projects on .NET Framework 4.8, so its totals for them are larger than the counts
     below.
   - The browser suite ran in Chrome against local demo servers on a loopback address.
-- **Azure SQL.** No run in this report used a cloud service. The store tests' one counted run against Azure SQL is
-  still the run of 2026-11-28 ([its report](test-report-2026-11-28.md), section 5). Wave 6 added three opt-in
-  measurement cases for Azure SQL (section 5). They have not run yet; their numbers come in a later commit, and until
-  then [the Azure SQL scripts README](../../src/adapters/azure/sql/README.md) says "Not measured yet".
+- **Azure SQL.** The runs above used no cloud service. Later the same day, on the wave 6 tree, the store suite and the
+  three opt-in measurement cases new in wave 6 ran against two new Azure SQL databases, deleted after the run
+  (section 5).
 
 ## 2. Totals
 
@@ -86,6 +86,8 @@ and the model generators. [The testing guide](../../src/docs/testing.md) says wh
 | **Both** | | **428 of 428** | **0** | **0** | **0** | | |
 
 Wave 6 added no step: the 23 specs and 214 steps are those of wave 5 ([the scenario catalog](../../src/docs/demo/scenarios.md)).
+The table of the 23 specs, with a link to each, is in [the test report of 2026-11-28](test-report-2026-11-28.md),
+section 3, "The scenario specs"; the specs and their step counts are the same in wave 6.
 It changed what some steps check: S-02.3's and S-21.8's titles, the leaver's words in S-23.37, the version stamps
 S-15.3 reads, and the measures history S-13 reads. One screenshot per step and width, the summary and Playwright's
 report stay in a run folder that git ignores.
@@ -106,13 +108,36 @@ AM:
 [The testing guide](../../src/docs/testing.md) explains the read-only mode, the store's age and the build check, and
 [the browser suite's README](../../src/tests/e2e/README.md) has the options.
 
-## 5. The Azure SQL measurement cases
+## 5. Azure SQL: the store suite and the measurement cases
 
 Wave 6 added three opt-in cases to the store tests (`SqlServerMeasureTests`): the cost of the row-level security
 predicates per engine call, the store key rows a bootstrap writes, and the error numbers a planned failover returns to
-the store's transient retries. They run only against a database of their own, named by `PRODUCT_MEASURE_SQLSERVER`.
-In the runs of this report they were skipped. [The Azure SQL scripts README](../../src/adapters/azure/sql/README.md)
-says how to run them; their numbers, once measured, will be indicative, not a claim.
+the store's transient retries. They run only against a database of their own, named by `PRODUCT_MEASURE_SQLSERVER`,
+so in the runs of sections 2 to 4 they were skipped.
+
+- **When and where.** From about 11:26 AM on 2026-12-01 to 9:01 PM, on the wave 6 tree, from WSL on the developer
+  machine. A script made a new resource group with one server (Microsoft Entra only authentication, the test
+  identity as admin, a firewall rule for this client's address only) and two new General Purpose serverless databases
+  (Gen5, 1 vCore, auto-pause off), and deleted the resource group after the run.
+- **The store suite**, on the first database (`PRODUCT_TEST_SQLSERVER`): 270 cases, 243 passed, 0 failed, 27 skipped.
+  The skips: the 23 cases of the in-memory store that do not apply to it, 1 Azure SQL case that needs a database of its
+  own, and the 3 measurement cases. Every migration, 0001 to 0010, applied from empty. Wave 5's counted run on its own
+  tree had 264 cases and 240 passed ([its report](test-report-2026-11-28.md), section 5).
+- **The measurement cases**, on the second database, with 20 rounds per phase and the planned failover started from
+  the script through the Azure Resource Manager API once the failover case signalled: 3 of 3 passed. The row-level
+  security case ran for about 9 hours, because it opens a new connection for each store call.
+
+What they found, as indicative numbers from one run ([the Azure SQL scripts README](../../src/adapters/azure/sql/README.md),
+"Measured on 2026-12-01", has the full figures):
+
+| Case | Result |
+|---|---|
+| The store key rows of a bootstrap | Balanced wrote 666 engine rows and 735 store key rows, the same 735 as on SQLite. The store key statements took 46 ms of worker time and 3,235 logical reads |
+| The row-level security cost per engine call | About 0.5 ms of worker time and 24 logical reads per call more than with the policy off, about a fifth more. The two "on" phases differ by about 110%, because the cost of a call grew with the rows each round added, so the figure is an order of size, not a value |
+| What a planned failover returns | Error 40613 while the database was away, which the store's retries waited out (the longest operation took 46 seconds), and error number 0 with class 20 at the moment the connection broke, which is not in the store's transient list: one read on the store with retries failed through to its caller |
+
+Two follow-ups come from them: the error at the moment a connection breaks (a retry is safe for a read, not for a
+commit whose outcome is unknown), and engine reads whose cost grows with the rows in a table.
 
 ## 6. What does not run in CI
 
@@ -120,8 +145,8 @@ says how to run them; their numbers, once measured, will be indicative, not a cl
 |---|---|---|
 | The browser suite | It needs Chrome and a running demo server | This report, sections 3 and 4 |
 | The demo readiness check | It needs a running demo server | This report, section 4 |
-| The Azure SQL store tests | They need a new, empty test database, named by `PRODUCT_TEST_SQLSERVER` | [The test report of 2026-11-28](test-report-2026-11-28.md), section 5: one counted run |
-| The Azure SQL measurement cases | They need a database of their own, named by `PRODUCT_MEASURE_SQLSERVER` | Not measured yet |
+| The Azure SQL store tests | They need a new, empty test database, named by `PRODUCT_TEST_SQLSERVER` | This report, section 5, on the wave 6 tree; [the test report of 2026-11-28](test-report-2026-11-28.md), section 5, on the wave 5 tree |
+| The Azure SQL measurement cases | They need a database of their own, named by `PRODUCT_MEASURE_SQLSERVER` | This report, section 5: one run, indicative numbers |
 | The read speed timings | They are opt in, with `PRODUCT_TIME_READS=1` | Nowhere yet: skipped in these runs too |
 
 The web app's lint, unit tests and builds now run in CI. CI also runs the offline part of the browser suite (the `e2e`

@@ -8,9 +8,9 @@ the product's web app (the four first page designs plus the work and record page
 stand-in for the approval runner (rules that need several answers, expiry and restarts, a rejection that sends the work
 back to its draft, and a request moved when nobody it asked can still act, never a consent or a product role request,
 included), and the directory reads over recorded responses. On Azure it runs as a demo install with fictional data, over
-Azure SQL; the store tests passed in one counted run against a new, empty Azure SQL database (2026-11-28: every
-migration from empty, 240 of 264 cases passed, none failed, 24 skipped; [sql/README.md](sql/README.md)), and no real
-install exists.
+Azure SQL; the store tests passed against new, empty Azure SQL databases (2026-11-28, the wave 5 tree: every
+migration from empty, 240 of 264 cases passed, none failed, 24 skipped; 2026-12-01, the wave 6 tree: 243 of 270
+passed, none failed, 27 skipped; [sql/README.md](sql/README.md)), and no real install exists.
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
@@ -323,7 +323,9 @@ tests, 66 are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` 
 cases only the row stores support (such as row versions, store keys and a second create of one ID), which the in-memory
 store skips; and 3 are the opt-in measurement cases, which run only when `PRODUCT_MEASURE_SQLSERVER` names a database of
 their own ([sql/README.md](sql/README.md), Measurements). With a new, empty Azure SQL database named, the 264 cases of
-the wave 5 tree gave 240 passed, none failed and 24 skipped on 2026-11-28 ([sql/README.md](sql/README.md)). The engine
+the wave 5 tree gave 240 passed, none failed and 24 skipped on 2026-11-28 ([sql/README.md](sql/README.md)), and the
+270 cases of the wave 6 tree gave 243 passed, none failed and 27 skipped on 2026-12-01, when the three measurement
+cases also ran once (sql/README.md, "Measured on 2026-12-01"). The engine
 and MCP core suites are part of the solution too; the `test` check of `tools/ci.mjs` runs them. The run of 2026-12-01
 (in WSL, so net10.0 only; the net48 targets run on Windows): 1,466 engine and MCP tests (engine 1,054, MCP 412), all
 passing. The engine command line runs the 984 fixtures and the 14 replay records, all passing.
@@ -612,10 +614,11 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
 - **The least Microsoft Graph and Power Platform API permissions** for the directory reads (document 24, spike 14).
 - **Deployment.** The azd template in `infra/` has been provisioned as a demo install with fictional data and the
   persona switch on. Still to do for a real install: a run of the `bootstrap` and `upgrade-configuration` commands
-  against a real install's database (both are built and tested on the SQLite store), a measure of the row-level
-  security cost and of the error numbers a failover returns to the transient retries (the store tests passed in one
-  counted run against a new Azure SQL database, with no failover; the measure cases are built and skip until their
-  variables are set, as [sql/README.md](sql/README.md) says under "Measurements"), and a check
+  against a real install's database (both are built and tested on the SQLite store), a retry rule for the error a
+  failover returns at the moment the connection breaks (number 0, class 20, which the transient retries leave out, so
+  one read failed through to its caller in the one measured failover; a retry is safe for a read, not for a commit
+  whose outcome is unknown), a look at the engine reads whose cost grew with the rows in a table in the same run
+  ([sql/README.md](sql/README.md), "Measured on 2026-12-01", on a database made for the run, not an install), and a check
   that the real Functions worker behaves as the tests' request delegate does. Also not built: the engine endpoints
   other than the approval outcome and the runner's routes, the separate approval writer database principal, ledger
   digest storage and the private data tier option.

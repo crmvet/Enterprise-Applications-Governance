@@ -1497,9 +1497,9 @@ under D-41, with the reason.
   for it, and the product passes null
   (`SqlServerMeasureSeamTests.NoPublicMemberOfTheStoreOrItsOptionsSetsTheConnectionSeam`). Reason: the shipped server
   must never carry a command or a setting that turns row-level security off or runs as another user.
-- **The measurement cases guard their own database.** Each skips unless `PRODUCT_MEASURE_SQLSERVER` names a
-  database; the shared setup refuses the store suite's database (`PRODUCT_TEST_SQLSERVER`) and any database that holds
-  a user table. The row-level security case turns the security policy off only on that database, turns it on again in
-  a `finally` block, and ends by asserting that it is on. No measurement has run yet; the README says "Not measured
-  yet". Reason: the policy toggle and the empty-store bootstrap must never touch a database the product or the store
-  suite uses.
+- **The measurement cases guard their own database.** Each skips unless `PRODUCT_MEASURE_SQLSERVER` names a database;
+  the shared setup refuses the store suite's database (`PRODUCT_TEST_SQLSERVER`) and any database that holds a user
+  table. The row-level security case turns the security policy off only on that database, turns it on again in a
+  `finally` block, and ends by asserting that it is on. The cases ran once, on 2026-12-01, on a database made for the
+  run and deleted after it; the README's "Measured on 2026-12-01" has the numbers. Reason: the policy toggle and the
+  empty-store bootstrap must never touch a database the product or the store suite uses.
