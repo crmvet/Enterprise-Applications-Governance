@@ -34,7 +34,13 @@ namespace Product.Azure.Host;
 // So a first run opens a claim for each new file item and a second run opens none; the vanished claim is seen again.
 // The file is optional, so a demo without one still runs the gap check (no new claim, the vanished one seen again).
 // File shape: { "items": [ { "externalId", "labelAsSeen", "componentKindKey", "sourceType", "targetAsSeen", "url",
-// "suggestedClaimantObjectId" } ], "absent": [ "<External Id>" ] }. Only https links and fictional object IDs are kept.
+// "suggestedClaimantObjectId" } ], "absent": [ "<External Id>" ], "listedOwners": { "<External Id>": "<object ID>" } }.
+// Only https links and fictional object IDs are kept.
+// The owner the demo's tenant lists (wave 7): "listedOwners" maps an External Id to the fictional object ID the item lists
+// as its owner, the inventory's properties.ownerId on a real tenant. It applies to whichever item has that External Id
+// (a registered component, a claim's item or a file item), so the gap check compares it with the register's owners of a
+// component the item matches. An item the map does not name lists no owner, and a model-driven app never lists one, as
+// the live reader has it. The listed owner is read here only; the gap check stores whether it differs, never the ID.
 // It pages by its own skip token (InventoryPageSize items a page, 25 at most, in External Id order) and names the admin role it used
 // as AdminRoleUsedMarker. Environment IDs narrow nothing here: the fictional items carry none, so a run that names them is
 // refused with a plain message instead of being read whole.
@@ -57,19 +63,32 @@ public sealed class DemoInventoryReader : IInventoryReader
     private readonly DirectoryOptions _options;
     private readonly IReadOnlyList<InventoryItem> _fileItems;
     private readonly HashSet<string> _absent;
+    private readonly Dictionary<string, string> _listedOwners;
     private readonly string? _fileProblem;
 
-    public DemoInventoryReader(IRecordReader rows, DirectoryOptions options, IReadOnlyList<InventoryItem>? fileItems = null, IEnumerable<string>? absent = null, string? fileProblem = null)
+    public DemoInventoryReader(IRecordReader rows, DirectoryOptions options, IReadOnlyList<InventoryItem>? fileItems = null, IEnumerable<string>? absent = null, string? fileProblem = null, IReadOnlyDictionary<string, string>? listedOwners = null)
     {
         _rows = rows ?? throw new ArgumentNullException(nameof(rows));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _fileItems = fileItems ?? Array.Empty<InventoryItem>();
         _absent = new HashSet<string>(absent ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        _listedOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, string> owner in listedOwners ?? new Dictionary<string, string>())
+        {
+            if (!string.IsNullOrWhiteSpace(owner.Key) && ProductDemo.IsFictionalId(owner.Value))
+            {
+                _listedOwners[owner.Key.Trim()] = owner.Value.Trim();
+            }
+        }
+
         _fileProblem = fileProblem;
     }
 
     // The items the file added (for the tests).
     public IReadOnlyList<InventoryItem> FileItems => _fileItems;
+
+    // The owners the file lists, by External Id (for the tests).
+    public IReadOnlyDictionary<string, string> ListedOwners => _listedOwners;
 
     // The reader for this host: over the product's store, with the demo inventory file when one is found. A file named in
     // Product:Directory:DemoInventoryFile that is missing or unreadable is reported on each run, never served half read.
@@ -99,8 +118,8 @@ public sealed class DemoInventoryReader : IInventoryReader
 
         try
         {
-            (List<InventoryItem> items, List<string> absent) = ReadFile(File.ReadAllText(file));
-            return new DemoInventoryReader(rows, options, items, absent);
+            (List<InventoryItem> items, List<string> absent, Dictionary<string, string> listedOwners) = ReadFile(File.ReadAllText(file));
+            return new DemoInventoryReader(rows, options, items, absent, listedOwners: listedOwners);
         }
         catch (Exception exception) when (exception is JsonException || exception is IOException || exception is InvalidOperationException || exception is UnauthorizedAccessException)
         {
@@ -108,9 +127,10 @@ public sealed class DemoInventoryReader : IInventoryReader
         }
     }
 
-    // The file's items and absent External Ids. An item without an External Id or a label is a mistake in the file and
-    // stops the read; a link that is not https and an object ID that is not fictional are left off the item.
-    public static (List<InventoryItem> Items, List<string> Absent) ReadFile(string json)
+    // The file's items, absent External Ids and listed owners. An item without an External Id or a label is a mistake in
+    // the file and stops the read, and so is a "listedOwners" that is not an object; a link that is not https and an object
+    // ID that is not fictional are left off the item, and a listed owner that is not a fictional object ID is left out.
+    public static (List<InventoryItem> Items, List<string> Absent, Dictionary<string, string> ListedOwners) ReadFile(string json)
     {
         JsonNode? root = JsonNode.Parse(json);
         if (root is not JsonObject body)
@@ -142,7 +162,24 @@ public sealed class DemoInventoryReader : IInventoryReader
         }
 
         var absent = (body["absent"] as JsonArray ?? new JsonArray()).Select(a => a is JsonValue v && v.TryGetValue(out string? s) ? s : null).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim()).ToList();
-        return (items, absent);
+
+        var listedOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        JsonNode? owners = body["listedOwners"];
+        if (owners != null && owners is not JsonObject)
+        {
+            throw new InvalidOperationException("listedOwners maps an External Id to an object ID.");
+        }
+
+        foreach (KeyValuePair<string, JsonNode?> owner in (owners as JsonObject) ?? new JsonObject())
+        {
+            string? objectId = owner.Value is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+            if (!string.IsNullOrWhiteSpace(owner.Key) && ProductDemo.IsFictionalId(objectId))
+            {
+                listedOwners[owner.Key.Trim()] = objectId!.Trim();
+            }
+        }
+
+        return (items, absent, listedOwners);
     }
 
     public DirectoryAnswer<InventoryPage> Query(BackendCaller asAdmin, string estateKey, IReadOnlyList<string>? environmentIds, string? skipToken)
@@ -205,7 +242,7 @@ public sealed class DemoInventoryReader : IInventoryReader
         {
             if (!_absent.Contains(item.ExternalId) && !byId.ContainsKey(item.ExternalId))
             {
-                byId[item.ExternalId] = item;
+                byId[item.ExternalId] = WithListedOwner(item);
             }
         }
 
@@ -239,6 +276,15 @@ public sealed class DemoInventoryReader : IInventoryReader
         }
 
         return byId.Values.OrderBy(i => i.ExternalId, StringComparer.Ordinal).ToList();
+    }
+
+    // The item with the owner the file lists for its External Id, if any (never for a model-driven app).
+    private InventoryItem WithListedOwner(InventoryItem item)
+    {
+        string? owner = _listedOwners.TryGetValue(item.ExternalId, out string? listed) ? PowerPlatformInventoryReader.ListedOwnerOf(item.ComponentKindKey, listed) : null;
+        return owner == null
+            ? item
+            : new InventoryItem(item.ExternalId, item.SourceType, item.LabelAsSeen, item.TargetAsSeen, item.ComponentKindKey, item.SuggestedClaimantObjectId, item.Url, owner);
     }
 
     private static string? Https(string? url)

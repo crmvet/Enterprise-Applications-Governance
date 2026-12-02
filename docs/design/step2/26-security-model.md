@@ -1271,7 +1271,9 @@ The security side of document 24, B24-21, and document 25, B25-23.
   random salt for its process, kept in memory only and never logged, so the hash still never shows an object ID.
 - **The local day header** (`X-Product-Local-Day`) is a caller's statement about its own calendar day. The backend uses
   it only for the date-only defaults of a write, and only within a day of the UTC day, so a caller can move such a date
-  by one day at most; no rule, gate, expiry or open-or-ended test of a data row reads it.
+  by one day at most; no rule, gate, expiry or open-or-ended test of a data row reads it. (Widened 2026-12-02, B26-25:
+  it also sets the today a write's date checks compare with and the reader's today on a read, such as the measure
+  windows, on the person entry only.)
 - **The read cache** lives for one read call and holds only rows that call was allowed to read; it is never shared
   between callers or calls, so it changes nothing about who reads what.
 
@@ -1503,3 +1505,100 @@ under D-41, with the reason.
   `finally` block, and ends by asserting that it is on. The cases ran once, on 2026-12-01, on a database made for the
   run and deleted after it; the README's "Measured on 2026-12-01" has the numbers. Reason: the policy toggle and the
   empty-store bootstrap must never touch a database the product or the store suite uses.
+
+### B26-25 Wave 7: the local day header on reads, a development clock, keys that are not valid Unicode text, the fold table, the padded key, the retry rule, an unknown commit outcome and migration 0011 (built 2026-12-02, D-41)
+
+The security side of document 25, B25-28, and document 24, B24-28. Each choice is the AI sessions' under D-41, with
+the reason. What runs only on Azure SQL (the retry rule's call sites, the key escape, migration 0011 and its reads) is
+built and tested offline, and its Azure SQL cases passed on a new, empty database on 2026-12-02. A planned failover
+with the new retry rule has not run yet.
+
+- **The local day header, widened to what is built** (amends B26-21, "The local day header"). `X-Product-Local-Day`
+  is read on the person entry only, and only within a day of the UTC day. It sets the date-only values a write stamps
+  by default, the today a write's date checks compare with, and the reader's today on a read: what is overdue, the
+  measure windows and the signal ages of `get_measures`. No engine rule, gate, expiry or data row test reads it, and an
+  AI client's call never carries it (the host drops it on `/mcp`, and a REST caller that is not the web app is the AI
+  client entry). So a person can move a date-only value, and the day their own reads count from, by one day at most.
+  Test: `HostFollowUpTests.TheMeasureWindowsEndOnThePersonsDayThroughTheApi` (also a REST client that is not the web
+  app, and `/mcp` on both transports, each with the header, read a UTC day).
+- **A development clock, kept out of every install.** The local server takes `Product:DevClock:DaysBack` (a whole
+  number from 0 to 30): the engine clock is then the system clock less that many days, so the demo kit can make a
+  store whose rows read days old (`demo local up --made-days-ago`, 1 to 3). `DevClockGuard` refuses any value that is
+  not a plain whole number in range, and refuses a value above 0 unless the environment is Development, the
+  development sign-in is on and the store is SQLite; it also runs the development identity's own guard, so the server
+  must be on a loopback address with no forwarding headers. It runs before the host is built and again at startup with
+  the final configuration (`DevClockStartupCheck`). At 0, or with no setting, the server uses the system clock itself.
+  The engine never reads the setting; only the server's registration does. Every stamp the server writes comes from
+  that clock (the REST deployment correction's last fallback for Finished On now does too). The kit refuses the option
+  for a demo install, stops the shifted server on every exit it controls (an error, a failed director, a failed age
+  check, a signal), restarts on the real clock once the make is complete, and refuses to refresh such a store, since
+  a refresh on the real clock would undo its age. Reason: waiting days is not a test, and the guard keeps the option out
+  of every install, as `DevIdentityGuard` does for the sign-in. Tests:
+  `ServerCommandTests.TheDevClockRunsOnlyInDevelopmentWithTheDevSignInOnSqlite` (Production, Demo, the sign-in off, the
+  Azure SQL store, out-of-range and malformed values, a wildcard address and forwarding headers refused; the local
+  server's own arguments accepted) and `ServerCommandTests.TheDevClockMovesEveryStampBack`.
+- **A key that is not valid Unicode text is refused, never thrown on.** The engine refuses a key with a lone surrogate
+  as invalid input, with the field named and never the key (document 25, B25-28), and the product's transports refuse
+  such a body first: -32700 on both MCP transports, `validation` on `body` on the REST routes, with words that name the
+  rule and never the body. The SDK transport's gate checks the body with the product's own reader before the SDK reads
+  it, so the SDK never answers it with an internal error. Nothing is written, and no error-level log line is made. The
+  body reader stays lenient: bytes that are not UTF-8 read as U+FFFD, so two keys from one caller that differ only in
+  such bytes are one key, which gives a replay or a conflict, never a second record; another caller's key is never
+  involved. A header key with a lone surrogate answers 400 on `Idempotency-Key`. Tests:
+  `McpEndpointTests.ALoneSurrogateInAKeyIsAParseErrorOnBothTransports`,
+  `RecordEndpointTests.AKeyWithALoneSurrogateIs400`, `WebAppApiTests.AToolBodyWithALoneSurrogateIs400`,
+  `EngineRefusalTests.ALoneSurrogateKeyRefusalMapsToValidation` (the engine on SQLite, nothing written, no audit entry).
+  The web app's own retry keys are printable ASCII of at most 64 characters (`writes.test.ts`), so it never sends a key
+  the engine refuses for its form.
+- **The reserved forms in more readings** (amends B26-24, "The reserved forms on the deployment routes"). The check
+  reads a code point outside ASCII also through a static fold table of 356 code points with 362 readings, such as a
+  letter with a stroke as its base letter, so a caller cannot take another caller's own form, or the engine's, through
+  a letter a store's collation equates and the decomposition does not. A witness test checks the check against .NET's
+  collation on ICU and NLS in CI, with 0 misses, and against three SQL Server collations read on 2026-12-02
+  (`Latin1_General_CI_AI`, `SQL_Latin1_General_CP1_CI_AI` and `Latin1_General_100_CI_AI_SC`). That read found 22
+  readings of letters the check missed, which the table took up, and 18 marks that repeat or lengthen the character
+  before them (inferred from what the marks are and from one frame), which are carried as known misses: folding them
+  as `a`, the character before them in the witness's frame, would be wrong. No shipped store compares keys ignoring case and accents (every key column is
+  `Latin1_General_BIN2`), so those misses are latent. Printable ASCII is never folded, and a collation that equated it
+  would be carried, not hidden.
+- **A trailing space no longer takes a key on Azure SQL.** SQL Server pads strings before it compares them, so `k` and
+  `k ` were one key in a unique index, and a caller could block a pipeline's guessable key by sending it first with a
+  trailing space. The Azure SQL store now escapes a unique key that ends in a space or in U+FFFF (document 25,
+  B25-28), and the length check counts the escape on every row store, so SQLite and Azure SQL refuse the same keys.
+- **A broken connection is retried only where a retry cannot write twice.** A SqlException with an error of number 0
+  and class 20 or more (the error a failover returned at the cut) is retried on a read, and on a transaction that
+  failed before it was told to commit, only after the connection opened; setting the session context counts as after
+  the open. It is never retried at the open (on Linux the client reports many refused connections that way, so a retry
+  there would spend the whole budget on a misconfigured server), never during the commit, and never after the
+  statement of a one-statement write was sent (a counter, a record number, an outbox update, a seed bundle): such a
+  write may have been applied, and a second counter increment counts twice. Before the first retry of a broken
+  connection the store clears its connection pool once per call. The transient list keeps its rules. Every call site
+  names its rule. The store's test seams (a classifier, an open, a pool clear and a hook before the commit) are one
+  internal constructor parameter that only the test projects reach; the product passes none. Tests:
+  `SqlTransientRetryTests` (offline, every call site through the seams, and real SqlExceptions made through the
+  client's internals) and `SqlRetryLiveTests` (Azure SQL only).
+- **A commit whose outcome is unknown is answered as one.** The Azure SQL store wraps any failure of the commit itself
+  in `StoreCommitOutcomeUnknownException` (the failure kept inside it) and never retries it. The REST API answers it
+  503 `upstream_unavailable`, and MCP as the same code in the envelope, with "The server lost its connection while
+  saving this change and cannot tell whether it was saved. Read the record first, or send it again only with the same
+  key." and the correlation ID; every other failure keeps its 500 with the correlation ID only. Reason: "call again"
+  could write a saved change twice for a client that sends no key. Tests:
+  `SqlTransientRetryTests.AFailureInTheCommitReachesTheCallerAsAnUnknownOutcome`,
+  `FailureAnswerTests.AnUnknownCommitOutcomeIs503WithTheReadFirstWords`,
+  `FailureCallbackTests.AnUnknownCommitOutcomeIsAnEnvelopeNotAnInternalError`. Carried: a machine signal for this case
+  beside the fixed code.
+- **Migration 0011 keeps 0008's security.** It adds nullable text columns and plain nonclustered indexes for the
+  engine's filtered reads (21 columns on 14 tables), drops the one security policy before the first change and creates
+  it again with 0008's predicates after the last, and applies 0008's DENY block on the history tables and the ledger
+  views again. It adds no column to an append-only ledger table or to a table the configuration writer's block predicate
+  guards, and runs in one transaction (any failure rolls it back, the schema version record included). The fill that
+  sets the new columns from each row's JSON never touches the JSON, the row version or Modified On. Reason: an ALTER on
+  a protected table must not leave a history table or a predicate open. Carried: a marker that tells a reader the fill
+  has run since the code deploy, for the window in which an older build may still write (`sql/README.md`, "The order of
+  an upgrade"). Test: `SqlScriptTests.ThePromotedIndexesScriptAddsNullableColumnsAndKeepsTheSecurityOf0008`.
+- **The gap check stores no Microsoft owner.** OP-13's wire reader takes the listed owner as the one inventory field
+  beyond what a claim stores, and only as a GUID; the plan and every row and answer hold only whether it differs and
+  when it compared. The demo inventory's listed owners are fictional object IDs only; any other value is left out.
+  Tests: `OperationPart3Tests.TheOwnerComparisonMatchesASeparateComputationAndNeverCopiesTheOwner`,
+  `GapCheckOwnerTests.AListedOwnerOutsideTheRegisterDiffersAndNoRowHoldsIt`,
+  `DemoInventoryTests.TheFileKeepsOnlyHttpsLinksAndFictionalObjectIds`.

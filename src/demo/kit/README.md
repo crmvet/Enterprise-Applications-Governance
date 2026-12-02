@@ -25,7 +25,7 @@ has an "In the demo" section with the scenarios its persona plays.
 | Command | What it does |
 |---|---|
 | `demo local up` | Builds the Release server and the web app if they are missing or stale, creates a fresh SQLite store, seeds the demo estate, starts the server on loopback, runs the demo director, and prints the URL and the personas |
-| `demo local reset` | Puts back the store `local up` saved right after the director (`<folder>/data/demo.after-director.db`) and restarts the server on it: a fresh demo in seconds |
+| `demo local reset` | Puts back the store `local up` saved right after the director (`<folder>/data/demo.after-director.db`) and restarts the server on it: a fresh demo in seconds. A store made days ago is put back as made |
 | `demo local down` | Stops the server `local up` started, by the PID it recorded |
 | `demo local status` | Says whether that server runs and is ready |
 | `demo local age-request --decision <number>` | Rehearsal and test aid, local run only: one pending request of that decision now expires within 48 hours, so "Ask again" shows for it |
@@ -75,7 +75,42 @@ What it does, in order:
 
 Options: `--port <n>` (default 5080), `--folder <dir>` (the work folder), `--timeout <s>` (the director's wait for
 one answer, default 180), `--ready-timeout <s>` (default 180), `--rebuild`, `--no-build`, `--no-web-build`,
-`--no-director`, `--keep-store`, `--demo-day <date>`, `--fixed-dates`.
+`--no-director`, `--keep-store`, `--demo-day <date>`, `--fixed-dates`, `--made-days-ago <n>`.
+
+### A store made days ago
+
+```
+MSYS_NO_PATHCONV=1 node src/demo/kit/demo.mjs local up --made-days-ago 3 --port 5084 --folder /root/eag-aged
+node src/demo/kit/demo.mjs check --base http://127.0.0.1:5084
+```
+
+`--made-days-ago <n>` (1 to 3) makes a store whose seeded estate, director rows and engine stamps all read n days
+old, as if it was made n days ago and kept. With `--demo-day` alone only the estate reads older: the director's rows
+and the server's stamps come from the real clock, so they read as made today. Waiting days is not a test, so the kit
+moves the clock instead:
+
+1. The estate moves to the day n days before today, as `--demo-day <that day>` moves it, and the seed takes that day
+   as its validation day (`--validated-on`).
+2. The server starts with its development clock n days back (`--Product:DevClock:DaysBack=<n>`): the engine's clock
+   is the system clock less n whole days. The server refuses the setting unless the environment is Development, the
+   development sign-in is on and the store is SQLite, so it never reaches an install.
+3. The director runs with `--days-back <n>`: its own dates and its local day header go back the same days.
+4. The kit checks the age itself: the estate's anchor and the director's own draft ("Depot first-aid kit checks", the
+   draft S-20.1 reads) must both read n days old in this machine's days, or the command fails.
+5. The server stops, the kit saves the after-director copy, and the server starts again on the real clock. The store
+   keeps reading n days old, and `demo check` shows the Estate day warning ("n days before today").
+
+The top is 3: at 4 days the director's five-day approval requests have under a day left, and S-04.2 would read
+"Expires in N hours", a state no other run shows. It takes no `--demo-day`, `--fixed-dates`, `--keep-store` or
+`--no-director`, and `demo sandbox rebuild` refuses it: a demo install's server keeps the real clock. Use its own
+`--folder` and `--port`, so a fresh store and an aged one can run side by side (`local up` wipes its folder's store).
+
+The kit stops the server on the shifted clock on every exit path it controls: a failed start, a director failure, a
+failed age check, an error, and Ctrl+C or a stop signal (SIGINT, SIGTERM, SIGHUP), which also stop the director.
+`state.json` records `madeDaysAgo`, `madeOn` and `makeComplete` through every restart and `local reset`;
+`makeComplete` turns true only once the copy is saved. `local reset` puts back the aged copy and refuses a make that
+did not finish (a partly directed store with no copy). `demo refresh` refuses both, on the same port: it would ask
+again and rerun the director on the real clock and un-age the store. Run the make again instead.
 
 ### From Windows: it drives WSL
 
@@ -188,6 +223,11 @@ not longer expiries:
 Refresh moves no dates. The estate keeps the dates of the day its store was made for, so a store made days before
 the demo reads that many days older; make it again with `--demo-day` (`demo local up` or `demo sandbox rebuild`) when
 the dates must read as on the demo day.
+
+On a local run, refresh first reads the work folder's `state.json` (`--folder`, as `local up` took it, or the kit's
+default folder). When it names the same port and a store made with `--made-days-ago`, or a make that did not finish,
+refresh stops before it writes anything: its renewals and the director would write rows on the real clock beside rows
+made days ago. `--dry-run` still runs, since it writes nothing.
 
 `--dry-run` sends each "Ask again" with `validateOnly` and skips the director: nothing is written. `--json` prints the
 result as JSON. Exit 1 when a request could not be asked again, the director failed, or the demo is still not fresh.
@@ -302,7 +342,7 @@ The rebuild of a demo install on Azure, from `src/adapters/azure` (the azd proje
 | `files` | Writes the role binding patch and the rows the seed writes into `--folder` (default `src/adapters/azure/.azure/demo-kit`, which git ignores): the demo's own files, plus `--extra-binding` (a file with `bindingOperations`, such as the install's own admin groups) and `--extra-rows` (a file with `rows`, which may not reuse a demo row's ID). The demo's own files get the estate's dates moved to the demo day, as `local up` does (`--demo-day <date>`, default today; `--fixed-dates` keeps them as written); the extras keep theirs. It says how many bindings are the install's own |
 | `reset` | `az sql db delete`: the database, so the provision creates it empty |
 | `provision` | `azd env set PRODUCT_DEMO_PERSONAS true`; `azd provision --no-prompt --no-state` (after a reset the templates are unchanged, and a plain provision would skip the deployment that creates the database). `--client-ip <address>` sets `SQL_CLIENT_IP_ADDRESS` first |
-| `deploy` | Builds the web app with the project's hook script (`sh ./infra/hooks/build-web-app.sh` on Linux and macOS, `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1` on Windows), because azd runs the project's prepackage hook around `azd package`, the command it is named for, and a bare `azd deploy` did not run it in wave 5; then `azd deploy --no-prompt`. On Linux and macOS both run with umask 022, because the Functions package keeps file modes. Then `/health/ready`, `/app/config.json` (demo true, every persona offered) and `/app/`, whose entry script must be the one in this tree's `ui/harness/dist/app/index.html`; it asks again every 20 seconds for up to 5 minutes, because Flex Consumption may serve an old instance for minutes, and then fails with "The install serves another build of the web app" |
+| `deploy` | Builds the web app with the project's hook script (`sh ./infra/hooks/build-web-app.sh` on Linux and macOS, `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1` on Windows), because azd runs the project's prepackage hook around `azd package`, the command it is named for, and a bare `azd deploy` did not run it in wave 5; then `azd deploy --no-prompt`, which runs the template's post-deploy hook: the migrations once more, so a deploy over an existing database migrates it and fills the promoted columns of rows an older build wrote during the deploy. On Linux and macOS both run with umask 022, because the Functions package keeps file modes. Then `/health/ready`, `/app/config.json` (demo true, every persona offered) and `/app/`, whose entry script must be the one in this tree's `ui/harness/dist/app/index.html`; it asks again every 20 seconds for up to 5 minutes, because Flex Consumption may serve an old instance for minutes, and then fails with "The install serves another build of the web app" |
 | `seed` | Builds the Release server and seeds the demo estate in the Demo environment over the install's database, signed in as the person signed in to the Azure CLI |
 | `director` | Starts a local server on loopback (`--local-port`, default 5099) over the install's database, in Development with the development identity, the demo flag and the directory mode Demo, and this tree's web app as its web root (`--Product:WebApp:RootPath=../../ui/harness/dist/app`, which the server reads from `src/adapters/azure`, the folder it starts in), and runs the director through it in dev mode (`--timeout`, default 240). The development personas carry the same fictional object IDs and groups as the demo personas, and no person's token is handled. Claude Code's seeded work is done too, as `priya` over the local MCP endpoint. The rows say "Web app" ("Claude Code" for Claude Code's); only a live persona switch on the install stamps "Web app, demo operator" |
 | `check` | The install's health, config.json and web app (`/app/`, as the deploy step reads them), then `demo check` through the same local server, which stops after the last step that uses it. With `--extra-binding`, the check gets the same file (printed as `<extra-binding-file>`), so it names the install's own groups and leaves them out of its counts |
@@ -346,6 +386,11 @@ install's azd environment is: on Windows with Smart App Control, a clone of the 
 server answers in well under a second; the default leaves room for a slow connection between a server and a demo
 install's database. The sandbox rebuild passes 240.
 
+`seed/demo-director.mjs --days-back <n>` (0 to 30, default 0; dev mode only) moves the director's own "now" back n
+whole days: the days its windows, leaves and deployments count from, and the local day it sends as
+`X-Product-Local-Day`. `local up --made-days-ago <n>` passes it, beside a server whose development clock runs the same
+days back.
+
 ## Tests
 
 `test/kit.test.mjs` tests the kit offline, against a small fake server on 127.0.0.1: the command line, the copy rules
@@ -363,7 +408,19 @@ seed's line, every value as `$NAME`, the names Bicep derives as `<resource>`, an
 and a run of the provision and seed steps with a fake runner that prints no value and keeps the raw output in its
 logs), and the web app it deploys (the build before `azd deploy`, the local server's web root, the entry script
 compared, a deploy step with a fake runner and a fake server that fails on another build after its retries and passes
-on this one, umask 022 on Linux and macOS, and `webAppIsStale` on a temporary harness folder). From `src/`:
+on this one, umask 022 on Linux and macOS, and `webAppIsStale` on a temporary harness folder). Since wave 7 they test
+a store made days ago: `--made-days-ago` and its refusals (0, 4, a demo install, and the options it cannot go with),
+the made day, the seed's validation day and the server's clock argument on the first start only, the director's
+`--days-back` (its local day header against a fake server, and its refusals), the age check on a store whose estate
+or director draft is not n days old, the make's order with a fake server and director (and the stopped server, the
+missing copy and the incomplete `state.json` after a director failure, a failed age check or an error), and `reset`
+and `refresh` on an aged store and an incomplete make. They also model the measure windows as the server counts them:
+the windows end on the reader's own day, and a row whose UTC day is after it, up to the UTC day of now, counts in the
+newest window. The model meets the server's own rule in a test, and the seeded measure history holds on each demo day
+and on a store made 3 days ago. They also test the owners the demo's inventory file lists for the gap check: Send
+inspection reminders lists a person who is none of Inspection Scheduler's owners, Desk Booking calendar connector
+lists Desk Booking's business owner, and no step or director owner change names that person there or touches Desk
+Booking, so the comparison gives the same two answers in every run. From `src/`:
 
 ```
 node --test demo/kit/test/kit.test.mjs
@@ -480,3 +537,19 @@ Recorded in wave 6 (2026-11-30):
 - **"Estate day" in `demo check` is a warning, never a failure, and names `demo local up`, not `--rebuild`.** Why: an
   older store still demos, only the counts in the script differ; `local up` always makes a fresh store, and
   `--rebuild` only rebuilds the server and the web app.
+
+Recorded in wave 7 (2026-12-02):
+
+- **A store made days ago moves the server's clock, not the rows after the fact.** Why: the director's rows and the
+  engine's stamps are written by the engine, and editing them in the store would skip the engine's own rules; a
+  development clock that the server refuses outside a local Development run on SQLite keeps the option out of every
+  install.
+- **The kit checks the age itself, from the anchor and the director's own draft.** Why: S-20.1 accepts the draft's age
+  from its own stamp at any age, so without the check a store that read 0 days old would still pass the run, and the
+  demo's "Last saved 3 days ago" would rest on a number nobody asserts.
+- **The draft's stamp is the witness of the director's rows.** Why: it is the stamp the intake list counts "Last
+  saved" from, a configuration draft carries no engine stamp, and the director saves it and never submits it.
+- **The made fields live in `state.json`, and `refresh` and `reset` read them.** Why: a refresh on the real clock or a
+  reset of a half made store leaves a store that is neither fresh nor aged, which a later run would misread.
+- **`refresh` finds the folder by `--folder` or the default, and matches it by port.** Why: refresh talks to a URL,
+  not a folder; the port is what ties the two, and an aged store always runs on its own port.

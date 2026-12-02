@@ -257,7 +257,9 @@ internal sealed class ProductTestHost : IAsyncDisposable
             builder.ConfigureLogging(logging => logging.AddProvider(_host.Logs));
             builder.ConfigureTestServices(services =>
             {
-                services.Replace(ServiceDescriptor.Singleton<IEngineClock>(_host.Clock));
+                // The manual clock stands in for the system clock under the server's own registration, so a run that
+                // names Product:DevClock:DaysBack reads the manual clock set back, as the server reads the system clock.
+                services.Replace(ServiceDescriptor.Singleton<IEngineClock>(sp => Product.Azure.Server.DevClock.Over(_host.Clock, sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>(), sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>())));
                 services.Replace(ServiceDescriptor.Singleton<IRequestCorrelation>(RequestCorrelation.Sequential()));
                 if (settings.Inventory)
                 {

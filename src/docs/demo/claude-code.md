@@ -113,6 +113,19 @@ at tier 1 or 2, in a window of two hours or less. Check it first and do not save
 
 An AI client goes as far as a configuration draft, never a version in force.
 
+### S-13.4 Measures for an AI client (optional)
+
+**Connect as** Mateo Brandt, PMO: `mateo` on a local run and on a demo install. Any persona with a product role reads
+the measures.
+
+**Type:** `Read the governance measures with 30-day windows. On which day does the newest window end?`
+
+**Expect:** `get_measures` with `windowDays` 30, a summary that begins "9 measures over 6 windows of 30 days, the
+newest ending <the UTC day>, a UTC day;" and goes on with the slide-back signals that fire now and how to read the
+measures, with `dayBasis` `utc` and `asOf` the UTC day. An AI client sends no calendar day, so the windows end on the
+UTC day, and the answer says so. The web app sends the person's own day, so in a US evening, once the UTC day has
+turned, the page still says today (S-13.4), where Claude Code's answer names the next day as a UTC day.
+
 ### S-21 What an AI client may do, and what it may not
 
 | Step | Type | Expect |
@@ -138,6 +151,30 @@ locations and mappings). On stage, ask in Claude Code as Priya, then as Owen:
 | S-23.1 | As Owen: `Draft the SharePoint locations "Depot key cabinet" and "Depot canteen menu", and map their data.` | `save_data_location` and `save_data_mapping`: drafts for Owen to confirm |
 
 Priya and Owen take them forward in the web app (S-23.2 to S-23.7): an AI client never submits, confirms or answers.
+
+### A key that is not valid Unicode text (optional)
+
+Claude Code normally writes valid Unicode text, so a tool call it makes rarely holds half of a UTF-16 pair. To show
+the refusal on a local run, ask it to send the raw request (Git Bash, WSL or another POSIX shell; use the port of
+`demo local up`):
+
+**Type:** `Run this command and show me the product's answer as it comes back:`
+
+```
+curl -s -w "\nHTTP %{http_code}\n" -X POST http://127.0.0.1:5080/mcp -H "Content-Type: application/json" -H "Accept: application/json, text/event-stream" -H "X-Product-Dev-Identity: priya" --data-raw '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_intake_draft","arguments":{"title":"Key test","need":"A key with half a pair.","clientRequestId":"run-\ud800"}}}'
+```
+
+**Expect:**
+
+```
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"The body is not JSON text this server reads: send one JSON-RPC message as UTF-8 JSON, with every string valid Unicode text."}}
+HTTP 400
+```
+
+`\ud800` is the JSON escape of a lone surrogate. The product refuses the body before any tool runs: nothing is saved,
+and the answer never repeats the key. A caller inside the product that passes such a key to the engine is refused as
+invalid input with the field named: "The clientRequestId holds a lone surrogate (half of a UTF-16 pair), which is not
+valid Unicode text. Use another key." A whole pair, such as an emoji, is a key like any other.
 
 ## The refusals, in one table
 

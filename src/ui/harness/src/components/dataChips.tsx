@@ -90,6 +90,6 @@ export function ClassificationBadge({ classification, domainKey, className }: {
 }
 
 // A domain by its path ("People / Payroll"), linked to its record page.
-export function DomainLink({ domain, className }: { domain: DataDomainRef; className?: string }) {
-  return <TextLink href={domainHref(domain.key)} className={className}>{domain.path || domain.label}</TextLink>;
+export function DomainLink({ domain, className, small }: { domain: DataDomainRef; className?: string; small?: boolean }) {
+  return <TextLink small={small} href={domainHref(domain.key)} className={className}>{domain.path || domain.label}</TextLink>;
 }

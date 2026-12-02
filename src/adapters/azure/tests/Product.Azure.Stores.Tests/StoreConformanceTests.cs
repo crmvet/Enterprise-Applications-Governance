@@ -400,6 +400,79 @@ public abstract class StoreConformanceTests
         third.Commit();
     }
 
+    // The reserved key check (document 25, B25-27) is safe only while a store compares keys by code point: two keys the
+    // check treats as distinct must never collide on a shipped store. Keys that differ only in case, in a mark (composed
+    // or combining), or by a trailing space are each kept, each found by a read, and each still taken once written.
+    // SQL Server pads the shorter of two strings with spaces before it compares, so the Azure SQL store escapes a unique
+    // key that ends in a space or in U+FFFF (PromotedColumn.StoredText); the keys that end in U+FFFF pin that the escape
+    // is one to one.
+    [Theory]
+    [InlineData("audit-entry", "requestKey")]
+    [InlineData("deployment-record", "idempotencyKey")]
+    public void UniqueKeysThatDifferOnlyInCaseAMarkOrATrailingSpaceNeverCollide(string entity, string column)
+    {
+        using IStoreUnderTest store = Stores.Create(Kind);
+        using IDisposable caller = TestCaller.Enter();
+        string stem = "fixture-" + Marker() + "-";
+        string[] values =
+        {
+            stem + "k", stem + "K", stem + "k ", stem + "k  ", stem + "K ",
+            stem + "e", stem + "E", stem + "é", stem + "é",
+            stem + "k￿", stem + "k ￿", stem + "k￿￿",
+        };
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        Commit(store, tx =>
+        {
+            foreach (string value in values)
+            {
+                ids[value] = Id();
+                tx.Create(entity, ids[value], null, KeyColumns(column, value));
+            }
+        });
+
+        foreach (string value in values)
+        {
+            Assert.Equal(value, store.Records.Get(entity, ids[value])!.Text(column));
+            Assert.Equal(new[] { ids[value] }, Ids(store.Records.Query(RowQuery.For(entity).Where(column, value))));
+        }
+
+        Assert.Empty(store.Records.Query(RowQuery.For(entity).Where(column, stem + "k   ")));
+        foreach (string value in values)
+        {
+            using IStoreTransaction again = store.Records.Begin();
+            again.Create(entity, Id(), null, KeyColumns(column, value));
+            Assert.Throws<StoreConflictException>(() => again.Commit());
+        }
+    }
+
+    // A unique key's escape counts toward its index's length on every row store alike, so the Azure SQL store never
+    // writes a value its column cannot hold: 400 characters that end in a space are refused, as 401 are, and 399 that
+    // end in a space are kept and found.
+    [Fact]
+    public void RowStoresCountAUniqueKeysEscapeInItsLength()
+    {
+        using IStoreUnderTest store = Stores.Create(Kind);
+        Assert.SkipUnless(store.IsRowStore, "The in-memory store takes a key of any length.");
+        using IDisposable caller = TestCaller.Enter();
+        string stem = Marker();
+        string fits = stem + new string('r', 398 - stem.Length) + " ";
+        string full = stem + new string('r', 400 - stem.Length);
+        string tooLong = stem + new string('r', 399 - stem.Length) + " ";
+        string fitsId = Id();
+        string fullId = Id();
+        Commit(store, tx =>
+        {
+            tx.Create("audit-entry", fitsId, null, KeyColumns("requestKey", fits));
+            tx.Create("audit-entry", fullId, null, KeyColumns("requestKey", full));
+        });
+        Assert.Equal(new[] { fitsId }, Ids(store.Records.Query(RowQuery.For("audit-entry").Where("requestKey", fits))));
+        Assert.Equal(new[] { fullId }, Ids(store.Records.Query(RowQuery.For("audit-entry").Where("requestKey", full))));
+
+        using IStoreTransaction tx = store.Records.Begin();
+        tx.Create("audit-entry", Id(), null, KeyColumns("requestKey", tooLong));
+        Assert.Contains("ends in a space", Assert.Throws<InvalidOperationException>(() => tx.Commit()).Message);
+    }
+
     // ---- Keys and the version probe ----
 
     // A key path matches only itself: Azure SQL ignores trailing spaces when it compares strings, so the store compares
@@ -1141,6 +1214,12 @@ public abstract class StoreConformanceTests
     protected static JsonTreeNode J(string json)
     {
         return CanonicalJson.Parse(json);
+    }
+
+    // A row's columns with one text column, the value as it is (no JSON escaping to get wrong).
+    private static JsonTreeNode KeyColumns(string column, string value)
+    {
+        return JsonTreeNode.CreateObject(new Dictionary<string, JsonTreeNode>(StringComparer.Ordinal) { { column, JsonTreeNode.FromString(value) } });
     }
 
     protected static string Id()

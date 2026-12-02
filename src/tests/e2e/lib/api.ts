@@ -49,9 +49,16 @@ export function logCall(persona: string) {
 // One tool call on the REST API as a persona: the HTTP status and the envelope. Each call carries the run's own
 // calendar day (X-Product-Local-Day, B24-21), as the web app and the demo director send it, so a check through the API
 // and the page agree on "today" at any hour (fix round 3 of wave 5: in the evening, west of UTC, the UTC day is
-// already tomorrow).
-export async function apiCall(persona: Persona, tool: string, input: object = {}): Promise<{ status: number; body: Envelope | null }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Product-Local-Day': day(0) };
+// already tomorrow). A check of the day itself picks it (S-13.4): localDay as a YYYY-MM-DD string sends that day, null
+// sends no day, and leaving it out sends the run's own day.
+export interface CallOptions {
+  localDay?: string | null;
+}
+
+export async function apiCall(persona: Persona, tool: string, input: object = {}, o: CallOptions = {}): Promise<{ status: number; body: Envelope | null }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const localDay = o.localDay === undefined ? day(0) : o.localDay;
+  if (localDay !== null) headers['X-Product-Local-Day'] = localDay;
   if (env.mode === 'dev') headers['X-Product-Dev-Identity'] = `demo-${persona}`;
   else {
     headers.Authorization = `Bearer ${env.token}`;
@@ -70,8 +77,8 @@ export async function apiCall(persona: Persona, tool: string, input: object = {}
 }
 
 // The data of a tool's answer, or a ToolRefused.
-export async function apiData<T = any>(persona: Persona, tool: string, input: object = {}): Promise<T> {
-  const r = await apiCall(persona, tool, input);
+export async function apiData<T = any>(persona: Persona, tool: string, input: object = {}, o: CallOptions = {}): Promise<T> {
+  const r = await apiCall(persona, tool, input, o);
   if (!r.body?.ok) throw new ToolRefused(tool, r.status, r.body?.error);
   return r.body.data as T;
 }

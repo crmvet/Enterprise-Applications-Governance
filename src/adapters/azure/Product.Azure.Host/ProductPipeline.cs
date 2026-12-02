@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Product.Azure.Stores;
 using Product.Mcp.Core.Contracts;
 using Product.Mcp.Core.Envelope;
+using Product.Mcp.Core.Protocol;
 
 namespace Product.Azure.Host;
 
@@ -219,6 +220,16 @@ public static class ProductPipeline
 
             context.Response.Clear();
             context.Response.Headers[ProductRequest.CorrelationHeader] = correlationId;
+
+            // A write whose commit the store could not confirm is 503 with words that say so: read the record first,
+            // or send the change again only with the same key (UnknownCommitOutcome). Every other failure stays 500.
+            if (UnknownCommitOutcome.IsIn(exception))
+            {
+                var unknown = new McpError(McpErrorCodes.UpstreamUnavailable, UnknownCommitOutcome.Message(correlationId));
+                await HttpJson.Write(context, StatusCodes.Status503ServiceUnavailable, Envelope.Failure(unknown, correlationId)).ConfigureAwait(false);
+                return;
+            }
+
             var error = new McpError(McpErrorCodes.UpstreamUnavailable, "The server failed on this request. Try again later; if it keeps failing, give an administrator the correlation ID " + correlationId + ".");
             await HttpJson.Write(context, StatusCodes.Status500InternalServerError, Envelope.Failure(error, correlationId)).ConfigureAwait(false);
         }

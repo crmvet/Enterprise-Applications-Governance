@@ -114,7 +114,8 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
   step('S-07.7 An AI draft waits to be confirmed', async ({ demo }) => {
     await demo.open('data/uses', 'priya');
     if (!demo.seeded("Mileage Claims' draft use from Claude Code")) return;
-    await demo.see(/Mileage Claims.{0,300}DU-0031, a draft/, { what: 'Mileage Claims has the draft use DU-0031' });
+    // The record number is a 24 px link box (inline-flex, WCAG 2.5.8), so the page's text puts a space before ", a draft".
+    await demo.see(/Mileage Claims.{0,300}DU-0031 ?, a draft/, { what: 'Mileage Claims has the draft use DU-0031' });
     await demo.see(/DU-0031.{0,300}Drafted by Claude Code for Priya Castell/, { what: 'drafted by Claude Code for Priya Castell' });
     await demo.see(/DU-0031.{0,400}People \/ Payroll \/ Paychecks/, { what: 'it touches People / Payroll / Paychecks' });
     await demo.see('Decision needed');

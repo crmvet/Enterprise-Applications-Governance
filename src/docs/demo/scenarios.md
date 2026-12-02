@@ -22,7 +22,11 @@ and ID here is fictional, except the two Microsoft portal hosts that the Defende
   words.
 - **Numbers** are those of a fresh store after the demo director, in the order of the 15-minute run. A count that a
   step before it changes says so. Dates move with the day the director ran, so the scripts name them relative to that
-  day ("in about three weeks"), except dates the estate holds as facts.
+  day ("in about three weeks"), except dates the estate holds as facts. The web app sends the presenter's own
+  calendar day with each call. The dates it formats itself, what is overdue, and the measure windows and signal ages
+  read on that day, and a write stamps it as its date-only default; other reads keep the server's UTC day. So in a US
+  evening, once the UTC day has turned, the Measures page still says today's date and its windows end on it
+  (S-13.4).
 - **Reset.** "Nothing" means the step only reads. "A fresh store" means the step writes, and the way back is a fresh
   local store (`demo local reset`, or `demo local up` again) or the sandbox rebuild of a demo install
   ([preparing.md](preparing.md)).
@@ -379,8 +383,10 @@ Recorded on 2026-11-25, when the scenarios were walked step by step on a fresh l
   into a new subdomain needs a configuration change first, which S-23.20 shows as an import draft.
 - **The gap check run reads the demo's fictional inventory.** On a demo install and a local run the product reads its
   own register, the claims' items and `src/adapters/azure/seed/demo-inventory.json` (one new item, two absent), in
-  pages of 25 on every install, so S-22.15 shows a new claim, two vanished items and "Continue the run". The owner check
-  of S-22.18 reads the demo's fictional directory the same way: the account states and leave dates the estate records.
+  pages of 25 on every install, so S-22.15 shows a new claim, two vanished items and "Continue the run". The file also
+  lists an owner for two flows (`listedOwners`), so the run compares owners: Inspection Scheduler's listed owner holds
+  no owner role there and differs, and Desk Booking's is its business owner and agrees. The owner check of S-22.18
+  reads the demo's fictional directory the same way: the account states and leave dates the estate records.
 - **The review the rules opened is there before the demo.** The configured review trigger opens a review only when a
   tier decision, or an intake that registers an application, is accepted, and no step before S-06 accepts one. So the
   demo director takes one tier decision to its acceptance: Contract Clause Finder, raised to tier 3 by its builder, the

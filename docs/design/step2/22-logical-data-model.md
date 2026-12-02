@@ -2082,3 +2082,28 @@ no column, and no store needs a migration: the schema version stays 10.
 - **O07 Intake Request's Status Meaning** (fix round 1 of wave 6): "An AI-drafted request stays draft until it is
   submitted", where it said "until a person submits it". Reason: under the default Tool Policy an AI client may also
   submit for its person.
+
+### B22-19 Wave 7: Owner Differs gets its writer, and the Azure SQL store indexes its reads (built 2026-12-02, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The model gains no column and no description changes. The
+engine's side is document 25, B25-28; the security side, document 26, B26-25.
+
+- **O03 Owner Differs and Owner Checked On have a writer.** The gap check sets both on a matched component whose item
+  lists an owner, from OP-13's comparison with the application's current owner assignments, as section 9 and "Owner
+  difference without a copy" describe. Microsoft's owner is still not stored. Before, only the demo seed set them.
+- **The Azure SQL store indexes the engine's filtered reads** (a physical change; the logical model does not change).
+  Migration `0011-promoted-indexes.sql` adds 21 nullable text columns, each with a plain nonclustered index, on 14
+  tables (O03, O06, O07, O08, O09, O10, O12, O13, O15, O19, O21, O25, O26, O27), for the reference and key columns the
+  engine reads by; the store writes them in the same statement as the row's JSON, and the migration runner fills them
+  from the JSON on every run once the schema is at version 11. No column goes on an append-only ledger table or on a
+  table the configuration writer's block predicate guards, so the Deployment Record's change request and the Evidence
+  Link's subject change request are read by their JSON on Azure SQL. A read uses the column when every value fits it,
+  else the JSON as before. The host requires schema version 11. SQLite gains one expression index per indexed column,
+  made on every open, and keeps its schema version 5. Reason: a filtered read scanned every row of its entity, so its
+  cost grew with the table; nullable columns are the one schema change temporal and ledger tables take. The list is
+  `EntityCatalog.IndexedReadList` and `src/adapters/azure/sql/README.md`, "Reads that grow with the rows". Built and
+  tested offline (`ReadGrowthTests`, `SqlScriptTests`); 0011, its fill and the reads by these columns passed on a new,
+  empty Azure SQL database on 2026-12-02 (`PromotedColumnTests`, `MigrationTransactionLiveTests`).
+- **Unique keys on Azure SQL.** The stored form of a unique text key that ends in a space or in U+FFFF gains one
+  U+FFFF in its promoted column (document 25, B25-28). The logical key, the row's JSON and every other binding keep the
+  key as sent.

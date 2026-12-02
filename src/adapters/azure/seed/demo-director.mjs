@@ -95,6 +95,10 @@
 //                         owner of Customers (default nadia, Claude Code acting for Nadia Ferreira)
 //   --timeout <seconds>   how long to wait for one answer (default 180). A local server answers in well under a second;
 //                         the default leaves room for a slow connection between a server and a demo install's database
+//   --days-back <n>       dev mode only: the director's own "now" is n whole days before the real clock (0 to 30,
+//                         default 0), so its dates and its local day header agree with a local server whose
+//                         development clock runs n days back (Product:DevClock:DaysBack). "demo local up
+//                         --made-days-ago n" passes it, to make a store whose director rows read n days old
 //   --check               write nothing: check the personas and print the pending work of each
 //   --json                print the summary as JSON
 // Exit code: 0 when every step is done (now or by an earlier run), 1 when a step failed, 2 for bad usage or a server
@@ -104,6 +108,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { shiftedNow } from './estate-dates.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -114,7 +119,7 @@ const opt = (name, fallback) => {
 };
 function usage(message) {
   console.error('demo-director: ' + message);
-  console.error('Usage: node seed/demo-director.mjs [--base <url>] [--mode dev|demo] [--token-env <name>] [--personas <file>] [--dev-prefix <text>] [--ai-persona <name>] [--ai-owner-persona <name>] [--timeout <seconds>] [--check] [--json]');
+  console.error('Usage: node seed/demo-director.mjs [--base <url>] [--mode dev|demo] [--token-env <name>] [--personas <file>] [--dev-prefix <text>] [--ai-persona <name>] [--ai-owner-persona <name>] [--timeout <seconds>] [--days-back <n>] [--check] [--json]');
   process.exit(2);
 }
 
@@ -131,6 +136,12 @@ if (mode === 'dev' && (!loopback || base.protocol !== 'http:')) {
   usage('--mode dev works only against a local server on http://127.0.0.1, http://localhost or http://[::1]: the development identity takes loopback requests only.');
 }
 if (mode === 'demo' && base.protocol !== 'https:' && !loopback) usage('A demo install is reached over https.');
+// The director's clock shift (wave 7): its own "now" moves back by whole days, as the local server's development clock
+// does. A demo install's server keeps the real clock, so the shift is for dev mode only.
+const daysBack = Number(opt('--days-back', '0'));
+if (!/^\d+$/.test(opt('--days-back', '0')) || daysBack > 30) usage('--days-back takes a whole number of days from 0 to 30.');
+if (daysBack > 0 && mode !== 'dev') usage('--days-back works only in dev mode, against a local server whose development clock runs the same days back; a demo install keeps the real clock.');
+const now = () => shiftedNow(daysBack);
 const tokenVariable = opt('--token-env', 'PRODUCT_DEMO_TOKEN');
 const token = mode === 'demo' ? (process.env[tokenVariable] ?? '').trim() : '';
 if (mode === 'demo' && !token) {
@@ -202,9 +213,9 @@ async function send(path, init) {
 
 // The operator's own calendar day, as the web app sends it with every call (X-Product-Local-Day, B24-21): a review the
 // director completes this evening in New York is done today, not tomorrow (wave 4b QA walk).
-function localDay(now = new Date()) {
+function localDay(when = now()) {
   const two = n => String(n).padStart(2, '0');
-  return now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate());
+  return when.getFullYear() + '-' + two(when.getMonth() + 1) + '-' + two(when.getDate());
 }
 
 function personHeaders(p) {
@@ -258,14 +269,16 @@ async function all(p, name, input = {}, limit = 2000) {
 const requestId = key => 'demo-director-1:' + key;
 
 // ---------------------------------------------------------------------------------------------------------------
-// Dates: counted from the day the director runs (UTC), so windows and leaves are always ahead.
+// Dates: counted from the day the director runs (UTC), so windows and leaves are always ahead. With --days-back, from
+// that many days before it, as the local server's development clock counts.
 // ---------------------------------------------------------------------------------------------------------------
 
-const today = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate()));
+const started = now();
+const today = new Date(Date.UTC(started.getUTCFullYear(), started.getUTCMonth(), started.getUTCDate()));
 const day = offset => new Date(today.getTime() + offset * 86400000).toISOString().slice(0, 10);
 const at = (offset, hour, minute = 0) => day(offset) + 'T' + String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0') + ':00Z';
 // A moment some hours before now, to the minute: a deployment that finished a little while ago.
-const ago = (hours, minutes = 0) => new Date(Math.floor((Date.now() - (hours * 60 + minutes) * 60000) / 60000) * 60000).toISOString().replace('.000Z', 'Z');
+const ago = (hours, minutes = 0) => new Date(Math.floor((now().getTime() - (hours * 60 + minutes) * 60000) / 60000) * 60000).toISOString().replace('.000Z', 'Z');
 
 // ---------------------------------------------------------------------------------------------------------------
 // The work to make live. Every name and URL is fictional (example.org hosts).

@@ -41,7 +41,7 @@ public enum PromotedKind
 // statement.
 public sealed class PromotedColumn
 {
-    internal PromotedColumn(string jsonName, string sqlName, PromotedKind kind, int maxLength = 0, string? uniqueGroup = null, bool indexed = false)
+    internal PromotedColumn(string jsonName, string sqlName, PromotedKind kind, int maxLength = 0, string? uniqueGroup = null, bool indexed = false, int migration = 1)
     {
         JsonName = jsonName;
         SqlName = sqlName;
@@ -49,6 +49,7 @@ public sealed class PromotedColumn
         MaxLength = maxLength;
         UniqueGroup = uniqueGroup;
         Indexed = indexed;
+        Migration = migration;
     }
 
     // The column's contract name in the row JSON, such as "requestKey".
@@ -69,7 +70,32 @@ public sealed class PromotedColumn
     // True when the column has its own non-unique index.
     public bool Indexed { get; }
 
+    // The Azure SQL migration that adds the column, with its index, to a table that exists already: 1 for the columns of
+    // the first release. A table that a later migration creates has the column from the start.
+    public int Migration { get; }
+
     public bool IsUnique => UniqueGroup != null;
+
+    // The character the stores append to a unique text value that ends in a space or in this character. SQL Server pads
+    // the shorter of two strings with spaces before it compares them, under a binary collation and in a unique index
+    // too, so "k" and "k " would be one key there. Escaped, no stored value ends in a space, and a stored value ends in
+    // U+FFFF only when it was escaped, so the mapping is one to one and padding never equates two keys.
+    public const char PaddingEscape = '￿';
+
+    // True for a unique text column: the Azure SQL store writes and reads its values through StoredText.
+    public bool EscapesPadding => IsUnique && Kind == PromotedKind.Text;
+
+    // The value as the Azure SQL column holds it: escaped (PaddingEscape) for a unique text column, else unchanged.
+    public string StoredText(string value)
+    {
+        if (!EscapesPadding || value.Length == 0)
+        {
+            return value;
+        }
+
+        char last = value[value.Length - 1];
+        return last == ' ' || last == PaddingEscape ? value + PaddingEscape : value;
+    }
 
     // The Azure SQL type of the column. Text compares ordinally (binary collation), like the engine.
     public string SqlType
@@ -88,7 +114,8 @@ public sealed class PromotedColumn
         }
     }
 
-    // The value to store: a string, a bool or an int, or null.
+    // The value of the row's JSON this column copies: a string, a bool or an int, or null. A string is the JSON value
+    // itself, and null when its stored form (StoredText) is too long for the column.
     public object? ValueOf(JsonTreeNode columns)
     {
         JsonTreeNode? value = columns.TryGetMember(JsonName, out JsonTreeNode? found) ? found : null;
@@ -105,15 +132,23 @@ public sealed class PromotedColumn
                 }
 
                 string text = value.GetString();
-                return text.Length <= MaxLength ? text : null;
+                return StoredText(text).Length <= MaxLength ? text : null;
         }
     }
 
-    // True when a text value is too long for this column. Only a unique column refuses it (RowStore checks before a
-    // write reaches the database).
+    // The value the Azure SQL store writes into the column: ValueOf, with a string in its stored form (StoredText).
+    public object? StoredValueOf(JsonTreeNode columns)
+    {
+        object? value = ValueOf(columns);
+        return value is string text ? StoredText(text) : value;
+    }
+
+    // True when a text value is too long for this column, counting its stored form (StoredText), so the escape never
+    // makes a value longer than the column. Only a unique column refuses it (RowStore checks before a write reaches the
+    // database, on every row store alike).
     public bool IsTooLong(JsonTreeNode columns)
     {
-        return Kind == PromotedKind.Text && columns.TryGetMember(JsonName, out JsonTreeNode? value) && value.Kind == JsonTreeKind.String && value.GetString().Length > MaxLength;
+        return Kind == PromotedKind.Text && columns.TryGetMember(JsonName, out JsonTreeNode? value) && value.Kind == JsonTreeKind.String && StoredText(value.GetString()).Length > MaxLength;
     }
 }
 
@@ -270,6 +305,38 @@ public sealed class EntityInfo
     }
 }
 
+// A read the engine makes by one string column of an entity (EntityCatalog.IndexedReads).
+public sealed class IndexedRead
+{
+    internal IndexedRead(string entity, string column, string? sqlName = null, int maxLength = 0)
+    {
+        Entity = entity;
+        Column = column;
+        SqlName = sqlName;
+        MaxLength = maxLength;
+    }
+
+    // The entity key, such as "decision".
+    public string Entity { get; }
+
+    // The column's contract name in the row JSON, such as "subjectApplication".
+    public string Column { get; }
+
+    // The promoted column that sql/0011-promoted-indexes.sql adds on Azure SQL, such as "SubjectApplicationId", or null:
+    // the entity has the promoted column already (a unique key or the principal's object ID), or its table is an
+    // append-only ledger table, which takes no new column.
+    public string? SqlName { get; }
+
+    // The longest value the promoted column holds: 64 for the ID of an operational row, 450 for a configuration key
+    // path (RowStore.MaxKeyLength), 400 for a deployment target's External Id.
+    public int MaxLength { get; }
+
+    public override string ToString()
+    {
+        return Entity + "." + Column;
+    }
+}
+
 // The entities of the first release, read from the logical model compiled into the engine core through the engine's
 // public read-only view (Product.Engine.Core.Model.LogicalModel.Compiled), so the store and the write guard read the same
 // model. Every entity whose status is not "later" and that is not stored inside another entity (C03 Preset lives in
@@ -291,6 +358,41 @@ public sealed class EntityCatalog
 
     private static readonly Lazy<EntityCatalog> LazyEmbedded = new(() => From(LogicalModel.Compiled));
 
+    // The migration that adds the promoted columns of IndexedReadList.
+    public const int IndexedReadsMigration = 11;
+
+    // See IndexedReads. By entity, then column. Found by the read recorder (ReadGrowthTests in the store tests) and the
+    // static inventory of the engine's query sites; every column holds a reference to another row or a key.
+    private static readonly IndexedRead[] IndexedReadList =
+    {
+        new("affected-application", "changeRequest", "ChangeRequestId", 64),
+        new("approval-record", "decision", "DecisionId", 64),
+        new("artifact-version", "businessApplication", "BusinessApplicationId", 64),
+        new("audit-entry", "requestKey"),
+        new("data-location", "dataPlatform", "DataPlatformKey", RowStore.MaxKeyLength),
+        new("data-mapping", "dataDomain", "DataDomainKey", RowStore.MaxKeyLength),
+        new("data-use", "businessApplication", "BusinessApplicationId", 64),
+        new("decision", "subjectApplication", "SubjectApplicationId", 64),
+        new("decision", "subjectDataMapping", "SubjectDataMappingId", 64),
+        new("decision", "subjectDataUse", "SubjectDataUseId", 64),
+        new("decision", "subjectIntakeRequest", "SubjectIntakeRequestId", 64),
+        new("deployment-record", "changeRequest"),
+        new("deployment-record", "idempotencyKey"),
+        new("deployment-target", "externalId", "ExternalId", 400),
+        new("document-link", "businessApplication", "BusinessApplicationId", 64),
+        new("evidence-link", "subjectChangeRequest"),
+        new("intake-request", "businessApplication", "BusinessApplicationId", 64),
+        new("owner-assignment", "businessApplication", "BusinessApplicationId", 64),
+        new("owner-assignment", "subjectDataDomain", "SubjectDataDomainKey", RowStore.MaxKeyLength),
+        new("owner-assignment", "subjectDataLocation", "SubjectDataLocationId", 64),
+        new("principal-reference", "entraObjectId"),
+        new("review", "businessApplication", "BusinessApplicationId", 64),
+        new("review", "outcomeDecision", "OutcomeDecisionId", 64),
+        new("technical-component", "businessApplication", "BusinessApplicationId", 64),
+        new("tier-assessment", "businessApplication", "BusinessApplicationId", 64),
+        new("tier-assessment", "intakeRequest", "IntakeRequestId", 64),
+    };
+
     private readonly Dictionary<string, EntityInfo> _byKey;
 
     private EntityCatalog(string modelVersion, IEnumerable<EntityInfo> entities)
@@ -298,7 +400,14 @@ public sealed class EntityCatalog
         ModelVersion = modelVersion;
         Entities = new ReadOnlyCollection<EntityInfo>(entities.OrderBy(e => e.ModelId, StringComparer.Ordinal).ToList());
         _byKey = Entities.ToDictionary(e => e.Key, StringComparer.Ordinal);
+        IndexedReads = new ReadOnlyCollection<IndexedRead>(IndexedReadList.Where(r => _byKey.ContainsKey(r.Entity)).ToList());
     }
+
+    // The engine's filtered reads that have an index (sql/README.md, "Reads that grow with the rows"): each pair of an
+    // entity and a string column the engine narrows a read by, where the column holds a reference to another row or a
+    // key. SQLite gives each column an expression index; Azure SQL gives the pairs in PromotedFor a promoted column with
+    // an index of its own (sql/0011-promoted-indexes.sql).
+    public IReadOnlyList<IndexedRead> IndexedReads { get; }
 
     // The catalog of the logical model compiled into the engine core this store runs with.
     public static EntityCatalog Embedded => LazyEmbedded.Value;
@@ -358,7 +467,8 @@ public sealed class EntityCatalog
             bool isConfiguration = string.Equals(entity.Kind, "configuration", StringComparison.Ordinal);
             string schema = id == "O24" ? "audit" : isConfiguration ? "config" : "ops";
             string key = EntityKey(entity.Name);
-            PromotedColumn[] promoted = PromotedFor(key).ToArray();
+            EntityStorage storage = StorageOf(id, historyClass[0]);
+            PromotedColumn[] promoted = PromotedFor(key).Concat(IndexedPromoted(entity, key, storage, isConfiguration)).ToArray();
             entities.Add(new EntityInfo(
                 key,
                 id,
@@ -368,7 +478,7 @@ public sealed class EntityCatalog
                 historyClass[0],
                 isConfiguration,
                 entity.DeletePolicy,
-                StorageOf(id, historyClass[0]),
+                storage,
                 promoted,
                 StoreKeyCatalog.For(entity, key, promoted),
                 SubjectCheckFor(key)));
@@ -397,6 +507,28 @@ public sealed class EntityCatalog
                     });
             default:
                 return null;
+        }
+    }
+
+    // The promoted columns sql/0011-promoted-indexes.sql adds for the engine's filtered reads. A nullable column is the one
+    // schema change a temporal or updatable ledger table takes; an append-only ledger table takes none, and a live
+    // configuration table, behind the configuration writer's block predicate, gets none either. The column must be one
+    // the logical model has.
+    private static IEnumerable<PromotedColumn> IndexedPromoted(LogicalEntity entity, string key, EntityStorage storage, bool isConfiguration)
+    {
+        foreach (IndexedRead read in IndexedReadList.Where(r => r.Entity == key && r.SqlName != null))
+        {
+            if (storage == EntityStorage.AppendOnlyLedger || (isConfiguration && key != "configuration-draft"))
+            {
+                throw new InvalidOperationException(entity.Id + " " + key + " is an append-only ledger table or a live configuration table, so it takes no promoted column for " + read.Column + ".");
+            }
+
+            if (!entity.TryGetColumn(read.Column, out _))
+            {
+                throw new InvalidOperationException("The logical model gives " + entity.Id + " " + key + " no column " + read.Column + " to index.");
+            }
+
+            yield return new PromotedColumn(read.Column, read.SqlName!, PromotedKind.Text, read.MaxLength, indexed: true, migration: IndexedReadsMigration);
         }
     }
 

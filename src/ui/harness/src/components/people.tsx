@@ -61,7 +61,7 @@ export function PersonSearchField(props: {
             <span id={p.id} className="min-w-0 flex-1 text-sm font-medium text-navy [overflow-wrap:anywhere]" aria-describedby={p['aria-describedby']}>
               {props.value!.displayLabel || 'A person the product knows'}
             </span>
-            <Button type="button" variant="ghost" size="sm" onClick={() => { props.onChange(null); setText(''); }} aria-label={`Choose someone other than ${props.value!.displayLabel}`}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => { props.onChange(null); setText(''); }} aria-label={`Change: choose someone other than ${props.value!.displayLabel}`}>
               <X className="size-4" aria-hidden />
               Change
             </Button>

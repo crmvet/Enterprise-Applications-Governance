@@ -37,18 +37,34 @@ export const linkClass =
   'rounded-sm font-medium text-primary underline-offset-4 hover:text-brand-dark hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 // A record number in the link text never breaks at its hyphen (keepIds.tsx).
-export function TextLink({ className, children, ...props }: ComponentProps<'a'>) {
-  return <a className={cn(linkClass, className)} {...props}>{keepIdsIn(children)}</a>;
+// A link or link button that stands alone, on a line of its own or beside other links, is a pointer target of at least
+// 24 px (WCAG 2.2 SC 2.5.8): small makes it an inline-flex box at least 24 px tall, its text centered in one inner span,
+// so a record number that keepIdsIn wraps stays in the same line of text ("Open DEC-0123" keeps its space). A link
+// inside a sentence keeps the line's height (the inline exception) and does not take small.
+const smallLinkClass = 'inline-flex min-h-6 items-center';
+
+// A chip or badge that is a link, such as a count or a record number: at least 24 px tall, and 24 px wide when it shows
+// a number alone.
+export function smallTargetClass(numberAlone = false): string {
+  return numberAlone ? 'min-h-6 min-w-6' : 'min-h-6';
 }
 
-export function LinkButton({ className, type, children, ...props }: ComponentProps<'button'>) {
+export function TextLink({ className, children, small, ...props }: ComponentProps<'a'> & { small?: boolean }) {
+  return (
+    <a className={cn(linkClass, small && smallLinkClass, className)} {...props}>
+      {small ? <span>{keepIdsIn(children)}</span> : keepIdsIn(children)}
+    </a>
+  );
+}
+
+export function LinkButton({ className, type, children, small, ...props }: ComponentProps<'button'> & { small?: boolean }) {
   return (
     <button
       type={type ?? 'button'}
-      className={cn(linkClass, 'cursor-pointer border-0 bg-transparent p-0 text-left text-[length:inherit] leading-[inherit]', className)}
+      className={cn(linkClass, 'cursor-pointer border-0 bg-transparent p-0 text-left text-[length:inherit] leading-[inherit]', small && smallLinkClass, className)}
       {...props}
     >
-      {keepIdsIn(children)}
+      {small ? <span>{keepIdsIn(children)}</span> : keepIdsIn(children)}
     </button>
   );
 }

@@ -1076,6 +1076,7 @@ public sealed partial class EngineRuntime
             return null;
         }
 
+        RefuseMalformedKey(idempotencyKey, keyField);
         requestHash = CanonicalHash.ComputeRequestHash(parameters);
         string callerKey = CallerKey(call.Actor, idempotencyKey);
         FactSet facts = FactSet.Run(call.Tx, f => new[] { FactPlan.Of(PriorRequestQueries(idempotencyKey, callerKey)) });
@@ -1152,17 +1153,17 @@ public sealed partial class EngineRuntime
         return CallerKeyPrefix + CanonicalHash.Sha256Hex(EngineContract.ActorKindMeanings.ToWire(actor.ActorKind) + "\n" + actor.PrincipalId.ToLowerInvariant() + "\n" + idempotencyKey);
     }
 
-    // A key sent in a form the engine keeps for itself (ReservedKeyPrefixes: a caller's own form, an approval move's key,
-    // a due-state key) is refused as malformed input before anything is read back or written. The refusal names keyField,
-    // the input field that carried the key, as the field at fault, never the key itself. One rule for every key a caller
-    // sends: a keyed write, an engine API call and a composed call (OwnPriorRequest), and a deployment report
-    // (RecordDeploymentIn and OwnDeploymentRecordId; document 25, B25-27). The check refuses a key when any of its
-    // readings starts with a reserved form (ReservedFormAtStart), so "CALLER|", "Caller|", a full-width or accented
-    // form, or a form with a soft hyphen, a zero-width space, an emoji or a mathematical letter inside, is refused too.
-    // Reason: a caller's own form is a hash of public inputs, and on a store whose key comparison ignores case or
-    // accents (a Dataverse alternate key does), a key that differs from another caller's own form only in case, in marks
-    // or in code points the store gives no weight would be the same key, so a caller could take another caller's own
-    // form first.
+    // A key sent in a form the engine keeps for itself (ReservedKeyPrefixes: a caller's own form, an approval move's
+    // key, a due-state key) is refused as malformed input before anything is read back or written. The refusal names
+    // keyField, the input field that carried the key, as the field at fault, never the key itself. One rule for every
+    // key a caller sends, run as the first part of RefuseMalformedKey: a keyed write, an engine API call and a composed
+    // call (OwnPriorRequest), and a deployment report (RecordDeploymentIn and OwnDeploymentRecordId; document 25,
+    // B25-27), a composed call's check among them. The check refuses a key when any of its readings starts with a
+    // reserved form (ReservedFormAtStart), so "CALLER|", "Caller|", a full-width or accented form, or a form with a
+    // soft hyphen, a zero-width space, an emoji or a mathematical letter inside, is refused too. Reason: a caller's own
+    // form is a hash of public inputs, and on a store whose key comparison ignores case or accents (a Dataverse
+    // alternate key does), a key that differs from another caller's own form only in case, in marks or in code points
+    // the store gives no weight would be the same key, so a caller could take another caller's own form first.
     internal static void RefuseReservedKey(string idempotencyKey, string keyField)
     {
         string? reserved = ReservedFormAtStart(idempotencyKey);
@@ -1180,22 +1181,54 @@ public sealed partial class EngineRuntime
             keyField);
     }
 
+    // Every check a caller's key takes before anything hashes it, reads with it or builds parameters from it (document 25,
+    // B25-28): a key in a form the engine keeps for itself (RefuseReservedKey), then a key that holds a lone surrogate
+    // (half of a UTF-16 pair), which is not valid Unicode text and has no UTF-8 form, so its hash, its JSON and its store
+    // parameters would throw. Both are refused as malformed input on keyField, the input field that carried the key, and
+    // the words never include the key. When a key is both, the reserved form's words win: the reserved check reads a lone
+    // surrogate as nothing, so it still sees the form. Runs on every keyed path: ApiReplay (an engine API call and a
+    // composed call), a caller's keyed write (GuardedWrite and OwnPriorRequest), a change authorization report, a
+    // deployment report, the own-record read, and a composed call's check (a dry run). Reason: the product's JSON readers
+    // refuse a lone surrogate, so none reaches the engine through them, but the engine's API takes C# strings, and an
+    // in-process caller's broken key threw instead of answering invalid input. CallerKey stays strict, so a path that
+    // forgets this check fails loudly and never hashes a replacement character quietly.
+    internal static void RefuseMalformedKey(string key, string keyField)
+    {
+        RefuseReservedKey(key, keyField);
+        if (!CanonicalJson.HasLoneSurrogate(key))
+        {
+            return;
+        }
+
+        throw CallFailure.Of(
+            OperationOutcomes.InvalidInput,
+            ReasonCodes.InputMalformed,
+            "The " + keyField + " holds a lone surrogate (half of a UTF-16 pair), which is not valid Unicode text. Use another key.",
+            null,
+            keyField);
+    }
+
     // The reserved form that some reading of the key starts with, or null when no reading starts with one. The key is
     // read code point by code point. A printable ASCII character (U+0020 to U+007E) reads as itself, A to Z in lower
     // case. An ASCII control character reads as nothing. A code point outside ASCII reads either as nothing or as the
     // printable ASCII of its own compatibility decomposition (ReservedCheckAsciiOf: a full-width letter reads as its plain
     // form, an accented letter as its base letter, a mathematical bold C as "c"); a lone surrogate, or a code point the
-    // runtime cannot normalize, reads as nothing. Every reading counts, so a key of "c", a mathematical bold C and
-    // "aller|" is refused (the bold C read as nothing), while "ccaller|" is not (both c are ASCII and read as
-    // themselves). The walk keeps, for each form, the set of lengths of that form some reading spells so far (bit n of
-    // the mask: the first n characters), so it takes one step per code point and no backtracking, and it stops once no
-    // reading can still spell a form. Only the reserved check reads the key this way; the key is stored and compared as
-    // sent. Reason: every reserved form is printable ASCII, and which code points outside ASCII a store gives no weight
-    // depends on its collation (by Microsoft's documentation, a version 80 SQL Server collation does not compare
-    // supplementary characters, such as an emoji or the bold C), so the check lets each of them read as nothing, with no
-    // table of weights and no Unicode categories. The cost: a key that reads as a reserved form only once some of its
-    // code points outside ASCII are read as nothing is refused too. A runtime whose Unicode data does not decompose a
-    // code point yet reads it as nothing only, so a runtime with newer Unicode data refuses every key that one refuses.
+    // runtime cannot normalize, reads as nothing. A code point in the fold table (ReservedKeyFold, read first, so its one
+    // ASCII control character counts) reads as each of its readings there too: a letter with a stroke, such as U+0142,
+    // reads as "l" as well as nothing, since a collation that ignores marks equates it with "l", and the esh (U+0283)
+    // reads as "s" and as "e", since Latin1_General_100_CI_AI_SC and .NET equate it with "s" and the two version 80 SQL
+    // Server collations with "e". Every reading counts, so a key of "c", a mathematical bold C and "aller|" is refused
+    // (the bold C read as nothing), while "ccaller|" is not (both c are ASCII and read as themselves). The walk keeps,
+    // for each form, the set of lengths of that form some reading spells so far (bit n of the mask: the first n
+    // characters), so it takes one step per code point and no backtracking, and it stops once no reading can still
+    // spell a form. Only the reserved check reads the key this way; the key is stored and compared as sent. Reason:
+    // every reserved form is printable ASCII, and which code points outside ASCII a store gives no weight depends on
+    // its collation (by Microsoft's documentation, a version 80 SQL Server collation does not compare supplementary
+    // characters, such as an emoji or the bold C), so the check lets each of them read as nothing, with no table of
+    // weights and no Unicode categories; the static fold table adds only the letters a collation's weights give that a
+    // decomposition does not. The cost: a key that reads as a reserved form only once some of its code points outside
+    // ASCII are read as nothing is refused too. A runtime whose Unicode data does not decompose a code point yet reads
+    // it as nothing only, so a runtime with newer Unicode data refuses every key that one refuses.
     internal static string? ReservedFormAtStart(string key)
     {
         int count = ReservedKeyPrefixes.Count;
@@ -1209,6 +1242,7 @@ public sealed partial class EngineRuntime
         {
             char c = key[i];
             string reading;
+            IReadOnlyList<string>? folded = null;
             bool mayReadAsNothing;
             if (c >= 'A' && c <= 'Z')
             {
@@ -1220,16 +1254,14 @@ public sealed partial class EngineRuntime
                 reading = c.ToString();
                 mayReadAsNothing = false;
             }
-            else if (c < 0x80)
-            {
-                continue;
-            }
             else
             {
                 string codePoint;
+                int value;
                 if (char.IsHighSurrogate(c) && i + 1 < key.Length && char.IsLowSurrogate(key[i + 1]))
                 {
                     codePoint = key.Substring(i, 2);
+                    value = char.ConvertToUtf32(c, key[i + 1]);
                     i++;
                 }
                 else if (char.IsSurrogate(c))
@@ -1239,11 +1271,14 @@ public sealed partial class EngineRuntime
                 else
                 {
                     codePoint = c.ToString();
+                    value = c;
                 }
 
-                reading = ReservedCheckAsciiOf(codePoint);
+                // The fold table is read first, before the ASCII control branch, since it holds one control character.
+                folded = ReservedKeyFold.ReadingsOf(value);
+                reading = c < 0x80 ? string.Empty : ReservedCheckAsciiOf(codePoint);
                 mayReadAsNothing = true;
-                if (reading.Length == 0)
+                if (reading.Length == 0 && folded == null)
                 {
                     continue;
                 }
@@ -1253,26 +1288,18 @@ public sealed partial class EngineRuntime
             for (int f = 0; f < count; f++)
             {
                 string form = ReservedKeyPrefixes[f];
-                long next = mayReadAsNothing ? spelled[f] : 0L;
-                for (int n = 0; n < form.Length; n++)
+                long next = (mayReadAsNothing ? spelled[f] : 0L) | SpelledAfter(form, spelled[f], reading);
+                if (folded != null)
                 {
-                    if ((spelled[f] & (1L << n)) == 0)
+                    for (int r = 0; r < folded.Count; r++)
                     {
-                        continue;
+                        next |= SpelledAfter(form, spelled[f], folded[r]);
                     }
+                }
 
-                    int take = Math.Min(reading.Length, form.Length - n);
-                    if (string.CompareOrdinal(form, n, reading, 0, take) != 0)
-                    {
-                        continue;
-                    }
-
-                    if (n + take == form.Length)
-                    {
-                        return form;
-                    }
-
-                    next |= 1L << (n + take);
+                if (next < 0)
+                {
+                    return form;
                 }
 
                 spelled[f] = next;
@@ -1286,6 +1313,35 @@ public sealed partial class EngineRuntime
         }
 
         return null;
+    }
+
+    // The lengths of the form that the readings so far spell (spelled, bit n: the first n characters) once one more code
+    // point reads as reading. The sign bit means some reading now holds the whole form (ReservedFormAtStart).
+    private static long SpelledAfter(string form, long spelled, string reading)
+    {
+        long next = 0L;
+        for (int n = 0; n < form.Length; n++)
+        {
+            if ((spelled & (1L << n)) == 0)
+            {
+                continue;
+            }
+
+            int take = Math.Min(reading.Length, form.Length - n);
+            if (string.CompareOrdinal(form, n, reading, 0, take) != 0)
+            {
+                continue;
+            }
+
+            if (n + take == form.Length)
+            {
+                return long.MinValue;
+            }
+
+            next |= 1L << (n + take);
+        }
+
+        return next;
     }
 
     // The printable ASCII (U+0020 to U+007E) of a code point's compatibility decomposition, A to Z in lower case, every
@@ -1319,15 +1375,16 @@ public sealed partial class EngineRuntime
         return ascii.ToString();
     }
 
-    // This caller's prior request under the key, or null when they have none: their Audit Entry under the key as sent, or
-    // under their own form of it. Another caller's entry is never returned, so its answer is never handed to this caller.
-    // recordKey is the key a new request of this caller records: the key as sent when nobody holds it, or the caller's own
-    // form when another caller holds the key. A key sent in a form the engine keeps for itself is refused before anything
-    // is replayed (RefuseReservedKey). Should another caller still hold this caller's own form (a row written before this
-    // rule), the call is refused as a reused key, as before (RequireSameCaller).
+    // This caller's prior request under the key, or null when they have none: their Audit Entry under the key as sent,
+    // or under their own form of it. Another caller's entry is never returned, so its answer is never handed to this
+    // caller. recordKey is the key a new request of this caller records: the key as sent when nobody holds it, or the
+    // caller's own form when another caller holds the key. A key sent in a form the engine keeps for itself, or holding
+    // a lone surrogate, is refused before anything is replayed (RefuseMalformedKey). Should another caller still hold
+    // this caller's own form (a row written before this rule), the call is refused as a reused key, as before
+    // (RequireSameCaller).
     internal static StoredRow? OwnPriorRequest(RuntimeCall call, FactSet facts, string idempotencyKey, string callerKey, string keyField, out string recordKey)
     {
-        RefuseReservedKey(idempotencyKey, keyField);
+        RefuseMalformedKey(idempotencyKey, keyField);
 
         IReadOnlyList<StoredRow> sent = facts.All(PriorRequestFact);
         StoredRow? own = sent.FirstOrDefault(r => SameCaller(call.Actor, r.Text("actor"), r.Text("actorKind")));

@@ -12,7 +12,8 @@ namespace Product.Mcp.Core.Backend.InProcess;
 
 // Tool 91, get_measures (document 24, B24-18; the Measures and slide-back signals screen; playbook chapters 17 and 19;
 // guideline G24): the nine default measures and the ten slide-back signals, computed from the records the product keeps,
-// over equal time windows that end today, each drilling to the rows behind it. Any role reads it: every number comes from
+// over equal time windows that end on the reader's day (the caller's own calendar day when the web app sends it, else the
+// UTC day, named in dayBasis), each drilling to the rows behind it. Any role reads it: every number comes from
 // rows every role reads already, a drill row is an ID, a label and a link, and an intake the caller may not read is left
 // out and counted (intake-visibility).
 //
@@ -46,7 +47,11 @@ internal static partial class ToolHandlers
         int count = (int)(Js.Number(s.Args, "windows") ?? DefaultWindows);
         string? drillMeasure = s.Text("measureKey");
         long? drillSignal = Js.Number(s.Args, "signalNumber");
-        var w = new MeasureWindows(s.Now.Date, windowDays, count);
+        // The windows end on the reader's own calendar day when the caller sent one that counts (the web app does), and on
+        // the UTC day otherwise; dayBasis says which (wave 7). Events keep their UTC day (MeasureWindows.IndexOf).
+        bool callerDay = s.PersonDayCounts;
+        DateTime end = DateTime.ParseExact(s.PersonToday, "yyyy'-'MM'-'dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        var w = new MeasureWindows(end, s.Now.Date, windowDays, count);
         var ctx = new MeasureContext(s, w);
 
         // The owners and the document links of every application in two store calls, not two per application (QA speed,
@@ -103,14 +108,16 @@ internal static partial class ToolHandlers
 
         s.HideFromCaller("intake-request", ctx.HiddenIntakes);
         JsonTreeNode data = Js.Obj(
-            ("asOf", Js.Date(s.Now)),
+            ("asOf", Js.Date(w.End)),
+            ("dayBasis", JsonTreeNode.FromString(callerDay ? "caller" : "utc")),
             ("windowDays", JsonTreeNode.FromInt64(windowDays)),
             ("windows", Arr(Enumerable.Range(0, count).Select(i => Js.Obj(("index", JsonTreeNode.FromInt64(i)), ("from", Js.Date(w.From(i))), ("to", Js.Date(w.To(i))))))),
             ("measures", Arr(measures.Select(m => m.Json(s, w, TargetOf(targets, m.Key))))),
             ("signals", Arr(signals.Select(g => g.Json(s)))),
             ("firingCount", JsonTreeNode.FromInt64(firing)),
             ("rows", rows));
-        string summary = measures.Count + " measures over " + count + " windows of " + windowDays + " days; " + Count(firing, "slide-back signal fires", "slide-back signals fire") + " now."
+        string ending = "the newest ending " + Js.Date(w.End).GetString() + (callerDay ? ", your calendar day" : ", a UTC day");
+        string summary = measures.Count + " measures over " + count + " windows of " + windowDays + " days, " + ending + "; " + Count(firing, "slide-back signal fires", "slide-back signals fire") + " now."
             + " Read them in pairs: lead time with deployments on record, standard changes with failed changes, AI work accepted with decisions on time.";
         return s.Answer(data, summary);
     }
@@ -475,11 +482,11 @@ internal static partial class ToolHandlers
                 && c.W.IndexOf(cl.Text("statusMeaning") == "claimed"
                     ? Js.ParseMoment(cl.Text("claimedOn")) ?? Js.ParseMoment(cl.Text("engineCheckedOn"))
                     : (dismissedOn.TryGetValue(cl.Id, out DateTime? dismissed) ? dismissed : null) ?? Js.ParseMoment(cl.Text("engineCheckedOn"))) == last);
-            int age = lastRun.HasValue ? (int)(s.Now.Date - lastRun.Value.Date).TotalDays : -1;
+            int age = lastRun.HasValue ? c.W.AgeOf(lastRun.Value) : -1;
             g.Value = lastRun.HasValue ? age : null;
             g.Unit = "days";
             g.Firing = !lastRun.HasValue || age > staleGapCheckDays || opened > settled;
-            g.Note = !lastRun.HasValue ? "No gap check has run." : "Last gap check " + age + " days ago; " + Count(opened, "claim", "claims") + " opened and " + settled + " settled in the window.";
+            g.Note = !lastRun.HasValue ? "No gap check has run." : "Last gap check " + Ago(age) + "; " + Count(opened, "claim", "claims") + " opened and " + settled + " settled in the window.";
             foreach (StoredRow claim in claims.Where(cl => cl.Text("statusMeaning") == "open").Where(cl => CanReadClaim(s, cl)))
             {
                 g.Rows.Add(new DrillRow("claim", claim.Id, claim.Text("labelAsSeen") ?? claim.Text("externalId") ?? claim.Id, "claim", null, "open claim"));
@@ -510,11 +517,11 @@ internal static partial class ToolHandlers
                 "No configuration version in " + reviewDays + " days (the setting for the days between reviews of the whole configuration)") { FromConfiguration = s.SettingNumber("configuration-review-days").HasValue };
             DateTime? published = c.Rows("configuration-set-version").Where(v => v.Text("configurationSet") == s.Call.Snapshot.ConfigurationSetKey)
                 .Select(v => Js.ParseMoment(v.Text("publishedOn"))).Where(d => d.HasValue).Select(d => d.GetValueOrDefault()).OrderByDescending(d => d).Cast<DateTime?>().FirstOrDefault();
-            int age = published.HasValue ? (int)(s.Now.Date - published.Value.Date).TotalDays : 0;
+            int age = published.HasValue ? c.W.AgeOf(published.Value) : 0;
             g.Value = published.HasValue ? age : null;
             g.Unit = "days";
             g.Firing = published.HasValue && age > reviewDays;
-            g.Note = published.HasValue ? "The version in force was published " + age + " days ago." : "No version carries a publish date.";
+            g.Note = published.HasValue ? "The version in force was published " + Ago(age) + "." : "No version carries a publish date.";
             signals.Add(g);
         }
 
@@ -649,17 +656,27 @@ internal static partial class ToolHandlers
         return value.HasValue ? JsonTreeNode.FromDecimal(value.Value) : JsonTreeNode.Null;
     }
 
-    // Equal windows ending today: window count - 1 ends today, window 0 is the oldest.
+    // A signal's age in words: "today" for 0, else "1 day ago", "2 days ago".
+    private static string Ago(int days)
+    {
+        return days == 0 ? "today" : Count(days, "day", "days") + " ago";
+    }
+
+    // Equal windows ending on the reader's day (End): window count - 1 ends on it, window 0 is the oldest. End is the
+    // caller's own calendar day when it counts, else the UTC day, and it is at most one day from the UTC day of now.
     private sealed class MeasureWindows
     {
-        private readonly DateTime _today;
+        private readonly DateTime _utcToday;
 
-        public MeasureWindows(DateTime today, int days, int count)
+        public MeasureWindows(DateTime end, DateTime utcToday, int days, int count)
         {
-            _today = today.Date;
+            End = end.Date;
+            _utcToday = utcToday.Date;
             Days = days;
             Count = count;
         }
+
+        public DateTime End { get; }
 
         public int Days { get; }
 
@@ -667,7 +684,7 @@ internal static partial class ToolHandlers
 
         public DateTime To(int index)
         {
-            return _today.AddDays(-(long)(Count - 1 - index) * Days);
+            return End.AddDays(-(long)(Count - 1 - index) * Days);
         }
 
         public DateTime From(int index)
@@ -675,6 +692,11 @@ internal static partial class ToolHandlers
             return To(index).AddDays(1 - Days);
         }
 
+        // The window an event falls in, by the event's UTC day, or -1. West of UTC in the evening the UTC day of now is
+        // after End, so an event of the last hours has a UTC day after End: it falls in the newest window, never out of
+        // every window. A day after both End and the UTC day of now, or before the oldest window, falls in none. When End
+        // is the UTC day this is the plain rule. At a boundary between two older windows, an event within the zone's
+        // offset of midnight can sit in the neighboring window.
         public int IndexOf(DateTime? moment)
         {
             if (!moment.HasValue)
@@ -683,12 +705,25 @@ internal static partial class ToolHandlers
             }
 
             DateTime day = moment.Value.Date;
-            if (day > _today || day < From(0))
+            DateTime last = End > _utcToday ? End : _utcToday;
+            if (day > last || day < From(0))
             {
                 return -1;
             }
 
-            return Count - 1 - (int)((_today - day).TotalDays / Days);
+            if (day > End)
+            {
+                return Count - 1;
+            }
+
+            return Count - 1 - (int)((End - day).TotalDays / Days);
+        }
+
+        // Whole days from a moment's UTC day to End, at least 0: a moment whose UTC day is after the reader's day is
+        // today for that reader.
+        public int AgeOf(DateTime moment)
+        {
+            return Math.Max(0, (int)(End - moment.Date).TotalDays);
         }
     }
 

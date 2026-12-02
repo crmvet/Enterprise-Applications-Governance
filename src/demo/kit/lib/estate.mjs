@@ -7,10 +7,12 @@
 //   --demo-day <YYYY-MM-DD>   the day the demo is given, when the store is made earlier (default: today, the calendar
 //                             day of the machine that makes the store)
 //   --fixed-dates             seed the files with their dates as written: the story then ages as real days pass
+//   --made-days-ago <n>       "local up" only (wave 7): the store is made for the day n days before today, so on
+//                             today its estate reads n days old (madeMove)
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { UsageError } from './args.mjs';
-import { ESTATE_DAY, estateShiftDays, localDayOf, moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { ESTATE_DAY, estateShiftDays, localDayOf, moveDate, moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 export { ESTATE_DAY };
 
@@ -31,8 +33,19 @@ export function estateMove(args, now = new Date()) {
   }
 }
 
+// The move of a store made n days ago (local up --made-days-ago n): the estate moves to the day n days before today's
+// calendar day, as --demo-day <that day> moves it. { day, days, fixed, madeDaysAgo }.
+export function madeMove(n, now = new Date()) {
+  const day = moveDate(localDayOf(now), -n);
+  return { day, days: estateShiftDays(day), fixed: false, madeDaysAgo: n };
+}
+
 // One line for the log.
 export function estateMoveText(move) {
+  if (move.madeDaysAgo) {
+    const n = move.madeDaysAgo + (move.madeDaysAgo === 1 ? ' day' : ' days');
+    return 'Estate dates: moved so that the estate reads as on ' + move.day + ', ' + n + ' before today (--made-days-ago).';
+  }
   if (move.fixed) return 'Estate dates: as written, seen from ' + ESTATE_DAY + ' (--fixed-dates): the story ages as real days pass.';
   if (!move.days) return 'Estate dates: as written; ' + move.day + ' is the day the estate is told from.';
   const n = Math.abs(move.days) + (Math.abs(move.days) === 1 ? ' day' : ' days');

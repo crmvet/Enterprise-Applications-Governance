@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "listed-owner-differs-from-register",
+  "description": "The owner Microsoft lists for a matched item is not among the application's owners, so the component's Owner Differs is planned true. The whole plan is matched: it names the component and the answer only, never the listed owner (document 22, owner difference without a copy).",
+  "tags": [
+    "invariant"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "power-platform-inventory"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-0000-0000-000000000101",
+        "sourceType": "microsoft.powerapps/canvasapps",
+        "componentKindKey": "canvas-app",
+        "estateKey": "power-platform-inventory",
+        "labelAsSeen": "Expense app",
+        "listedOwnerObjectId": "00000000-0000-0000-0000-00000000a0f1"
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-0000-0000-000000000101",
+        "componentKindKey": "canvas-app",
+        "estateKey": "power-platform-inventory",
+        "ownerObjectIds": [
+          "00000000-0000-0000-0000-00000000a0b1",
+          "00000000-0000-0000-0000-00000000a0c1"
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [
+        "fixture-component-1"
+      ],
+      "componentOwners": [
+        {
+          "technicalComponentId": "fixture-component-1",
+          "ownerDiffers": true
+        }
+      ],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 1,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

@@ -166,12 +166,22 @@ public sealed class DeploymentKeyTests
         }
 
         // A lone surrogate reads as nothing, and the rest of the key is still read, so a full-width form with one inside
-        // is still refused. Only the deployment report and the own-record read check the key before they hash it.
+        // is still refused, with the reserved form's words: on every keyed path, the reserved check runs before the lone
+        // surrogate check.
         string lone = Chars(0xFF43, 0xFF41, 0xFF4C, 0xD800, 0xFF4C, 0xFF45, 0xFF52, 0xFF5C) + hash;
-        RuntimeOutcome loneReport = h.Runtime.RecordDeployment(Harness.AiClientOf1, Report(h, lone, null, At(8, 30)));
-        Assert.Equal(OperationOutcomes.InvalidInput, loneReport.Outcome);
-        Assert.Contains("may not start with \"" + EngineRuntime.CallerKeyPrefix + "\"", Assert.Single(loneReport.Reasons, r => r.Code == ReasonCodes.InputMalformed).Message, StringComparison.Ordinal);
-        Assert.Equal(OperationOutcomes.InvalidInput, h.Runtime.OwnDeploymentRecordId(Harness.BuildPipeline, lone).Outcome);
+        foreach (RuntimeOutcome refused in new[]
+        {
+            h.Runtime.RecordDeployment(Harness.AiClientOf1, Report(h, lone, null, At(8, 30))),
+            h.Runtime.OwnDeploymentRecordId(Harness.BuildPipeline, lone),
+            h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, lone)),
+            h.Runtime.RequestApprovals(Harness.AiClientOf1, decision, lone),
+        })
+        {
+            Assert.Equal(OperationOutcomes.InvalidInput, refused.Outcome);
+            Reason reason = Assert.Single(refused.Reasons, r => r.Code == ReasonCodes.InputMalformed);
+            Assert.Equal(EngineRuntime.IdempotencyKeyField, reason.Ref);
+            Assert.Contains("may not start with \"" + EngineRuntime.CallerKeyPrefix + "\"", reason.Message, StringComparison.Ordinal);
+        }
 
         Assert.Equal(dump, h.Store.Dump());
 
@@ -180,6 +190,123 @@ public sealed class DeploymentKeyTests
         Assert.True(Harness.Ok(h.Runtime.RecordDeployment(Harness.AiClientOf1, Report(h, "run-caller|" + hash, null, At(8, 30)))).Created);
         Assert.True(Harness.Ok(h.Runtime.RecordDeployment(Harness.AiClientOf1, Report(h, "kaller|" + hash, null, At(8, 30)))).Created);
         Assert.True(Harness.Ok(h.Runtime.RecordDeployment(Harness.AiClientOf1, Report(h, "ccaller|x", null, At(8, 30)))).Created);
+    }
+
+    // A key that holds a lone surrogate (half of a UTF-16 pair) is not valid Unicode text and has no UTF-8 form, so it
+    // cannot be hashed, put in JSON or sent to a store as a parameter (document 25, B25-28). Every keyed path refuses it
+    // as the invalid key it is, before anything hashes it or reads with it: invalid input, one input.malformed, the
+    // field that carried the key as the field at fault, and words that never include the key. No exception escapes,
+    // nothing is written and no Audit Entry is left. Before, the keyed write, the engine API calls, the composed calls
+    // and the change authorization report threw. A key with a whole pair is valid text: it is recorded and replays.
+    [Fact]
+    public void AKeyWithALoneSurrogateIsInvalidInputOnEveryKeyedPath()
+    {
+        Harness h = Harness.Create();
+        string decision = h.IntakeDecision(tierTwo: true);
+        const string body = "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}";
+        string intake = Harness.Ok(h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body))).RowId!;
+        const string patch = "{\"schemaVersion\":\"1.0\",\"manifest\":{\"kind\":\"patch\",\"baseVersionNumber\":1},\"operations\":[]}";
+        const string change = "change-request-999999";
+        string dump = h.Store.Dump();
+        int audits = h.Store.Count("audit-entry");
+
+        foreach (string key in new[]
+        {
+            Chars(0xD800),
+            "run-7" + Chars(0xD83D),
+            Chars(0xDE00) + "run-7",
+            "run-7" + Chars(0xDE00, 0xD83D),
+        })
+        {
+            ConfigurationProposal Proposal() => new(CanonicalJson.Parse(patch), 1, "Fixture proposal.") { IdempotencyKey = key };
+            ChangeAuthorizationReport Authorization() => new(key, change, AuthorizationState.Authorized, "https://itsm.example.test/change/CHG0042", At(8, 50));
+            foreach ((string path, string field, RuntimeOutcome refused) in new[]
+            {
+                ("write create", EngineRuntime.IdempotencyKeyField, h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, key))),
+                ("write update", EngineRuntime.IdempotencyKeyField, h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Update("intake-request", intake, "{\"title\":\"Fixture renamed\"}", key))),
+                ("composed write", EngineRuntime.IdempotencyKeyField, h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("save_intake_draft"), call =>
+                    RuntimeJsonTestHelpers.Object(("recordId", JsonTreeNode.FromString(call.Write(WriteCommand.Create("intake-request", body, key)).RowId))))),
+                ("request approvals", EngineRuntime.IdempotencyKeyField, h.Runtime.RequestApprovals(Harness.AiClientOf1, decision, key)),
+                ("propose", EngineRuntime.IdempotencyKeyField, h.Runtime.ProposeConfigurationChange(Harness.AiClientOf1, Proposal())),
+                ("composed propose", EngineRuntime.IdempotencyKeyField, h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("propose_configuration_change"), call =>
+                {
+                    call.ProposeConfigurationChange(Proposal(), out JsonTreeNode? payload);
+                    return payload;
+                })),
+                ("compose", EngineRuntime.ClientRequestIdField, h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("save_intake_draft") { IdempotencyKey = key }, call =>
+                    RuntimeJsonTestHelpers.Object(("recordId", JsonTreeNode.FromString(call.Write(WriteCommand.Create("intake-request", body)).RowId))))),
+                ("compose dry run", EngineRuntime.ClientRequestIdField, h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("save_intake_draft") { IdempotencyKey = key, DryRun = true }, call =>
+                    RuntimeJsonTestHelpers.Object(("recordId", JsonTreeNode.FromString(call.Write(WriteCommand.Create("intake-request", body)).RowId))))),
+                ("change authorization", EngineRuntime.IdempotencyKeyField, h.Runtime.RecordChangeAuthorization(Harness.BuildPipeline, Authorization())),
+                ("composed change authorization", EngineRuntime.IdempotencyKeyField, h.Runtime.Compose(Harness.PersonOne, new ComposeRequest(EngineRuntime.ChangeAuthorizationApi), call =>
+                {
+                    call.RecordChangeAuthorization(Authorization(), out JsonTreeNode? payload);
+                    return payload;
+                })),
+                ("deployment report", EngineRuntime.IdempotencyKeyField, h.Runtime.RecordDeployment(Harness.BuildPipeline, Report(h, key, null, At(8, 30)))),
+                ("own-record read", EngineRuntime.IdempotencyKeyField, h.Runtime.OwnDeploymentRecordId(Harness.BuildPipeline, key)),
+            })
+            {
+                Assert.True(OperationOutcomes.InvalidInput == refused.Outcome, path + ": " + refused);
+                Reason reason = Assert.Single(refused.Reasons, r => r.Code == ReasonCodes.InputMalformed);
+                Assert.Equal(field, reason.Ref);
+                Assert.Equal("The " + field + " holds a lone surrogate (half of a UTF-16 pair), which is not valid Unicode text. Use another key.", reason.Message);
+                Assert.DoesNotContain("run-7", reason.Message, StringComparison.Ordinal);
+                Assert.Null(refused.RowId);
+                Assert.Null(refused.Payload);
+            }
+        }
+
+        Assert.Equal(dump, h.Store.Dump());
+        Assert.Equal(audits, h.Store.Count("audit-entry"));
+
+        // A whole pair is valid text: the key is recorded as sent, and the same request again replays.
+        string pair = "run-7" + Chars(0xD83D, 0xDE00);
+        RuntimeOutcome created = Harness.Ok(h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, pair)));
+        Assert.True(created.Created);
+        Assert.Single(h.Store.Rows("audit-entry"), r => r.Text("requestKey") == pair);
+        RuntimeOutcome replayed = Harness.Ok(h.Runtime.Write(Harness.AiClientOf1, WriteCommand.Create("intake-request", body, pair)));
+        Assert.True(replayed.IsReplay);
+        Assert.Equal(created.RowId, replayed.RowId);
+        RuntimeOutcome recorded = Harness.Ok(h.Runtime.RecordDeployment(Harness.BuildPipeline, Report(h, pair, null, At(8, 30))));
+        Assert.True(recorded.Created);
+        Assert.Equal(pair, Harness.Text(h.Row("deployment-record", recorded.RowId!), "idempotencyKey"));
+        Assert.Equal(recorded.RowId, Harness.Ok(h.Runtime.OwnDeploymentRecordId(Harness.BuildPipeline, pair)).RowId);
+    }
+
+    // A check (validateOnly, a dry run of a composed call) refuses the keys the real call refuses (document 24, B24-28):
+    // a reserved form in any case and a key with a lone surrogate are invalid input on clientRequestId, as on the real
+    // call. A key the real call takes passes the check, and the check writes nothing.
+    [Fact]
+    public void ACheckRefusesTheKeysTheCallRefuses()
+    {
+        Harness h = Harness.Create();
+        const string body = "{\"requester\":\"" + Harness.Person1 + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}";
+        Func<ComposedCall, JsonTreeNode?> write = call => RuntimeJsonTestHelpers.Object(("recordId", JsonTreeNode.FromString(call.Write(WriteCommand.Create("intake-request", body)).RowId)));
+        string dump = h.Store.Dump();
+
+        foreach ((string key, string words) in new[]
+        {
+            ("caller|x", "may not start with \"" + EngineRuntime.CallerKeyPrefix + "\""),
+            ("Due-State|x", "may not start with \"" + EngineRuntime.DueStateKeyPrefix + "\""),
+            ("run-7" + Chars(0xD83D), "holds a lone surrogate"),
+        })
+        {
+            foreach (bool dryRun in new[] { true, false })
+            {
+                RuntimeOutcome refused = h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("save_intake_draft") { IdempotencyKey = key, DryRun = dryRun }, write);
+                Assert.Equal(OperationOutcomes.InvalidInput, refused.Outcome);
+                Reason reason = Assert.Single(refused.Reasons, r => r.Code == ReasonCodes.InputMalformed);
+                Assert.Equal(EngineRuntime.ClientRequestIdField, reason.Ref);
+                Assert.Contains(words, reason.Message, StringComparison.Ordinal);
+                Assert.Null(refused.Payload);
+            }
+        }
+
+        RuntimeOutcome check = Harness.Ok(h.Runtime.Compose(Harness.AiClientOf1, new ComposeRequest("save_intake_draft") { IdempotencyKey = "run-ok-1", DryRun = true }, write));
+        Assert.Equal(RuntimeOutcome.Allowed, check.Outcome);
+        Assert.False(check.IsReplay);
+        Assert.Equal(dump, h.Store.Dump());
     }
 
     // A string of the given UTF-16 code units, so the test source stays ASCII.

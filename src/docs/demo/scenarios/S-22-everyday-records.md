@@ -201,13 +201,22 @@ pipelines, locations, mappings, withdrawals and portfolio edits. Dates in the an
 ### S-22.15 Run the gap check
 
 - **Persona:** switch to Owen Achterberg.
-- **Page and clicks:** Gap check, "Run the gap check". Check first, Run it. Then "Continue the run", Continue.
+- **Page and clicks:** Gap check, "Run the gap check". Check first, Run it. Then "Continue the run", Continue, on the
+  same page: do not reload between the two, since only the page that ran the first page can continue the run (after a
+  reload the run reads "Not finished", and running the gap check again reads the estate from the start). Then
+  Application 360 of Desk Booking, and of Inspection Scheduler.
 - **Say:** "On a demo install the gap check reads the demo's fictional inventory, never Microsoft's. A large estate
-  comes in pages; vanished items are raised only after the last one."
+  comes in pages; vanished items are raised only after the last one. For a component it matches, it compares the owner
+  the inventory lists with the register's owners. It keeps only whether they differ and when it compared, never the
+  listed owner."
 - **Proof on screen:** the sheet says it reads the demo's fictional inventory. The first page: "25 items seen, 0 new
   claims, 0 vanished." and "The run has more pages." The last page: "9 items seen, 1 new claim, 2 vanished. 2
   registered items have vanished from the estate." Not registered lists Depot fuel log; Vanished lists Send planned
-  work notices and Route purchase approvals.
+  work notices and Route purchase approvals. The inventory lists Jonah Pereira as the owner of Send inspection
+  reminders, who holds no owner role on Inspection Scheduler, and Rosa Tamaki, Desk Booking's business owner, as the
+  owner of Desk Booking calendar connector. So Desk Booking's owners panel reads "Owners compared with Microsoft's list
+  on <today>." with no difference line, and Inspection Scheduler's reads the same date beside "The owner Microsoft lists
+  for a component differs from this register's owners." Before the run both pages showed the seed's date.
 - **Reset:** a fresh store.
 
 ### S-22.16 Resolve the vanished items

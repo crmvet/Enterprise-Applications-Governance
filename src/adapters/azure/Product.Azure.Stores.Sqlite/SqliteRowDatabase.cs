@@ -71,6 +71,104 @@ internal sealed class SqliteRowDatabase : IRowDatabase
 
     private const string RowColumns = "\"Id\", \"Key\", \"Columns\", \"Version\"";
 
+    // The read statements, one text per shape. The store tests read their query plans (ReadGrowthTests), so a read's
+    // text and the text the plan check explains are the same.
+    internal const string GetText = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND \"Id\" = $id";
+
+    internal const string GetByKeyText = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND \"Key\" = $key ORDER BY \"Id\"";
+
+    internal const string GetManyText = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND \"Id\" IN (SELECT \"value\" FROM json_each($ids)) ORDER BY \"Id\"";
+
+    internal const string ProbeText = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = 'configuration-set' AND \"Key\" IS NOT NULL "
+        + "AND json_type(\"Columns\", '$.isInForce') = 'true' ORDER BY \"Id\" LIMIT 1";
+
+    internal const string VersionRowsText = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = 'configuration-set-version' "
+        + "AND json_extract(\"Columns\", '$.\"configurationSet\"') = $set AND json_extract(\"Columns\", '$.versionNumber') = $number ORDER BY \"Id\"";
+
+    // A string column of the row's JSON, as the reads compare it and the expression indexes hold it. The name is a plain
+    // identifier (RowStore checks it).
+    internal static string Member(string column)
+    {
+        return "json_extract(\"Columns\", '$.\"" + column + "\"')";
+    }
+
+    // The rows of an entity whose columns equal $p0, $p1 and so on, in the order given.
+    internal static string QueryText(IReadOnlyList<string> columns)
+    {
+        string sql = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity";
+        for (int i = 0; i < columns.Count; i++)
+        {
+            sql += " AND " + Member(columns[i]) + " = $p" + i.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return sql + " ORDER BY \"Id\"";
+    }
+
+    // The rows of an entity whose column holds one of the values of the JSON array $values.
+    internal static string QueryInText(string column)
+    {
+        return "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND " + Member(column) + " IN (SELECT \"value\" FROM json_each($values)) ORDER BY \"Id\"";
+    }
+
+    // One expression index per column the engine filters by (EntityCatalog.IndexedReads), on the entity and the same
+    // expression the reads compare, so a filtered read seeks its rows instead of reading every row of its entity. Partial:
+    // a row without the member is left out, and a comparison with a value implies the member is there. An index is made
+    // if it is missing on every open, so a file of an earlier build gains it.
+    internal static IReadOnlyList<string> IndexStatements(EntityCatalog catalog)
+    {
+        return catalog.IndexedReads
+            .Select(r => r.Column)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(c => c, StringComparer.Ordinal)
+            .Select(c => "CREATE INDEX IF NOT EXISTS \"IX_Row_" + c + "\" ON \"Row\" (\"Entity\", " + Member(c) + ") WHERE " + Member(c) + " IS NOT NULL")
+            .ToList();
+    }
+
+    // The planner's statistics for the Row table, written by the store, never measured: an entity holds many rows, and
+    // the primary key, the key path, the unique key and each expression index narrow it to one or a few. Without them,
+    // SQLite judges a search by the entity alone as cheap as one by an index and takes the primary key, which also gives
+    // the ID order every read asks for, so a filtered read would still read every row of its entity. The numbers say
+    // the shape of the data, not its size; the store writes them again on every open, and nothing in the product runs an
+    // ANALYZE that measures the Row table, which would replace them with measured ones (ANALYZE sqlite_schema below only
+    // loads what the store wrote).
+    private static void WritePlannerStats(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        void Run(string sql, params (string Name, object Value)[] parameters)
+        {
+            using SqliteCommand command = Command(connection, sql);
+            command.Transaction = transaction;
+            foreach ((string name, object value) in parameters)
+            {
+                command.Parameters.AddWithValue(name, value);
+            }
+
+            command.ExecuteNonQuery();
+        }
+
+        // ANALYZE of the schema table measures nothing; it makes sqlite_stat1 if the file has none, and later it makes
+        // the connection read the statistics again.
+        Run("ANALYZE sqlite_schema");
+        Run("DELETE FROM sqlite_stat1 WHERE \"tbl\" = 'Row'");
+        var indexes = new List<string>();
+        using (SqliteCommand list = Command(connection, "SELECT \"name\" FROM pragma_index_list('Row') ORDER BY \"name\""))
+        {
+            list.Transaction = transaction;
+            using SqliteDataReader reader = list.ExecuteReader();
+            while (reader.Read())
+            {
+                indexes.Add(reader.GetString(0));
+            }
+        }
+
+        foreach (string index in indexes)
+        {
+            bool expression = index.StartsWith("IX_Row_", StringComparison.Ordinal) && index != "IX_Row_Key";
+            Run("INSERT INTO sqlite_stat1 (\"tbl\", \"idx\", \"stat\") VALUES ('Row', $index, $stat)", ("$index", index), ("$stat", expression ? "1000000 20000 4" : "1000000 20000 1"));
+        }
+
+        Run("ANALYZE sqlite_schema");
+    }
+
     private const string OutboxColumns = "\"ApprovalRecordId\", \"DecisionId\", \"EnqueuedOn\", \"State\", \"ClaimId\", \"ClaimedUntil\", \"Attempts\", \"CardRef\", \"RunnerRunUrl\", \"UpdatedOn\", \"RowVersion\"";
 
     private const string SeedBundleColumns = "\"SeedBundleId\", \"ConfigurationSetKey\", \"Source\", \"VersionNumber\", \"ConfigurationDraftId\", \"PresetKeys\", \"ContentHash\", \"Content\", \"StagedOn\"";
@@ -102,7 +200,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public StoredRowData? Get(EntityInfo entity, string id)
     {
         using SqliteConnection connection = Open();
-        using SqliteCommand command = Command(connection, "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND \"Id\" = $id");
+        using SqliteCommand command = Command(connection, GetText);
         command.Parameters.AddWithValue("$entity", entity.Key);
         command.Parameters.AddWithValue("$id", id);
         List<StoredRowData> rows = Read(command, entity);
@@ -112,7 +210,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public IReadOnlyList<StoredRowData> GetByKey(EntityInfo entity, string key)
     {
         using SqliteConnection connection = Open();
-        using SqliteCommand command = Command(connection, "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND \"Key\" = $key ORDER BY \"Id\"");
+        using SqliteCommand command = Command(connection, GetByKeyText);
         command.Parameters.AddWithValue("$entity", entity.Key);
         command.Parameters.AddWithValue("$key", key);
         return Read(command, entity);
@@ -121,17 +219,13 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public IReadOnlyList<StoredRowData> Query(EntityInfo entity, IReadOnlyList<KeyValuePair<string, string>> textConditions)
     {
         using SqliteConnection connection = Open();
-        string sql = "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity";
-        using SqliteCommand command = connection.CreateCommand();
+        using SqliteCommand command = Command(connection, QueryText(textConditions.Select(c => c.Key).ToList()));
         command.Parameters.AddWithValue("$entity", entity.Key);
         for (int i = 0; i < textConditions.Count; i++)
         {
-            // The name is a plain identifier (RowStore checks it); the value is a parameter.
-            sql += " AND json_extract(\"Columns\", '$.\"" + textConditions[i].Key + "\"') = $p" + i.ToString(CultureInfo.InvariantCulture);
             command.Parameters.AddWithValue("$p" + i.ToString(CultureInfo.InvariantCulture), textConditions[i].Value);
         }
 
-        command.CommandText = sql + " ORDER BY \"Id\"";
         return Read(command, entity);
     }
 
@@ -139,7 +233,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public IReadOnlyList<StoredRowData> GetMany(EntityInfo entity, IReadOnlyList<string> ids)
     {
         using SqliteConnection connection = Open();
-        using SqliteCommand command = Command(connection, "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity AND \"Id\" IN (SELECT \"value\" FROM json_each($ids)) ORDER BY \"Id\"");
+        using SqliteCommand command = Command(connection, GetManyText);
         command.Parameters.AddWithValue("$entity", entity.Key);
         command.Parameters.AddWithValue("$ids", JsonArray(ids));
         return Read(command, entity);
@@ -149,10 +243,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public IReadOnlyList<StoredRowData> QueryIn(EntityInfo entity, string column, IReadOnlyList<string> values)
     {
         using SqliteConnection connection = Open();
-
-        // The name is a plain identifier (RowStore checks it); the values are one parameter.
-        using SqliteCommand command = Command(connection, "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = $entity "
-            + "AND json_extract(\"Columns\", '$.\"" + column + "\"') IN (SELECT \"value\" FROM json_each($values)) ORDER BY \"Id\"");
+        using SqliteCommand command = Command(connection, QueryInText(column));
         command.Parameters.AddWithValue("$entity", entity.Key);
         command.Parameters.AddWithValue("$values", JsonArray(values));
         return Read(command, entity);
@@ -161,8 +252,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public StoredRowData? ProbeInForce()
     {
         using SqliteConnection connection = Open();
-        using SqliteCommand command = Command(connection, "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = 'configuration-set' AND \"Key\" IS NOT NULL "
-            + "AND json_type(\"Columns\", '$.isInForce') = 'true' ORDER BY \"Id\" LIMIT 1");
+        using SqliteCommand command = Command(connection, ProbeText);
         List<StoredRowData> rows = Read(command, "configuration-set");
         return rows.Count == 0 ? null : rows[0];
     }
@@ -170,8 +260,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
     public IReadOnlyList<StoredRowData> GetVersionRows(string configurationSetKey, int versionNumber)
     {
         using SqliteConnection connection = Open();
-        using SqliteCommand command = Command(connection, "SELECT " + RowColumns + " FROM \"Row\" WHERE \"Entity\" = 'configuration-set-version' "
-            + "AND json_extract(\"Columns\", '$.configurationSet') = $set AND json_extract(\"Columns\", '$.versionNumber') = $number ORDER BY \"Id\"");
+        using SqliteCommand command = Command(connection, VersionRowsText);
         command.Parameters.AddWithValue("$set", configurationSetKey);
         command.Parameters.AddWithValue("$number", versionNumber);
         return Read(command, "configuration-set-version");
@@ -640,12 +729,14 @@ internal sealed class SqliteRowDatabase : IRowDatabase
 
                 using (SqliteTransaction transaction = connection.BeginTransaction(deferred: false))
                 {
-                    foreach (string statement in SchemaStatements)
+                    foreach (string statement in SchemaStatements.Concat(IndexStatements(_catalog)))
                     {
                         using SqliteCommand command = Command(connection, statement);
                         command.Transaction = transaction;
                         command.ExecuteNonQuery();
                     }
+
+                    WritePlannerStats(connection, transaction);
 
                     using (SqliteCommand recorded = Command(connection, "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaVersion\""))
                     {

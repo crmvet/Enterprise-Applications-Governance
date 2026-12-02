@@ -3014,7 +3014,10 @@ export interface MeasurePoint {
 }
 
 export interface Measures {
+  // The newest window's end day: the reader's calendar day when the server accepted the day the web app sends
+  // (dayBasis "caller"), else the UTC day (dayBasis "utc").
   asOf: IsoDate;
+  dayBasis: 'caller' | 'utc';
   windowDays: number;
   windows: Array<{ index: number; from: IsoDate; to: IsoDate }>;
   measures: Array<{

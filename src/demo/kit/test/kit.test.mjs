@@ -3,21 +3,22 @@
 // Run from src/: node --test demo/kit/test/kit.test.mjs (tools/ci.mjs runs it as its "kit" check).
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { UsageError, parseArgs } from '../lib/args.mjs';
+import { MADE_DAYS_AGO_MAX, UsageError, madeDaysAgo, parseArgs } from '../lib/args.mjs';
 import { ANCHOR_PERSONA, check, dayFrom, evaluate, matchesWhere, meets, readExtraBinding, readScenarios, resolveInput, storyRequestOf } from '../lib/check.mjs';
-import { plain, readPersonas } from '../lib/client.mjs';
-import { local, mirrorRules, sameWebBuild, serverArgs, snapshotOf, webAppIsStale, webEntry, wslArgs } from '../lib/local.mjs';
+import { createClient, plain, readPersonas } from '../lib/client.mjs';
+import { local, madeAgeCheck, madeFields, madeStoreRefusal, makeAged, mirrorRules, sameWebBuild, seedArgs, serverArgs, snapshotOf, webAppIsStale, webEntry, writeState, wslArgs } from '../lib/local.mjs';
 import { SRC, toWslPath } from '../lib/paths.mjs';
 import { play, playPlan } from '../lib/play.mjs';
-import { refresh } from '../lib/refresh.mjs';
+import { refresh, stateServes } from '../lib/refresh.mjs';
 import { AUTHORIZATION_STATES, CHANGE_AUTHORIZATION_PATH, CHANGE_TOOL_IDENTITY, changeNumber, decisionNumber, engineTime } from '../lib/rehearse.mjs';
 import { STEPS, buildFiles, commandLine, parseEnvValues, plan, redact, sandbox, shownLines, shownPath } from '../lib/sandbox.mjs';
-import { estateMove, estateMoveText, writeMovedSeed } from '../lib/estate.mjs';
-import { ESTATE_ANCHOR, ESTATE_DAY, INSTALL_DAYS_BEFORE, daysBetween, estateDayFromAnchor, estateShiftDays, isEstateAnchor, localDayOf, moveDate, moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { estateMove, estateMoveText, madeMove, writeMovedSeed } from '../lib/estate.mjs';
+import { DIRECTOR_DRAFT, ESTATE_ANCHOR, ESTATE_DAY, INSTALL_DAYS_BEFORE, daysBetween, directorDraftAgeOf, estateDayFromAnchor, estateShiftDays, isEstateAnchor, localDayOf, moveDate, moveDates, shiftedNow } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 function capture() {
   const lines = [];
@@ -590,6 +591,20 @@ const FINAL_DAY = {
 const beforeDay = (value, installedOn) => (value.length === 10 ? value < installedOn.slice(0, 10) : Date.parse(value) < Date.parse(installedOn));
 // The day an AI draft was drafted, as get_measures and get_ai_activity read it with no audit entry.
 const draftedDay = c => c.createdOn ?? c.engineCheckedOn;
+// MeasureWindows.IndexOf in the MCP core (wave 7): six windows of 30 days, index 5 ending on end, the reader's own
+// calendar day when the server accepts it, else the UTC day. An event keeps its UTC day (the date part of the moment as
+// written). A day after the later of end and the UTC day of now (utcToday), or before the oldest window, falls in none.
+// A day after end but not after utcToday falls in the newest window: west of UTC in the evening the UTC day is already
+// tomorrow, and a deployment of the last hours would otherwise drop out of every window. East of UTC the bound is end
+// itself, so a moment dated on the reader's own day counts. When end is utcToday this is the plain rule. The test
+// "windowOf and the server's IndexOf agree" pins both the cases and the server's lines.
+const windowOf = (moment, end, utcToday = end) => {
+  const day = moment.slice(0, 10);
+  const last = utcToday > end ? utcToday : end;
+  const age = daysBetween(day, end);
+  if (day > last || age >= 180) return -1;
+  return age < 0 ? 5 : 5 - Math.floor(age / 30);
+};
 
 test('installedOn is 119 days before the estate day and moves with it, and the configuration review falls after the estate day', () => {
   assert.equal(INSTALL_DAYS_BEFORE, 119);
@@ -695,24 +710,38 @@ test('the measure history: AI drafts a person took forward and answered approval
   }
 });
 
-test('Measures on the estate day: values in earlier windows, a baseline older than the newest window, and one late answer that keeps the baseline above 0 and below the target', () => {
+test('Measures on the estate day, and on a store made 3 days ago: values in earlier windows, a baseline older than the newest window, and one late answer that keeps the baseline above 0 and below the target', () => {
   const rules = new Map(presetRows('approval-rule').map(r => [r.key, r]));
   const separation = presetRows('separation-rule').filter(r => r.ruleKind === 'approver-differs' && r.mustDifferFrom === 'proposer' && r.enforcement === 'refuse');
   const target = demoBinding().draftOperations.find(o => o.entity === 'setting' && o.key === 'measure-targets').values.value['decisions-on-time'];
   assert.equal(target, 90);
-  for (const day of DEMO_DAYS) {
+  // Each demo day read on that day, and a store made 3 days ago (demo local up --made-days-ago 3) read 3 days later.
+  const cases = [
+    ...DEMO_DAYS.map(day => ({ day, end: day })),
+    ...DEMO_DAYS.map(day => ({ day: moveDate(day, -3), end: day })),
+  ];
+  for (const { day, end } of cases) {
     const { rows } = estateOn(day);
     const byId = new Map(rows.map(r => [r.id, r]));
-    // MeasureWindows: six windows of 30 days, index 5 ending on the day the store reads as on.
-    const windowOf = moment => {
-      const age = daysBetween(moment.slice(0, 10), day);
-      return age < 0 || age >= 180 ? -1 : 5 - Math.floor(age / 30);
-    };
+    // The windows end on the reader's day (end). Every seeded row is dated on or before the estate day, so the newest
+    // window's fold of a later UTC day never applies here; one model with the server keeps the two equal for rows a
+    // person writes live in a US evening.
+    const windowIn = moment => windowOf(moment, end);
+    if (day !== end) {
+      // The store's age and the windows read the same days: the anchor reads 3 days old as the store-age rule reads
+      // it, and its finishedOn sits 6 + 3 days before the end of the newest window.
+      const artifact = rows.find(r => r.entity === 'artifact-version' && r.columns.artifactName === 'invoice-matching' && r.columns.version === '1.12.1');
+      const anchor = rows.find(r => r.entity === 'deployment-record' && r.columns.artifactVersion === artifact.id);
+      assert.equal(daysBetween(estateDayFromAnchor(anchor.columns.finishedOn), end), 3, day + ': the store reads 3 days old on ' + end);
+      assert.equal(daysBetween(anchor.columns.finishedOn.slice(0, 10), end), ESTATE_ANCHOR.daysBeforeEstateDay + 3);
+      assert.equal(windowIn(anchor.columns.finishedOn), 5, day + ': the anchor is in the newest window');
+    }
+    const label = day === end ? day : day + ' read on ' + end;
     // MeasureTools.DecisionsOnTime: answered requests that are not consultations, by the day of the answer; on time
     // when answered on or before the day asked plus the rule's Timeout Days, else on or before Expires On.
     const onTime = Array.from({ length: 6 }, () => ({ on: 0, late: 0 }));
     for (const { columns: a } of rows.filter(r => r.entity === 'approval-record' && !r.columns.isConsultation && ['approved', 'rejected'].includes(r.columns.outcomeMeaning))) {
-      const at = windowOf(a.respondedOn);
+      const at = windowIn(a.respondedOn);
       if (at < 0) continue;
       const timeout = rules.get(a.approvalRule).timeoutDays;
       const due = timeout ? moveDate(a.requestedOn.slice(0, 10), timeout) : a.expiresOn?.slice(0, 10);
@@ -722,20 +751,20 @@ test('Measures on the estate day: values in earlier windows, a baseline older th
     // MeasureTools.AiWorkAccepted: AI drafts taken forward, by the day each was drafted.
     const accepted = Array(6).fill(0);
     for (const { columns: c } of rows.filter(r => r.columns.isAiCreated && r.columns.performedByActorKind === 'person')) {
-      const at = windowOf(draftedDay(c));
+      const at = windowIn(draftedDay(c));
       if (at >= 0) accepted[at]++;
     }
     const valued = list => list.map((v, i) => (v ? i : -1)).filter(i => i >= 0);
     const timely = valued(onTime.map(w => w.on + w.late));
     const ai = valued(accepted);
-    assert.ok(ai.length >= 3, day + ': AI work accepted has values in windows ' + ai);
-    assert.ok(timely.length >= 2, day + ': decisions on time has values in windows ' + timely);
-    assert.ok(Math.min(...ai) < Math.max(...ai) && Math.min(...timely) < Math.max(...timely), day + ': each baseline is older than the newest window with a value');
+    assert.ok(ai.length >= 3, label + ': AI work accepted has values in windows ' + ai);
+    assert.ok(timely.length >= 2, label + ': decisions on time has values in windows ' + timely);
+    assert.ok(Math.min(...ai) < Math.max(...ai) && Math.min(...timely) < Math.max(...timely), label + ': each baseline is older than the newest window with a value');
     const baseline = onTime[Math.min(...timely)];
-    assert.equal(baseline.late, 1, day + ': the baseline window holds exactly one late answer');
-    assert.ok(baseline.on >= 1, day + ': and at least one on time');
+    assert.equal(baseline.late, 1, label + ': the baseline window holds exactly one late answer');
+    assert.ok(baseline.on >= 1, label + ': and at least one on time');
     const percent = (100 * baseline.on) / (baseline.on + baseline.late);
-    assert.ok(percent > 0 && percent < target, day + ': the baseline ' + percent.toFixed(1) + '% is above 0 and below the ' + target + '% target');
+    assert.ok(percent > 0 && percent < target, label + ': the baseline ' + percent.toFixed(1) + '% is above 0 and below the ' + target + '% target');
     // No answer comes from its decision's proposer where a Balanced separation rule refuses it.
     for (const { id, columns: a } of rows.filter(r => r.entity === 'approval-record')) {
       const d = byId.get(a.decision).columns;
@@ -747,6 +776,35 @@ test('Measures on the estate day: values in earlier windows, a baseline older th
       }
     }
   }
+});
+
+test('windowOf and the server\'s IndexOf agree, for a moment whose UTC day is one after the local day too', () => {
+  // A US evening: the clock reads 2026-12-02T01:30Z and the reader's day is 2026-12-01 (MeasureWindowDayTests).
+  const end = '2026-12-01';
+  const utc = '2026-12-02';
+  assert.equal(windowOf('2026-12-02T01:00:00Z', end, utc), 5, 'a deployment of the last hours counts in the newest window');
+  assert.equal(windowOf('2026-12-01T22:00:00Z', end, utc), 5);
+  assert.equal(windowOf('2026-12-03T00:00:00Z', end, utc), -1, 'a day after the UTC day of now counts in none');
+  assert.equal(windowOf('2026-12-02T01:00:00Z', utc), 5, 'with no day the windows end on the UTC day');
+  // The window bounds read from the end day: 30 days each, the oldest from end minus 179.
+  assert.equal(windowOf('2026-11-02', end, utc), 5, 'the newest window\'s first day');
+  assert.equal(windowOf('2026-11-01', end, utc), 4);
+  assert.equal(windowOf(moveDate(end, -179), end, utc), 0, 'the oldest window\'s first day');
+  assert.equal(windowOf(moveDate(end, -180), end, utc), -1, 'before the oldest window');
+  // East of UTC: the clock reads 2026-12-02T20:00Z and the reader's day is 2026-12-03. The bound is the end day.
+  assert.equal(windowOf('2026-12-03T06:00:00Z', '2026-12-03', '2026-12-02'), 5, 'a moment dated on the reader\'s own day counts');
+  assert.equal(windowOf('2026-12-04T00:00:00Z', '2026-12-03', '2026-12-02'), -1);
+  // When the two days agree, the fold changes nothing: a later day counts in none, as before wave 7.
+  assert.equal(windowOf('2026-12-02T01:00:00Z', end), -1, 'the reader\'s day is the UTC day: a later day counts in none');
+  assert.equal(windowOf('2026-12-01T23:59:00Z', end), 5);
+  // The server's own lines, so a change there fails here until the kit's model takes it too.
+  const server = readFileSync(join(SRC, 'mcp', 'Product.Mcp.Core', 'Backend', 'InProcess', 'Tools', 'MeasureTools.cs'), 'utf8');
+  const indexOf = server.slice(server.indexOf('public int IndexOf('), server.indexOf('public int AgeOf('));
+  assert.match(indexOf, /DateTime last = End > _utcToday \? End : _utcToday;/, 'the bound is the later of the end and the UTC day');
+  assert.match(indexOf, /if \(day > last \|\| day < From\(0\)\)\s*\{\s*return -1;/, 'after the bound or before the oldest window: none');
+  assert.match(indexOf, /if \(day > End\)\s*\{\s*return Count - 1;/, 'after the end: the newest window');
+  assert.match(indexOf, /return Count - 1 - \(int\)\(\(End - day\)\.TotalDays \/ Days\);/, 'else the plain rule');
+  assert.match(server, /new MeasureWindows\(end, s\.Now\.Date, windowDays, count\)/, 'the windows end on the reader\'s day, bounded by the UTC day of now');
 });
 
 test('no seeded decision number is new: the highest is still DEC-0203, so the director keeps DEC-0204 and later', () => {
@@ -770,6 +828,66 @@ test('every workload grant of the demo binding has a Principal Reference in the 
     }
     const tool = grants.find(g => g.key === 'change-tool');
     assert.equal(rows.find(r => r.columns.entraObjectId === tool.values.principalObjectId).columns.displayLabel, 'Customer services change tool');
+  }
+});
+
+// The owners the demo's inventory lists (wave 7): the gap check of S-22.15 compares each with the register's owners of
+// the component's application. Send inspection reminders lists a person who is none of Inspection Scheduler's owners and
+// whom no step or director owner change names there, so the run finds it differs in every run; the calendar connector
+// lists Desk Booking's business owner, and no step or director owner change touches Desk Booking, so it agrees.
+test('the demo inventory\'s listed owners: one differs from Inspection Scheduler\'s owners in every run, one is Desk Booking\'s business owner', () => {
+  const inventory = JSON.parse(readFileSync(join(SEED_DIR, 'demo-inventory.json'), 'utf8'));
+  const listed = inventory.listedOwners;
+  assert.deepEqual(Object.keys(listed).sort(), ['flow-2b91d0', 'flow-6d02b8']);
+  const rows = estateRows();
+  const people = rows.filter(r => r.entity === 'principal-reference');
+  const personOf = id => people.find(p => p.columns.entraObjectId.toLowerCase() === id.toLowerCase());
+  const componentOf = key => rows.find(r => r.entity === 'technical-component' && r.columns.externalId === key);
+  const appName = id => rows.find(r => r.entity === 'business-application' && r.id === id).columns.name;
+  const ownersOf = app => rows.filter(r => r.entity === 'owner-assignment' && r.columns.businessApplication === app && !r.columns.endOn);
+  for (const [key, id] of Object.entries(listed)) {
+    assert.match(id, /^00000000-0000-4000-8000-[0-9]{12}$/, key + ' lists a fictional object ID');
+    const component = componentOf(key);
+    assert.ok(component, key + ' is a registered component');
+    assert.equal(component.columns.componentKind, 'cloud-flow', key);
+    assert.equal(component.columns.linkKind, 'power-platform-resource', key);
+    const person = personOf(id);
+    assert.ok(person, key + ' lists a person of the demo directory');
+    assert.equal(person.columns.principalKind, 'user', key);
+    assert.equal(person.columns.directoryState, 'enabled', key);
+  }
+
+  const reminders = componentOf('flow-2b91d0');
+  const desk = componentOf('flow-6d02b8');
+  assert.equal(appName(reminders.columns.businessApplication), 'Inspection Scheduler');
+  assert.equal(appName(desk.columns.businessApplication), 'Desk Booking');
+  const outsider = personOf(listed['flow-2b91d0']);
+  assert.ok(!ownersOf(reminders.columns.businessApplication).some(o => o.columns.principal.toLowerCase() === listed['flow-2b91d0'].toLowerCase()), 'the listed owner of Send inspection reminders is none of Inspection Scheduler\'s owners');
+  const deskOwner = ownersOf(desk.columns.businessApplication).find(o => o.columns.principal.toLowerCase() === listed['flow-6d02b8'].toLowerCase());
+  assert.ok(deskOwner, 'the listed owner of the calendar connector is one of Desk Booking\'s owners');
+  assert.deepEqual([deskOwner.columns.ownerRole, deskOwner.columns.isDeputy, personOf(listed['flow-6d02b8']).columns.displayLabel], ['business-owner', false, 'Rosa Tamaki']);
+
+  // No step's owner write names the outsider on Inspection Scheduler or touches Desk Booking at all.
+  const specs = join(SRC, 'tests', 'e2e', 'specs');
+  const ownerSteps = [];
+  for (const f of readdirSync(specs).filter(n => n.endsWith('.spec.ts'))) {
+    const steps = readFileSync(join(specs, f), 'utf8').split(/\n\s*step\(/).filter(s => /propose_owner_change|record_owner_leave|demo\.person\(/.test(s));
+    ownerSteps.push(...steps.map(s => s.slice(1, 8)));
+    for (const s of steps) {
+      const name = s.slice(0, 60).split('\n')[0];
+      assert.ok(!s.includes(outsider.columns.displayLabel), f + ', ' + name + ': an owner write names ' + outsider.columns.displayLabel);
+      assert.ok(!s.includes('Desk Booking'), f + ', ' + name + ': an owner write names Desk Booking');
+    }
+  }
+  assert.ok(ownerSteps.includes('S-04.10') && ownerSteps.length >= 8, 'the owner write steps are found: ' + ownerSteps.join(', '));
+
+  // The director's owner changes name neither application, and never the outsider as a successor.
+  const director = readFileSync(join(SEED_DIR, 'demo-director.mjs'), 'utf8').split('\n').filter(l => /successor: '/.test(l));
+  assert.ok(director.length >= 2, director.length + ' director owner changes');
+  const personas = readPersonas().filter(p => p.objectId.toLowerCase() === listed['flow-2b91d0'].toLowerCase()).map(p => p.name);
+  for (const line of director) {
+    assert.doesNotMatch(line, /Inspection Scheduler|Desk Booking/, line.trim());
+    for (const name of personas) assert.ok(!line.includes("successor: '" + name + "'"), line.trim());
   }
 });
 
@@ -810,7 +928,7 @@ test('demo refresh: asks each expired or soon-expiring request again as the plat
     assert.ok(calls.filter(c => c.tool === 'renew_approval_request').every(c => c.input.validateOnly === true && c.who === 'owen'));
 
     const c = capture();
-    assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--no-director']), c.out), 0, c.text());
+    assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--no-director']), c.out, { localState: () => null }), 0, c.text());
     assert.deepEqual(renewedIds.sort(), ['101', '102']);
     assert.match(c.text(), /asked again\s+DEC-0101/);
     assert.match(c.text(), /Renewed: 2 asked again, 0 already asked again, 0 not asked again/);
@@ -827,7 +945,7 @@ test('demo refresh: a request the engine will not ask again makes the run fail, 
   });
   try {
     const c = capture();
-    assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--no-director']), c.out), 1);
+    assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--no-director']), c.out, { localState: () => null }), 1);
     assert.match(c.text(), /not asked again\s+DEC-0900 "Old": renew_approval_request: refused \(409\)\. Decision DEC-0900 is accepted/);
   } finally {
     server.close();
@@ -1090,6 +1208,7 @@ test('sandbox rebuild --dry-run: the deploy step builds the web app before azd d
       assert.ok(step.includes(build), platform + ': ' + step);
       assert.ok(step.indexOf(build) < step.indexOf('$ azd deploy --no-prompt'), platform + ': the build comes first');
       assert.match(step, /azd deploy does not run the project's prepackage hook/);
+      assert.match(step, /deploy \(then azd applies the migrations again, the template's post-deploy hook\)/, platform + ': the deploy migrates after the code');
       assert.match(step, /and \/app\/ \(the web app of this build\)/);
       assert.match(text, /dotnet Product\.Azure\.Server\/bin\/Release\/net10\.0\/Product\.Azure\.Server\.dll --environment Development .* --Product:WebApp:RootPath=\.\.\/\.\.\/ui\/harness\/dist\/app {3}\(in the background/);
       assert.ok(!text.includes(SRC) && !text.includes(SRC_FORWARD), 'no absolute path');
@@ -1514,6 +1633,266 @@ test('local itsm-report says what the engine refused, and refuses a demo install
   } finally {
     refused.server.close();
     demo.server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- a store made days ago (wave 7: local up --made-days-ago, the director's --days-back) ----
+
+test('--made-days-ago takes 1 to 3, refuses 0, 4 and a demo install, and refuses --demo-day, --fixed-dates, --keep-store and --no-director beside it', async () => {
+  assert.equal(MADE_DAYS_AGO_MAX, 3);
+  assert.equal(madeDaysAgo(parseArgs(['local', 'up'])), 0, 'not given: a store made today');
+  for (const n of [1, 2, 3]) assert.equal(madeDaysAgo(parseArgs(['local', 'up', '--made-days-ago', String(n)])), n);
+  for (const no of ['0', '4', '-1', '2.5', 'three', '30']) {
+    assert.throws(() => madeDaysAgo(parseArgs(['local', 'up', '--made-days-ago=' + no])), /from 1 to 3: at 4 the director's five-day approval requests have under a day left/, no);
+  }
+  for (const [other, extra] of [['--demo-day', '2026-12-01'], ['--fixed-dates'], ['--keep-store'], ['--no-director']]) {
+    const argv = ['local', 'up', '--made-days-ago', '3', other, ...(extra ? [extra] : [])];
+    assert.throws(() => madeDaysAgo(parseArgs(argv)), new RegExp('--made-days-ago: .*takes no ' + other), other);
+    // local() checks it before anything runs, natively and before it drives WSL.
+    await assert.rejects(local(parseArgs([...argv, '--native', '--folder', join(tmpdir(), 'kit-never-made')]), capture().out), UsageError, other);
+  }
+  await assert.rejects(local(parseArgs(['local', 'up', '--made-days-ago', '4']), capture().out), /from 1 to 3/);
+  await assert.rejects(local(parseArgs(['local', 'reset', '--made-days-ago', '3', '--native']), capture().out), /an option of "demo local up" only/);
+  // A demo install's server keeps the real clock: the sandbox rebuild refuses it before any step, even a dry run.
+  const started = [];
+  const runner = { spawnSync: (...a) => { started.push(a); return { status: 0 }; }, spawn: (...a) => { started.push(a); throw new Error('no process may start'); } };
+  await assert.rejects(sandbox(parseArgs(['sandbox', 'rebuild', '--dry-run', '--made-days-ago', '3']), capture().out, runner), /local run only/);
+  assert.deepEqual(started, []);
+});
+
+test('a store made 3 days ago: the estate moves to the day 3 days before today, the seed is validated on it, and the server clock goes back on the first start only', () => {
+  const now = new Date(2026, 11, 2, 12, 0); // noon on 2 Dec 2026, on the machine's own calendar
+  const move = madeMove(3, now);
+  assert.deepEqual(move, { day: '2026-11-29', days: 1, fixed: false, madeDaysAgo: 3 });
+  assert.equal(estateMoveText(move), 'Estate dates: moved so that the estate reads as on 2026-11-29, 3 days before today (--made-days-ago).');
+  assert.equal(madeMove(1, new Date(2027, 0, 1, 9, 0)).day, '2026-12-31', 'across a year end');
+  // The moved estate's anchor reads the made day, so on today the store reads 3 days old.
+  const moved = moveDates({ rows: estateRows() }, move.days).rows;
+  const artifact = moved.find(r => r.entity === 'artifact-version' && r.columns.artifactName === 'invoice-matching' && r.columns.version === '1.12.1');
+  const anchor = moved.find(r => r.entity === 'deployment-record' && r.columns.artifactVersion === artifact.id);
+  assert.equal(estateDayFromAnchor(anchor.columns.finishedOn), '2026-11-29');
+  assert.equal(daysBetween(estateDayFromAnchor(anchor.columns.finishedOn), localDayOf(now)), 3);
+
+  const seed = seedArgs({ db: '/tmp/demo.db', binding: '/tmp/b.json', rows: '/tmp/r.json', validatedOn: move.day });
+  assert.equal(seed[seed.indexOf('--validated-on') + 1], '2026-11-29', 'the seed validates the configuration on the made day');
+  assert.ok(seed.includes('seed') && seed.includes('--Product:Store:Sqlite:ConnectionString=Data Source=/tmp/demo.db'));
+  assert.ok(!seedArgs({ db: '/tmp/demo.db', binding: '/tmp/b.json', rows: '/tmp/r.json' }).includes('--validated-on'), 'a store made today keeps the seed\'s own day');
+
+  assert.ok(serverArgs({ port: 5084, db: '/tmp/demo.db', webApp: '/tmp/app', daysBack: 3 }).includes('--Product:DevClock:DaysBack=3'));
+  for (const daysBack of [0, undefined]) {
+    assert.ok(!serverArgs({ port: 5084, db: '/tmp/demo.db', webApp: '/tmp/app', daysBack }).some(a => a.includes('DevClock')), 'the real clock: no DevClock argument');
+  }
+});
+
+test('the director\'s --days-back: its now and its local day header go back that many days, in dev mode only', async () => {
+  const at = new Date(2026, 11, 2, 12, 0).getTime();
+  assert.equal(localDayOf(shiftedNow(3, at)), moveDate(localDayOf(new Date(at)), -3));
+  assert.equal(shiftedNow(0, at).getTime(), at);
+  assert.equal(at - shiftedNow(3, at).getTime(), 3 * 86400000, 'whole days of 24 hours, as the server\'s development clock');
+
+  const director = join(SEED_DIR, 'demo-director.mjs');
+  const runDirector = (argv, base = 'http://127.0.0.1:1') => new Promise(resolvePromise => {
+    const child = spawn(process.execPath, [director, '--base', base, '--timeout', '5', ...argv], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', c => { err += c; });
+    child.stdout.on('data', () => {});
+    child.on('close', code => resolvePromise({ code, err }));
+  });
+  for (const bad of ['31', '-1', 'x']) {
+    const r = await runDirector(['--days-back', bad]);
+    assert.equal(r.code, 2, bad);
+    assert.match(r.err, /--days-back takes a whole number of days from 0 to 30/);
+  }
+  const demo = await runDirector(['--mode', 'demo', '--days-back', '1'], 'https://demo.example.org');
+  assert.equal(demo.code, 2);
+  assert.match(demo.err, /--days-back works only in dev mode/);
+
+  // Against a fake server that knows no persona: the director's first call carries the local day 3 days back.
+  const days = [];
+  const server = createServer((req, res) => {
+    days.push(req.headers['x-product-local-day']);
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end('{}');
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  try {
+    const before = localDayOf(shiftedNow(3));
+    const r = await runDirector(['--days-back', '3'], 'http://127.0.0.1:' + server.address().port);
+    const after = localDayOf(shiftedNow(3));
+    assert.notEqual(r.code, 0, 'a server that knows no persona stops the director');
+    assert.ok(days.length > 0, 'the director called the server');
+    assert.ok([before, after].includes(days[0]), 'X-Product-Local-Day is ' + days[0] + ', the day 3 days back is ' + before);
+    assert.equal(daysBetween(days[0], localDayOf()), 3);
+  } finally {
+    server.close();
+  }
+});
+
+test('the age check passes only when the estate\'s anchor and the director\'s own draft both read N days old', async () => {
+  const now = new Date(2026, 11, 2, 12, 0);
+  const made = '2026-11-29';
+  const stamp = day => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), 10, 30).toISOString();
+  const draft = day => ({ title: DIRECTOR_DRAFT.title, status: { meaning: 'draft' }, performedBy: { stampedOn: stamp(day) } });
+  const fake = ({ anchorDay = made, items = [draft(made)], failDraft = false } = {}) => ({
+    calls: [],
+    async all(persona, tool, input) {
+      this.calls.push({ persona, tool, input });
+      if (tool === 'get_deployments') return anchorReply(anchorDay).data.items;
+      if (failDraft) throw new Error('list_intake_requests: refused (403)');
+      return items;
+    },
+  });
+  const ok = fake();
+  const good = await madeAgeCheck(ok, 3, now);
+  assert.deepEqual({ ok: good.ok, estateDays: good.estateDays, directorDays: good.directorDays }, { ok: true, estateDays: 3, directorDays: 3 });
+  assert.match(good.lines[0], /the estate reads 3 days old, the director's draft "Depot first-aid kit checks" 3 days old; both should read 3 days/);
+  assert.deepEqual(ok.calls.map(c => [c.persona, c.tool]), [[ANCHOR_PERSONA, 'get_deployments'], ['lena', 'list_intake_requests']]);
+  assert.deepEqual(ok.calls[1].input, { view: 'mine' });
+
+  for (const [what, client, estateDays, directorDays] of [
+    ['an estate made today', fake({ anchorDay: '2026-12-02' }), 0, 3],
+    ['director rows made today', fake({ items: [draft('2026-12-02')] }), 3, 0],
+    ['director rows one day off', fake({ items: [draft('2026-11-30')] }), 3, 2],
+    ['no draft', fake({ items: [] }), 3, null],
+    ['a draft with no stamp', fake({ items: [{ title: DIRECTOR_DRAFT.title, performedBy: {} }] }), 3, null],
+    ['a draft that cannot be read', fake({ failDraft: true }), 3, null],
+  ]) {
+    const r = await madeAgeCheck(client, 3, now);
+    assert.equal(r.ok, false, what);
+    assert.equal(r.estateDays, estateDays, what);
+    assert.equal(r.directorDays, directorDays, what);
+  }
+  assert.deepEqual(directorDraftAgeOf([draft(made)], '2026-12-02').days, 3);
+  assert.equal(directorDraftAgeOf([], '2026-12-02').days, null);
+});
+
+// A fake server, director, copy and age check for makeAged and reset: each start writes state.json as the real one does.
+function fakeDeps(folder, { directorCode = 0, age = { ok: true, lines: ['Age: ok'] }, startFails = false } = {}) {
+  const log = [];
+  let nextPid = 4100;
+  return {
+    log,
+    startServer: async ({ port, base, db, readyWithin, daysBack = 0, keep = {} }) => {
+      log.push('start daysBack=' + daysBack);
+      if (startFails) return null;
+      const pid = nextPid++;
+      writeState(folder, { port, pid, base, db, readyWithin, startedOn: '2026-12-02T12:00:00Z', daysBack, ...madeFields(keep) });
+      return pid;
+    },
+    stopServer: async pid => { log.push('stop ' + pid); },
+    runDirector: async directorArgs => { log.push('director ' + directorArgs.join(' ')); return directorCode; },
+    copyStore: (from, to) => { log.push('copy ' + (to === snapshotOf(from) ? 'snapshot' : to)); },
+    ageCheck: async (base, n) => { log.push('age ' + n); return age; },
+    exit: code => { log.push('exit ' + code); },
+  };
+}
+
+test('makeAged: server 3 days back, director --days-back 3, age check, copy, then the real clock; state.json keeps the made fields', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-made-'));
+  const read = () => JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+  const handlers = ['SIGINT', 'SIGTERM', 'SIGHUP'].map(s => process.listenerCount(s));
+  const options = { port: 5084, folder: dir, db: join(dir, 'data', 'demo.db'), base: 'http://127.0.0.1:5084', readyWithin: 60, made: 3, madeOn: '2026-11-29', directorArgs: ['--base', 'http://127.0.0.1:5084', '--timeout', '180'] };
+  try {
+    const good = fakeDeps(dir);
+    const c = capture();
+    assert.equal(await makeAged({ ...options, out: c.out }, good), 0, c.text());
+    assert.deepEqual(good.log, ['start daysBack=3', 'director --base http://127.0.0.1:5084 --timeout 180 --days-back 3', 'age 3', 'stop 4100', 'copy snapshot', 'start daysBack=0']);
+    assert.deepEqual({ ...read(), startedOn: null }, { port: 5084, pid: 4101, base: options.base, db: options.db, readyWithin: 60, startedOn: null, daysBack: 0, madeDaysAgo: 3, madeOn: '2026-11-29', makeComplete: true });
+
+    // A director failure stops the shifted server, saves no copy and leaves the make incomplete.
+    for (const [what, deps, last] of [
+      ['a director failure', fakeDeps(dir, { directorCode: 1 }), 'director --base http://127.0.0.1:5084 --timeout 180 --days-back 3'],
+      ['a failed age check', fakeDeps(dir, { age: { ok: false, lines: ['Age: the estate reads 0 days old'] } }), 'age 3'],
+    ]) {
+      rmSync(join(dir, 'state.json'), { force: true });
+      const out = capture();
+      assert.equal(await makeAged({ ...options, out: out.out }, deps), 1, what);
+      assert.deepEqual(deps.log.slice(-2), [last, 'stop 4100'], what + ': the shifted server is stopped');
+      assert.ok(!deps.log.includes('copy snapshot'), what + ': no copy');
+      assert.equal(deps.log.filter(l => l.startsWith('start')).length, 1, what + ': no restart on the real clock');
+      const state = read();
+      assert.deepEqual([state.madeDaysAgo, state.madeOn, state.makeComplete, state.daysBack], [3, '2026-11-29', false, 3], what);
+      assert.match(out.text(), /The make did not finish: run "demo local up --made-days-ago 3 --folder /, what);
+    }
+
+    // An error inside the make stops the shifted server too.
+    const thrown = fakeDeps(dir);
+    thrown.ageCheck = async () => { throw new Error('connection reset'); };
+    await assert.rejects(makeAged({ ...options, out: capture().out }, thrown), /connection reset/);
+    assert.equal(thrown.log.at(-1), 'stop 4100');
+    assert.equal(read().makeComplete, false);
+
+    // A start that fails stops nothing (startServer already stopped it) and saves nothing.
+    const noStart = fakeDeps(dir, { startFails: true });
+    assert.equal(await makeAged({ ...options, out: capture().out }, noStart), 1);
+    assert.deepEqual(noStart.log, ['start daysBack=3']);
+
+    // A signal while the server on the shifted clock is still getting ready stops it: startServer names its PID as
+    // soon as it is spawned.
+    const waiting = fakeDeps(dir);
+    let ready;
+    waiting.startServer = async ({ daysBack = 0, onSpawn }) => {
+      waiting.log.push('start daysBack=' + daysBack);
+      onSpawn?.(4200);
+      return new Promise(resolve => { ready = resolve; });
+    };
+    const signalled = capture();
+    const before = process.listeners('SIGINT');
+    const making = makeAged({ ...options, out: signalled.out }, waiting);
+    await new Promise(resolve => setImmediate(resolve));
+    // The kit's own handler, called as the signal would call it (emitting SIGINT would reach the test runner's too).
+    const onSigint = process.listeners('SIGINT').find(l => !before.includes(l));
+    assert.ok(onSigint, 'makeAged listens for SIGINT while the server starts');
+    onSigint('SIGINT');
+    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(waiting.log, ['start daysBack=3', 'stop 4200', 'exit 130'], signalled.text());
+    assert.match(signalled.text(), /stopped the server on the clock 3 days back \(PID 4200\)/);
+    assert.equal(read().makeComplete, false);
+    ready(null);
+    assert.equal(await making, 1);
+    assert.deepEqual(waiting.log, ['start daysBack=3', 'stop 4200', 'exit 130'], 'nothing is stopped twice');
+    assert.deepEqual(['SIGINT', 'SIGTERM', 'SIGHUP'].map(s => process.listenerCount(s)), handlers, 'no signal handler is left behind');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('reset keeps a store made days ago as made and refuses an incomplete make; refresh refuses both on the same port', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-made-reset-'));
+  try {
+    const db = join(dir, 'data', 'demo.db');
+    mkdirSync(join(dir, 'data'), { recursive: true });
+    writeFileSync(db, 'store');
+    writeFileSync(snapshotOf(db), 'after the director');
+    const base = 'http://127.0.0.1:5084';
+    const aged = { port: 5084, pid: 0, base, db, readyWithin: 60, startedOn: '2026-12-02T12:00:00Z', daysBack: 0, madeDaysAgo: 3, madeOn: '2026-11-29', makeComplete: true };
+    const reset = deps => local(parseArgs(['local', 'reset', '--native', '--folder', dir]), capture().out, { deps });
+
+    writeState(dir, aged);
+    const deps = fakeDeps(dir);
+    assert.equal(await reset(deps), 0);
+    assert.deepEqual(deps.log, ['start daysBack=0']);
+    const after = JSON.parse(readFileSync(join(dir, 'state.json'), 'utf8'));
+    assert.deepEqual([after.madeDaysAgo, after.madeOn, after.makeComplete, after.daysBack], [3, '2026-11-29', true, 0], 'the made fields survive the reset');
+    assert.equal(readFileSync(db, 'utf8'), 'after the director');
+
+    writeState(dir, { ...aged, makeComplete: false });
+    const refused = fakeDeps(dir);
+    assert.equal(await reset(refused), 1);
+    assert.deepEqual(refused.log, [], 'nothing is started or stopped');
+    assert.match(madeStoreRefusal({ ...aged, makeComplete: false }, 'reset', dir), /the make did not finish .* Run "demo local up --made-days-ago 3 --folder .*" again\./);
+    assert.equal(madeStoreRefusal(aged, 'reset', dir), null, 'reset puts back a finished make');
+    assert.equal(madeStoreRefusal({ ...aged, madeDaysAgo: undefined }, 'refresh', dir), null, 'a store made today');
+
+    const args = argv => parseArgs(['refresh', '--base', base, '--native', '--folder', dir, ...argv]);
+    await assert.rejects(refresh(args([]), capture().out, { localState: () => aged }), /made 3 days old on purpose .* no longer read 3 days old/);
+    await assert.rejects(refresh(args([]), capture().out, { localState: () => ({ ...aged, makeComplete: false }) }), /the make did not finish/);
+    assert.ok(stateServes(aged, new URL('http://localhost:5084/')), 'the same port on loopback');
+    assert.ok(!stateServes(aged, new URL('http://127.0.0.1:5080/')), 'another port: another folder\'s server');
+    assert.ok(!stateServes(null, new URL(base)));
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

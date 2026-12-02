@@ -849,6 +849,15 @@ public sealed partial class EngineRuntime
         SnapshotPurpose purpose = request.ReadOnly ? SnapshotPurpose.Read : SnapshotPurpose.Write;
         return Run(caller, purpose, call =>
         {
+            // A check refuses the keys the call refuses (document 24, B24-28): a dry run checks the key as the real call
+            // does, before anything else, so a reserved form or a lone surrogate is invalid input on clientRequestId in
+            // both. A dry run still looks up no prior request, so a key used before with another request passes a check
+            // and is refused as a conflict on the real call.
+            if (!request.ReadOnly && request.IdempotencyKey != null)
+            {
+                RefuseMalformedKey(request.IdempotencyKey, ClientRequestIdField);
+            }
+
             string? requestHash = null;
             string? recordKey = null;
             if (!request.ReadOnly && !request.DryRun)

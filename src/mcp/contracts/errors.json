@@ -121,10 +121,10 @@
     },
     {
       "code": "upstream_unavailable",
-      "meaning": "A Microsoft API the tool needs did not answer, for example the inventory or Microsoft Graph.",
+      "meaning": "A Microsoft API the tool needs did not answer, for example the inventory or Microsoft Graph. Also: the server lost its connection while saving a change and cannot tell whether it was saved.",
       "retryable": true,
       "httpStatus": 503,
-      "clientAction": "Wait a little, then call again. For the gap check, compare_inventory_list is the fallback."
+      "clientAction": "Wait a little, then call again. For the gap check, compare_inventory_list is the fallback. When the message says the server cannot tell whether a change was saved, read the record first, or send the change again only with the same key."
     },
     {
       "code": "configuration_unavailable",

@@ -26,18 +26,22 @@ namespace Product.Azure.Server;
 public static class ProductServer
 {
     /// <summary>
-    /// Builds the server. The development identity guard and the demo persona guard (D-39: demo personas only in the Demo
-    /// environment) run before the host is built; the options validators check them again when it starts.
+    /// Builds the server. The development identity guard, the development clock guard and the demo persona guard (D-39:
+    /// demo personas only in the Demo environment) run before the host is built; startup checks and the options
+    /// validators check them again when it starts. The server's clock is the system clock, set back only when
+    /// <c>Product:DevClock:DaysBack</c> is above 0 on a local Development run (<see cref="DevClock"/>).
     /// </summary>
     public static WebApplication Build(string[] args)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         AddBaseDirectorySettings(builder.Configuration, builder.Environment);
         DevIdentityGuard.Validate(builder.Environment, builder.Configuration);
+        DevClockGuard.Validate(builder.Environment, builder.Configuration);
         ProductDemo.Validate(builder.Environment, builder.Configuration);
 
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.AddServerHeader = false);
         builder.Services.AddProduct(builder.Configuration);
+        DevClock.Register(builder.Services);
         builder.Services.AddProductStore(services => ServerStore.Create(services.GetRequiredService<IConfiguration>(), services.GetRequiredService<IHostEnvironment>()));
         builder.Services.AddDevIdentity(builder.Configuration);
         builder.Services.AddHostedService<StoreWarmup>();

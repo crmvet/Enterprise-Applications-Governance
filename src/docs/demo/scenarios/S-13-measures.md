@@ -50,3 +50,14 @@ script names the measures and signals, not their numbers.
   demo install Signal 8 fires on the estate's AI answer alone). Signal 2 and Signal 7
   read "Read outside the product". Each signal offers "Record a decision".
 - **Reset:** nothing.
+
+### S-13.4 The windows end on the reader's day
+
+- **Persona:** Mateo Brandt.
+- **Page and clicks:** More, Govern, Measures (`/app/measures`). Window 30 days.
+- **Say:** "The newest window ends today on Mateo's own calendar, even in a US evening, once the server's UTC day has
+  already turned to tomorrow."
+- **Proof on screen:** "Six windows of 30 days, the newest ending today, <date>." with today's date, and the last
+  column under each measure labelled with today's day and month. Claude Code, which sends no day, is told so: its
+  `get_measures` summary ends the newest window on "a UTC day" ([claude-code.md](../claude-code.md)).
+- **Reset:** nothing.

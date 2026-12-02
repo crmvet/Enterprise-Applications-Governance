@@ -71,6 +71,7 @@ const IDS: Record<string, string | null> = {
   claim: '00000000-0000-4000-8000-0000000000c1',
   gapCheckRun: '00000000-0000-4000-8000-0000000000c2',
   configurationDraft: '00000000-0000-4000-8000-0000000000c3',
+  pendingDecision: '00000000-0000-4000-8000-0000000000c4',
 };
 
 const routeOf = (path: string) => {
@@ -95,4 +96,7 @@ test('each checked page has a name of its own, and a record the check could not 
   const withoutClaim = appPages({ ...IDS, claim: null });
   assert.equal(withoutClaim.find(p => p.name === 'claim')?.path, null);
   assert.equal(withoutClaim.find(p => p.name === 'gap-check-run')?.path, `records/gap-check-run/${IDS.gapCheckRun}`);
+  // Ask again on the decision page needs a decision with a request still pending, which the director makes.
+  assert.equal(appPages(IDS).find(p => p.name === 'decision-ask-again')?.path, `records/decision/${IDS.pendingDecision}`);
+  assert.equal(appPages({ ...IDS, pendingDecision: null }).find(p => p.name === 'decision-ask-again')?.path, null);
 });

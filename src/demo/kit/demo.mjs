@@ -37,6 +37,10 @@ Commands:
                    --demo-day <date>     the day of the demo (YYYY-MM-DD, default today): the estate's dates move so
                                          that on that day it reads as on the day it is told from (2026-11-28)
                    --fixed-dates         seed the estate's dates as written: the story ages as real days pass
+                   --made-days-ago <n>   a store made n days ago (1 to 3), in its own --folder and --port: the estate,
+                                         the director's rows and the server's stamps all read n days old; the server
+                                         then runs on the real clock. Takes no --demo-day, --fixed-dates, --keep-store
+                                         or --no-director
                    --timeout <s>         the director's wait for one answer (default 180)
                    --ready-timeout <s>   how long to wait for the server to be ready (default 180)
                    --native              on Windows: run here instead of driving WSL
@@ -44,7 +48,8 @@ Commands:
   local down     Stop the server that "local up" started from --folder (by the PID in state.json).
   local status   Say whether that server runs and is ready.
   local reset    Put back the store "local up" saved right after the director, and restart the server on it: a fresh
-                 demo in seconds, for the next rehearsal or audience. "local up" again starts over from the seed.
+                 demo in seconds, for the next rehearsal or audience. "local up" again starts over from the seed. A
+                 store made days ago is put back as made; one whose make did not finish is refused.
   local age-request --decision <number> [--hours <n>] [--role <key>] [--json]
                  Rehearsal and test aid, local run only. One pending request of that decision (such as DEC-0206) now
                  expires in --hours (default 40, at most 47), so "Ask again" shows for it. --role picks the request
@@ -62,10 +67,11 @@ Commands:
                  endpoint, as its workload identity change-tool; the engine checks and writes the fact. Refuses what
                  fail-card refuses, and a folder whose server does not answer.
 
-  refresh        --base <url> [--dry-run] [--no-director] [--within-hours <n>] [--as <persona>]
+  refresh        --base <url> [--dry-run] [--no-director] [--within-hours <n>] [--as <persona>] [--folder <dir>]
                  Asks again ("Ask again", renew_approval_request) every story approval request that expired or expires
                  within 48 hours, as the platform admin persona owen, then reruns the director, which adds only what
-                 is missing. Prints what it renewed.
+                 is missing. Prints what it renewed. On a local run it refuses a store "local up --made-days-ago"
+                 made in --folder (or whose make did not finish) on the same port: it would un-age it.
   check          --base <url> [--scenario <id> | --track <run or track>] [--extra-binding <file>] [--json]
                  Go or no-go: health, config.json, the persona count, every persona's sign-in and pending counts,
                  the story's approval requests, and each scenario's preconditions (scenarios.json). Exit 1 when any

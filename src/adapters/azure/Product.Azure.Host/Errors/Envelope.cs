@@ -72,6 +72,15 @@ internal static class HttpJson
 {
     public const string JsonContentType = "application/json; charset=utf-8";
 
+    // The words for a body a route does not read (validation, 400, field body): not application/json, not JSON, not one
+    // object, or a string that is not valid Unicode text. The engine's JSON reader refuses a lone surrogate (half of a
+    // UTF-16 pair), escaped or not, in a value or a property name, so the words name valid Unicode text. The record,
+    // approval outcome and approval runner routes answer ObjectBodyWords; the tool route answers ToolBodyWords (document
+    // 24, B24-28).
+    public const string ObjectBodyWords = "The body is one JSON object, sent as application/json, with every string valid Unicode text.";
+
+    public const string ToolBodyWords = "The body is the tool's arguments as one JSON object, sent as application/json, with every string valid Unicode text.";
+
     public static async Task Write(HttpContext context, int status, JsonTreeNode body, IReadOnlyDictionary<string, string>? headers = null)
     {
         context.Response.StatusCode = status;

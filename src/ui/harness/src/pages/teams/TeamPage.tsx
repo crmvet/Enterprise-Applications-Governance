@@ -363,7 +363,7 @@ function DecisionsPanel({ detail }: { detail: TeamDetail }) {
 
 function AskTitle({ ask }: { ask: TeamAsk }) {
   return (
-    <TextLink href={decisionHref(ask)}>
+    <TextLink small href={decisionHref(ask)}>
       {ask.decision.recordNumber ? `${ask.decision.recordNumber}: ` : ''}{ask.decision.statement || ask.decision.decisionType.label}
     </TextLink>
   );
@@ -466,7 +466,7 @@ function ApplicationsPanel({ detail }: { detail: TeamDetail }) {
                   badges={a.registration === 'draft' ? <Badge variant="informative">Draft</Badge> : undefined}
                   end={a.ownerGapCount
                     ? (
-                      <TextLink href={hrefTo({ page: 'owners', view: 'gaps', applicationId: a.businessApplicationId.toLowerCase() })} aria-label={`${plural(a.ownerGapCount, 'owner gap', 'owner gaps')} on ${a.name}: open them on Owners`}>
+                      <TextLink href={hrefTo({ page: 'owners', view: 'gaps', applicationId: a.businessApplicationId.toLowerCase() })} aria-label={`${plural(a.ownerGapCount, 'gap', 'gaps')}: owner ${a.ownerGapCount === 1 ? 'gap' : 'gaps'} on ${a.name}. Open them on Owners.`}>
                         <ToneBadge tone="warning">{plural(a.ownerGapCount, 'gap', 'gaps')}</ToneBadge>
                       </TextLink>
                     )
@@ -530,7 +530,7 @@ function GapsPanel({ detail }: { detail: TeamDetail }) {
                   ? <ToneBadge tone="danger">{`Holder's account is ${g.holderDirectoryState}`}</ToneBadge>
                   : undefined}
                 end={(
-                  <TextLink href={hrefTo({ page: 'owners', view: 'gaps', applicationId: g.businessApplicationId.toLowerCase() })} className="text-xs" aria-label={`Propose the missing ${g.missing} for ${g.ownerRole.label} of ${g.applicationName} on Owners`}>
+                  <TextLink href={hrefTo({ page: 'owners', view: 'gaps', applicationId: g.businessApplicationId.toLowerCase() })} className="text-xs" aria-label={`Propose on Owners: the missing ${g.missing} for ${g.ownerRole.label} of ${g.applicationName}`}>
                     Propose on Owners
                   </TextLink>
                 )}
@@ -569,7 +569,7 @@ function MembersOwnPanel({ detail }: { detail: TeamDetail }) {
                 <Row
                   key={`${o.member.objectId}-${o.subjectKind}-${o.subjectId}-${o.ownerRole.key}-${o.isDeputy}`}
                   lead={<LeadIcon tone={o.subjectKind === 'business-application' ? 'brand' : 'subtle'}>{o.subjectKind === 'business-application' ? <LayoutGrid /> : <Database />}</LeadIcon>}
-                  primary={<TextLink href={o.subjectKind === 'business-application' ? appOwnersHref(o.subjectId) : recordHref(o.recordUrl) ?? recordHrefOf(o.subjectKind, o.subjectId) ?? '#'}>{o.label}</TextLink>}
+                  primary={<TextLink small href={o.subjectKind === 'business-application' ? appOwnersHref(o.subjectId) : recordHref(o.recordUrl) ?? recordHrefOf(o.subjectKind, o.subjectId) ?? '#'}>{o.label}</TextLink>}
                   secondary={<>{`${o.ownerRole.label}${o.isDeputy ? ' (deputy)' : ''}: `}<HolderLink principal={o.member} /></>}
                   tertiary={o.subjectKind === 'business-application' ? undefined : DATA_SUBJECT_WORDS[o.subjectKind]}
                 />

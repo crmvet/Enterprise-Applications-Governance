@@ -11,7 +11,7 @@
 // Wave 4 search: q= keeps the windows and deployments whose title, application, target, artifact or version hold the
 // words (data/textSearch.ts); the chart, the lists and the agenda follow it.
 import { CalendarDays, Rocket } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { hrefTo, useQueryParam, withParams } from '../app/links';
 import { navigate } from '../app/navigation';
 import { ListSearch, useListText } from '../components/listSearch';
@@ -29,6 +29,7 @@ import { Row, RowList } from '../components/rows';
 import { DataStamp, Empty, EnvelopeNotes, MoreRowsNote, Muted, PageHeader, Panel, PanelFailure, StatusBadge, SwitchTabs, ToneBadge, useNarrow } from '../components/blocks';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { ChangeTypeBadge } from './Application360';
+import { markerSpan, packRows, rowCount, windowSpan } from './timelineRows';
 
 const BACK_DAYS = 14;
 const AHEAD_DAYS = 28;
@@ -242,6 +243,21 @@ function lanesOf(changes: ScheduledChange[], deployments: DeploymentItem[], stag
 }
 
 function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[]; from: string; to: string; today: string; stages: Labels; routes: Labels }) {
+  // The width of the time axis in px, so windows and markers close in time go on rows of their own instead of over each
+  // other (timelineRows.ts). Before the first measure the rows assume a width of 1,000 px.
+  const [axis, setAxis] = useState<HTMLDivElement | null>(null);
+  const [axisWidth, setAxisWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = axis;
+    if (!el) return;
+    const update = () => setAxisWidth(el.getBoundingClientRect().width);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [axis]);
+  const widthPx = axisWidth || 1000;
   // Day boundaries are midnights in the display zone, so a window shows on the day the viewer reads.
   const start = dayStartMs(props.from);
   const end = dayStartMs(addDays(props.to, 1));
@@ -278,21 +294,27 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
     const laneChanges = props.changes
       .filter(c => (c.target?.deploymentTargetId ?? 'none') === lane.key && c.windowStart && c.windowEnd)
       .sort((a, b) => Date.parse(a.windowStart!) - Date.parse(b.windowStart!));
-    const laneDeploys = props.deployments.filter(d => d.deploymentTargetId === lane.key);
+    const laneDeploys = props.deployments.filter(d => d.deploymentTargetId === lane.key).sort((a, b) => Date.parse(a.finishedOn) - Date.parse(b.finishedOn));
+    // Each window and marker on the first row of the lane where it overlaps nothing: windows on top, markers below.
+    const windowRow = packRows(laneChanges.map(c => windowSpan(pct(c.windowStart!), pct(c.windowEnd!), widthPx)));
+    const markerRow = packRows(laneDeploys.map(d => markerSpan(pct(d.finishedOn), widthPx)));
+    const windowRows = rowCount(windowRow);
+    const laneHeight = 2 + 24 * (windowRows + rowCount(markerRow));
     rows.push(
-      <div key={`l-${lane.key}`} className="flex h-[50px] min-w-0 flex-col justify-center border-b border-line pr-3 pl-0.5">
+      <div key={`l-${lane.key}`} className="flex min-w-0 flex-col justify-center border-b border-line pr-3 pl-0.5" style={{ height: laneHeight }}>
         <span className="truncate text-sm font-semibold text-navy" title={lane.label}>{lane.key === 'none' ? 'Target to come' : lane.label}</span>
       </div>,
     );
     rows.push(
-      <div key={`r-${lane.key}`} className="relative h-[50px] border-b border-line">
+      <div key={`r-${lane.key}`} className="relative border-b border-line" style={{ height: laneHeight }}>
         <div className="absolute inset-y-0 left-0 bg-[#f5f5f5]" style={{ width: `${todayPct}%` }} />
         {ticks.map(t => <div key={t} className="absolute inset-y-0 w-px bg-[#ebebeb]" style={{ left: `${dayPct(t)}%` }} />)}
         <div className="absolute inset-y-0 z-[1] -ml-px w-0.5 bg-gold" style={{ left: `${todayPct}%` }} />
         {laneChanges.map((c, i) => {
           const x1 = pct(c.windowStart!);
           const x2 = pct(c.windowEnd!);
-          const next = laneChanges[i + 1];
+          const row = windowRow[i];
+          const next = laneChanges.find((_, j) => j > i && windowRow[j] === row);
           const room = (next ? pct(next.windowStart!) : 100) - x2;
           const kind =
             c.status.meaning === 'completed' ? windowTone.closed
@@ -307,8 +329,8 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
                   <a
                     href={recordHrefOf('change-request', c.changeRequestId) ?? '#'}
                     aria-label={`Change window: ${c.title}, ${fmtWindow(c.windowStart, c.windowEnd)}, ${c.status.label}. Open the change record.`}
-                    className="absolute top-px z-[2] flex h-6 min-w-6 cursor-pointer items-center rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-                    style={{ left: `${x1}%`, width: `${Math.max(0, x2 - x1)}%` }}
+                    className="absolute z-[2] flex h-6 min-w-6 cursor-pointer items-center rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+                    style={{ left: `${x1}%`, width: `${Math.max(0, x2 - x1)}%`, top: 1 + 24 * row }}
                   >
                     <span className={cn('h-3.5 w-full rounded-[4px]', kind, c.changeType.key === 'emergency' && emergencyRing)} aria-hidden />
                   </a>
@@ -319,8 +341,8 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
               </Tooltip>
               {Date.parse(c.windowEnd!) >= todayStart && room > 7 && (
                 <span
-                  className="pointer-events-none absolute top-1.5 z-[2] truncate text-xs text-navy-2"
-                  style={{ left: `calc(${x2}% + 14px)`, maxWidth: `calc(${room}% - 22px)` }}
+                  className="pointer-events-none absolute z-[2] truncate text-xs text-navy-2"
+                  style={{ left: `calc(${x2}% + 14px)`, maxWidth: `calc(${room}% - 22px)`, top: 6 + 24 * row }}
                 >
                   {c.title}
                 </span>
@@ -328,7 +350,7 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
             </span>
           );
         })}
-        {laneDeploys.map(d => {
+        {laneDeploys.map((d, i) => {
           const flagged = activeFlags(d.flags).length > 0;
           const m = d.result.meaning;
           const kind = m === 'succeeded' ? markerTone.succeeded : m === 'partly-succeeded' ? markerTone.partly : m === 'failed' ? markerTone.failed : markerTone.other;
@@ -339,8 +361,8 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
                 <a
                   href={recordHrefOf('deployment-record', d.deploymentRecordId) ?? '#'}
                   aria-label={`Deployment: ${d.applicationName} ${d.artifactVersion}, ${d.result.label}, ${fmtDateTime(d.finishedOn)}${flagged ? ', flagged' : ''}. Open the deployment record.`}
-                  className="absolute top-[25px] z-[3] -ml-3 grid size-6 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-                  style={{ left: `${pct(d.finishedOn)}%` }}
+                  className="absolute z-[3] -ml-3 grid size-6 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+                  style={{ left: `${pct(d.finishedOn)}%`, top: 1 + 24 * (windowRows + markerRow[i]) }}
                 >
                   <span className={cn('size-3 rounded-full border-2 border-card', kind, flagged && flaggedRing)} aria-hidden />
                 </a>
@@ -358,7 +380,7 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
   return (
     <div className="grid grid-cols-[196px_minmax(0,1fr)] border-t border-line" role="group" aria-label="Timeline chart. The lists below hold the same items.">
       <div className="h-[34px] border-b border-line" />
-      <div className="relative h-[34px] border-b border-line">
+      <div ref={setAxis} className="relative h-[34px] border-b border-line">
         {ticks.filter(t => Math.abs(dayPct(t) - todayPct) > 6).map(t => (
           <span key={t} className="absolute top-2 -translate-x-1/2 text-xs whitespace-nowrap text-navy-3" style={{ left: `${dayPct(t)}%` }}>
             {fmtDayMonth(t)}

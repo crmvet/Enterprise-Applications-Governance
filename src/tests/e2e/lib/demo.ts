@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { apiCall, callLog, logCall, storeAge, ToolRefused } from './api';
+import { a11yOn, collect, issueGroups, stepNotes } from './a11y';
 import { Recorder } from './recorder';
 import { env, SRC } from './env';
 import { captionScript, checkAnswerNow, findChoice, findControl, findField, readText, sheetAnswered, sheetAnswerNow, sheetOpen, writeWatchScript, type FindSpec, type PageWrite } from './page-scripts';
@@ -290,6 +291,8 @@ export class Demo {
     } catch (e) {
       this.check(false, 'the step screenshot was taken', (e as Error).message);
     }
+    // After the screenshot, so the picture is the page the rules read (lib/a11y.ts). On unless E2E_A11Y=0.
+    await this.accessibility();
     // demo play: the step's end stays on screen long enough to read (QA: a step with nothing to click went by in about
     // 3 seconds, too quick for a video), with its caption.
     if (env.play && env.holdMs > 0) await sleep(env.holdMs);
@@ -299,6 +302,24 @@ export class Demo {
     const trace = path.join(this.info.outputDir, 'trace.zip');
     await this.shared.context.tracing.stopChunk(failed ? { path: trace } : undefined).catch(() => {});
     if (failed && fs.existsSync(trace)) await this.info.attach('trace', { path: trace, contentType: 'application/zip' });
+  }
+
+  // The accessibility check at the step end: both rules over the whole document. A hit is a soft check per rule that
+  // names up to 10 targets; the counts go to summary.json either way (lib/a11y-summary.mjs).
+  private async accessibility() {
+    if (!a11yOn) return;
+    let result;
+    try {
+      result = await collect(this.page);
+    } catch (e) {
+      this.check(false, 'the accessibility check ran at the step end', (e as Error).message.split('\n')[0]);
+      return;
+    }
+    for (const note of stepNotes(result)) this.info.annotations.push(note);
+    for (const g of issueGroups(result)) {
+      const more = g.count > g.lines.length ? `; and ${g.count - g.lines.length} more` : '';
+      this.check(false, g.title, `${g.count} ${g.count === 1 ? 'target' : 'targets'} at ${this.url()}: ${g.lines.join('; ')}${more}`);
+    }
   }
 
   // The step's screenshot: <scenario>-<step>-<width>.png, such as S-03-2-1280.png.

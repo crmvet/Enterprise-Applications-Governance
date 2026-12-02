@@ -335,7 +335,7 @@ export function DuplicateList(props: {
             endSub={props.onUse ? (
               props.usedId === m.businessApplicationId
                 ? <span className="inline-flex items-center gap-1 text-navy-2"><CircleCheck className="size-3.5 text-success" aria-hidden />About this app</span>
-                : <LinkButton className="text-xs" onClick={() => props.onUse?.(m)} aria-label={`This request is about ${m.name}`}>It is about this app</LinkButton>
+                : <LinkButton className="text-xs" onClick={() => props.onUse?.(m)} aria-label={`It is about this app: ${m.name}`}>It is about this app</LinkButton>
             ) : undefined}
           />
         );

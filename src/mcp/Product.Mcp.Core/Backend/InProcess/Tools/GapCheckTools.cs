@@ -67,7 +67,7 @@ internal static partial class ToolHandlers
         }
 
         bool finalPage = page.Value.NextSkipToken == null;
-        var items = page.Value.Items.Select(i => new InventoryItem(i.ExternalId, i.SourceType, i.LabelAsSeen, i.TargetAsSeen, i.ComponentKindKey, i.SuggestedClaimantObjectId, i.Url)).ToList();
+        var items = page.Value.Items.Select(i => new InventoryItem(i.ExternalId, i.SourceType, i.LabelAsSeen, i.TargetAsSeen, i.ComponentKindKey, i.SuggestedClaimantObjectId, i.Url, i.ListedOwnerObjectId)).ToList();
         bool compareOnly = s.Flag("compareOnly") ?? false;
         bool includeVanished = s.Flag("includeVanished") ?? true;
         JsonTreeNode data = GapCheck(s, estates, estateKey, items, finalPage && includeVanished, isLiveQuery: true, writeClaims: !compareOnly, page.Value.AdminRoleUsed, sourceNote: null);
@@ -148,6 +148,29 @@ internal static partial class ToolHandlers
         // vanished claim on the last page). A claim needs none: its Last Seen Run already keeps Times Seen to one a run.
         var seen = components.Where(c => (Js.ParseMoment(c.Text("lastSeenOn")) ?? DateTime.MinValue) >= started && run != null).Select(c => c.Id)
             .Distinct(StringComparer.Ordinal).ToList();
+
+        // The owner comparison (document 23, the matched step): OP-13 compares the owner an item lists with the register's
+        // owners of a component it matches. The owners are read only for components this page's items match whose item
+        // lists an owner, once per application, so the reads grow with the page, never with the table. A component sent
+        // without owners is not compared. A run that writes nothing (compareOnly) reads no owners.
+        var listing = new HashSet<string>(items.Where(i => i.ListedOwnerObjectId != null).Select(i => i.ExternalId), StringComparer.OrdinalIgnoreCase);
+        var ownersByApplication = new Dictionary<string, JsonTreeNode>(StringComparer.Ordinal);
+        JsonTreeNode? OwnersOf(StoredRow component)
+        {
+            if (!writeClaims || component.Text("retiredOn") != null || !listing.Contains(component.Text("externalId")!) || component.Text("businessApplication") is not string application)
+            {
+                return null;
+            }
+
+            if (!ownersByApplication.TryGetValue(application, out JsonTreeNode? owners))
+            {
+                owners = Js.Strs(s.CurrentOwners(application).Select(o => o.Text("principal")).Where(p => !string.IsNullOrEmpty(p)).Select(p => p!).Distinct(StringComparer.OrdinalIgnoreCase));
+                ownersByApplication[application] = owners;
+            }
+
+            return owners;
+        }
+
         JsonTreeNode input = Js.Obj(
             ("gapCheckRunId", JsonTreeNode.FromString(runId)),
             ("coveredEstateKeys", Js.Strs(new[] { estateKey })),
@@ -160,13 +183,15 @@ internal static partial class ToolHandlers
                 ("estateKey", JsonTreeNode.FromString(estateKey)),
                 ("labelAsSeen", JsonTreeNode.FromString(i.LabelAsSeen)),
                 ("targetAsSeen", Js.OptStr(i.TargetAsSeen)),
-                ("suggestedClaimantObjectId", Js.OptStr(i.SuggestedClaimantObjectId)))))),
+                ("suggestedClaimantObjectId", Js.OptStr(i.SuggestedClaimantObjectId)),
+                ("listedOwnerObjectId", Js.OptStr(i.ListedOwnerObjectId)))))),
             ("components", Arr(components.Select(c => Js.Obj(
                 ("technicalComponentId", JsonTreeNode.FromString(c.Id)),
                 ("externalId", JsonTreeNode.FromString(c.Text("externalId")!)),
                 ("componentKindKey", JsonTreeNode.FromString(c.Text("componentKind")!)),
                 ("estateKey", JsonTreeNode.FromString(estateKey)),
-                ("isRetired", JsonTreeNode.FromBoolean(c.Text("retiredOn") != null)))))),
+                ("isRetired", JsonTreeNode.FromBoolean(c.Text("retiredOn") != null)),
+                ("ownerObjectIds", OwnersOf(c)))))),
             ("claims", Arr(claims.Where(c => c.Text("claimKey") != null).Select(c => Js.Obj(
                 ("claimId", JsonTreeNode.FromString(c.Id)),
                 ("claimKey", JsonTreeNode.FromString(c.Text("claimKey")!)),
@@ -197,9 +222,22 @@ internal static partial class ToolHandlers
         int lastSeen = 0;
         if (writeClaims)
         {
+            // The owner comparison's answer goes beside Last Seen On: only whether the owners differ and when the run
+            // compared (O03 Owner Differs and Owner Checked On). Microsoft's owner is never written (document 22). OP-13
+            // compares only components it matched, so each answer belongs to a component the run stamps.
+            var ownerAnswers = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (JsonTreeNode owner in Js.Items(plan, "componentOwners"))
+            {
+                ownerAnswers[Js.Text(owner, "technicalComponentId")!] = Js.Flag(owner, "ownerDiffers") == true;
+            }
+
             foreach (string component in Js.Strings(plan, "componentLastSeen"))
             {
-                s.Update("technical-component", component, Js.Obj(("lastSeenOn", Js.Utc(s.Now))));
+                bool ownerCompared = ownerAnswers.TryGetValue(component, out bool differs);
+                s.Update("technical-component", component, Js.Obj(
+                    ("lastSeenOn", Js.Utc(s.Now)),
+                    ("ownerDiffers", ownerCompared ? JsonTreeNode.FromBoolean(differs) : null),
+                    ("ownerCheckedOn", ownerCompared ? Js.Utc(s.Now) : null)));
                 lastSeen++;
             }
 

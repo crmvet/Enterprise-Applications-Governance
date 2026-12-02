@@ -13,4 +13,10 @@
     <ProjectReference Include="..\Product.Engine.Core\Product.Engine.Core.csproj" />
     <ProjectReference Include="..\Product.Engine.Configuration\Product.Engine.Configuration.csproj" />
   </ItemGroup>
+
+  <!-- The reserved key check's collation witness reads the check itself, one code point at a time
+       (ReservedKeyCollationTests). Test assembly only; no product assembly sees the internals. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Product.Engine.Runtime.Tests" />
+  </ItemGroup>
 </Project>

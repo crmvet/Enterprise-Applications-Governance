@@ -1693,6 +1693,8 @@ binding.draftOperations = [...(binding.draftOperations ?? []).filter(o => !OWNED
 //     install (section 19), so Measures shows AI work accepted and decisions on time in earlier windows, with a
 //     baseline older than the newest window. It changes existing decisions and appends approval records 5802..; no
 //     decision is added, so every record number stays as it is. Every row and stamp is on or after the install.
+//     Measures count each row by its UTC day, in windows that end on the reader's own day. No row here is dated after
+//     the estate day, so a reader west of UTC in the evening sees the same windows.
 // ---------------------------------------------------------------------------------------------------------------
 
 const decisionRow = key => rows.find(r => r.id === D[key]);
@@ -2130,6 +2132,9 @@ for (const r of unstamped) unstampedBy[r.entity] = (unstampedBy[r.entity] ?? 0) 
 console.log('Installed on ' + INSTALLED_ON + ': ' + unstamped.length + ' rows from before it have no version stamp ' + JSON.stringify(unstampedBy) + '.');
 // The measure history on the estate day, by the window arithmetic of get_measures (six windows of 30 days, index 5
 // ending on the day): decisions on time as on time / answered, AI work accepted as drafts taken forward by a person.
+// The server ends the windows on the reader's own day and folds a row whose UTC day is after it, up to the UTC day of
+// now, into the newest window (MeasureWindows.IndexOf). Every row here is dated on or before the estate day, so the
+// plain rule below gives the same windows; the kit test's windowOf models the fold.
 const windowOf = moment => {
   const age = Math.round((Date.parse(ESTATE_DAY) - Date.parse(moment.slice(0, 10))) / DAY_MS);
   return age < 0 || age >= 180 ? -1 : 5 - Math.floor(age / 30);

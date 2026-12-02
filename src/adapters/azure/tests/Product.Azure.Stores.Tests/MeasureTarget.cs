@@ -84,8 +84,9 @@ internal sealed class MeasureTarget
 
     public BootstrapMeasurement Bootstrap { get; }
 
-    // Counted rounds per phase of the row-level security case (PRODUCT_MEASURE_ROUNDS, default 20).
-    public static int Rounds => PositiveVariable(RoundsVariable, 20);
+    // Counted rounds per phase of the row-level security case (PRODUCT_MEASURE_ROUNDS, default 8). The first measurement
+    // took 20, about 9 hours in all.
+    public static int Rounds => PositiveVariable(RoundsVariable, 8);
 
     // The failover case's longest wait (PRODUCT_MEASURE_FAILOVER_MINUTES, default 10).
     public static int FailoverMinutes => PositiveVariable(MinutesVariable, 10);
@@ -112,11 +113,14 @@ internal sealed class MeasureTarget
     }
 
     // A store as the database owner: row-level security lets the owner through, so seeding and setup never meet it.
-    public RowStoreUnderTest NewOwnerStore(int retries = SqlTransientRetry.DefaultRetries)
+    // pool: when set, the store's connections carry it as their Application Name, so the store has a connection pool of
+    // its own (a pool is per connection string) and another store's pool clear never touches it.
+    public RowStoreUnderTest NewOwnerStore(int retries = SqlTransientRetry.DefaultRetries, string? pool = null)
     {
+        string connection = pool == null ? ConnectionString : new SqlConnectionStringBuilder(ConnectionString) { ApplicationName = pool }.ConnectionString;
         var store = new SqlServerProductStore(new SqlServerStoreOptions
         {
-            ConnectionString = ConnectionString,
+            ConnectionString = connection,
             StoreId = "measure-owner-" + Guid.NewGuid().ToString("N"),
             TransientRetries = retries,
         });

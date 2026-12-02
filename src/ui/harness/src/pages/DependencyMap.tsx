@@ -365,9 +365,11 @@ function GraphBody(props: { show: Show; rootId: string; rootName: string; left: 
             const facts = isRoot ? '' : [n!.tier?.label ?? 'No tier yet', n!.lifecycleMeaning ? lifecycleText[n!.lifecycleMeaning] : null].filter(Boolean).join(', ');
             const noOwner = !isRoot && !n!.businessOwner;
             const href = host.href({ page: 'app', id: isRoot ? props.rootId : n!.businessApplicationId });
+            // The name starts with the words the box shows, in order (WCAG 2.2 SC 2.5.3), then names the application it
+            // links to and what the box leaves out.
             const label = isRoot
-              ? `${name}, the starting point. Opens its 360.`
-              : `${name}. ${relation} ${byKey.get(p.parentKey!)?.node?.name ?? props.rootName}. ${facts}.${noOwner ? ' No business owner.' : ''} Criticality ${n!.criticalityKey ?? 'not set'}. Opens its 360.`;
+              ? `${name}. Starting point. Select to open its 360.`
+              : `${name}. ${relation}. ${noOwner ? `No business owner. ${facts}` : facts}. ${relation} ${byKey.get(p.parentKey!)?.node?.name ?? props.rootName}. Criticality ${n!.criticalityKey ?? 'not set'}. Opens its 360.`;
             return (
               <a
                 key={p.key}
@@ -388,8 +390,9 @@ function GraphBody(props: { show: Show; rootId: string; rootName: string; left: 
                 aria-label={label}
                 title={name}
               >
-                <span className="line-clamp-2 shrink-0 text-[13px] leading-[17px] font-semibold">{name}</span>
-                <span className="shrink-0 truncate text-xs leading-4 text-navy-3">{relation}</span>
+                {/* The spaces between the lines keep their words apart in the text the box shows (WCAG 2.5.3). */}
+                <span className="line-clamp-2 shrink-0 text-[13px] leading-[17px] font-semibold">{name}</span>{' '}
+                <span className="shrink-0 truncate text-xs leading-4 text-navy-3">{relation}</span>{' '}
                 {!isRoot && (
                   <span className="flex min-w-0 shrink-0 items-center gap-x-1 text-xs leading-4 text-navy-3">
                     {noOwner && <TriangleAlert className="size-3.5 shrink-0 text-gold-strong" aria-hidden />}
@@ -449,7 +452,8 @@ function PartBox({ placed: p, focus, lit, setFocus, rootName }: { placed: Placed
   const part = p.part!;
   const data = part.kind === 'data-place';
   const href = data ? recordHref(part.recordUrl) : part.externalUrl;
-  const label = `${part.name}. ${PART_KIND_TEXT[part.kind]}. ${rootName} ${part.relation.charAt(0).toLowerCase()}${part.relation.slice(1)} it. ${part.facts}.${part.vanished ? ' The last gap check no longer saw it.' : ''}${href ? (data ? ' Opens its record.' : ' Opens in its own tool, in a new tab.') : ''}`;
+  // The name starts with the words the box shows, in order (WCAG 2.2 SC 2.5.3), then says what the box leaves out.
+  const label = `${part.name}. ${part.relation}. ${part.vanished ? `Not seen in the last gap check. ${part.facts}` : part.facts}. ${PART_KIND_TEXT[part.kind]}: ${rootName} ${part.relation.charAt(0).toLowerCase()}${part.relation.slice(1)} it.${href ? (data ? ' Opens its record.' : ' Opens in its own tool, in a new tab.') : ''}`;
   const className = cn(
     'absolute flex flex-col justify-center gap-y-px rounded-md border bg-card px-2.5 py-1.5 text-navy no-underline shadow-[0_1px_2px_rgba(10,42,74,0.06)] transition-[opacity,border-color,box-shadow] duration-120',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
@@ -463,8 +467,8 @@ function PartBox({ placed: p, focus, lit, setFocus, rootName }: { placed: Placed
       <span className="flex min-w-0 shrink-0 items-center gap-x-1 text-[13px] leading-[17px] font-semibold">
         {data ? <Database className="size-3.5 shrink-0 text-primary" aria-hidden /> : <Boxes className="size-3.5 shrink-0 text-navy-3" aria-hidden />}
         <span className="line-clamp-2">{part.name}</span>
-      </span>
-      <span className="shrink-0 truncate text-xs leading-4 text-navy-3">{part.relation}</span>
+      </span>{' '}
+      <span className="shrink-0 truncate text-xs leading-4 text-navy-3">{part.relation}</span>{' '}
       <span className="flex min-w-0 shrink-0 items-center gap-x-1 text-xs leading-4 text-navy-3">
         {part.vanished && <TriangleAlert className="size-3.5 shrink-0 text-gold-strong" aria-hidden />}
         <span className="truncate">{part.vanished ? 'Not seen in the last gap check' : part.facts}</span>

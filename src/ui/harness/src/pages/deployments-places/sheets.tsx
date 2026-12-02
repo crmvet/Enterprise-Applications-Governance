@@ -518,7 +518,7 @@ export function RunGapCheckSheet({ trigger, continuation, onRan }: { trigger: Re
       tool="run_gap_check" site="pages/deployments-places/sheets#RunGapCheckSheet"
       title={continuation ? 'Continue the gap check' : 'Run the gap check'}
       description={continuation
-        ? 'The run has more pages. Continue it to read the next page of the estate.'
+        ? 'Reads the next page of this run. Vanished items are raised only after its last page.'
         : demo
           ? "On this demo install it reads the demo's fictional inventory, not Microsoft's, and compares it with the register. Each item no application holds opens a claim."
           : 'Reads the estate as you, with your own admin role, and compares it with the register. Each item no application holds opens a claim.'}

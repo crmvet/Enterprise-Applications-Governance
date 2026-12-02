@@ -17,8 +17,10 @@ namespace Product.Azure.Stores.SqlServer;
 // (0004), the approval outbox (0005), the store keys (0006), the record numbers (0007) and the seed bundles (0010). A
 // pooled connection per operation, and on each connection the caller in SESSION_CONTEXT, read-only for the connection's
 // life (document 22, section 11.1; a pooled connection is reset before reuse, which clears it). Reads and writes are parameterized; the only names in SQL text come
-// from the entity catalog and from column names RowStore checked to be plain identifiers. Transient failures are retried
-// as SqlTransientRetry describes.
+// from the entity catalog and from column names RowStore checked to be plain identifiers. Transient failures and a
+// broken connection are retried by the rule each call site names, as SqlTransientRetry describes. A unique text key
+// (Request Key, Idempotency Key, the version's Configuration Set key) is written and read in its escaped form
+// (PromotedColumn.StoredText), so SQL Server's padding of trailing spaces never makes "k" and "k " one key.
 internal sealed class SqlServerRowDatabase : IRowDatabase
 {
     // SQL Server error numbers: a duplicate key in a unique index (2601) or a unique or primary key constraint (2627), and
@@ -58,12 +60,17 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
     private readonly bool _setSessionContext;
     private readonly SqlTransientRetry _retry;
     private readonly Action<SqlConnection>? _afterOpen;
+    private readonly Func<Exception, SqlFailureKind> _classify;
+    private readonly Action<SqlConnection>? _open;
+    private readonly Action _clearPool;
+    private readonly Action<SqlConnection>? _beforeCommit;
     private readonly ConcurrentDictionary<string, string> _statements = new(StringComparer.Ordinal);
 
-    // afterOpen is a test seam and null in the product: the store tests' measure cases run it on each new connection,
-    // after the open and before the session context is set. Only the internal SqlServerProductStore constructor passes
-    // it; SqlServerStoreOptions has no member that sets it.
-    public SqlServerRowDatabase(string connectionString, EntityCatalog catalog, int commandTimeoutSeconds, bool setSessionContext, SqlTransientRetry? retry = null, Action<SqlConnection>? afterOpen = null)
+    // afterOpen and seams are test seams and null in the product: the store tests' measure cases run afterOpen on each
+    // new connection, after the open and before the session context is set, and the retry tests use the seams
+    // (SqlStoreSeams). Only the store tests and the internal SqlServerProductStore constructor pass them;
+    // SqlServerStoreOptions has no member that sets them.
+    public SqlServerRowDatabase(string connectionString, EntityCatalog catalog, int commandTimeoutSeconds, bool setSessionContext, SqlTransientRetry? retry = null, Action<SqlConnection>? afterOpen = null, SqlStoreSeams? seams = null)
     {
         _connectionString = connectionString;
         _catalog = catalog;
@@ -71,13 +78,16 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
         _setSessionContext = setSessionContext;
         _retry = retry ?? new SqlTransientRetry();
         _afterOpen = afterOpen;
+        _classify = seams?.Classify ?? _retry.Classify;
+        _open = seams?.Open;
+        _clearPool = seams?.ClearPool ?? ClearPool;
+        _beforeCommit = seams?.BeforeCommit;
     }
 
     public StoredRowData? Get(EntityInfo entity, string id)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT " + RowColumns + " FROM " + entity.QualifiedTable + " WHERE [Id] = @id");
             command.Parameters.Add(IdParameter("@id", id));
             List<StoredRowData> rows = Read(command, entity.Key);
@@ -87,9 +97,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public IReadOnlyList<StoredRowData> GetByKey(EntityInfo entity, string key)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT " + RowColumns + " FROM " + entity.QualifiedTable + " WHERE [Key] = @key ORDER BY [Id]");
             command.Parameters.Add(KeyParameter("@key", key));
             return Read(command, entity.Key);
@@ -98,36 +107,69 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public IReadOnlyList<StoredRowData> Query(EntityInfo entity, IReadOnlyList<KeyValuePair<string, string>> textConditions)
     {
-        return _retry.Run(() => QueryOnce(entity, textConditions));
+        return Read(connection => QueryOnce(connection, entity, textConditions));
     }
 
-    private IReadOnlyList<StoredRowData> QueryOnce(EntityInfo entity, IReadOnlyList<KeyValuePair<string, string>> textConditions)
+    private IReadOnlyList<StoredRowData> QueryOnce(SqlConnection connection, EntityInfo entity, IReadOnlyList<KeyValuePair<string, string>> textConditions)
     {
-        using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
-        var sql = new StringBuilder("SELECT " + RowColumns + " FROM " + entity.QualifiedTable);
-        using SqlCommand command = connection.CreateCommand();
-        command.CommandTimeout = _commandTimeoutSeconds;
+        using SqlCommand command = Command(connection, QueryText(entity, textConditions));
         for (int i = 0; i < textConditions.Count; i++)
         {
-            string name = "@p" + i.ToString(CultureInfo.InvariantCulture);
-
-            // The column name is a plain identifier (RowStore checks it). JSON_VALUE compares in the database collation,
-            // which may ignore case: RowStore filters the result exactly.
-            sql.Append(i == 0 ? " WHERE " : " AND ").Append("JSON_VALUE([Columns], N'$.\"").Append(textConditions[i].Key).Append("\"') = ").Append(name);
-            command.Parameters.Add(new SqlParameter(name, SqlDbType.NVarChar, RowStore.MaxNarrowingLength) { Value = textConditions[i].Value });
+            PromotedColumn? column = ReadColumn(entity, textConditions[i].Key, new[] { textConditions[i].Value });
+            command.Parameters.Add(new SqlParameter("@p" + i.ToString(CultureInfo.InvariantCulture), SqlDbType.NVarChar, column?.MaxLength ?? RowStore.MaxNarrowingLength)
+            {
+                Value = ComparedValue(column, textConditions[i].Value),
+            });
         }
 
-        command.CommandText = sql.Append(" ORDER BY [Id]").ToString();
         return Read(command, entity.Key);
+    }
+
+    // The text of Query: each condition compares the entity's promoted column when it has one for the member and every
+    // value fits it (ReadColumn), else JSON_VALUE of the row's JSON. The column name is a plain identifier (RowStore
+    // checks it). A promoted text column compares ordinally (binary collation) and JSON_VALUE in the database collation,
+    // which may ignore case: RowStore filters the result exactly either way, so the rows a read answers are the same.
+    internal static string QueryText(EntityInfo entity, IReadOnlyList<KeyValuePair<string, string>> textConditions)
+    {
+        var sql = new StringBuilder("SELECT " + RowColumns + " FROM " + entity.QualifiedTable);
+        for (int i = 0; i < textConditions.Count; i++)
+        {
+            PromotedColumn? column = ReadColumn(entity, textConditions[i].Key, new[] { textConditions[i].Value });
+            sql.Append(i == 0 ? " WHERE " : " AND ")
+                .Append(column != null ? "[" + column.SqlName + "]" : JsonMember(textConditions[i].Key))
+                .Append(" = @p").Append(i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        return sql.Append(" ORDER BY [Id]").ToString();
+    }
+
+    // The promoted text column a read compares for this member, or null for JSON_VALUE: only when every value is
+    // non-empty and its stored form (PromotedColumn.StoredText) fits the column, because the store writes null for an
+    // empty value and for one too long to hold, so a read of such a value by the column would miss its rows.
+    internal static PromotedColumn? ReadColumn(EntityInfo entity, string member, IEnumerable<string> values)
+    {
+        PromotedColumn? column = entity.Promoted.FirstOrDefault(p => p.Kind == PromotedKind.Text && string.Equals(p.JsonName, member, StringComparison.Ordinal));
+        return column != null && values.All(v => v.Length > 0 && column.StoredText(v).Length <= column.MaxLength) ? column : null;
+    }
+
+    // The value a read sends for one condition: as the promoted column holds it (a unique key escaped, so a trailing
+    // space is part of the key), or as the JSON holds it for JSON_VALUE.
+    internal static string ComparedValue(PromotedColumn? column, string value)
+    {
+        return column == null ? value : column.StoredText(value);
+    }
+
+    private static string JsonMember(string member)
+    {
+        return "JSON_VALUE([Columns], N'$.\"" + member + "\"')";
     }
 
     // One read for many IDs: the IDs travel as one JSON array parameter, which OPENJSON opens into typed rows, so the
     // clustered key is sought for each.
     public IReadOnlyList<StoredRowData> GetMany(EntityInfo entity, IReadOnlyList<string> ids)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT " + RowColumns + " FROM " + entity.QualifiedTable
                 + " WHERE [Id] IN (SELECT [v] FROM OPENJSON(@ids) WITH ([v] varchar(" + RowStore.MaxIdLength + ") N'$')) ORDER BY [Id]");
             command.Parameters.Add(new SqlParameter("@ids", SqlDbType.NVarChar, -1) { Value = JsonArray(ids) });
@@ -138,17 +180,25 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
     // One read for many values of one column, as Query narrows by one value.
     public IReadOnlyList<StoredRowData> QueryIn(EntityInfo entity, string column, IReadOnlyList<string> values)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
-
-            // The column name is a plain identifier (RowStore checks it). JSON_VALUE compares in the database collation,
-            // which may ignore case: RowStore filters the result exactly.
-            using SqlCommand command = Command(connection, "SELECT " + RowColumns + " FROM " + entity.QualifiedTable
-                + " WHERE JSON_VALUE([Columns], N'$.\"" + column + "\"') IN (SELECT [v] FROM OPENJSON(@values) WITH ([v] nvarchar(" + RowStore.MaxNarrowingLength.ToString(CultureInfo.InvariantCulture) + ") N'$')) ORDER BY [Id]");
-            command.Parameters.Add(new SqlParameter("@values", SqlDbType.NVarChar, -1) { Value = JsonArray(values) });
+            PromotedColumn? promoted = ReadColumn(entity, column, values);
+            using SqlCommand command = Command(connection, QueryInText(entity, column, values));
+            command.Parameters.Add(new SqlParameter("@values", SqlDbType.NVarChar, -1) { Value = JsonArray(values.Select(v => ComparedValue(promoted, v))) });
             return Read(command, entity.Key);
         });
+    }
+
+    // The text of QueryIn: the promoted column when every value fits it (ReadColumn), else JSON_VALUE, as Query reads. The
+    // values are typed in the promoted column's binary collation, so the comparison has one collation.
+    internal static string QueryInText(EntityInfo entity, string column, IReadOnlyList<string> values)
+    {
+        PromotedColumn? promoted = ReadColumn(entity, column, values);
+        string compared = promoted != null ? "[" + promoted.SqlName + "]" : JsonMember(column);
+        string value = promoted != null
+            ? "[v] COLLATE Latin1_General_BIN2 FROM OPENJSON(@values) WITH ([v] nvarchar(" + promoted.MaxLength.ToString(CultureInfo.InvariantCulture) + ") N'$')"
+            : "[v] FROM OPENJSON(@values) WITH ([v] nvarchar(" + RowStore.MaxNarrowingLength.ToString(CultureInfo.InvariantCulture) + ") N'$')";
+        return "SELECT " + RowColumns + " FROM " + entity.QualifiedTable + " WHERE " + compared + " IN (SELECT " + value + ") ORDER BY [Id]";
     }
 
     // A JSON array of strings, as one parameter.
@@ -160,9 +210,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
     public StoredRowData? ProbeInForce()
     {
         EntityInfo set = _catalog.Get("configuration-set");
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT TOP (1) " + RowColumns + " FROM " + set.QualifiedTable + " WHERE [IsInForce] = 1 AND [Key] IS NOT NULL ORDER BY [Id]");
             List<StoredRowData> rows = Read(command, set.Key);
             return rows.Count == 0 ? null : rows[0];
@@ -173,18 +222,19 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
     {
         EntityInfo version = _catalog.Get("configuration-set-version");
         PromotedColumn setColumn = version.Promoted.Single(p => p.JsonName == "configurationSet");
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT " + RowColumns + " FROM " + version.QualifiedTable + " WHERE [ConfigurationSetKey] = @set AND [VersionNumber] = @number ORDER BY [Id]");
-            command.Parameters.Add(new SqlParameter("@set", SqlDbType.NVarChar, setColumn.MaxLength) { Value = configurationSetKey.Length <= setColumn.MaxLength ? configurationSetKey : string.Empty });
+            string stored = setColumn.StoredText(configurationSetKey);
+            command.Parameters.Add(new SqlParameter("@set", SqlDbType.NVarChar, setColumn.MaxLength) { Value = stored.Length <= setColumn.MaxLength ? stored : string.Empty });
             command.Parameters.Add(new SqlParameter("@number", SqlDbType.Int) { Value = versionNumber });
             return Read(command, version.Key);
         });
     }
 
-    // One database transaction. A transient failure before the transaction is told to commit is retried whole on a fresh
-    // connection (the server rolled the transaction back); a failure during the commit is not.
+    // One database transaction, under the commit rule (SqlTransientRetry): a transient failure before the transaction is
+    // told to commit, or a broken connection after the open and before the commit, is retried whole on a fresh
+    // connection (the server rolled the transaction back); a failure during the commit is never retried.
     public void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null)
     {
         if (context == null && !string.Equals(engineOperation, RowStoreOperations.Seed, StringComparison.Ordinal))
@@ -192,19 +242,16 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
             throw new InvalidOperationException("An engine write on Azure SQL runs as its caller: the host enters a StoreCallContext for the request before the engine runs, so row-level security can read it.");
         }
 
-        bool committing = false;
-        _retry.Run(
-            () =>
-            {
-                committing = false;
-                ApplyOnce(changes, context, engineOperation, outbox, () => committing = true);
-            },
-            _ => !committing);
+        Run(StoreRetryRule.Commit, attempt =>
+        {
+            ApplyOnce(changes, context, engineOperation, outbox, attempt);
+            return true;
+        });
     }
 
-    private void ApplyOnce(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox, Action committing)
+    private void ApplyOnce(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox, Attempt attempt)
     {
-        using SqlConnection connection = OpenOnce(context, engineOperation);
+        using SqlConnection connection = OpenOnce(context, engineOperation, attempt);
         using SqlTransaction transaction = connection.BeginTransaction(IsolationLevel.ReadCommitted);
 
         // The outbox writes first (host.ApprovalOutbox, sql/0005-approval-outbox.sql): a row change that fails afterwards
@@ -243,7 +290,7 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
                 command.Parameters.Add(new SqlParameter("@columns", SqlDbType.NVarChar, -1) { Value = change.ColumnsText });
                 foreach (PromotedColumn column in change.Entity.Promoted)
                 {
-                    command.Parameters.Add(PromotedParameter(column, column.ValueOf(change.Columns!)));
+                    command.Parameters.Add(PromotedParameter(column, column.StoredValueOf(change.Columns!)));
                 }
             }
 
@@ -273,8 +320,34 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
         }
 
         ApplyStoreKeys(connection, transaction, changes);
-        committing();
-        transaction.Commit();
+        attempt.Committing = true;
+        _beforeCommit?.Invoke(connection);
+        Commit(transaction, engineOperation);
+    }
+
+    // The commit itself (CommitOrUnknown).
+    internal static void Commit(SqlTransaction transaction, string engineOperation)
+    {
+        CommitOrUnknown(transaction.Commit, engineOperation);
+    }
+
+    // Runs a commit. Any failure of the commit itself leaves its outcome unknown, since the server may have saved the
+    // transaction before the connection broke, so it reaches the caller as StoreCommitOutcomeUnknownException, with the
+    // failure as its inner exception (its SqlError numbers and classes stay readable for the logs and a failover
+    // report). The store never retries it (StoreRetryRule.Commit, and the exception is no SqlException), and it is no
+    // StoreConflictException, so the engine's conflict retry never takes it either.
+    internal static void CommitOrUnknown(Action commit, string engineOperation)
+    {
+        try
+        {
+            commit();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            throw new StoreCommitOutcomeUnknownException(
+                "Azure SQL failed during the commit of an engine write (operation " + engineOperation + "), so whether the transaction was saved is unknown.",
+                e);
+        }
     }
 
     // Every removal of the commit first, then every addition (RowDatabase.cs, IRowDatabase.Apply).
@@ -374,9 +447,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public ApprovalOutboxItem? OutboxGet(string approvalRecordId)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT " + OutboxColumns + " FROM [host].[ApprovalOutbox] WHERE [ApprovalRecordId] = @id;");
             command.Parameters.Add(IdParameter("@id", approvalRecordId));
             List<ApprovalOutboxItem> items = ReadOutbox(command);
@@ -386,9 +458,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public IReadOnlyList<ApprovalOutboxItem> OutboxClaimable(DateTime nowUtc, int limit)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT TOP (@limit) " + OutboxColumns + " FROM [host].[ApprovalOutbox] "
                 + "WHERE [State] = 'pending' OR ([State] = 'claimed' AND [ClaimedUntil] <= @now) ORDER BY [EnqueuedOn], [ApprovalRecordId];");
             command.Parameters.Add(new SqlParameter("@limit", SqlDbType.Int) { Value = limit });
@@ -399,9 +470,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public IReadOnlyList<ApprovalOutboxItem> OutboxAll(int limit)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT TOP (@limit) " + OutboxColumns + " FROM [host].[ApprovalOutbox] ORDER BY [EnqueuedOn], [ApprovalRecordId];");
             command.Parameters.Add(new SqlParameter("@limit", SqlDbType.Int) { Value = limit });
             return ReadOutbox(command);
@@ -456,9 +526,8 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public IReadOnlyList<SeedBundle> SeedBundleList(string configurationSetKey)
     {
-        return _retry.Run(() =>
+        return Read(connection =>
         {
-            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read);
             using SqlCommand command = Command(connection, "SELECT " + SeedBundleColumns + " FROM [host].[SeedBundle] WHERE [ConfigurationSetKey] = @set ORDER BY [StagedOn], [SeedBundleId];");
             command.Parameters.Add(new SqlParameter("@set", SqlDbType.VarChar, ConfigurationKey.MaxLength) { Value = configurationSetKey });
             var bundles = new List<SeedBundle>();
@@ -483,7 +552,11 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
 
     public void EnsureSchema(EntityCatalog catalog)
     {
-        int applied = _retry.Run(() => SqlServerMigrations.AppliedVersion(_connectionString));
+        int applied = Run(StoreRetryRule.Read, attempt =>
+        {
+            using SqlConnection connection = OpenOnce(null, RowStoreOperations.Read, attempt, plain: true);
+            return SqlServerMigrations.AppliedVersion(connection);
+        });
         if (applied < SqlServerMigrations.RequiredVersion)
         {
             throw new InvalidOperationException(
@@ -657,18 +730,85 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
         return command;
     }
 
-    // A connection with its session context, retried while the failure is transient.
-    private SqlConnection Open(StoreCallContext? context, string engineOperation)
+    // One attempt of a call: whether its connection's Open() had returned, and whether its transaction had been told to
+    // commit, when it failed.
+    private sealed class Attempt
     {
-        return _retry.Run(() => OpenOnce(context, engineOperation));
+        public bool Opened { get; set; }
+
+        public bool Committing { get; set; }
     }
 
-    private SqlConnection OpenOnce(StoreCallContext? context, string engineOperation)
+    // Runs one call under the rule its call site names (SqlTransientRetry.ShouldRetry). Each attempt opens its own
+    // connection. Before the first retry of a broken connection the pool is cleared, once per call.
+    private T Run<T>(StoreRetryRule rule, Func<Attempt, T> call)
+    {
+        var current = new Attempt();
+        bool cleared = false;
+        return _retry.RunWhen(
+            () =>
+            {
+                current = new Attempt();
+                return call(current);
+            },
+            e => SqlTransientRetry.ShouldRetry(rule, _classify(e), current.Opened, current.Committing),
+            e =>
+            {
+                if (!cleared && _classify(e) == SqlFailureKind.BrokenConnection)
+                {
+                    cleared = true;
+                    _clearPool();
+                }
+            });
+    }
+
+    // A read under the read rule, on a connection with the caller's session context.
+    private T Read<T>(Func<SqlConnection, T> read)
+    {
+        return Run(StoreRetryRule.Read, attempt =>
+        {
+            using SqlConnection connection = OpenOnce(StoreCallContext.Current, RowStoreOperations.Read, attempt);
+            return read(connection);
+        });
+    }
+
+    // A connection with its session context for a statement that commits on its own: only this open is retried, on a
+    // transient failure only (the open-only rule).
+    private SqlConnection Open(StoreCallContext? context, string engineOperation)
+    {
+        return Run(StoreRetryRule.OpenOnly, attempt => OpenOnce(context, engineOperation, attempt));
+    }
+
+    // Clears the connection pool of this store's connection string, the pool the broken connection came from: after a
+    // failover every pooled connection is dead, and each would otherwise spend an attempt. The broken connection itself
+    // is disposed by then, so a new, unopened one names the pool.
+    private void ClearPool()
+    {
+        using var named = new SqlConnection(_connectionString);
+        SqlConnection.ClearPool(named);
+    }
+
+    // plain: no seam after the open and no session context (the schema check's version read).
+    private SqlConnection OpenOnce(StoreCallContext? context, string engineOperation, Attempt attempt, bool plain = false)
     {
         var connection = new SqlConnection(_connectionString);
         try
         {
-            connection.Open();
+            if (_open != null)
+            {
+                _open(connection);
+            }
+            else
+            {
+                connection.Open();
+            }
+
+            attempt.Opened = true;
+            if (plain)
+            {
+                return connection;
+            }
+
             _afterOpen?.Invoke(connection);
             if (_setSessionContext)
             {
@@ -699,4 +839,20 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
             throw;
         }
     }
+}
+
+// The retry tests' seams on SqlServerRowDatabase (wave 7). The product passes none. SqlException has no public
+// constructor, so Classify lets a test mark any exception as transient, broken or neither; Open stands in for
+// SqlConnection.Open(), so a test runs a call site past the open with no database (the connection stays closed, and
+// the call's first statement fails); ClearPool counts the pool clears; BeforeCommit runs after the transaction was told
+// to commit and before Commit(), so a test on a live database can break the commit.
+internal sealed class SqlStoreSeams
+{
+    public Func<Exception, SqlFailureKind>? Classify { get; init; }
+
+    public Action<SqlConnection>? Open { get; init; }
+
+    public Action? ClearPool { get; init; }
+
+    public Action<SqlConnection>? BeforeCommit { get; init; }
 }

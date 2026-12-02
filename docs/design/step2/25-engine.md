@@ -729,6 +729,10 @@ Backs `run_gap_check` and `compare_inventory_list` (document 24). Before this op
 | vanishedClaims | list | Vanished claims to create or update, with technicalComponentId |
 | counts | record | itemsSeen, newClaims, vanishedClaims, ignored, for O22 |
 
+(Amended 2026-12-02, B25-28: an InventoryItem may carry `listedOwnerObjectId`, a component `ownerObjectIds`, and the
+plan gains `componentOwners`, so rule 1 also says whether a matched component's listed owner differs from its
+application's owners. The listed owner is compared, never stored.)
+
 **Evidence level.** The caller cannot raise it. A list passed in from outside is "as reported" (`compare_inventory_list`). Where the product's own server ran the live query as the admin, in the same process, the run is marked read.
 
 **Outcomes:** `compared`.
@@ -2472,14 +2476,21 @@ they changed.
   character, emoji, a letter outside ASCII, a mathematical bold C and a subscript a, and mixed full-width and accented
   letters, each refused on a deployment report, a keyed write and an engine API call; a key with the form only after
   printable ASCII, such as `run-caller|` or `ccaller|`, or with another ASCII letter in its place, such as `kaller|`, is
-  recorded).
-- **Residual, latent.** The check reads a code point by the runtime's decomposition, not by a store's weights, so a
-  store whose collation weighs a code point as letters its decomposition does not give could still read a key as a
-  reserved form. Today's stores compare keys by code point; a binding to a store that compares keys ignoring case or
-  accents (such as a Dataverse alternate key) must revisit this check.
+  recorded). (Amended 2026-12-02, B25-28: a code point outside ASCII may also read as each of its fold table readings,
+  such as a letter with a stroke as its base letter, so the check refuses more keys.)
+- **Residual, latent.** The check reads a code point by the runtime's decomposition and, since wave 7, by its fold
+  table (`ReservedKeyFold`), not by a store's weights, so a store whose collation weighs a code point as letters that
+  neither gives could still read a key as a reserved form. The in-memory store and SQLite compare unique keys by code
+  point. Azure SQL pads the shorter string with spaces before it compares, so its store escapes a unique key that ends
+  in a space or in U+FFFF (`PromotedColumn.StoredText`); this is built and tested offline, and its Azure SQL cases
+  passed on a new, empty database on 2026-12-02. The collation witness (`ReservedKeyCollationTests`) checks the check
+  against .NET's own collation in CI and against the SQL Server collations read into its CSV files (three, read on
+  2026-12-02; B25-28 gives the result and the 18 carried marks). A binding to a store that compares keys ignoring case
+  or accents (such as a Dataverse alternate key) must revisit this check.
 - **Left for a later round.** On a keyed write and an engine API call, a key with a lone surrogate throws in
   `CallerKey`'s UTF-8 hash before the check, instead of answering invalid input. The product's JSON readers refuse a
-  lone surrogate, so no call reaches it.
+  lone surrogate, so no call reaches it. (Closed by B25-28, wave 7: the key is refused as invalid input with the field
+  named, before the hash; `DeploymentKeyTests.AKeyWithALoneSurrogateIsInvalidInputOnEveryKeyedPath`.)
 
 **One item's store conflict in the daily refresh fails that item alone** (`EngineRuntime.RefreshDueStates`, B25-18).
 
@@ -2566,3 +2577,199 @@ engine.
   `UnstampedDecisionTests.AnUnstampedOpenDecisionStaysOnTheVersionInForce` (the behavior before, pinned) and
   `UnstampedDecisionTests.EveryFinalStatusWithoutAStampIsJudgedUnderVersion1`. No other engine, tool, host or store test
   needed a change.
+
+### B25-28 Wave 7: a key that is not valid Unicode text, the fold table and its witness, the padded comparison of Azure SQL, OP-13's owner comparison and a commit whose outcome is unknown (built 2026-12-02, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. This note closes B25-27's "Left for a later round" (a key
+with a lone surrogate) and amends its "Every reading of the key is checked" and "Residual, latent". The tools' side is
+document 24, B24-28; the processes', document 23, B23-16; the model's, document 22, B22-19; the security side,
+document 26, B26-25. The measure windows of wave 7 change no engine code: OP-05's change window stays UTC by design,
+and the engine has no measure code. The words of the fix rounds of wave 7 (2026-12-02) are in the parts they changed.
+
+**A key that is not valid Unicode text** (section 8; closes B25-27's "Left for a later round").
+
+- **One helper.** `EngineRuntime.RefuseMalformedKey(key, keyField)` takes a key that is set and runs the reserved form
+  check (`RefuseReservedKey`), then the lone surrogate check (`CanonicalJson.HasLoneSurrogate`, new in the Core, built
+  for every engine target and throwing `ArgumentNullException` on null, as `ToUtf8` does). The refusal is the one an
+  invalid key already gets: invalid-input, one `input.malformed`, the reference naming the key's input field
+  (`idempotencyKey` or `clientRequestId`), and the words "The <field> holds a lone surrogate (half of a UTF-16 pair),
+  which is not valid Unicode text. Use another key." The words never hold the key. Were the refusal to reach
+  MCP or REST, it maps to `validation`, 400, with `error.field` set; today their JSON readers refuse the body first.
+- **Where it runs,** each time before anything hashes the key, reads with it or builds parameters from it: at the top
+  of `ApiReplay`, after its null check (RequestApprovals, ProposeConfigurationChange direct and composed,
+  RecordChangeAuthorization, and a real Compose call); in `OwnPriorRequest`, `RecordDeploymentIn` and
+  `OwnDeploymentRecordId`, in place of `RefuseReservedKey`; in `GuardedWrite`, as the first statement after the
+  snapshot is chosen, when the key is set and the write is not nested, so no row is read first; at the top of
+  `RecordChangeAuthorizationIn`, before the report's JSON is built and before the caller's role is read, the order the
+  reserved form refusal already has in `ApiReplay`, so a caller without the role who sends a broken key is told the key
+  is invalid; and in `Compose` (below). Reason: before, the key reached the UTF-8 hash or the JSON tree first, and the
+  call threw instead of answering, which `RunOnce` does not catch.
+- **The reserved form's words win** when a key is both a reserved form and holds a lone surrogate, because the check
+  still reads a lone surrogate as nothing, and the fold table below holds no surrogate.
+- **`CallerKey` stays strict.** Reason: a later path that forgets the check fails loudly; it never hashes U+FFFD in
+  silence.
+- **The body reader stays lenient.** The HTTP body is decoded so that invalid UTF-8 bytes read as U+FFFD, never as a
+  lone surrogate. Two keys from one caller that differ only in invalid bytes are then one key: the second call is a
+  replay or `request.idempotency-key-reused`, never a second write. Reason: a strict decoder would change every route
+  for a sender with badly encoded text and gain nothing for keys. The host's tests pin it (document 26, B26-25).
+- **Not changed, carried:** the other string inputs of the public engine API (a decision ID, a rationale, an evidence
+  URL) still throw when an in-process caller passes a lone surrogate. The product's JSON readers refuse one first, so
+  no product entry reaches them. They go to the Dataverse binding round, the first in-process caller that reads strings
+  outside those readers. No fixture is added: fixtures are JSON, and the reader refuses a lone surrogate.
+- **Tests.** `CanonicalJsonTests.HasLoneSurrogateFindsEveryHalfPairAndNoWholePair`;
+  `DeploymentKeyTests.AKeyWithALoneSurrogateIsInvalidInputOnEveryKeyedPath` (four broken keys over 12 paths: Write
+  create and update, a composed Write, RequestApprovals, ProposeConfigurationChange direct and composed, Compose real
+  and dry run, RecordChangeAuthorization direct and composed, RecordDeployment and OwnDeploymentRecordId; each answers
+  with the exact words and reference, no key text, no exception, and the store and the Audit Entry count unchanged; a
+  key with a whole pair is recorded as sent and replays);
+  `DeploymentKeyTests.AReservedFormInAnotherCaseOrWithMarksIsRefused` now also asserts the full-width form with a lone
+  surrogate on the deployment report, the own record read, the keyed write and RequestApprovals, with the reserved
+  form's words.
+
+**A check refuses the keys the call refuses** (the dry run of `Compose`).
+
+- `Compose` runs `RefuseMalformedKey` as the first statement inside its run, for a call that is not read only and has
+  a key, before the read only and dry run branch, so `RunOnce` catches it. Before, a dry run (an MCP `validateOnly`
+  call) skipped `ApiReplay`, so a reserved key passed a check and then failed the real call. The real call checks the
+  key again in `ApiReplay`; the second check is a short string walk. Test:
+  `DeploymentKeyTests.ACheckRefusesTheKeysTheCallRefuses` (`caller|x`, `Due-State|x` and a broken key refused on a dry
+  run and on the real call; `run-ok-1` passes the dry run and writes nothing).
+- **Residual, carried.** A dry run still does not look up a prior request under its key, so a key the same caller used
+  before for a different request passes a check and is refused as a conflict on the real call. It needs a design of
+  the check path of its own.
+
+**The check reads a fold table** (amends B25-27's "Every reading of the key is checked").
+
+- **The gap.** The check read a code point outside ASCII only through its compatibility decomposition, so a letter
+  with a stroke (U+00F8, U+0142, U+0111) read as nothing, while a Unicode collation weighs it as its base letter with a
+  secondary weight. `ca`, U+0142 and `ler|x` passed the check (it read `caler|`), but it equals `caller|x` under a
+  comparison that ignores marks.
+- **The table.** `ReservedKeyFold` (`Product.Engine.Runtime/ReservedKeyFold.cs`) maps 356 code points to 362
+  readings: `-` (U+001D), `ll` (U+1EFA and U+1EFB), and the letters a, c, d, e, l, m, o, p, r, s, t, u and v. Among
+  them are the stroke letters above, small capitals, turned and hooked letters, and the reserved letters among the
+  combining letters U+0363 to U+036E, the parenthesized letters U+249C to U+24B1 and the negative circled and squared
+  letters U+1F150 to U+1F1A5. It is the union of the misses of the .NET witness's first run (below) on ICU and on NLS,
+  340 code points with one reading each, and of the SQL Server witness's letter misses, 22 readings. Six code points
+  have two readings, since two collations equate them with different letters: the esh and its hooked and curled forms
+  (U+0283, U+0285, U+0286) read as `s` and `e`, the small capital and modifier open o (U+1D10, U+1D53) as `c` and `o`,
+  and the open o with a retroflex hook (U+1D97) as `c` and `e`. `ReservedFormAtStart` reads the table before its
+  ASCII control branch, so U+001D counts. A code point in the table reads as each of its table readings, as its
+  decomposition's reading where that differs (such as `(a)` for U+249C), or as nothing; the walk keeps every reading,
+  so the table only ever refuses more keys. The table holds no printable ASCII and no surrogate. It is one set of
+  literals, the same on net48, netstandard2.0 and net10.0, never computed from a collation at run time. Reason: the
+  gap is real and was known before the first run; a static table keeps every target the same and can be reviewed.
+- **Printable ASCII is never folded.** A collation that ignored or equated a printable ASCII character (a hyphen, for
+  example) could not be met by any reading of the check, so such a witness hit is listed as carried, never fixed by the
+  table and never counted as a pass. No such hit was found.
+- **A mark that repeats the character before it is never folded.** The SQL witness also equates 18 marks with `a`:
+  the Arabic shadda (U+0651) and its presentation forms (U+FE7C, U+FE7D), the iteration marks (U+3005, U+3031 to
+  U+3035, U+303B, U+309D, U+309E, U+A015), the prolonged sound marks (U+30FC, U+FF70), the katakana iteration marks
+  (U+30FD, U+30FE) and the katakana double hyphen (U+30A0). Each repeats or lengthens the character before it in the
+  collation, and the witness's frame puts `a` before it, so the frame reads it as `a`. That they repeat the character
+  before them is inferred from what the marks are and from that one frame, not measured; a second frame, such as `c`,
+  the mark, `b`, would measure it. Folding them as `a` would be wrong: in a key, such a mark stands for whatever comes
+  before it. They are listed as known misses (`ReservedKeyCollationTests.NotYetFolded`) and carried; a check that
+  reads such a mark as the character before it needs a design of its own. The miss is latent, since no shipped store
+  compares keys ignoring case and accents.
+- **Tests.** `ReservedKeyFoldTests.AFoldedCodePointReadsAsItsPieceAndAsNothing` (one case per entry, 362),
+  `TheTableHoldsOnlyPiecesAndNoPrintableAsciiOrSurrogate`,
+  `ALetterWithAStrokeInPlaceOfItsLetterIsRefusedWithTheReservedFormsWords` (`ca`, U+0142 and `ler|x`, and seven more,
+  the esh in place of the `e` of `due-state|` among them, on a keyed write and an engine API call, nothing written),
+  `AFoldedCodePointThatSpellsNoFormIsAKeyLikeAnyOther` and `ALoneSurrogateStillReadsAsNothing`.
+
+**The collation witness.**
+
+- **From .NET's own collation, in CI.**
+  `ReservedKeyCollationTests.EveryCodePointACollationEquatesWithAReservedLetterReadsAsThatLetter` takes the invariant
+  culture's comparison that ignores case, marks, width and kana type, and every code point from U+0000 to U+10FFFF but
+  the surrogates (1,112,064). A code point equates with a piece (any substring of one to three characters of
+  `caller|`, `approval-moved|` and `due-state|`) when their sort keys are equal, and has no weight when it compares
+  equal to the empty string. For each such pair, every key that puts the code point in place of the piece in a form
+  (for no weight, anywhere inside a form after its first character) must be refused by the check. The test first
+  asserts that the collation is real (e with an acute accent equals E), so a runtime in invariant globalization mode
+  cannot pass in silence. It runs in under a second on ICU and must stay under 30 seconds. Reason: a sort key lookup
+  covers the whole range in seconds, and the test runs on two real collation tables, ICU (net10.0) and NLS (net48 on
+  Windows).
+- **The first run, before the table.** ICU on Windows: 932 code points equal a piece, 1,595 have no weight, 93 misses.
+  ICU on Linux: 946, 1,640 and the same 93 misses. NLS: 769, 3,274 and 285 misses, 38 of them also ICU misses. The
+  union, 340 code points, is the table. After the table: 0 misses on net10.0 and on net48, and the test's list of
+  known misses was empty (since the SQL witness below, it holds the 18 carried marks). "No weight" is a comparison
+  with the empty string, not an empty sort key, because on NLS an ignored code point's sort key is not empty.
+- **From SQL Server, once a database is read.** `CollationWitnessTests` in the Azure store tests (opt in, trait
+  `Store=SqlServerWitness`, with `PRODUCT_TEST_SQLSERVER` and `PRODUCT_COLLATION_WITNESS_OUT`) reads three collations,
+  `Latin1_General_CI_AI`, `Latin1_General_100_CI_AI_SC` and `SQL_Latin1_General_CP1_CI_AI`, into one CSV each, as
+  ranges (first code point, last code point, reading), every reading of a code point kept. It compares inside a frame
+  (`a`, the code point, `b`), so the padding of trailing spaces gives no false hit, and sends a supplementary code point
+  as its pair. `ReservedKeyCollationTests.TheMeasuredCollationsAgreeWithTheCheck` checks every range of every CSV in
+  `CollationWitness/`. A letter hit there joins the table the same way.
+- **The SQL witness, read 2026-12-02** (SQL Server 12.0.2000.8, a temporary Azure SQL database). The two version 80
+  collations, `Latin1_General_CI_AI` and `SQL_Latin1_General_CP1_CI_AI`, gave the same 480 ranges each (1,068,614
+  code points, most of them no weight); `Latin1_General_100_CI_AI_SC` gave 714 ranges (6,245 code points). Before the
+  change the check missed 22 readings of letters and the 18 marks above. The witness added 16 code points and 6
+  second readings to the table (340 code points became 356, with 362 readings), and recorded the 18 marks as carried.
+  After the change: 12 misses under each version 80 collation and 15 under `Latin1_General_100_CI_AI_SC`, all of them
+  carried marks, and 0 under .NET's collation.
+- **Scope, stated.** Language collations, such as German phonebook, which equates u with a diaeresis to `ue` (and
+  `due-state|` holds `ue`), are not witnessed. A Dataverse alternate key compares ignoring case and accents under its
+  own collation; that binding needs a Dataverse environment, and it must pass the witness against its collation.
+  Reason: the three SQL collations and .NET's invariant culture are what the stores use; a language collation is a
+  binding choice.
+
+**Azure SQL pads a key before it compares** (corrects B25-27's line on how the stores compare keys).
+
+- **The gap.** The in-memory store and SQLite compare unique keys by code point. SQL Server pads the shorter of two
+  strings with spaces before it compares them, under the binary collation of the promoted key columns and in a unique
+  index too, so `k` and `k ` were one key on Azure SQL. Another caller could block a pipeline's guessable key by
+  sending it first with a trailing space: `OwnPriorRequest` found no prior of its own, and the unique index refused the
+  pipeline's record.
+- **The escape.** The Azure SQL store writes a unique text key that ends in a space or in U+FFFF with one U+FFFF added
+  (`PromotedColumn.StoredText`), for every unique text promoted column: Audit Entry Request Key, Deployment Record
+  Idempotency Key and the Configuration Set Version's set key. Every read by those columns, `GetVersionRows` among
+  them, escapes the same way. The mapping is one to one (a stored value ends in U+FFFF only when it was escaped), so no
+  stored value ends in a space and padding cannot equate two keys. The row's JSON keeps the key as sent. The length
+  check counts the escaped form on every row store, so a 400 character key that ends in a space is refused as a longer
+  one is, and the database never truncates. No migration: no release exists, so no older store holds a key with a
+  trailing space that a read would now miss. Reason: it closes the block with no schema change.
+- **Tests.** `StoreConformanceTests.UniqueKeysThatDifferOnlyInCaseAMarkOrATrailingSpaceNeverCollide` (12 keys, among
+  them `k`, `K`, `k `, `k  `, e with an acute accent composed and with a combining accent, and keys that end in U+FFFF,
+  all kept in one commit and each found alone) and `StoreConformanceTests.RowStoresCountAUniqueKeysEscapeInItsLength`
+  run on the in-memory store and SQLite in CI; `UniqueKeyEscapeTests` checks the escape offline. The same cases on
+  Azure SQL skip without a database; on a new, empty Azure SQL database they passed on 2026-12-02.
+
+**OP-13 compares the owner Microsoft lists** (section 5.14; document 22's "Owner difference without a copy").
+
+- **Input.** An InventoryItem may carry `listedOwnerObjectId`, the owner Microsoft lists for it, which must parse as a
+  GUID: any other value is `input.malformed` with the words "input.items[i].listedOwnerObjectId must be a GUID (an
+  object ID).", never the value. It is the one exception to "items carry only the fields a claim stores": compared,
+  never stored. Every other inventory property is still refused. A registered component may carry `ownerObjectIds`, the
+  object IDs of its application's current owner assignments, deputies included. Absent (or JSON null) means the owners
+  were not read, so nothing is compared; an empty list means the application has no current owners. Reason: a host
+  that forgets to send owners must not flag every component.
+- **The rule.** For each matched (registered, not retired) component whose item lists an owner and whose owners were
+  read, the owner differs when the listed owner is not among the owner IDs. IDs compare as principals
+  (`ApprovalStatusOperation.PrincipalKey`: the same GUID in any case or GUID form is one person). A group assignment
+  matches only its own ID; expanding a group needs a directory read. An application with no current owners differs
+  from any listed owner. An item that lists no owner compares nothing, so the flag and the date stay as they were. When
+  two items of one page match one component, it differs when either differs. A retired component is never compared.
+- **The plan.** `GapComparePlan.ComponentOwners` (wire `componentOwners`, after `componentLastSeen`) lists
+  `{ technicalComponentId, ownerDiffers }` per compared component, sorted by component ID, and is always written, empty
+  when nothing was compared. It never holds the listed owner or any owner ID. `counts` is unchanged, and the comparison
+  adds no reason code: the plan entry is the answer. The tool writes Owner Differs and Owner Checked On from it
+  (document 24, B24-28).
+- **Tests.** Eight fixtures under `fixtures/op-13/` (the owner differs, a deputy agrees, an owner ID in another case
+  agrees, no listed owner compares nothing, an application without owners differs, owners not read compares nothing,
+  a group assignment matches only itself, a listed owner that is not a GUID is invalid input), all with fictional
+  object IDs; `plan-holds-no-inventory-copy` gains `"componentOwners": []`. `OperationPart3Tests`:
+  `AnItemWithAnInventoryPropertyIsRefused` (now also `ownerId`, `createdBy` and `listedOwners`),
+  `AListedOwnerIsAGuidOrRefused`, `TheOwnerComparisonMatchesASeparateComputationAndNeverCopiesTheOwner` (200 generated
+  pages against a separate computation; the plan's JSON never holds a person's ID) and
+  `ARetiredComponentIsNeverComparedAndAClaimHoldsNoListedOwner`.
+
+**A commit whose outcome is unknown** (section 8, "How are retries safe?").
+
+- `StoreCommitOutcomeUnknownException` sits beside `StoreConflictException` in `Ports/StorePorts.cs`. It is a plain
+  exception, not a conflict, so `Run`'s one retry never runs for it, and it keeps the store's own failure as its inner
+  exception. The Azure SQL store throws it when the commit itself fails (document 26, B26-25); the engine does not
+  catch it, and the host and the MCP core answer it as `upstream_unavailable` with words that say to read the record
+  first, or to send the change again only with the same key (document 24, B24-28). Reason: a client that sends no key
+  and resends a write whose first commit was saved would write it twice.

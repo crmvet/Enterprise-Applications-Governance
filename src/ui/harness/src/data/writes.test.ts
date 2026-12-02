@@ -316,6 +316,42 @@ test('each write carries its retry key in the field its tool names', () => {
   assert.equal(payloadKey({ ...deployment, idempotencyKey: 'a' }), payloadKey({ ...deployment, idempotencyKey: 'b' }));
 });
 
+// The engine refuses a key that holds a lone surrogate, or that starts with a reserved form ("caller|" and the like,
+// each ending in "|"), as invalid input. The keys the action sheet makes are "web-" and ASCII letters, digits and
+// hyphens, so the web app never sends one: no space, no "|", nothing outside printable ASCII.
+test('the retry key the action sheet makes is printable ASCII and at most 64 characters', () => {
+  const keys: string[] = [];
+  const collect = () => {
+    for (let i = 0; i < 20; i++) {
+      // The keeper the action sheet holds, a new payload each time, so each call makes a new key.
+      keys.push(createRequestIdKeeper().idFor({ name: `Field operations ${i}` }));
+      // A check of a deployment write gets a fresh idempotencyKey; a real write takes the keeper's key.
+      const keeper = createRequestIdKeeper();
+      const deployment = { artifactName: 'Crew planner', artifactVersion: `1.4.${i}` };
+      keys.push(String(writeBody('record_deployment', deployment, true, b => keeper.idFor(b)).idempotencyKey));
+      keys.push(String(writeBody('record_deployment', deployment, false, b => keeper.idFor(b)).idempotencyKey));
+      keys.push(String(writeBody('save_portfolio', { name: 'Field operations' }, false, b => keeper.idFor(b)).clientRequestId));
+    }
+  };
+  collect();
+  // An older browser without crypto.randomUUID takes the fallback; its keys follow the same rule.
+  const crypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  Object.defineProperty(globalThis, 'crypto', { value: undefined, configurable: true, writable: true });
+  try {
+    collect();
+  } finally {
+    if (crypto) Object.defineProperty(globalThis, 'crypto', crypto);
+  }
+  assert.equal(typeof globalThis.crypto?.randomUUID, 'function', 'crypto is restored');
+  assert.equal(keys.length, 160);
+  for (const key of keys) {
+    assert.match(key, /^web-[0-9A-Za-z-]+$/, key);
+    assert.match(key, /^[\x21-\x7e]+$/, 'printable ASCII, no space');
+    assert.ok(key.length <= 64, `${key.length} characters`);
+  }
+  assert.equal(new Set(keys).size, 160, 'a new key for each keeper, payload and check');
+});
+
 test('a deployment recorded by hand reads its flags in words', () => {
   const data = {
     ...stamp,

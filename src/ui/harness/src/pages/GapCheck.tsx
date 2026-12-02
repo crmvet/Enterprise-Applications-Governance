@@ -19,10 +19,12 @@
 // - Each row acts in place: Claim and Dismiss on an item not registered, Resolve and Still there on a vanished one,
 //   Reopen on a dismissed one. One sheet at a time opens for the row.
 // - A run that has more pages offers Continue at once: the next page needs the run's own continuation token, which only
-//   the answer to the last page carries.
+//   the answer to the last page carries. After a reload the offer is gone, so the run's page says how to read the whole
+//   estate: run the gap check again.
 // - Directory reads may be off (the demo), so Compare a list sits beside Run the gap check: the same comparison over a
 //   list the admin pasted, marked as reported.
-// - "Owner differs" on matched items is not shown: the gap check does not work it out yet (a backend slice).
+// - "Owner differs" on matched items is not shown here: the run works it out (wave 7), and Application 360's owners
+//   panel shows it beside the application's owners, where it can be read.
 import { ArrowRight, ListChecks, Play, UserRoundSearch } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { hrefTo, recordHref, recordHrefOf, useQueryParam, withParams } from '../app/links';
@@ -453,7 +455,7 @@ function RunView({ run: r, envelope }: { run: Run; envelope: Parameters<typeof D
               </Fact>
               <Fact label="Estates">{r.estatesCovered.map(e => e.label).join(', ') || 'None named'}</Fact>
               <Fact label="Started">{r.startedOn ? fmtDateTime(r.startedOn) : 'Not recorded'}</Fact>
-              <Fact label="Finished" sub={r.state === 'finished' ? undefined : 'Its last page was never read, so it raised no vanished item.'}>{r.finishedOn ? fmtDateTime(r.finishedOn) : 'Not finished'}</Fact>
+              <Fact label="Finished" sub={r.state === 'finished' ? undefined : 'Its last page was never read, so it raised no vanished item. Only the page that ran it can continue it; to read the whole estate, run the gap check again.'}>{r.finishedOn ? fmtDateTime(r.finishedOn) : 'Not finished'}</Fact>
               <Fact label="Items seen">{String(r.itemsSeen ?? 0)}</Fact>
               <Fact label="New claims">{String(r.newClaims ?? 0)}</Fact>
               <Fact label="Vanished">{String(r.vanishedClaims ?? 0)}</Fact>

@@ -95,6 +95,13 @@ public sealed partial class EngineRuntime
     private WriteStep? GuardedWrite(RuntimeCall call, WriteSpec spec)
     {
         CompiledSnapshot snapshot = spec.Snapshot ?? call.Snapshot;
+        // A caller's key is checked before any row is read (document 25, B25-28): a reserved form or a lone surrogate is
+        // invalid input on idempotencyKey, and CallerKey below never sees it.
+        if (spec.IdempotencyKey != null && !spec.Nested)
+        {
+            RefuseMalformedKey(spec.IdempotencyKey, IdempotencyKeyField);
+        }
+
         IStoreTransaction tx = call.Tx;
         bool configurationRow = IsConfigurationRow(spec.Entity);
 

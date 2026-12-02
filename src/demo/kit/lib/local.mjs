@@ -12,6 +12,13 @@
 // has run, "local up" saves the store as data/demo.after-director.db, and "demo local reset" puts that copy back and
 // restarts the server in seconds, for the next rehearsal or audience (product review, fix round 1).
 //
+// "local up --made-days-ago N" (wave 7) makes a store whose seeded estate, director rows and engine stamps all read N
+// days old: the estate moves to the day N days before today, the seed takes that day as its validation day, the server
+// starts with its development clock N days back (Product:DevClock:DaysBack, refused by the server outside a local
+// Development run on SQLite), and the director runs with --days-back N. The kit then checks the age itself, saves the
+// after-director copy and restarts the server on the real clock. state.json records madeDaysAgo, madeOn and
+// makeComplete, so "refresh" and "reset" can refuse what would leave a store that is neither fresh nor aged.
+//
 // "demo local age-request" and "demo local fail-card" (rehearse.mjs) edit that folder's store for a rehearsal or a
 // test of "Ask again" and "Send again", on a local run only (wave 4b QA). "demo local itsm-report" posts the change
 // tool's report of a change in linked mode through the record endpoint, as the change tool's workload (wave 5).
@@ -19,11 +26,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, copyFileSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { UsageError, port as portOption } from './args.mjs';
-import { readPersonas } from './client.mjs';
+import { UsageError, madeDaysAgo, port as portOption } from './args.mjs';
+import { ANCHOR_PERSONA } from './check.mjs';
+import { createClient, plain, readPersonas } from './client.mjs';
 import { AZURE, DIRECTOR, HARNESS, PERSONA_FILE, SEED, SERVER_DLL, SERVER_PROJECT, SRC, WEB_APP, fileTime, newestTime, toWslPath } from './paths.mjs';
-import { estateMove, estateMoveText, writeMovedSeed } from './estate.mjs';
+import { estateMove, estateMoveText, madeMove, writeMovedSeed } from './estate.mjs';
 import { rehearse } from './rehearse.mjs';
+import { DIRECTOR_DRAFT, daysBetween, directorDraftAgeOf, estateDayFromAnchor, isEstateAnchor, localDayOf } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 // The verbs of "demo local", and the two rehearsal aids among them.
 export const LOCAL_VERBS = ['up', 'down', 'status', 'reset', 'age-request', 'fail-card', 'itsm-report'];
@@ -213,6 +222,53 @@ function readState(folder) {
   }
 }
 
+// Writes state.json whole.
+export function writeState(folder, state) {
+  writeFileSync(join(folder, STATE), JSON.stringify(state, null, 2) + '\n');
+}
+
+// The fields of a store made days ago that state.json carries through every restart and "reset": madeDaysAgo, madeOn
+// and makeComplete. Empty for a store made today.
+export function madeFields(state) {
+  if (!state?.madeDaysAgo) return {};
+  return { madeDaysAgo: state.madeDaysAgo, madeOn: state.madeOn ?? null, makeComplete: state.makeComplete === true };
+}
+
+// Why "refresh" or "reset" must not touch the store a state.json describes, or null. An incomplete make (the director
+// or the age check failed) left a partly directed store with no saved copy; a refresh of an aged store asks again and
+// reruns the director on the real clock, which un-ages it. verb: 'refresh' or 'reset'.
+export function madeStoreRefusal(state, verb, folder) {
+  const made = madeFields(state);
+  if (!made.madeDaysAgo) return null;
+  const n = made.madeDaysAgo + (made.madeDaysAgo === 1 ? ' day' : ' days');
+  const again = '"demo local up --made-days-ago ' + made.madeDaysAgo + ' --folder ' + folder + '"';
+  if (!made.makeComplete) {
+    return 'The store of ' + folder + ' was being made ' + n + ' old, and the make did not finish (the director or the age check failed), so it is partly directed and has no saved copy. Run ' + again + ' again.';
+  }
+  if (verb === 'refresh') {
+    return 'The store of ' + folder + ' was made ' + n + ' old on purpose (--made-days-ago). A refresh asks again and reruns the director on the real clock, so its rows would no longer read ' + n + ' old. Run ' + again + ' for a new one, or "demo local reset" to put back the copy saved after the director.';
+  }
+  return null;
+}
+
+// The state.json of a local run's folder, for refresh: natively the file itself; from Windows, read through WSL. Null
+// when there is none or it cannot be read.
+export function localStateOf(args) {
+  try {
+    if (!useWsl(args)) return readState(folderOf(args));
+    const target = wslTarget(args);
+    const r = wsl(target, ['cat', target.folder + '/' + STATE], { capture: true });
+    return r.status === 0 ? JSON.parse(r.stdout) : null;
+  } catch {
+    return null;
+  }
+}
+
+// The work folder a command names: the WSL folder from Windows, else the resolved local folder.
+export function folderNameOf(args) {
+  return useWsl(args) ? args.text('--folder', DEFAULT_WSL_FOLDER) : folderOf(args);
+}
+
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
@@ -255,8 +311,9 @@ function tail(file, lines = 30) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// The server's command line, for the local demo store.
-export function serverArgs({ port, db, webApp }) {
+// The server's command line, for the local demo store. daysBack above 0 runs the server's development clock that many
+// days back (Product:DevClock:DaysBack): only the first start of "local up --made-days-ago", never a restart.
+export function serverArgs({ port, db, webApp, daysBack = 0 }) {
   return [
     '--environment', 'Development',
     '--urls', 'http://127.0.0.1:' + port,
@@ -266,15 +323,54 @@ export function serverArgs({ port, db, webApp }) {
     '--Product:Store:Provider=sqlite',
     '--Product:Store:Sqlite:ConnectionString=Data Source=' + db,
     '--Product:WebApp:RootPath=' + webApp,
+    ...(daysBack > 0 ? ['--Product:DevClock:DaysBack=' + daysBack] : []),
   ];
+}
+
+// The seed command's line. validatedOn (YYYY-MM-DD), for a store made days ago: the compiled configuration reads as
+// validated on the day the store is made for, not after it.
+export function seedArgs({ db, binding, rows, validatedOn = null }) {
+  return [SERVER_DLL, 'seed', '--environment', 'Development', '--preset', 'balanced',
+    '--binding', binding, '--rows', rows,
+    ...(validatedOn ? ['--validated-on', validatedOn] : []),
+    '--Product:Store:Provider=sqlite', '--Product:Store:Sqlite:ConnectionString=Data Source=' + db];
+}
+
+// The age check of a store made n days ago (wave 7): the estate's anchor and the director's own draft must both read n
+// days old in the reader's days (the calendar day of this machine). { ok, estateDays, directorDays, lines }.
+export async function madeAgeCheck(client, n, now = new Date()) {
+  const today = localDayOf(now);
+  const lines = [];
+  let estateDays = null;
+  try {
+    const anchor = (await client.all(ANCHOR_PERSONA, 'get_deployments', { latestOnly: false })).find(isEstateAnchor) ?? null;
+    const estateDay = estateDayFromAnchor(anchor?.finishedOn);
+    if (estateDay) estateDays = daysBetween(estateDay, today);
+    else lines.push('The estate\'s anchor cannot be read (' + (anchor ? 'its finishedOn is not a date' : 'no such deployment record') + ').');
+  } catch (e) {
+    lines.push('The estate\'s anchor cannot be read: ' + plain(e.message) + '.');
+  }
+  let directorDays = null;
+  try {
+    const age = directorDraftAgeOf(await client.all(DIRECTOR_DRAFT.persona, 'list_intake_requests', { view: DIRECTOR_DRAFT.view }), today);
+    directorDays = age.days;
+    if (age.days === null) lines.push('The director\'s rows cannot be dated: ' + age.why + '.');
+  } catch (e) {
+    lines.push('The director\'s draft cannot be read: ' + plain(e.message) + '.');
+  }
+  const days = d => (d === null ? 'unknown' : d + (d === 1 ? ' day' : ' days'));
+  lines.unshift('Age: the estate reads ' + days(estateDays) + ' old, the director\'s draft "' + DIRECTOR_DRAFT.title + '" ' + days(directorDays) + ' old; both should read ' + days(n) + '.');
+  return { ok: estateDays === n && directorDays === n, estateDays, directorDays, lines };
 }
 
 async function upNative(args, out) {
   const port = portOption(args, DEFAULT_PORT);
   const folder = folderOf(args);
   // The estate's dates, moved to the demo day (estate.mjs): on that day it reads as on the day it is told from. Read
-  // first, so a wrong --demo-day stops the command before anything runs.
-  const move = estateMove(args);
+  // first, so a wrong --demo-day stops the command before anything runs. A store made n days ago moves to the day n
+  // days before today.
+  const made = madeDaysAgo(args);
+  const move = made ? madeMove(made) : estateMove(args);
   const base = 'http://127.0.0.1:' + port;
   mkdirSync(folder, { recursive: true });
 
@@ -314,9 +410,7 @@ async function upNative(args, out) {
     const files = writeMovedSeed(folder, move, { rows: join(SEED, 'demo-estate.json'), binding: join(SEED, 'demo-binding.patch.json') });
     out.log(estateMoveText(move));
     const seedLog = join(folder, 'seed.log');
-    const seed = spawnSync('dotnet', [SERVER_DLL, 'seed', '--environment', 'Development', '--preset', 'balanced',
-      '--binding', files.binding, '--rows', files.rows,
-      '--Product:Store:Provider=sqlite', '--Product:Store:Sqlite:ConnectionString=Data Source=' + db], { cwd: SERVER_PROJECT, env: quiet, encoding: 'utf8' });
+    const seed = spawnSync('dotnet', seedArgs({ db, binding: files.binding, rows: files.rows, validatedOn: made ? move.day : null }), { cwd: SERVER_PROJECT, env: quiet, encoding: 'utf8' });
     writeFileSync(seedLog, (seed.stdout ?? '') + (seed.stderr ?? ''));
     if (seed.status !== 0) {
       out.error('demo: the seed failed. Its log, ' + seedLog + ':\n' + tail(seedLog));
@@ -329,6 +423,10 @@ async function upNative(args, out) {
 
   // The server, on loopback, detached so it outlives this command.
   const readyWithin = args.number('--ready-timeout', 180, { min: 5, max: 1800 });
+  if (made) {
+    const directorArgs = ['--base', base, '--timeout', String(args.number('--timeout', 180, { min: 5, max: 3600 }))];
+    return makeAged({ out, port, folder, db, base, readyWithin, made, madeOn: move.day, directorArgs });
+  }
   let pid = await startServer({ port, folder, db, base, readyWithin }, out);
   if (!pid) return 1;
 
@@ -353,6 +451,86 @@ async function upNative(args, out) {
   return 0;
 }
 
+// "local up --made-days-ago n", after the seed: the server on a clock n days back, the director n days back, the age
+// check, the after-director copy, and the server again on the real clock. The shifted server is stopped on every exit
+// path the kit controls: a failed start, a director failure, a failed age check, an error, and SIGINT, SIGTERM or
+// SIGHUP, while it waits for the server to get ready as well. state.json carries madeDaysAgo and madeOn, and
+// makeComplete turns true only once the copy is saved. deps: the server, the director, the copy and the age check; the
+// kit's tests replace them.
+export async function makeAged({ out, port, folder, db, base, readyWithin, made, madeOn, directorArgs }, deps = SERVER) {
+  const keep = { madeDaysAgo: made, madeOn, makeComplete: false };
+  const n = made + (made === 1 ? ' day' : ' days');
+  let shifted = null;
+  let director = null;
+  // Stops the server on the shifted clock, if it runs, and records the make as incomplete.
+  const stopShifted = async () => {
+    if (!shifted) return;
+    const pid = shifted;
+    shifted = null;
+    await deps.stopServer(pid);
+    writeState(folder, { ...(readState(folder) ?? { port, base, db, readyWithin }), ...keep, makeComplete: false, daysBack: made, stoppedOn: new Date().toISOString() });
+    out.error('demo: stopped the server on the clock ' + n + ' back (PID ' + pid + '). The make did not finish: run "demo local up --made-days-ago ' + made + ' --folder ' + folder + '" again.');
+  };
+  const onSignal = signal => {
+    out.error('demo: ' + signal + ' while the store was being made ' + n + ' old.');
+    director?.kill('SIGTERM');
+    stopShifted().finally(() => deps.exit(signal === 'SIGINT' ? 130 : 143));
+  };
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  for (const s of signals) process.on(s, onSignal);
+  try {
+    out.log('Clock: the server starts with its development clock ' + n + ' back (Product:DevClock:DaysBack=' + made + '), so every stamp it writes reads as on ' + madeOn + '.');
+    // onSpawn names the PID as soon as the server is spawned, so a signal during the readiness wait stops it too.
+    const started = await deps.startServer({ port, folder, db, base, readyWithin, daysBack: made, keep, onSpawn: pid => { shifted = pid; } }, out);
+    if (!started) {
+      // startServer stopped the server it could not get ready, and removed state.json.
+      shifted = null;
+      return 1;
+    }
+    shifted = started;
+
+    out.log('Director: making the story\'s open work live ' + n + ' back (--days-back ' + made + ', log ' + join(folder, 'director.log') + ').');
+    const code = await deps.runDirector([...directorArgs, '--days-back', String(made)], join(folder, 'director.log'), out, { onChild: c => { director = c; } });
+    director = null;
+    if (code !== 0) {
+      out.error('demo: the director reported a failed step (exit ' + code + '); see ' + join(folder, 'director.log') + '.');
+      return 1;
+    }
+
+    const age = await deps.ageCheck(base, made);
+    for (const line of age.lines) out.log(line);
+    if (!age.ok) {
+      out.error('demo: the store does not read ' + n + ' old, so it is not kept as made.');
+      return 1;
+    }
+
+    out.log('Snapshot: saving the store as it is after the director, for "demo local reset".');
+    const pid = shifted;
+    shifted = null;
+    await deps.stopServer(pid);
+    deps.copyStore(db, snapshotOf(db));
+    keep.makeComplete = true;
+    out.log('Clock: the server starts again on the real clock; the store keeps reading ' + n + ' old.');
+    const real = await deps.startServer({ port, folder, db, base, readyWithin, daysBack: 0, keep }, out);
+    if (!real) return 1;
+    printUp(out, { base, pid: real, folder, db, directorExit: 'every step done, ' + n + ' back; the store reads as made on ' + madeOn });
+    return 0;
+  } finally {
+    for (const s of signals) process.off(s, onSignal);
+    await stopShifted();
+  }
+}
+
+// The real server, director, copy and age check that "local up --made-days-ago" and "local reset" use.
+const SERVER = {
+  startServer: (options, out) => startServer(options, out),
+  stopServer: pid => stopServer(pid),
+  runDirector: (directorArgs, logFile, out, options) => runDirector(directorArgs, logFile, out, options),
+  copyStore: (from, to) => copyStore(from, to),
+  ageCheck: (base, n) => madeAgeCheck(createClient({ base: new URL(base), mode: 'dev' }), n),
+  exit: code => process.exit(code),
+};
+
 // The store saved right after the director, beside the store.
 export function snapshotOf(db) {
   return db.replace(/\.db$/, '') + '.after-director.db';
@@ -365,15 +543,19 @@ function copyStore(from, to) {
 }
 
 // Starts the server on the store, detached so it outlives this command, writes state.json and waits until it is ready.
-// Returns its PID, or null (with the end of its log) when it did not get ready.
-async function startServer({ port, folder, db, base, readyWithin }, out) {
+// Returns its PID, or null (with the end of its log) when it did not get ready. daysBack: the development clock's days
+// back (0, the real clock, but on the first start of "local up --made-days-ago"); keep: the state whose made fields
+// state.json carries through the restart; onSpawn: called with the PID as soon as the server is spawned, before the
+// readiness wait.
+async function startServer({ port, folder, db, base, readyWithin, daysBack = 0, keep = {}, onSpawn }, out) {
   const serverLog = join(folder, 'server.log');
   const fd = openSync(serverLog, 'w');
-  const child = spawn('dotnet', [SERVER_DLL, ...serverArgs({ port, db, webApp: WEB_APP })], { cwd: SERVER_PROJECT, env: quiet, detached: true, stdio: ['ignore', fd, fd] });
+  const child = spawn('dotnet', [SERVER_DLL, ...serverArgs({ port, db, webApp: WEB_APP, daysBack })], { cwd: SERVER_PROJECT, env: quiet, detached: true, stdio: ['ignore', fd, fd] });
   closeSync(fd);
   child.unref();
   const pid = child.pid;
-  writeFileSync(join(folder, STATE), JSON.stringify({ port, pid, base, db, readyWithin, startedOn: new Date().toISOString() }, null, 2) + '\n');
+  onSpawn?.(pid);
+  writeState(folder, { port, pid, base, db, readyWithin, startedOn: new Date().toISOString(), daysBack, ...madeFields(keep) });
   out.log('Server: started, PID ' + pid + ', log ' + serverLog + '. Waiting for it to be ready.');
   for (let waited = 0; waited < readyWithin * 1000; waited += 1000) {
     if (!alive(pid)) break;
@@ -397,12 +579,19 @@ async function stopServer(pid) {
   }
 }
 
-// "demo local reset": the store saved after the director goes back, and the server starts again on it.
-async function resetNative(args, out) {
+// "demo local reset": the store saved after the director goes back, and the server starts again on it, on the real
+// clock. A store made days ago stays so (its copy was saved with its rows that old), and state.json keeps madeDaysAgo,
+// madeOn and makeComplete; an incomplete make is refused. deps: for the kit's tests.
+async function resetNative(args, out, deps = SERVER) {
   const folder = folderOf(args);
   const state = readState(folder);
   if (!state) {
     out.error('demo: ' + folder + ' has no ' + STATE + ': no server was started from it. Run "demo local up" first.');
+    return 1;
+  }
+  const refusal = madeStoreRefusal(state, 'reset', folder);
+  if (refusal) {
+    out.error('demo: ' + refusal);
     return 1;
   }
   const snapshot = snapshotOf(state.db);
@@ -416,22 +605,24 @@ async function resetNative(args, out) {
       return 1;
     }
     out.log('Stopping the demo server, PID ' + state.pid + '.');
-    await stopServer(state.pid);
+    await deps.stopServer(state.pid);
   }
   for (const f of [state.db + '-shm', state.db + '-wal']) rmSync(f, { force: true });
   copyFileSync(snapshot, state.db);
-  out.log('Store: put back as it was after the director (' + snapshot + ').');
-  const pid = await startServer({ port: state.port, folder, db: state.db, base: state.base, readyWithin: state.readyWithin ?? 180 }, out);
+  out.log('Store: put back as it was after the director (' + snapshot + ')' + (state.madeDaysAgo ? ', made for ' + state.madeOn + '.' : '.'));
+  const pid = await deps.startServer({ port: state.port, folder, db: state.db, base: state.base, readyWithin: state.readyWithin ?? 180, daysBack: 0, keep: state }, out);
   if (!pid) return 1;
   out.log('The demo is reset: ' + state.base + '/app/ (PID ' + pid + '). Run "demo check --base ' + state.base + '" before the audience.');
   return 0;
 }
 
 // Runs the demo director with the arguments, writing its output to the console and the log file.
-export function runDirector(directorArgs, logFile, out, { env = process.env } = {}) {
+// onChild: called with the director's process, so "local up --made-days-ago" can stop it on a signal.
+export function runDirector(directorArgs, logFile, out, { env = process.env, onChild } = {}) {
   return new Promise(resolvePromise => {
     const log = logFile ? createWriteStream(logFile) : null;
     const child = spawn(process.execPath, [DIRECTOR, ...directorArgs], { cwd: AZURE, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    onChild?.(child);
     const relay = (chunk, toErr) => {
       log?.write(chunk);
       (toErr ? out.errStream : out.outStream).write(chunk);
@@ -498,7 +689,8 @@ async function statusNative(args, out) {
     return 1;
   }
   const ready = await answers(state.base + '/health/ready');
-  out.log('The demo server runs: ' + state.base + '/app/, PID ' + state.pid + ', started ' + state.startedOn + ', ready ' + (ready === 200 ? 'yes' : 'no (' + ready + ')') + '.');
+  const made = state.madeDaysAgo ? ' The store was made for ' + state.madeOn + ' (--made-days-ago ' + state.madeDaysAgo + (state.makeComplete ? '' : ', not finished') + ').' : '';
+  out.log('The demo server runs: ' + state.base + '/app/, PID ' + state.pid + ', started ' + state.startedOn + ', ready ' + (ready === 200 ? 'yes' : 'no (' + ready + ')') + '.' + made);
   return ready === 200 ? 0 : 1;
 }
 
@@ -506,6 +698,11 @@ async function statusNative(args, out) {
 export async function local(args, out, options = {}) {
   const verb = args.words[1];
   if (!LOCAL_VERBS.includes(verb)) throw new UsageError('demo local ' + LOCAL_VERBS.join('|'));
+  if (args.has('--made-days-ago')) {
+    if (verb !== 'up') throw new UsageError('--made-days-ago is an option of "demo local up" only.');
+    // Checked here too, so a wrong value or a clash stops the command before a build on Windows.
+    madeDaysAgo(args);
+  }
   if (useWsl(args)) {
     return verb === 'up' ? upFromWindows(args, out) : relayToWsl(args, verb);
   }
@@ -513,5 +710,5 @@ export async function local(args, out, options = {}) {
     const folder = folderOf(args);
     return rehearse(verb, args, out, { folder, state: readState(folder) }, options);
   }
-  return verb === 'up' ? upNative(args, out) : verb === 'down' ? downNative(args, out) : verb === 'reset' ? resetNative(args, out) : statusNative(args, out);
+  return verb === 'up' ? upNative(args, out) : verb === 'down' ? downNative(args, out) : verb === 'reset' ? resetNative(args, out, options.deps) : statusNative(args, out);
 }

@@ -93,7 +93,7 @@ replace step 2 with S-09.1 alone and go on with step 3.
 | 3 | S-09.6, S-09.7 | The review pack; applications on their way out |
 | 4 | S-04.7, S-04.8 | The sponsor's answer on an owner change |
 | 5 | S-17.4 | The impact of retiring Finance Ledger |
-| 6 | S-13.1 to S-13.3 | Measures with targets; the slide-back signals |
+| 6 | S-13.1 to S-13.4 | Measures with targets, the newest window ending on the reader's day; the slide-back signals |
 | 7 | S-16.1, S-16.2 | The committees and what waits on them |
 
 ## Auditor (10 minutes)

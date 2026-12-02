@@ -20,13 +20,14 @@
 // tooltip on every column, and the same numbers in a table for screen readers.
 import { ArrowDownRight, ArrowRight, ArrowUpRight, FilePlus2, Gavel, Siren, X } from 'lucide-react';
 import { useEffect, type ReactElement } from 'react';
+import { rowsBehindLabel } from '../../app/a11yLabels';
 import { hrefTo, recordHref, useQueryParam } from '../../app/links';
 import { DataStamp, Empty, EnvelopeNotes, KpiTile, LinkButton, Muted, PageHeader, Panel, PanelFailure, StatusBadge, SwitchTabs, TextLink, ToneBadge } from '../../components/blocks';
 import { Row, RowList } from '../../components/rows';
 import { Button } from '../../components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
 import type { Measures } from '../../data/contracts';
-import { fmtDate, fmtDayMonth, humanizeDates, plural } from '../../data/format';
+import { fmtDate, fmtDayMonth, humanizeDates, plural, todayInZone } from '../../data/format';
 import { useLabels } from '../../data/labels';
 import { usePagedRead, useRead } from '../../data/reads';
 import { useSession } from '../../data/session';
@@ -43,6 +44,7 @@ import {
   MEASURE_WINDOW_DAYS,
   MEASURE_WINDOWS,
   measureRowsNote,
+  measureWindowsLine,
   measureValueText,
   ratioText,
   SIGNAL_STATE_TEXT,
@@ -98,7 +100,7 @@ export function MeasuresPage() {
   const shown = measures.filter(m => (!trend || trendOf(m) === trend) && (!target || targetState(m) === target));
   const met = data ? targetCounts(measures).met : null;
   const withTarget = measures.filter(m => m.target !== null).length;
-  const newest = data?.windows[data.windows.length - 1];
+  const windowsLine = data ? measureWindowsLine(data, todayInZone()) : null;
   const openMeasure = (key: string) => go({ measure: key, signal: undefined }, { push: true });
   const openSignal = (n: number) => go({ signal: String(n), measure: undefined }, { push: true });
   const drilledMeasure = drill && 'measureKey' in drill ? drill.measureKey : null;
@@ -110,7 +112,7 @@ export function MeasuresPage() {
       subtitle="Is AI app development working? Read the measures in pairs: lead time with deployments on record, standard changes with failed changes, AI work accepted with decisions on time."
       meta={(
         <span className="flex flex-col gap-0.5">
-          {data && newest && <span>{`Six windows of ${data.windowDays} days, the newest ending ${fmtDate(newest.to)}. ${targetsAndThresholdsText(data.measures, data.signals)}`}</span>}
+          {data && windowsLine && <span>{`${windowsLine} ${targetsAndThresholdsText(data.measures, data.signals)}`}</span>}
           <span><DataStamp envelope={envelope} /></span>
         </span>
       )}
@@ -247,7 +249,7 @@ function MeasureCard({ measure: m, windows, onOpen, selected }: { measure: Measu
       </p>
       <div className="mt-auto pt-1">
         {m.rowCount > 0
-          ? <Button size="sm" variant="outline" onClick={onOpen} aria-label={`Open the ${m.rowCount} rows behind ${m.label}`}>{`Open the ${plural(m.rowCount, 'row', 'rows')}`}</Button>
+          ? <Button size="sm" variant="outline" onClick={onOpen} aria-label={rowsBehindLabel(m.rowCount, { measure: m.label })}>{`Open the ${plural(m.rowCount, 'row', 'rows')}`}</Button>
           : <Muted>{measureRowsNote(m)}</Muted>}
       </div>
     </section>
@@ -404,7 +406,7 @@ function SignalRow({ signal: s, onOpen, propose }: { signal: SignalItem; onOpen:
       )}
       endSub={(s.rowCount > 0 || propose) ? (
         <span className="mt-1 flex flex-wrap items-center justify-end gap-2 narrow:justify-start">
-          {s.rowCount > 0 && <LinkButton className="text-xs" onClick={onOpen} aria-label={`Open the ${s.rowCount} rows behind signal ${s.number}`}>{`Open the ${plural(s.rowCount, 'row', 'rows')}`}</LinkButton>}
+          {s.rowCount > 0 && <LinkButton className="text-xs" onClick={onOpen} aria-label={rowsBehindLabel(s.rowCount, { signal: s.number })}>{`Open the ${plural(s.rowCount, 'row', 'rows')}`}</LinkButton>}
           {propose?.(s)}
         </span>
       ) : undefined}

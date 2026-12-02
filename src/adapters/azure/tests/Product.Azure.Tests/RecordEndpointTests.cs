@@ -337,6 +337,79 @@ public sealed class RecordEndpointTests
         Assert.Single(host.Get<IRecordStore>().Query(RowQuery.For("deployment-record")));
     }
 
+    // A key with a lone surrogate (half of a UTF-16 pair) is refused on the three record routes as validation (400) with
+    // the field body, before the engine runs: the route's JSON reader refuses it (document 25, B25-28). The answer names
+    // valid Unicode text and never repeats the key, and nothing is written. The body reader decodes UTF-8 leniently, so
+    // bytes that are not UTF-8 (ED A0 80, a surrogate encoded as UTF-8) read as U+FFFD and the report is recorded; two
+    // keys of the pipeline that differ only in such bytes are one key, so the second is a replay or a conflict, never a
+    // second record. A header key with a lone surrogate does not equal the body's key and is refused on its own field.
+    [Fact]
+    public async Task AKeyWithALoneSurrogateIs400()
+    {
+        await using ProductTestHost host = ProductTestHost.Start(LinkedChanges.Settings());
+        LinkedChanges.Seed(host);
+        string change = await LinkedChanges.SubmittedChange(host);
+        IRecordStore records = host.Get<IRecordStore>();
+        HttpCall recorded = await host.Post("/api/deployments", Personas.Pipeline, Inspection("release-700-prod", "7.0.0", "2026-11-23T08:52:00Z"));
+        Assert.True(recorded.Status == 201, recorded.ToString() + "\n" + host.Logs);
+        string record = recorded.Json!["data"]!["deploymentRecordId"]!.GetValue<string>();
+        string dump = Dump(host);
+
+        foreach (string key in new[] { "run-9\\ud800", "\\udc00run-9", "run-9\\ude00\\ud83d" })
+        {
+            foreach ((string path, Persona persona, string body) in new[]
+            {
+                ("/api/deployments", Personas.Pipeline, Inspection(key, "7.0.1", "2026-11-23T08:52:00Z")),
+                ("/api/deployments/corrections", Personas.Pipeline, "{\"correctsDeploymentRecordId\":\"" + record + "\",\"idempotencyKey\":\"" + key + "\",\"reason\":\"The run reported the wrong version.\",\"artifactVersion\":\"7.0.2\"}"),
+                (Path, Personas.ChangeTool, LinkedChanges.Report(change, key)),
+            })
+            {
+                HttpCall refused = await host.Post(path, persona, body);
+                Assert.True(refused.Status == 400, path + " " + key + ": " + refused);
+                Assert.Equal("validation", refused.Json!["error"]!["code"]!.GetValue<string>());
+                Assert.Equal("body", refused.Json["error"]!["field"]!.GetValue<string>());
+                Assert.Equal("The body is one JSON object, sent as application/json, with every string valid Unicode text.", refused.Json["error"]!["message"]!.GetValue<string>());
+                Assert.DoesNotContain("run-9", refused.Body, StringComparison.Ordinal);
+            }
+        }
+
+        Assert.Equal(dump, Dump(host));
+
+        // Not UTF-8: read as U+FFFD, recorded, and the same key for the pipeline whatever the invalid bytes were.
+        HttpCall fromBytes = await host.Send(System.Net.Http.HttpMethod.Post, "/api/deployments", Personas.Pipeline, null, r => r.Content = KeyBytes(Inspection("release-701-#", "7.0.1", "2026-11-23T08:52:00Z"), 0xED, 0xA0, 0x80));
+        Assert.True(fromBytes.Status == 201, fromBytes.ToString() + "\n" + host.Logs);
+        string first = fromBytes.Json!["data"]!["deploymentRecordId"]!.GetValue<string>();
+        string stored = records.Get("deployment-record", first)!.Text("idempotencyKey")!;
+        Assert.StartsWith("release-701-�", stored, StringComparison.Ordinal);
+        Assert.False(Product.Engine.Core.Canonical.CanonicalJson.HasLoneSurrogate(stored));
+        HttpCall replay = await host.Send(System.Net.Http.HttpMethod.Post, "/api/deployments", Personas.Pipeline, null, r => r.Content = KeyBytes(Inspection("release-701-#", "7.0.1", "2026-11-23T08:52:00Z"), 0xED, 0xA0, 0x81));
+        Assert.True(replay.Status == 200, replay.ToString());
+        Assert.False(replay.Json!["data"]!["created"]!.GetValue<bool>());
+        Assert.Equal(first, replay.Json["data"]!["deploymentRecordId"]!.GetValue<string>());
+        HttpCall conflict = await host.Send(System.Net.Http.HttpMethod.Post, "/api/deployments", Personas.Pipeline, null, r => r.Content = KeyBytes(Inspection("release-701-#", "7.0.2", "2026-11-23T08:52:00Z"), 0xED, 0xBF, 0xBF));
+        Assert.True(conflict.Status == 409, conflict.ToString());
+        Assert.Equal("conflict", conflict.Json!["error"]!["code"]!.GetValue<string>());
+        Assert.Single(records.Query(RowQuery.For("deployment-record")), r => r.Text("idempotencyKey")!.StartsWith("release-701-", StringComparison.Ordinal));
+
+        // A header key with a lone surrogate: not the body's key, refused on the header's own field.
+        string before = Dump(host);
+        HttpCall header = await host.Post("/api/deployments", Personas.Pipeline, Inspection("release-702-prod", "7.0.3", "2026-11-23T08:52:00Z"), r => r.Headers.TryAddWithoutValidation("Idempotency-Key", "release-702-prod" + (char)0xD800));
+        Assert.True(header.Status == 400, header.ToString());
+        Assert.Equal("Idempotency-Key", header.Json!["error"]!["field"]!.GetValue<string>());
+        Assert.DoesNotContain("release-702-prod", header.Body, StringComparison.Ordinal);
+        Assert.Equal(before, Dump(host));
+    }
+
+    // The body as UTF-8 with the given bytes in place of its one "#".
+    private static System.Net.Http.ByteArrayContent KeyBytes(string body, params byte[] bytes)
+    {
+        string[] parts = body.Split('#');
+        byte[] all = System.Text.Encoding.UTF8.GetBytes(parts[0]).Concat(bytes).Concat(System.Text.Encoding.UTF8.GetBytes(parts[1])).ToArray();
+        var content = new System.Net.Http.ByteArrayContent(all);
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        return content;
+    }
+
     private static void AssertReservedKey(HttpCall call, string prefix, string key)
     {
         Assert.True(call.Status == 400, prefix + ": " + call);

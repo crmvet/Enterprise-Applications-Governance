@@ -5,7 +5,12 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Product.Azure.Host.Seeding;
 using Product.Azure.Server;
 using Product.Azure.Stores;
@@ -13,6 +18,7 @@ using Product.Azure.Stores.Sqlite;
 using Product.Engine.Core.Canonical;
 using Product.Engine.Core.Contract;
 using Product.Engine.Runtime.Ports;
+using Product.Engine.Testing.InMemory;
 using Product.Mcp.Core.Json;
 using Xunit;
 
@@ -20,7 +26,8 @@ namespace Product.Azure.Tests;
 
 // The local server's install commands on a SQLite file: bootstrap (version 1 of an install, accepted by the person named,
 // with the command as performer) and upgrade-configuration (the comparison with the presets this build ships), and the
-// seed bundles they and the seed command keep. No HTTP route reaches either command.
+// seed bundles they and the seed command keep. No HTTP route reaches either command. Also the local server's
+// development clock and its guard.
 public sealed class ServerCommandTests
 {
     private const string Decider = "00000000-0000-4000-8000-000000000231";
@@ -508,6 +515,190 @@ public sealed class ServerCommandTests
         }
     }
 
+    // The development clock (Product:DevClock:DaysBack) sets the local server's clock back so the demo kit can make a
+    // store whose rows read days old. Above 0 it runs only in Development, with the development sign-in on, over the
+    // SQLite store, on loopback addresses with no trusted forwarding headers, and only from 0 to 30; the guard refuses
+    // it before the host is built and again when it starts. The
+    // local server's own arguments, as the demo kit passes them, take it.
+    [Fact]
+    public void TheDevClockRunsOnlyInDevelopmentWithTheDevSignInOnSqlite()
+    {
+        var development = new ClockEnvironment("Development");
+        (string, string)[] local = { ("Product:DevIdentity:Enabled", "true"), ("Product:Store:Provider", "sqlite") };
+
+        // Refused: another environment, the development sign-in off, the Azure SQL store, and a number outside 0 to 30.
+        Assert.Contains("the environment is Production", Refused(new ClockEnvironment("Production"), local.Append((DevClock.DaysBackKey, "3")).ToArray()), StringComparison.Ordinal);
+        Assert.Contains("the environment is Demo", Refused(new ClockEnvironment("Demo"), local.Append((DevClock.DaysBackKey, "3")).ToArray()), StringComparison.Ordinal);
+        Assert.Contains("the development sign-in is off", Refused(development, ("Product:Store:Provider", "sqlite"), (DevClock.DaysBackKey, "3")), StringComparison.Ordinal);
+        Assert.Contains("the development sign-in is off", Refused(development, ("Product:DevIdentity:Enabled", "false"), ("Product:Store:Provider", "sqlite"), (DevClock.DaysBackKey, "3")), StringComparison.Ordinal);
+        Assert.Contains("the store is sqlserver", Refused(development, ("Product:DevIdentity:Enabled", "true"), ("Product:Store:Provider", "sqlserver"), (DevClock.DaysBackKey, "3")), StringComparison.Ordinal);
+        // A server that is not a local run, refused by the clock's own guard (a host may register the clock without the
+        // development sign-in's startup check): a public listen address, and trusted forwarding headers.
+        string open = Refused(development, local.Append(("urls", "http://0.0.0.0:5080")).Append((DevClock.DaysBackKey, "3")).ToArray());
+        Assert.Contains(DevClock.DaysBackKey + " is 3, but the server is not a local run.", open, StringComparison.Ordinal);
+        Assert.Contains("listen on http://0.0.0.0:5080", open, StringComparison.Ordinal);
+        Assert.Contains("is not a local run", Refused(development, local.Append(("urls", "http://127.0.0.1:5080")).Append(("FORWARDEDHEADERS_ENABLED", "true")).Append((DevClock.DaysBackKey, "3")).ToArray()), StringComparison.Ordinal);
+        Assert.Equal(3, DevClockGuard.Validate(development, ClockSettings(local.Append(("urls", "http://127.0.0.1:5080")).Append((DevClock.DaysBackKey, "3")).ToArray())));
+        foreach (string outside in new[] { "31", "-1", "3.5", "three", "+3", "1e1" })
+        {
+            Assert.Contains("must be a whole number from 0 to 30", Refused(development, local.Append((DevClock.DaysBackKey, outside)).ToArray()), StringComparison.Ordinal);
+        }
+
+        // Accepted: 0 or no setting anywhere (the real clock), and 1 to 30 on a local run.
+        Assert.Equal(0, DevClockGuard.Validate(new ClockEnvironment("Production"), ClockSettings((DevClock.DaysBackKey, "0"))));
+        Assert.Equal(0, DevClockGuard.Validate(new ClockEnvironment("Production"), ClockSettings()));
+        Assert.Equal(1, DevClockGuard.Validate(development, ClockSettings(local.Append((DevClock.DaysBackKey, "1")).ToArray())));
+        Assert.Equal(30, DevClockGuard.Validate(development, ClockSettings(local.Append((DevClock.DaysBackKey, "30")).ToArray())));
+        var manual = new ManualClock(DateTime.UtcNow);
+        Assert.Same(manual, DevClock.Over(manual, new ClockEnvironment("Production"), ClockSettings()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DevClock(manual, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DevClock(manual, 31));
+
+        // The server refuses before the host is built.
+        InvalidOperationException production = Assert.Throws<InvalidOperationException>(() => ProductServer.Build(new[] { "--environment=Production", DevClockArgument(3) }));
+        Assert.Contains(DevClock.DaysBackKey + " is 3, but the environment is Production", production.Message, StringComparison.Ordinal);
+        InvalidOperationException signedOut = Assert.Throws<InvalidOperationException>(() => ProductServer.Build(new[] { "--environment=Development", "--Product:Store:Provider=sqlite", DevClockArgument(3) }));
+        Assert.Contains("the development sign-in is off", signedOut.Message, StringComparison.Ordinal);
+
+        // A test host gets its settings after the program built it, and the startup check refuses them there.
+        var hosted = new HostSettings { Environment = "Production", DevIdentity = false, Seed = false, Inventory = false };
+        hosted.Settings[DevClock.DaysBackKey] = "3";
+        Assert.Contains(DevClock.DaysBackKey + " is 3, but the environment is Production", StartupFailures.Messages(hosted), StringComparison.Ordinal);
+        var withoutSignIn = new HostSettings { DevIdentity = false, Seed = false, Inventory = false };
+        withoutSignIn.Settings[DevClock.DaysBackKey] = "3";
+        Assert.Contains("the development sign-in is off", StartupFailures.Messages(withoutSignIn), StringComparison.Ordinal);
+
+        // The local server's arguments (the demo kit's serverArgs in demo/kit/lib/local.mjs) with the clock 3 days back.
+        string folder = TestPaths.NewScratchFolder();
+        try
+        {
+            string[] arguments =
+            {
+                "--environment", "Development",
+                "--urls", "http://127.0.0.1:5199",
+                "--Product:DevIdentity:Enabled=true",
+                "--Product:WebApp:Demo=true",
+                "--Product:Directory:Mode=Demo",
+                "--Product:Store:Provider=sqlite",
+                "--Product:Store:Sqlite:ConnectionString=Data Source=" + Path.Combine(folder, "product.db"),
+                DevClockArgument(3),
+            };
+            using (WebApplication app = ProductServer.Build(arguments))
+            {
+                DevClock clock = Assert.IsType<DevClock>(app.Services.GetRequiredService<IEngineClock>());
+                Assert.Equal(3, clock.DaysBack);
+                TimeSpan behind = DateTime.UtcNow - clock.UtcNow;
+                Assert.InRange(behind, TimeSpan.FromDays(3) - TimeSpan.FromMinutes(1), TimeSpan.FromDays(3) + TimeSpan.FromMinutes(1));
+            }
+
+            // Without the setting the same arguments read the system clock itself.
+            using (WebApplication app = ProductServer.Build(arguments.Take(arguments.Length - 1).ToArray()))
+            {
+                Assert.Same(SystemClock.Instance, app.Services.GetRequiredService<IEngineClock>());
+            }
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            TestPaths.TryDelete(folder);
+        }
+    }
+
+    // At DaysBack 3 the stamps the engine writes read three days before the clock it was given: an intake draft saved
+    // through the MCP endpoint, as the demo director saves one, carries the engine's stamp (the Performed By stamp the
+    // web app reads for "Last saved") and audit entries three days before the test clock, and moving the test clock
+    // moves the server's clock with it.
+    [Fact]
+    public async Task TheDevClockMovesEveryStampBack()
+    {
+        var settings = new HostSettings();
+        settings.Settings[DevClock.DaysBackKey] = "3";
+        await using ProductTestHost host = ProductTestHost.Start(settings);
+
+        DevClock clock = Assert.IsType<DevClock>(host.Get<IEngineClock>());
+        Assert.Equal(3, clock.DaysBack);
+        Assert.Equal(host.Clock.UtcNow.AddDays(-3), clock.UtcNow);
+
+        IRecordStore records = host.Get<IRecordStore>();
+        HashSet<string> audited = records.Query(RowQuery.For("audit-entry")).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        JsonNode saved = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Depot key register\",\"need\":\"Keys go missing.\",\"proposedKindKey\":\"power-platform-app\"}");
+        Assert.True(saved["ok"]!.GetValue<bool>(), saved.ToJsonString());
+        string intake = saved["data"]!["recordId"]!.GetValue<string>();
+
+        DateTime expected = host.Clock.UtcNow.AddDays(-3);
+        StoredRow draft = records.Get("intake-request", intake)!;
+        Assert.Equal(expected, Js.ParseMoment(draft.Text("engineCheckedOn")));
+        StoredRow[] entries = records.Query(RowQuery.For("audit-entry")).Where(r => !audited.Contains(r.Id)).ToArray();
+        Assert.Contains(entries, e => e.Text("rowId") == intake);
+        Assert.All(entries, e => Assert.Equal(expected, Js.ParseMoment(e.Text("occurredOn"))));
+
+        // The record read gives the same stamp as the draft's Performed By, the stamp the web app counts days from.
+        JsonNode read = await host.Call(Personas.Priya, "get_intake_request", "{\"intakeRequestId\":\"" + intake + "\"}");
+        Assert.True(read["ok"]!.GetValue<bool>(), read.ToJsonString());
+        Assert.Equal(expected, Js.ParseMoment(FindStampedOn(read)));
+
+        host.Clock.Advance(TimeSpan.FromHours(5));
+        Assert.Equal(host.Clock.UtcNow.AddDays(-3), clock.UtcNow);
+    }
+
+    // The first performedBy.stampedOn in an answer.
+    private static string? FindStampedOn(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject item:
+                if (item["performedBy"] is JsonObject performed && performed["stampedOn"] is JsonValue stamp)
+                {
+                    return stamp.GetValue<string>();
+                }
+
+                foreach (KeyValuePair<string, JsonNode?> member in item)
+                {
+                    string? found = FindStampedOn(member.Value);
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+
+                return null;
+            case JsonArray items:
+                foreach (JsonNode? member in items)
+                {
+                    string? found = FindStampedOn(member);
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private static string Refused(ClockEnvironment environment, params (string Key, string Value)[] values)
+    {
+        return Assert.Throws<InvalidOperationException>(() => DevClockGuard.Validate(environment, ClockSettings(values))).Message;
+    }
+
+    private static string DevClockArgument(int days)
+    {
+        return "--" + DevClock.DaysBackKey + "=" + days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static IConfiguration ClockSettings(params (string Key, string Value)[] values)
+    {
+        var data = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, string value) in values)
+        {
+            data[key] = value;
+        }
+
+        return new ConfigurationBuilder().AddInMemoryCollection(data).Build();
+    }
+
     // Version 1's Published On, as the store keeps it on the Configuration Set Version row.
     private static DateTime? PublishedOn(SqliteProductStore store)
     {
@@ -587,5 +778,22 @@ public sealed class ServerCommandTests
         {
             return Array.Empty<StoredRow>();
         }
+    }
+
+    // A host environment by name, for the guard's direct checks.
+    private sealed class ClockEnvironment : IHostEnvironment
+    {
+        public ClockEnvironment(string name)
+        {
+            EnvironmentName = name;
+        }
+
+        public string EnvironmentName { get; set; }
+
+        public string ApplicationName { get; set; } = "Product.Azure.Tests";
+
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

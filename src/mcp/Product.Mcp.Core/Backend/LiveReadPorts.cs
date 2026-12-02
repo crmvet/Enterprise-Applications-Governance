@@ -143,7 +143,7 @@ public sealed class DirectAssignment
 
 public sealed class InventoryItem
 {
-    public InventoryItem(string externalId, string sourceType, string labelAsSeen, string? targetAsSeen = null, string? componentKindKey = null, string? suggestedClaimantObjectId = null, string? url = null)
+    public InventoryItem(string externalId, string sourceType, string labelAsSeen, string? targetAsSeen = null, string? componentKindKey = null, string? suggestedClaimantObjectId = null, string? url = null, string? listedOwnerObjectId = null)
     {
         ExternalId = externalId;
         SourceType = sourceType;
@@ -152,6 +152,7 @@ public sealed class InventoryItem
         ComponentKindKey = componentKindKey;
         SuggestedClaimantObjectId = suggestedClaimantObjectId;
         Url = url;
+        ListedOwnerObjectId = listedOwnerObjectId != null && Guid.TryParse(listedOwnerObjectId, out _) ? listedOwnerObjectId : null;
     }
 
     public string ExternalId { get; }
@@ -169,6 +170,12 @@ public sealed class InventoryItem
     // A link that opens the item in its tool, when the source gives one (O23 Url). The Power Platform inventory gives
     // none, so the live reader leaves it empty; an admin's own list may carry one (compare_inventory_list).
     public string? Url { get; }
+
+    // The owner Microsoft lists for the item (the inventory's properties.ownerId, never its creator), as an object ID.
+    // The gap check compares it with the owners of a registered component the item matches and keeps only whether they
+    // differ and when it compared (document 23, the matched step); the ID itself is never stored. Null when the item
+    // lists no owner. An empty or non-GUID value reads as none, so a stray value never stops a run.
+    public string? ListedOwnerObjectId { get; }
 }
 
 public sealed class InventoryPage

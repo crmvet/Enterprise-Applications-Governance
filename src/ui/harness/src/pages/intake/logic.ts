@@ -352,12 +352,16 @@ export function matchPercent(score: number): string {
   return `${Math.round(Math.max(0, Math.min(1, score)) * 100)}% match`;
 }
 
-// "1 of 2 approvals in", or null when none are required.
+// "1 of 2 approvals in, 1 request open", or null when none are required. Consultations are asked too but never count,
+// so when more requests are open than approvals are missing, the text says so, as the decision log does.
 export function approvalsText(summary: { required: number; approved: number; rejected: number; pending: number }): string | null {
   if (!summary.required && !summary.approved && !summary.rejected && !summary.pending) return null;
   const parts = [`${summary.approved} of ${summary.required} ${summary.required === 1 ? 'approval' : 'approvals'} in`];
   if (summary.rejected) parts.push(`${summary.rejected} rejected`);
-  if (summary.pending) parts.push(`${summary.pending} pending`);
+  if (summary.pending) {
+    const consulted = summary.pending > Math.max(0, summary.required - summary.approved - summary.rejected);
+    parts.push(`${summary.pending} ${summary.pending === 1 ? 'request' : 'requests'} open${consulted ? ', consultations included' : ''}`);
+  }
   return parts.join(', ');
 }
 

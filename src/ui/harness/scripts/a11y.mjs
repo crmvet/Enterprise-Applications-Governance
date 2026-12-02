@@ -27,9 +27,10 @@
 // script can decide: the page language and title, one main landmark, a level 1 heading and no skipped heading level,
 // a name for every image, control, link and tab, no duplicate IDs, ARIA references that resolve, no positive tabindex,
 // text contrast of 4.5 to 1 (3 to 1 for large text) against the colors actually behind it, no sideways scrolling at
-// 390 px, and a walk with the Tab key: every focus stop shown, and no keyboard trap. Contrast on an image or a gradient
-// background is listed as not checked. Not checked by a script: whether the focus outline is easy to see, reading
-// order, and how a screen reader announces each part; those need a person.
+// 390 px, label in name (SC 2.5.3) and target size (SC 2.5.8) from scripts/a11y-rules.mjs, the same rules the
+// end-to-end suite runs at the end of every step, and a walk with the Tab key: every focus stop shown, and no keyboard
+// trap. Contrast on an image or a gradient background is listed as not checked. Not checked by a script: whether the
+// focus outline is easy to see, reading order, and how a screen reader announces each part; those need a person.
 //
 // --axe <absolute file> also runs axe-core from that file (the person running the check provides it; axe-core is
 // MPL-2.0, so it is never a dependency of this package) with the WCAG 2.0, 2.1 and 2.2 A and AA rules, and lists its
@@ -44,8 +45,10 @@
 //   web app only: --personas <names> (--persona <name> for one)  --lookup-persona <name>  --no-sheets
 //     --clock-days <n>: the page's clock (Date) runs n days ahead, 1 to 30, so a sheet that shows only near an expiry
 //     can be checked on a fresh demo store: "Ask again" offers itself in a request's last 48 hours, and the director's
-//     requests last five days, so --clock-days 4 with --pages work-ask-again,decision-ask-again. The server's clock is
-//     not moved, so only the page's own reading of the time changes; nothing is written.
+//     requests last five days, so --clock-days 4 with --pages work-ask-again,decision-ask-again. My work offers it to
+//     the requester (demo-lena) and the decision page to the proposer and the platform admin (owen-web). The server's
+//     clock is not moved, so only the page's own reading of the time changes; nothing is written. "Send again" and
+//     "Close" on Admin (admin-outbox) need a failed approval card: run "demo local fail-card" first.
 //     --api-per-minute <n> (default 240): the pace. The server answers 429 for the rest of a minute once one caller
 //     passes Product:Limits:ApiPerMinute (300 by default) requests a minute to the REST API, and each persona is one
 //     caller, so a fast check met the limit and read the refused tiles as issues (wave 5 verify round). Before each
@@ -58,6 +61,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appPages, DEFAULT_PERSONAS, DEMO_IDS, DIRECTOR_RECORDS, LOOKUP_PERSONA } from './a11y-pages.mjs';
+import { pageRulesSource } from './a11y-rules.mjs';
 
 const HARNESS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 4320;
@@ -442,6 +446,26 @@ const PAGE_CHECKS = String.raw`((scope) => {
 })`;
 const pageChecks = scope => `(${PAGE_CHECKS})(${JSON.stringify(scope)})`;
 
+// The harness target, once per width on its first page: a small link (TextLink or LinkButton with small, in
+// src/components/blocks.tsx; src/components/smallTarget.test.ts checks that it renders this markup) that holds a record
+// number is at least 24 px tall and keeps the space before the number, so "Open DEC-0101" never reads "OpenDEC-0101".
+// The probe is put in the page's main area with the page's own styles, measured, and taken out again.
+const SMALL_LINK_CHECK = String.raw`(() => {
+  const host = document.querySelector('main') || document.body;
+  const a = document.createElement('a');
+  a.href = '#';
+  a.className = 'inline-flex min-h-6 items-center text-xs';
+  a.innerHTML = '<span>Open <span class="whitespace-nowrap">DEC-0101</span></span>';
+  host.appendChild(a);
+  const r = a.getBoundingClientRect();
+  const text = a.innerText;
+  a.remove();
+  const issues = [];
+  if (r.height < 24) issues.push({ rule: 'small-link', target: 'a "Open DEC-0101"', detail: 'a small link is ' + r.height + ' px tall, under 24 px' });
+  if (text !== 'Open DEC-0101') issues.push({ rule: 'small-link', target: 'a "Open DEC-0101"', detail: 'a small link reads "' + text + '", not "Open DEC-0101"' });
+  return JSON.stringify(issues);
+})()`;
+
 // Controls, links, tabs and images on Chrome's accessibility tree that have no name. With a sheet open, only those in
 // the sheet (the page behind it is hidden from the tree while it is open).
 const NAMED_ROLES = new Set(['button', 'link', 'textbox', 'searchbox', 'combobox', 'listbox', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'slider', 'spinbutton', 'option', 'treeitem', 'image', 'img', 'progressbar', 'meter', 'dialog', 'alertdialog']);
@@ -786,11 +810,15 @@ try {
   // Every check of one scope: the page, or the open sheet.
   const inspect = async scope => {
     const { issues, unchecked, heading } = JSON.parse(await evaluate(cdp, sessionId, pageChecks(scope)));
+    const rules = await evaluate(cdp, sessionId, pageRulesSource(scope));
+    issues.push(...rules.issues);
     issues.push(...await namelessNodes(cdp, sessionId, scope));
     if (axeSource) issues.push(...await runAxe(cdp, sessionId, axeSource, scope));
     const keyboard = await keyboardWalk(cdp, sessionId, scope);
     issues.push(...keyboard.issues);
-    return { issues, unchecked, heading, stops: keyboard.stops };
+    // rulesChecked: the names the label in name rule compared and the targets the target size rule measured, so a
+    // report with 0 hits shows the rules read something.
+    return { issues, unchecked, heading, stops: keyboard.stops, rulesChecked: rules.checked };
   };
   // Opens the main action sheet: the first trigger that opens one. Returns its label, or null with the labels tried.
   const openSheet = async (prefer, only = false) => {
@@ -820,7 +848,8 @@ try {
       entry.contrastNotChecked ? `${entry.contrastNotChecked} text contrast not checked: image or gradient background` : null,
       entry.note,
     ].filter(Boolean);
-    console.log(`${entry.issues.length ? 'FAIL' : 'ok  '}  ${where}  "${entry.heading}"  ${entry.tabStops} tab stops${notes.length ? `  (${notes.join('; ')})` : ''}`);
+    const measured = entry.rulesChecked ? `, ${entry.rulesChecked.names} names and ${entry.rulesChecked.targets} targets checked` : '';
+    console.log(`${entry.issues.length ? 'FAIL' : 'ok  '}  ${where}  "${entry.heading}"  ${entry.tabStops} tab stops${measured}${notes.length ? `  (${notes.join('; ')})` : ''}`);
     for (const i of entry.issues) console.log(`      ${i.rule}  ${i.target}  ${i.detail}`);
   };
 
@@ -867,7 +896,8 @@ try {
           const seen = await inspect('page');
           seen.issues.unshift(...settle);
           for (const e of pageErrors) seen.issues.push({ rule: 'page-error', target: 'page', detail: e });
-          const entry = { ...base, state: 'page', heading: seen.heading, issues: seen.issues, contrastNotChecked: seen.unchecked, tabStops: seen.stops };
+          if (!appUrl && !variant && page === pages[0]) seen.issues.push(...JSON.parse(await evaluate(cdp, sessionId, SMALL_LINK_CHECK)));
+          const entry = { ...base, state: 'page', heading: seen.heading, issues: seen.issues, contrastNotChecked: seen.unchecked, tabStops: seen.stops, rulesChecked: seen.rulesChecked };
           if (!appUrl || !openSheets || page.sheet === false || persona === null) {
             record(entry);
             continue;
@@ -913,7 +943,7 @@ try {
             }
           }
           for (const e of pageErrors) sheet.issues.push({ rule: 'page-error', target: 'sheet', detail: e });
-          record({ ...base, state: 'sheet', sheet: opened.label, heading: sheet.heading, issues: sheet.issues, contrastNotChecked: sheet.unchecked, tabStops: sheet.stops });
+          record({ ...base, state: 'sheet', sheet: opened.label, heading: sheet.heading, issues: sheet.issues, contrastNotChecked: sheet.unchecked, tabStops: sheet.stops, rulesChecked: sheet.rulesChecked });
         }
       }
     }

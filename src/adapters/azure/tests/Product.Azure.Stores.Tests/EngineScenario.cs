@@ -32,6 +32,10 @@ internal sealed class ScenarioOptions
     // False when the directory is in the store already (seeded once for many rounds).
     public bool SeedDirectory { get; init; } = true;
 
+    // The round's application when its estate is in the store already (World.SeedEstate before the first round), so the
+    // round seeds no estate and its calls run on that one. Null: the round seeds its own estate first.
+    public string? Application { get; init; }
+
     // Runs once after the seeding and before the first engine call.
     public Action? AfterSeeding { get; init; }
 
@@ -102,7 +106,7 @@ internal sealed class EngineScenario
             World.SeedDirectory(seed);
         }
 
-        string app = World.SeedEstate(seed, round);
+        string app = options.Application ?? World.SeedEstate(seed, round);
         options.AfterSeeding?.Invoke();
 
         // A lowest-tier intake, accepted by the engine with no card.

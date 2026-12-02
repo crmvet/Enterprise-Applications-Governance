@@ -1,5 +1,5 @@
 {
-  "description": "Second and last page of the inventory query: two apps nobody registered, one with an owner. Fictional.",
+  "description": "Second and last page of the inventory query: two apps nobody registered, one with an owner and one with only its maker. Fictional.",
   "request": {
     "method": "POST",
     "url": "https://api.powerplatform.com/resourcequery/resources/query?api-version=2024-10-01",
@@ -20,7 +20,7 @@
             "environmentId": "field-ops-prod",
             "environmentName": "Field Ops Prod",
             "ownerId": "",
-            "createdBy": "",
+            "createdBy": "00000000-0000-4000-8000-000000000216",
             "subType": ""
           },
           {

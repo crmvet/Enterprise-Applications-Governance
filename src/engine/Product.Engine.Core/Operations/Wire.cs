@@ -69,6 +69,18 @@ internal sealed class WireObject
         return OptionalString(name) ?? throw Missing(name);
     }
 
+    // A GUID, such as a Microsoft Entra object ID, returned as given. Any form Guid.TryParse reads is accepted.
+    public string? OptionalGuid(string name)
+    {
+        string? value = OptionalString(name);
+        if (value != null && !Guid.TryParse(value, out _))
+        {
+            throw Malformed(name, "a GUID (an object ID)");
+        }
+
+        return value;
+    }
+
     public string? OptionalKey(string name)
     {
         string? value = OptionalString(name);

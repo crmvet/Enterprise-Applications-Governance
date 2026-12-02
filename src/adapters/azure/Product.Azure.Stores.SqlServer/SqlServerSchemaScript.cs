@@ -9,10 +9,11 @@ namespace Product.Azure.Stores.SqlServer;
 
 // Writes the Azure SQL scripts that follow from the logical model: sql/0001-tables.sql (a table per first-release
 // entity), sql/0002-security.sql (row-level security on SESSION_CONTEXT), sql/0003-app-user.sql (the app's database
-// user and its least-privilege role) and sql/0008-data-taxonomy.sql (the data taxonomy's tables, the subject check on
-// Owner Assignment, and the security policy again over every table). The text is deterministic: the checked-in files
-// must equal it (the drift test), and the local server's schema-script command writes it. sql/0004-host.sql to
-// sql/0007-record-numbers.sql are written by hand.
+// user and its least-privilege role), sql/0008-data-taxonomy.sql (the data taxonomy's tables, the subject check on
+// Owner Assignment, and the security policy again over every table) and sql/0011-promoted-indexes.sql (the promoted
+// columns and indexes of the engine's filtered reads). The text is deterministic: the checked-in files must equal it
+// (the drift test), and the local server's schema-script command writes it. sql/0004-host.sql to
+// sql/0007-record-numbers.sql, 0009 and 0010 are written by hand.
 public static class SqlServerSchemaScript
 {
     public const string TablesFile = "0001-tables.sql";
@@ -24,6 +25,9 @@ public static class SqlServerSchemaScript
 
     // The data taxonomy (D-37, settled by D-41; document 22, B22-14).
     public const string DataTaxonomyFile = "0008-data-taxonomy.sql";
+
+    // The promoted columns and indexes of the engine's filtered reads (EntityCatalog.IndexedReads).
+    public const string PromotedIndexesFile = "0011-promoted-indexes.sql";
 
     // The migration that creates each table the first release did not have. A deployed database never runs a script it
     // has recorded again (SqlServerMigrations), so 0001 keeps the tables it had when the first database was deployed, and
@@ -58,6 +62,7 @@ public static class SqlServerSchemaScript
             new KeyValuePair<string, string>(SecurityFile, GenerateSecurity(catalog)),
             new KeyValuePair<string, string>(AppUserFile, GenerateAppUser(catalog)),
             new KeyValuePair<string, string>(DataTaxonomyFile, GenerateDataTaxonomy(catalog)),
+            new KeyValuePair<string, string>(PromotedIndexesFile, GeneratePromotedIndexes(catalog)),
         };
     }
 
@@ -120,11 +125,36 @@ public static class SqlServerSchemaScript
         return w.ToString();
     }
 
+    // The promoted columns a table has when the migration that creates it runs: every column of the first release, and a
+    // later column only when the table is as late as the column or later.
+    public static IReadOnlyList<PromotedColumn> CreatedColumns(EntityInfo entity)
+    {
+        if (entity == null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        int migration = TableMigration(entity);
+        return entity.Promoted.Where(p => p.Migration <= migration).ToList();
+    }
+
+    // The promoted columns a later migration adds to a table that exists already.
+    public static IReadOnlyList<PromotedColumn> AddedColumns(EntityInfo entity, int migration)
+    {
+        if (entity == null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        return entity.Promoted.Where(p => p.Migration == migration && TableMigration(entity) < migration).ToList();
+    }
+
     // CREATE TABLE and the indexes of each entity, in the shape of the storage ports (see 0001's header).
     private static void Tables(Writer w, IEnumerable<EntityInfo> entities)
     {
         foreach (EntityInfo e in entities)
         {
+            IReadOnlyList<PromotedColumn> promoted = CreatedColumns(e);
             w.Line("-- " + e.ModelId + " " + e.LogicalName + " (" + e.Key + "): history class " + e.HistoryClass + ", " + StorageText(e.Storage) + ". Delete policy: " + e.DeletePolicy + ".");
             w.Line("IF OBJECT_ID(N'" + e.QualifiedTable + "', N'U') IS NULL");
             w.Line("BEGIN");
@@ -137,7 +167,7 @@ public static class SqlServerSchemaScript
                 "[Columns] nvarchar(max) NOT NULL",
                 "[Version] bigint NOT NULL",
             };
-            items.AddRange(e.Promoted.Select(p => "[" + p.SqlName + "] " + p.SqlType + " NULL"));
+            items.AddRange(promoted.Select(p => "[" + p.SqlName + "] " + p.SqlType + " NULL"));
             items.Add("[CreatedOn] datetime2(3) NOT NULL CONSTRAINT [DF_" + e.Table + "_CreatedOn] DEFAULT (SYSUTCDATETIME())");
             items.Add("[ModifiedOn] datetime2(3) NOT NULL CONSTRAINT [DF_" + e.Table + "_ModifiedOn] DEFAULT (SYSUTCDATETIME())");
             if (e.Storage == EntityStorage.Temporal)
@@ -172,12 +202,12 @@ public static class SqlServerSchemaScript
             w.Go();
 
             Index(w, e, "IX_" + e.Table + "_Key", unique: false, new[] { "Key" });
-            foreach (IGrouping<string?, PromotedColumn> group in e.Promoted.Where(p => p.IsUnique).GroupBy(p => p.UniqueGroup))
+            foreach (IGrouping<string?, PromotedColumn> group in promoted.Where(p => p.IsUnique).GroupBy(p => p.UniqueGroup))
             {
                 Index(w, e, "UX_" + e.Table + "_" + group.Key, unique: true, group.Select(p => p.SqlName).ToArray());
             }
 
-            foreach (PromotedColumn column in e.Promoted.Where(p => p.Indexed))
+            foreach (PromotedColumn column in promoted.Where(p => p.Indexed))
             {
                 Index(w, e, "IX_" + e.Table + "_" + column.SqlName, unique: false, new[] { column.SqlName });
             }
@@ -495,6 +525,71 @@ public static class SqlServerSchemaScript
 
             w.Line("        )");
             w.Line("    );");
+            w.Go();
+        }
+
+        Policy(w, PolicyName, PolicyPredicates(catalog.Entities));
+        DenyHistoryReads(w);
+        return w.ToString();
+    }
+
+    // ---- 0011: the promoted columns of the engine's filtered reads ----
+
+    // The engine's filtered reads that grew with the rows of a table (sql/README.md, "Reads that grow with the
+    // rows"): a nullable promoted column per indexed read, its own nonclustered index, and the security of 0008 again.
+    // The store writes each column in the same statement as the row's JSON, and the migration runner fills the rows
+    // written before (SqlServerMigrations.Fill), so the script adds the columns empty.
+    public static string GeneratePromotedIndexes(EntityCatalog catalog)
+    {
+        if (catalog == null)
+        {
+            throw new ArgumentNullException(nameof(catalog));
+        }
+
+        int migration = EntityCatalog.IndexedReadsMigration;
+        EntityInfo[] altered = catalog.Entities.Where(e => AddedColumns(e, migration).Count > 0).ToArray();
+        var w = new Writer();
+        w.Line("-- Azure SQL migration 0011: the promoted columns of the engine's filtered reads.");
+        w.Line("-- Generated by SqlServerSchemaScript.GeneratePromotedIndexes from the entity catalog (EntityCatalog.IndexedReads) and the");
+        w.Line("-- logical model compiled into the engine core (model " + catalog.ModelVersion + ").");
+        w.Line("-- Do not edit by hand: run the local server's schema-script command, or the store tests with PRODUCT_WRITE_SQL=1.");
+        w.Line("--");
+        w.Line("-- A filtered read of the engine compared JSON_VALUE of the row's JSON, so it read every row of its entity. This script adds,");
+        w.Line("-- for each column the engine narrows a read by, a nullable promoted column with its own nonclustered index, on " + altered.Length + " tables:");
+        w.Line("--   " + string.Join(", ", altered.Select(e => e.ModelId)) + ".");
+        w.Line("--   1. The one security policy of 0002 and 0008 is dropped first: it is schema-bound to every table it names.");
+        w.Line("--   2. Each column is added empty. A nullable column is the one schema change a system-versioned temporal table and an");
+        w.Line("--      updatable ledger table take, and both add it to their history table too. No column goes on an append-only");
+        w.Line("--      ledger table or on a table behind the configuration writer's block predicate.");
+        w.Line("--   3. Each column gets its index. The text columns compare ordinally (binary collation); the store filters every");
+        w.Line("--      read exactly, so the rows a read answers do not change.");
+        w.Line("--   4. The security policy is created again over every table, and the app's reads of history tables and ledger views");
+        w.Line("--      are denied again, as 0008 does.");
+        w.Line("-- The store writes each column in the same statement as the row's JSON. The migration runner then fills the column of");
+        w.Line("-- every row written before, from its JSON, in batches, each time it runs (SqlServerMigrations.Fill), so a row an older");
+        w.Line("-- build wrote during the upgrade is filled by the next run.");
+        w.Line("-- Every statement checks before it acts, so the script can run again after a stop part way.");
+        w.Line("-- The runner applies the script in one transaction (the line below), so a stop part way rolls it all back and the");
+        w.Line("-- policy is never left off. Requests wait for the transaction while it holds its locks.");
+        w.Line(SqlServerMigrations.OneTransactionMarker);
+        w.Line();
+        w.Line("IF OBJECT_ID(N'[security].[" + PolicyName + "]', N'SP') IS NOT NULL DROP SECURITY POLICY [security].[" + PolicyName + "];");
+        w.Go();
+        foreach (EntityInfo e in altered)
+        {
+            w.Line("-- " + e.ModelId + " " + e.LogicalName + " (" + e.Key + "): " + StorageText(e.Storage) + ".");
+            foreach (PromotedColumn column in AddedColumns(e, migration))
+            {
+                w.Line("IF COL_LENGTH(N'" + e.QualifiedTable + "', N'" + column.SqlName + "') IS NULL");
+                w.Line("    ALTER TABLE " + e.QualifiedTable + " ADD [" + column.SqlName + "] " + column.SqlType + " NULL;");
+            }
+
+            w.Go();
+            foreach (PromotedColumn column in AddedColumns(e, migration))
+            {
+                Index(w, e, "IX_" + e.Table + "_" + column.SqlName, unique: false, new[] { column.SqlName });
+            }
+
             w.Go();
         }
 

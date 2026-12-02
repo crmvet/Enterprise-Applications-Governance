@@ -320,6 +320,16 @@ plain words. Naming the file outside the Development and the Demo environment fa
 named file that is missing is reported on each run. The Functions package carries `seed/demo-inventory*.json` when the
 seed has one.
 
+**The owner Microsoft lists (wave 7).** The live reader passes the inventory's `properties.ownerId` as the item's listed
+owner, never `createdBy` (a maker is not an owner; the suggested claimant of an unregistered item still falls back to
+the maker), and none for a model-driven app, which has no owner in the inventory. An empty or non-GUID value lists none.
+The demo inventory file may add `"listedOwners": { "<External Id>": "<object ID>" }`, fictional object IDs only, which
+reaches whichever item has that External Id. For a component it matches, `run_gap_check` compares the listed owner with
+the application's current owners and writes only Owner Differs and Owner Checked On; the comparison never stores the
+listed owner.
+The recorded fictional inventory pages carry an owner on a registered app. Whether a real tenant fills `ownerId` on a
+flow is not verified yet; that needs a tenant.
+
 ### MCP transport
 
 The MCP endpoint is streamable HTTP on one path, stateless: every POST carries one JSON-RPC message and its bearer

@@ -14,7 +14,7 @@ export interface DirectorRecord {
 }
 
 export const DEMO_IDS: Readonly<Record<string, string>>;
-export const DIRECTOR_RECORDS: Readonly<Record<'claim' | 'gapCheckRun' | 'configurationDraft', DirectorRecord>>;
+export const DIRECTOR_RECORDS: Readonly<Record<'claim' | 'gapCheckRun' | 'configurationDraft' | 'pendingDecision', DirectorRecord>>;
 export const DEFAULT_PERSONAS: readonly string[];
 export const LOOKUP_PERSONA: string;
 export function appPages(ids: Record<string, string | null>): A11yPage[];

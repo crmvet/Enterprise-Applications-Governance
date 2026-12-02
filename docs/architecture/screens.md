@@ -36,7 +36,7 @@ Each action is a side sheet that previews the write with the engine where the to
 | Fixed meanings drive the visuals | A badge's color and icon come from the fixed meaning, such as "accepted", never from the label |
 | Status never by color alone | Every status badge has an icon and a text label. Charts have a legend and a list view with the same items |
 | Phones | Below 720 pixels wide, every page is one column with 16-pixel side margins and no sideways scroll. Tables become lists, and the graph and the timeline open in their list views |
-| Times | Shown in the viewer's time zone, with the zone named |
+| Times | Shown in the viewer's time zone, with the zone named. "Today" is the person's own calendar day, which the web app sends with each request: it stamps a date-only value, decides what is overdue and ends the measure windows. A day the server counted in UTC is named as UTC |
 
 ## Portfolio overview
 
@@ -81,7 +81,7 @@ On a phone the order is owners, deployments, changes, documents, reviews, depend
 | Panel | Tool |
 |---|---|
 | Header, deployments, changes, dependencies, decisions, documents, reviews, components, delivery links | `get_application_card` |
-| Owners, owner gaps, and the owner comparison with Microsoft's list (its flag and date; only seeded data sets them in this build) | `get_application_owners` |
+| Owners, owner gaps, and the owner comparison with Microsoft's list (its flag and date, set by the gap check when it compares a component's listed owner, or by seeded data; Microsoft's owner is never shown or stored) | `get_application_owners` |
 | Labels | `get_configuration` |
 
 ## Dependency map

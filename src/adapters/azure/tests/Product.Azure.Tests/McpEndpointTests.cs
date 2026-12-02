@@ -168,6 +168,101 @@ public sealed class McpEndpointTests
         Assert.Equal("not_found", approve["error"]!["code"]!.GetValue<string>());
     }
 
+    // A key with a lone surrogate (half of a UTF-16 pair) never reaches the engine through MCP: the product's JSON reader
+    // refuses it, escaped, in a value or in a property name, on both transports (document 24, B24-28). The answer is the
+    // JSON-RPC parse error with the core's words and status, never the SDK's own error or -32603, no error is logged, and
+    // nothing is written. A whole pair is valid text and is written. Bytes that are not UTF-8 read as U+FFFD on both
+    // transports, so two keys that differ only there are one key: the second call is a replay.
+    [Theory]
+    [InlineData("core")]
+    [InlineData("sdk")]
+    public async Task ALoneSurrogateInAKeyIsAParseErrorOnBothTransports(string transport)
+    {
+        var settings = new HostSettings();
+        settings.Settings["Product:Mcp:Transport"] = transport;
+        await using ProductTestHost host = ProductTestHost.Start(settings);
+        string dump = Dump(host);
+
+        foreach (string body in new[]
+        {
+            Draft("lone-high", "\"clientRequestId\":\"run-7\\ud800\""),
+            Draft("lone-low", "\"clientRequestId\":\"\\udc00run-7\""),
+            Draft("reversed", "\"clientRequestId\":\"run-7\\ude00\\ud83d\""),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"record_deployment\",\"arguments\":{\"idempotencyKey\":\"release-7\\ud83d\"}}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\\ud800\",\"params\":{\"name\":\"whoami\",\"arguments\":{}}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"save_intake_draft\",\"arguments\":{\"title\\ud800\":\"Crew lunch orders\"}}}",
+        })
+        {
+            HttpCall call = await host.Post("/mcp", Personas.Priya, body, StreamableAccept);
+            Assert.True(call.Status == 400, transport + ": " + call);
+            Assert.Equal(-32700, call.Json!["error"]!["code"]!.GetValue<int>());
+            Assert.Equal(Product.Mcp.Core.Protocol.PassThroughMcpAdapter.ParseErrorMessage, call.Json["error"]!["message"]!.GetValue<string>());
+            Assert.Equal("The body is not JSON text this server reads: send one JSON-RPC message as UTF-8 JSON, with every string valid Unicode text.", call.Json["error"]!["message"]!.GetValue<string>());
+            Assert.DoesNotContain("run-7", call.Body, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(host.Logs.Entries, e => e.StartsWith("Error ", StringComparison.Ordinal) || e.StartsWith("Critical ", StringComparison.Ordinal));
+        Assert.Equal(dump, Dump(host));
+
+        // A whole pair is valid text: the draft is written once, and the same request again is a replay.
+        string pair = Draft("whole-pair", "\"clientRequestId\":\"run-7\\ud83d\\ude00\"");
+        JsonNode first = Result(await host.Post("/mcp", Personas.Priya, pair, StreamableAccept), transport);
+        Assert.True(first["data"]!["created"]!.GetValue<bool>(), first.ToJsonString());
+        JsonNode again = Result(await host.Post("/mcp", Personas.Priya, pair, StreamableAccept), transport);
+        Assert.False(again["data"]!["created"]!.GetValue<bool>(), again.ToJsonString());
+        Assert.Equal(first["data"]!["recordId"]!.GetValue<string>(), again["data"]!["recordId"]!.GetValue<string>());
+
+        // Bytes ED A0 80 and ED A0 81 (a surrogate encoded as UTF-8, which UTF-8 does not allow) read as U+FFFD, never as a
+        // lone surrogate: the two keys are one key of this caller, so the second call returns the first draft.
+        JsonNode fromBytes = Result(await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Priya, null, r => { r.Content = Bytes(Draft("bytes", "\"clientRequestId\":\"run-8-"), 0xED, 0xA0, 0x80); StreamableAccept(r); }), transport);
+        Assert.True(fromBytes["data"]!["created"]!.GetValue<bool>(), fromBytes.ToJsonString());
+        JsonNode otherBytes = Result(await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Priya, null, r => { r.Content = Bytes(Draft("bytes", "\"clientRequestId\":\"run-8-"), 0xED, 0xA0, 0x81); StreamableAccept(r); }), transport);
+        Assert.False(otherBytes["data"]!["created"]!.GetValue<bool>(), otherBytes.ToJsonString());
+        Assert.Equal(fromBytes["data"]!["recordId"]!.GetValue<string>(), otherBytes["data"]!["recordId"]!.GetValue<string>());
+        Assert.Equal(2, host.Get<IRecordStore>().Query(RowQuery.For("intake-request")).Count(r => r.Text("title") == "Crew lunch orders"));
+        Assert.DoesNotContain(host.Logs.Entries, e => e.StartsWith("Error ", StringComparison.Ordinal) || e.StartsWith("Critical ", StringComparison.Ordinal));
+    }
+
+    // A save_intake_draft call whose arguments end with the given text (a key member), named by the JSON-RPC id.
+    private static string Draft(string id, string key)
+    {
+        return "{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"method\":\"tools/call\",\"params\":{\"name\":\"save_intake_draft\",\"arguments\":{\"title\":\"Crew lunch orders\","
+            + "\"need\":\"Crews phone in lunch orders every morning; a simple app would save the dispatcher half an hour.\",\"proposedKindKey\":\"power-platform-app\"," + key + "}}}";
+    }
+
+    // The body with the given bytes put in before the end of the open key string: the text up to "run-8-", the bytes,
+    // then the rest of the call.
+    private static System.Net.Http.ByteArrayContent Bytes(string body, params byte[] bytes)
+    {
+        byte[] text = System.Text.Encoding.UTF8.GetBytes(body);
+        byte[] rest = System.Text.Encoding.UTF8.GetBytes("\"}}}");
+        var content = new System.Net.Http.ByteArrayContent(text.Concat(bytes).Concat(rest).ToArray());
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        return content;
+    }
+
+    // The SDK transport answers a call as one server-sent event; the core transport as one JSON body.
+    private static JsonNode Result(HttpCall call, string transport)
+    {
+        Assert.True(call.Status == 200, transport + ": " + call);
+        string json = call.Body.TrimStart().StartsWith('{')
+            ? call.Body
+            : call.Body.Split('\n').Select(l => l.TrimEnd('\r')).Single(l => l.StartsWith("data:", StringComparison.Ordinal)).Substring(5);
+        JsonNode envelope = JsonNode.Parse(json)!["result"]!["structuredContent"]!;
+        Assert.True(envelope["ok"]!.GetValue<bool>(), envelope.ToJsonString());
+        return envelope;
+    }
+
+    private static void StreamableAccept(System.Net.Http.HttpRequestMessage request)
+    {
+        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+    }
+
+    private static string Dump(ProductTestHost host)
+    {
+        return ((Product.Azure.Stores.RowStore)host.Get<Product.Azure.Stores.IProductStore>()).Dump();
+    }
+
     [Fact]
     public async Task TheRestFacadeServesReadToolsAndTheSession()
     {

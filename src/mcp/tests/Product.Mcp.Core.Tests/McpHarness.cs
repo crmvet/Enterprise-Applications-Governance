@@ -547,6 +547,9 @@ internal sealed class FakeInventory : IInventoryReader
 {
     public bool Down { get; set; }
 
+    // A test's own page in place of the two recorded items, such as items that list an owner.
+    public IReadOnlyList<InventoryItem>? Items { get; set; }
+
     public DirectoryAnswer<InventoryPage> Query(BackendCaller asAdmin, string estateKey, IReadOnlyList<string>? environmentIds, string? skipToken)
     {
         if (Down)
@@ -555,7 +558,7 @@ internal sealed class FakeInventory : IInventoryReader
         }
 
         return DirectoryAnswer<InventoryPage>.Of(new InventoryPage(
-            new[]
+            Items ?? new[]
             {
                 new InventoryItem("00000000-0000-0000-0000-000000000101", "microsoft.powerapps/canvasapps", "Expense app", "Fixture production", "canvas-app"),
                 new InventoryItem("00000000-0000-0000-0000-000000000102", "microsoft.powerapps/canvasapps", "Budget sheet", "Fixture production", "canvas-app", McpHarness.Owner),

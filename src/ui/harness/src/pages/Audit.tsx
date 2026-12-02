@@ -416,7 +416,7 @@ function AuditRow({ item, filters, go, actorLabel }: { item: AuditItem; filters:
               Everything through {item.clientApp}
             </LinkButton>
           )}
-          {evidenceKind && item.record && <TextLink className="text-xs" href={evidenceHref(evidenceKind, item.record.recordId.toLowerCase())}>Evidence pack</TextLink>}
+          {evidenceKind && item.record && <TextLink small className="text-xs" href={evidenceHref(evidenceKind, item.record.recordId.toLowerCase())}>Evidence pack</TextLink>}
         </span>
       )}
       wideEnd

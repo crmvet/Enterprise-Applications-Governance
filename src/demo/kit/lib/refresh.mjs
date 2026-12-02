@@ -6,9 +6,12 @@
 //   3. The demo director runs again. It checks before it creates, so it adds only what is missing.
 //   4. get_demo_freshness again: the demo is fresh, or the kit names what is left.
 // --dry-run sends each "Ask again" with validateOnly and skips the director, so nothing is written.
+// On a local run (dev mode), the work folder's state.json (--folder, as "local up" took it; default the kit's own) is
+// read first: a store made days ago on purpose (local up --made-days-ago), or one whose make did not finish, served on
+// the same port, is refused, because a refresh asks again and reruns the director on the real clock (wave 7).
 import { UsageError } from './args.mjs';
-import { Refused, connection, createClient, plain } from './client.mjs';
-import { runDirector } from './local.mjs';
+import { Refused, connection, createClient, isLoopback, plain } from './client.mjs';
+import { folderNameOf, localStateOf, madeStoreRefusal, runDirector } from './local.mjs';
 import { count } from './print.mjs';
 
 // A role's label inside a sentence: "the business owner", but "the AI lead" and "the PMO".
@@ -37,8 +40,24 @@ export async function freshness(client, persona, withinHours) {
   }
 }
 
-export async function refresh(args, out, { env = process.env, fetchImpl } = {}) {
+// True when a local run's state.json names the server at base: a loopback URL on the same port.
+export function stateServes(state, base) {
+  try {
+    const at = new URL(state?.base);
+    return isLoopback(at) && isLoopback(base) && at.port === base.port;
+  } catch {
+    return false;
+  }
+}
+
+// localState: reads the work folder's state.json; the kit's tests replace it.
+export async function refresh(args, out, { env = process.env, fetchImpl, localState = localStateOf } = {}) {
   const c = connection(args, { env });
+  if (c.mode === 'dev' && !args.flag('--dry-run')) {
+    const state = localState(args);
+    const refusal = stateServes(state, c.base) ? madeStoreRefusal(state, 'refresh', folderNameOf(args)) : null;
+    if (refusal) throw new UsageError(refusal);
+  }
   const client = createClient({ ...c, ...(fetchImpl ? { fetchImpl } : {}) });
   const persona = args.text('--as', 'owen');
   // "Ask again" takes a request in its last 48 hours only (document 25, B25-24), so the kit looks no further ahead.

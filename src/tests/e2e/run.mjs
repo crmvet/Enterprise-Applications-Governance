@@ -7,7 +7,8 @@
 // plays the first project only and says so. A read-only run (--read-only) plays both projects on the same store.
 //
 // Usage: node run.mjs [--base <url>] [--read-only] [--projects desktop-1280,phone-390] [--reset "<command>"]
-//                     [--kit-folder <folder>] [--extra-binding <file>] [--run <name>] [<spec filter> ...]
+//                     [--kit-folder <folder>] [--extra-binding <file>] [--made-days-ago <n>] [--run <name>]
+//                     [<spec filter> ...]
 //                     [-- <more Playwright options>]
 //   --base       the web app or the server, such as http://127.0.0.1:5083/app/ (default E2E_BASE_URL, then port 5083)
 //   --read-only  skip every write (E2E_READ_ONLY=1): for a deployed Demo install or a store that must not change
@@ -17,7 +18,12 @@
 //                a rehearsal aid ("demo local fail-card") run it there. A writing run against a local server needs it
 //   --extra-binding  the install's own bindings (E2E_EXTRA_BINDING), the --extra-binding file of "demo sandbox
 //                rebuild": the steps that count bindings, rules or teams count without them (wave 5)
+//   --made-days-ago  the age the store must read (E2E_MADE_DAYS_AGO): 0 for a fresh store, or the n of "demo local up
+//                --made-days-ago n" (1 to 3). The global setup stops a project unless the estate and the director's own
+//                draft both read n days old. Without it the ages are only recorded (run.json, summary.json)
 //   --run        the run folder's name under runs/ (default: the start time)
+// Label in name and target size are checked at the end of every step (lib/a11y.ts); it is on by default, E2E_A11Y=0
+// turns it off for one run, and the closing lines say which.
 // Exit code: 0 when every step passed; 1 when one failed, a writing run skipped a write, the reset command failed or
 // the global setup stopped a project; 2 for bad usage, or when Playwright is not installed.
 // A writing run against a local server performs every write: a skipped write there means an earlier step left out the
@@ -26,6 +32,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { accessibilityLines } from './lib/a11y-summary.mjs';
+import { ageLine, expectedAgeOf } from './lib/store-age.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.join(ROOT, 'node_modules', '@playwright', 'test', 'cli.js');
@@ -44,7 +52,7 @@ const usage = message => {
   process.exit(2);
 };
 
-const valued = new Set(['--base', '--projects', '--reset', '--run', '--kit-folder', '--extra-binding']);
+const valued = new Set(['--base', '--projects', '--reset', '--run', '--kit-folder', '--extra-binding', '--made-days-ago']);
 const filters = own.filter((a, i) => !a.startsWith('--') && !valued.has(own[i - 1]));
 const readOnly = own.includes('--read-only') || /^(1|true|yes)$/i.test(process.env.E2E_READ_ONLY ?? '');
 const projects = (opt('--projects') ?? PROJECTS.join(',')).split(',').map(s => s.trim()).filter(Boolean);
@@ -64,6 +72,9 @@ try {
 const kitFolder = opt('--kit-folder') ?? process.env.E2E_KIT_FOLDER ?? '';
 const extraBinding = opt('--extra-binding') ? path.resolve(opt('--extra-binding')) : '';
 if (extraBinding && !fs.existsSync(extraBinding)) usage(`--extra-binding names a file that does not exist: ${extraBinding}`);
+const madeDaysAgo = opt('--made-days-ago');
+if (own.includes('--made-days-ago') && madeDaysAgo === null) usage('--made-days-ago takes a number of days.');
+if (madeDaysAgo !== null && expectedAgeOf(madeDaysAgo).problem) usage(`--made-days-ago: ${expectedAgeOf(madeDaysAgo).problem}.`);
 if (localRun && !readOnly && !kitFolder) usage("a writing run against a local server needs --kit-folder <folder> (E2E_KIT_FOLDER), the folder the kit runs the server in: S-23.28 makes a failed approval card with the kit there. Or run with --read-only.");
 
 const runDir = path.join(ROOT, 'runs', runId);
@@ -75,6 +86,7 @@ const env = {
   ...(readOnly ? { E2E_READ_ONLY: '1' } : {}),
   ...(opt('--kit-folder') ? { E2E_KIT_FOLDER: opt('--kit-folder') } : {}),
   ...(extraBinding ? { E2E_EXTRA_BINDING: extraBinding } : {}),
+  ...(madeDaysAgo !== null ? { E2E_MADE_DAYS_AGO: madeDaysAgo } : {}),
 };
 
 const playwright = (args, extra = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: ROOT, env: { ...env, ...extra }, stdio: 'inherit' });
@@ -155,11 +167,16 @@ if (summary && played.length) {
     console.log(`  the build check was bypassed (E2E_WEB_BUILD=any): the server's web app ${web.matchesTree ? 'is this tree\'s build' : 'is another build'}${web.stale ? `, and this tree's dist is ${web.stale === 'missing' ? 'missing' : 'older than its source'}` : ''}`);
   }
   if (summary.failedSteps?.length) console.log(`  failed steps: ${summary.failedSteps.join(', ')}`);
+  // How old the store read before the first step (the global setup, run.json): the estate and the director's rows.
+  console.log(`  ${ageLine(summary)}`);
   // The checks a store's age keeps the suite from making (demo.onEstateDay, demo.notCheckable): never a failure.
   const notCheckable = (summary.steps ?? []).filter(r => r.notCheckable?.length);
   const total = notCheckable.reduce((n, r) => n + r.notCheckable.length, 0);
   console.log(`  ${total} ${total === 1 ? 'check' : 'checks'} not checkable on this store (its age)${total ? ':' : ''}`);
   for (const r of notCheckable) for (const what of r.notCheckable) console.log(`    ${r.project} ${r.step}: ${what}`);
+  // The step end accessibility check (lib/a11y.ts): its issues and the step ends it checked, per project. A hit is
+  // already a failed check on its step, so it adds nothing to the exit code.
+  for (const line of accessibilityLines(summary.accessibility, played)) console.log(`  ${line}`);
   const skipped = localRun && !readOnly ? (summary.steps ?? []).filter(r => r.skipped?.length) : [];
   if (skipped.length) {
     console.log(`  skipped writes on a writing local run (each is a failure):`);

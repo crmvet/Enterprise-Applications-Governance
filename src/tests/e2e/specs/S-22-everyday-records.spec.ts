@@ -4,7 +4,7 @@
 // and checks the control a person uses; the write is skipped. A step that stands on a record an earlier step writes
 // finds it first: when it is not on the store, demo.missing() skips the step on a read-only run and fails it on a local
 // writing run (wave 5).
-import { apiAll, apiData, appId, day, decisionByStatement, intakeByTitle, portfolioId } from '../lib/api';
+import { apiAll, apiData, appId, day, decisionByStatement, intakeByTitle, localDayOf, portfolioId } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 
 // The names this scenario writes. All fictional.
@@ -26,6 +26,15 @@ const EXPORT_CHANGE = 'Retire the old export flow';
 const CREW_CHANGE = 'Crew Roster 5.4: overtime column';
 const REMINDER_CHANGE = 'Inspection Scheduler 3.5: reminder wording';
 const PEOPLE_TEST = 'People Test';
+// The two applications whose flows the demo inventory lists an owner for (S-22.15), and the owners panel's line when the
+// listed owner differs from the register's.
+const INSPECTION = 'Inspection Scheduler';
+const DESK_BOOKING = 'Desk Booking';
+const OWNER_DIFFERS = "The owner Microsoft lists for a component differs from this register's owners.";
+
+// A day as the web app writes it in a date: "2 Dec 2026".
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayMonthYear = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 
 // The deployment Hugo recorded by hand in S-22.5 (Inspection Scheduler 3.4.3 to Field Ops Prod), or its correction
 // when corrected is true: the record of that version that corrects nothing, or the one that corrects it.
@@ -487,6 +496,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.15 Run the gap check', async ({ demo }) => {
+    // The step's start moment, to the whole second below it: ownerCheckedOn is the run's UTC moment, compared as a
+    // moment and never by day, and the server's clock (WSL on a Windows run) may trail the suite's by milliseconds.
+    const started = Math.floor(Date.now() / 1000) * 1000;
     await demo.open('gap-check', 'owen');
     await demo.see('Run the gap check');
     await demo.act("Owen runs the gap check over the demo's fictional inventory and continues the run to its last page", async () => {
@@ -515,6 +527,31 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       await demo.open('gap-check?view=vanished');
       await demo.see(NOTICES_FLOW, { what: `Vanished lists ${NOTICES_FLOW}` });
       await demo.see(PURCHASE_FLOW, { what: `Vanished lists ${PURCHASE_FLOW}` });
+
+      // The owner comparison (wave 7): the demo inventory lists an owner for two flows. Inspection Scheduler's reminder
+      // flow lists a person who holds no owner role there, so it differs; Desk Booking's calendar connector lists its
+      // business owner, so it agrees. Each application's comparison is dated by this run, never by the seed.
+      const owners = await demo.api("the owner comparison, through get_application_owners", async () => {
+        const of = async (name: string) => apiData<any>('owen', 'get_application_owners', { businessApplicationId: await appId(name) });
+        return { inspection: await of(INSPECTION), desk: await of(DESK_BOOKING) };
+      });
+      if (owners) {
+        for (const [name, read, differs] of [[INSPECTION, owners.inspection, true], [DESK_BOOKING, owners.desk, false]] as const) {
+          const checkedOn = Date.parse(String(read?.ownerCheckedOn ?? ''));
+          const shown = JSON.stringify({ microsoftOwnerDiffers: read?.microsoftOwnerDiffers ?? null, ownerCheckedOn: read?.ownerCheckedOn ?? null, stepStarted: new Date(started).toISOString() });
+          demo.check(read?.microsoftOwnerDiffers === differs, `${name}: the owner Microsoft lists ${differs ? 'differs from' : 'is among'} the register's owners (microsoftOwnerDiffers ${differs})`, shown);
+          demo.check(Number.isFinite(checkedOn) && checkedOn >= started, `${name}: ownerCheckedOn is at or after the step's start moment`, shown);
+        }
+        // Application 360 dates the comparison by the run, in the reader's own calendar day; Desk Booking shows no
+        // difference line. Inspection Scheduler's page last, the one the presenter shows.
+        for (const [name, read, differs] of [[DESK_BOOKING, owners.desk, false], [INSPECTION, owners.inspection, true]] as const) {
+          await demo.open(`records/business-application/${await appId(name)}`);
+          const compared = read?.ownerCheckedOn ? dayMonthYear(localDayOf(new Date(read.ownerCheckedOn))) : 'no date';
+          await demo.see(`Owners compared with Microsoft's list on ${compared}.`, { what: `${name}'s owners panel dates the comparison by this run, ${compared}` });
+          if (differs) await demo.see(OWNER_DIFFERS, { what: `${name}'s owners panel says the owner Microsoft lists differs` });
+          else await demo.notSee(OWNER_DIFFERS, { what: `${name}'s owners panel shows no difference line` });
+        }
+      }
     });
   });
 

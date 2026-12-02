@@ -12,6 +12,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Label } from '../../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import type { DataDomainItem } from '../../data/contracts';
+import { plural } from '../../data/format';
 import { useLabels } from '../../data/labels';
 import { useSession } from '../../data/session';
 import { cn } from '../../lib/utils';
@@ -253,7 +254,7 @@ function DomainPhoneRow({ item, ctx, below, onOpen, contextOnly }: { item: DataD
         <span className="flex flex-wrap items-center gap-1.5">
           <ProposeOwnerButton item={item} ctx={ctx} compact={false} />
           {!!below && onOpen && (
-            <Button variant="outline" size="sm" onClick={onOpen} aria-label={`Open the ${below} domains under ${item.label}`}>
+            <Button variant="outline" size="sm" onClick={onOpen} aria-label={`${below} below: open the ${plural(below, 'domain', 'domains')} under ${item.label}`}>
               {`${below} below`}
               <ChevronRight aria-hidden />
             </Button>

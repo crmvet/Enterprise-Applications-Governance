@@ -658,7 +658,7 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
       if (typeof d.itemsSeen === 'number') facts.push(`${plural(d.itemsSeen, 'item', 'items')} seen.`);
       if (d.newClaims?.length) say(`${plural(d.newClaims.length, 'new claim was', 'new claims were')} opened for items not in the register.`, `${plural(d.newClaims.length, 'new claim would be', 'new claims would be')} opened for items not in the register.`);
       if (d.vanished?.length) say(`${plural(d.vanished.length, 'registered item has', 'registered items have')} vanished from the estate.`, `${plural(d.vanished.length, 'registered item would show', 'registered items would show')} as vanished.`);
-      if (d.more) facts.push('The run has more pages. Run it again to continue.');
+      if (d.more) say('The run has more pages. Continue the run to read the rest.', 'The run has more pages: once it runs, continue it to read the rest.');
       break;
     }
     case 'run_owner_check': {

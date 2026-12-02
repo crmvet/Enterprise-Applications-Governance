@@ -53,6 +53,7 @@
       "componentLastSeen": [
         "fixture-component-1"
       ],
+      "componentOwners": [],
       "newClaims": [
         {
           "claimKey": "unregistered|microsoft.powerapps/canvasapps|00000000-0000-0000-0000-000000000103",

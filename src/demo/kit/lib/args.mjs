@@ -57,3 +57,29 @@ export function parseArgs(argv) {
 export function port(args, fallback) {
   return args.number('--port', fallback, { min: 1024, max: 65535 });
 }
+
+// The most days "local up --made-days-ago" goes back. At 4 the director's five-day approval requests have under a day
+// left, and S-04.2 reads "Expires in N hours", a different state from every other run.
+export const MADE_DAYS_AGO_MAX = 3;
+
+// The options "--made-days-ago" cannot go with, and why.
+const MADE_DAYS_AGO_CONFLICTS = [
+  ['--demo-day', 'the store is made for the day that many days before today, so it takes no --demo-day'],
+  ['--fixed-dates', 'it moves the estate\'s dates to the day the store is made for, so it takes no --fixed-dates'],
+  ['--keep-store', 'it makes a fresh store, so it takes no --keep-store'],
+  ['--no-director', 'the director\'s rows are part of what it ages, so it takes no --no-director'],
+];
+
+// "local up --made-days-ago <n>": 0 when not given, else n, a whole number from 1 to 3 (wave 7). Throws UsageError for
+// another value, or beside an option it cannot go with.
+export function madeDaysAgo(args) {
+  if (!args.has('--made-days-ago')) return 0;
+  const n = Number(args.options.get('--made-days-ago'));
+  if (!Number.isInteger(n) || n < 1 || n > MADE_DAYS_AGO_MAX) {
+    throw new UsageError('--made-days-ago takes a whole number of days from 1 to ' + MADE_DAYS_AGO_MAX + ': at 4 the director\'s five-day approval requests have under a day left.');
+  }
+  for (const [name, why] of MADE_DAYS_AGO_CONFLICTS) {
+    if (args.has(name)) throw new UsageError('--made-days-ago: ' + why + '.');
+  }
+  return n;
+}

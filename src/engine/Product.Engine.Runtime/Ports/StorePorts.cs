@@ -123,6 +123,25 @@ public sealed class StoreConflictException : Exception
     }
 }
 
+// A commit whose outcome the store cannot tell: the store told its transaction to commit, and the call failed before
+// the store learned whether it was saved (on Azure SQL, a connection that broke during the commit). The change may be
+// saved or not. The store never retries it, and it is not a StoreConflictException, so the engine's conflict retry
+// never takes it either. The host and the MCP core answer it as upstream_unavailable with words that say so: read the
+// record first, or send the change again only with the same key. innerException keeps the cause, such as the store's
+// SqlException, for the logs and for a failover report.
+public sealed class StoreCommitOutcomeUnknownException : Exception
+{
+    public StoreCommitOutcomeUnknownException(string message)
+        : base(message)
+    {
+    }
+
+    public StoreCommitOutcomeUnknownException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
 // The time source of the runtime. The core reads no clock (document 25, section 3.2), so the runtime reads one here
 // and passes it into every context as asOfUtc.
 public interface IEngineClock

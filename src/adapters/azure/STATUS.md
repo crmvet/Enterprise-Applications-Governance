@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-01.
+As of 2026-12-02.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -10,9 +10,81 @@ back to its draft, and a request moved when nobody it asked can still act, never
 included), and the directory reads over recorded responses. On Azure it runs as a demo install with fictional data, over
 Azure SQL; the store tests passed against new, empty Azure SQL databases (2026-11-28, the wave 5 tree: every
 migration from empty, 240 of 264 cases passed, none failed, 24 skipped; 2026-12-01, the wave 6 tree: 243 of 270
-passed, none failed, 27 skipped; [sql/README.md](sql/README.md)), and no real install exists.
+passed, none failed, 27 skipped; 2026-12-02, the wave 7 tree: 0001 to 0011 from empty, 285 of 313 passed, none
+failed, 28 skipped; [sql/README.md](sql/README.md)), and no real install exists. So the wave 7 store changes
+(migration 0011 and its fill, the reads by promoted column, the retry rule's live cases and the key escape) ran and
+passed on Azure SQL; a planned failover with the new retry rule has not run yet.
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-02, wave 7: the measure windows on the person's day, the transports' words, a development clock, the owner
+comparison, the retry rule for a broken connection, an unknown commit outcome, and indexes for the engine's reads.**
+One migration, `0011-promoted-indexes.sql`: **the host now requires schema version 11**, so a deployed database needs
+`migrate` (since this wave `azd deploy` and `azd up` run the migrations again after the code deploy, through a
+`postdeploy` hook in `azure.yaml`). A SQLite file keeps its schema version 5 and gains its indexes on first use. The
+Azure SQL parts below (the retry rule's call sites, the commit wrap, 0011 and its fill, the reads by its columns and the
+key escape) are built and tested offline, and their Azure SQL cases passed on a new, empty database on 2026-12-02; a
+planned failover with the new retry rule has not run yet.
+
+- The measure windows through the API: no host code changed. The host passes `X-Product-Local-Day` to the core on the
+  person entry only, so `get_measures` on the REST API as the web app ends its windows on the person's day
+  (`dayBasis` caller), and without the header, from a REST client that is not the web app, or on `/mcp` on either
+  transport, on the UTC day (`HostFollowUpTests.TheMeasureWindowsEndOnThePersonsDayThroughTheApi`).
+- A body the product does not read is refused with words that name valid Unicode text: the MCP endpoint answers
+  -32700, 400 with "The body is not JSON text this server reads: send one JSON-RPC message as UTF-8 JSON, with every
+  string valid Unicode text." on both transports; the tool route and the record, approval outcome and runner routes
+  answer `validation` on `body` with their own sentence (`HttpJson.ToolBodyWords`, `HttpJson.ObjectBodyWords`). The SDK
+  transport's gate reads and checks the body with the product's reader before the SDK does, and hands the SDK the
+  checked text, so the SDK never answers such a body with its internal error. The record endpoint's local stub in
+  `samples/pipeline-steps` refuses a body that is not JSON, not one object or holds a lone surrogate, with the record
+  route's words. Tests: `McpEndpointTests.ALoneSurrogateInAKeyIsAParseErrorOnBothTransports`,
+  `RecordEndpointTests.AKeyWithALoneSurrogateIs400` (bytes that are not UTF-8 read as U+FFFD, so two keys of one
+  caller that differ only in them give one record), `WebAppApiTests.AToolBodyWithALoneSurrogateIs400`,
+  `EngineRefusalTests.ALoneSurrogateKeyRefusalMapsToValidation`.
+- A development clock for the local server only: `Product:DevClock:DaysBack` (0 to 30, 0 in
+  `appsettings.Development.json`) runs the engine clock that many days back, so the demo kit can make a store whose
+  rows read days old. `DevClockGuard` refuses it above 0 outside Development, without the development sign-in, on the
+  Azure SQL store, or off a loopback address, before the host is built and again at startup
+  (`ServerCommandTests.TheDevClockRunsOnlyInDevelopmentWithTheDevSignInOnSqlite`,
+  `ServerCommandTests.TheDevClockMovesEveryStampBack`). The REST deployment correction's last fallback for Finished On
+  is now the server clock's moment of the call, as the MCP tool's is.
+- The gap check's listed owner: the live inventory reader passes an item's `properties.ownerId` as its listed owner,
+  never `createdBy`, and none for a model-driven app or a value that is not a GUID; the suggested claimant keeps its
+  fallback to the creator. The demo inventory reader takes an optional `listedOwners` map from the demo inventory file,
+  fictional object IDs only, and applies it through the same rule. The recorded inventory page gives Inspection
+  Scheduler an `ownerId` found in no row. Tests:
+  `DirectoryReadTests.TheGapCheckReadsTheListedOwnerAndNeverTheCreatorAsOwner` and the widened live gap check
+  (Inspection Scheduler differs, the listed ID in no row and no answer),
+  `DemoInventoryTests.TheFilesListedOwnersReachTheirItemsButNeverAModelDrivenApp` and
+  `DemoInventoryTests.InTheDemoModeTheGapCheckComparesTheListedOwners` (over the shipped file, Inspection Scheduler
+  differs and Desk Booking agrees). [README.md](README.md), "The owner Microsoft lists".
+- The Azure SQL store retries a broken connection (an error of number 0, class 20 or more, the error the measured
+  failover returned at the cut) on a read and on a transaction that failed before its commit, only after the
+  connection opened, never at the open, during the commit or after a one-statement write was sent; it clears its
+  connection pool once before the first such retry. A failure of the commit itself reaches the caller as
+  `StoreCommitOutcomeUnknownException` and is never retried; the host's failure guard answers it 503
+  `upstream_unavailable` with "The server lost its connection while saving this change and cannot tell whether it was
+  saved. Read the record first, or send it again only with the same key." and the correlation ID, where every other
+  failure keeps its 500. Tests: `SqlTransientRetryTests` (offline, every call site through internal seams the product
+  never sets), `FailureAnswerTests.AnUnknownCommitOutcomeIs503WithTheReadFirstWords`; `SqlRetryLiveTests` skip without
+  an Azure SQL database and passed on one on 2026-12-02. [sql/README.md](sql/README.md), "Retries".
+- Indexes for the engine's filtered reads: 0011 adds 21 nullable promoted columns, each with a nonclustered index, on 14
+  tables, re-applies 0008's security policy and DENY block, and runs in one transaction; every run of the migrations
+  from then on fills the columns from the rows' JSON. A read uses a column when every value fits it, else the JSON as
+  before. SQLite gets one expression index per indexed column and writes its planner's statistics for `Row` on every
+  open. Tests: `ReadGrowthTests` (every read of the parity scenario seeks by its plan, except the named whole-entity
+  reads, and every literal query site of the engine has an index or a named allowance), `SqlScriptTests`,
+  `MigrationTransactionTests`; `PromotedColumnTests` and `MigrationTransactionLiveTests` skip without an Azure SQL
+  database and passed on one on 2026-12-02. [sql/README.md](sql/README.md), "Reads that grow with the rows".
+- A unique key that ends in a space or in U+FFFF is stored with one U+FFFF added in its Azure SQL promoted column,
+  because SQL Server pads strings before it compares them, so "k" and "k " are two keys
+  (`StoreConformanceTests.UniqueKeysThatDifferOnlyInCaseAMarkOrATrailingSpaceNeverCollide` on the in-memory store and
+  SQLite; its Azure SQL case skips without a database and passed on one on 2026-12-02). The opt-in
+  `CollationWitnessTests` reads three SQL Server collations for the engine's reserved key check; it ran on 2026-12-02
+  (714 ranges for `Latin1_General_100_CI_AI_SC`, 480 each for the two version 80 collations), the fold table took up
+  the 22 readings of letters the check missed, and 18 marks that repeat or lengthen the character before them are
+  carried as latent misses ([sql/README.md](sql/README.md), "Run against a live database", "The collation
+  witness").
 
 **2026-11-30, wave 6: deployment keys per caller, the daily refresh goes on past a store conflict, and the demo seed
 publishes version 1 on the estate's install day.** No route, table, column or migration was added: the schema version
@@ -309,26 +381,29 @@ AZFW0108 notice (its extensions project is restored during the build); the next 
 `infra/` compiles with `az bicep build` with no warnings and no sign-in (checked before the demo persona switch added
 the `demoPersonas` parameter on 2026-11-24; that change has not been compiled, because no Azure command was run for it).
 The web app builds with `npm run build:app` in `../../ui/harness`, its type and package check is clean (`npm run lint`),
-and its 564 unit tests pass (`npm test`; run of 2026-12-01).
+and its 607 unit tests pass (`npm test`; run of 2026-12-02).
 
 ### Tests
 
 | Project | Total | Passed | Skipped | Failed |
 |---|---|---|---|---|
-| `tests/Product.Azure.Tests` | 295 | 294 | 1 | 0 |
-| `tests/Product.Azure.Stores.Tests` | 270 | 178 | 92 | 0 |
-The counts of the two Azure projects are from the run of 2026-12-01 in WSL, on the wave 6 tree. The one skipped host
-test is the read speed timing (`ReadSpeedTests`), which runs only with `PRODUCT_TIME_READS=1`. Of the 92 skipped store
-tests, 66 are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` names an empty test database; 23 are the
+| `tests/Product.Azure.Tests` | 308 | 307 | 1 | 0 |
+| `tests/Product.Azure.Stores.Tests` | 313 | 210 | 103 | 0 |
+The counts of the two Azure projects are from the run of 2026-12-02 in WSL, on the wave 7 tree. The one skipped host
+test is the read speed timing (`ReadSpeedTests`), which runs only with `PRODUCT_TIME_READS=1`. Of the 103 skipped store
+tests, 75 are the Azure SQL cases, which run only when `PRODUCT_TEST_SQLSERVER` names an empty test database; 24 are the
 cases only the row stores support (such as row versions, store keys and a second create of one ID), which the in-memory
-store skips; and 3 are the opt-in measurement cases, which run only when `PRODUCT_MEASURE_SQLSERVER` names a database of
-their own ([sql/README.md](sql/README.md), Measurements). With a new, empty Azure SQL database named, the 264 cases of
-the wave 5 tree gave 240 passed, none failed and 24 skipped on 2026-11-28 ([sql/README.md](sql/README.md)), and the
+store skips; 3 are the opt-in measurement cases, which run only when `PRODUCT_MEASURE_SQLSERVER` names a database of
+their own ([sql/README.md](sql/README.md), Measurements); and 1 is the opt-in collation witness, which also needs
+`PRODUCT_COLLATION_WITNESS_OUT`. With a new, empty Azure SQL database named, the 313 cases of the wave 7 tree gave
+285 passed, none failed and 28 skipped on 2026-12-02 (24 cases of the in-memory store, the one Azure SQL case that
+needs a database of its own and the 3 measurement cases; the collation witness ran and passed), the 264 cases of the
+wave 5 tree gave 240 passed, none failed and 24 skipped on 2026-11-28 ([sql/README.md](sql/README.md)), and the
 270 cases of the wave 6 tree gave 243 passed, none failed and 27 skipped on 2026-12-01, when the three measurement
 cases also ran once (sql/README.md, "Measured on 2026-12-01"). The engine
-and MCP core suites are part of the solution too; the `test` check of `tools/ci.mjs` runs them. The run of 2026-12-01
-(in WSL, so net10.0 only; the net48 targets run on Windows): 1,466 engine and MCP tests (engine 1,054, MCP 412), all
-passing. The engine command line runs the 984 fixtures and the 14 replay records, all passing.
+and MCP core suites are part of the solution too; the `test` check of `tools/ci.mjs` runs them. The run of 2026-12-02
+(in WSL, so net10.0 only; the net48 targets run on Windows): 1,876 engine and MCP tests (engine 1,438, MCP 438), all
+passing. The engine command line runs the 992 fixtures and the 14 replay records, all passing.
 
 One host test, `DirectoryOptionsTests.LiveReadsWithoutTheManagedIdentityClientIdFailStartupOutsideDevelopment`, once
 failed in a full run with "Cannot access a disposed object", the in-memory test server's report that its service
@@ -545,10 +620,25 @@ built before wave 4, none on the Teams pages or any sheet: `link-in-text-block` 
 Not reached: "Send again" (a local run has no card that needs a look) and "Ask again" on the decision page (its demo
 decision, DEC-0101, is accepted). The server was stopped by its PID.
 
+**The wave 7 accessibility pass (2026-12-02).** Two WCAG 2.2 rules are now checked by script, from one rule module with
+no package (`ui/harness/scripts/a11y-rules.mjs`): label in name (2.5.3) and target size (2.5.8). `a11y.mjs --app` runs
+them on every page and open sheet beside its own checks, and the end-to-end suite runs them at the end of every step at
+both widths. The first sweep, before any fix (`demo-lena`, `nadia-web` and `owen-web`, `config-admin-web` for "Import
+data domains", `--clock-days 4` for "Ask again", at 1280 and 390 pixels, sheets on), found 1,948 hits on 272 controls
+(1,703 label in name, 245 target size) in 345 of 758 page and sheet checks, and no hit of the script's other rules. The
+fixes give names that start with the visible words and make standalone small links at least 24 px tall
+(`app/a11yLabels.ts`, and `small` on `TextLink` and `LinkButton`). The second sweep, on a fresh store built from the
+fixed tree, found 0 in all 758 checks; after the fix rounds, 740 page and sheet checks found 0 hits of any rule (5,691
+names and 31,392 targets checked), and the two "Ask again" pages with `--clock-days 4` found 0 in 18. The harness target
+passes 16 of 16, a small link that holds a record number among them. The end-to-end writing run on a fresh local store
+reported 0 issues at 215 step ends at each width. The `a11y.mjs` sweep with `--axe` on the verified tree, cross-checked
+with axe-core's matching rules, found 0 issues. This is still not a claim of conformance.
+
 ### Security posture today
 
 - Production sign-in is Microsoft Entra ID JWT bearer with app roles. The development identity lives only in the local
-  server and needs the Development environment, an explicit switch and a loopback request.
+  server and needs the Development environment, an explicit switch and a loopback request. The development clock
+  (`Product:DevClock:DaysBack`) needs all of that and the SQLite store too, and the engine never reads the setting.
 - The engine runs as the caller. People get product roles only through Entra groups bound in the configuration.
 - The web app's tokens are the person entry only for the client IDs the host declares, matched against the token's
   verified `azp`; any other client is an AI client acting for the person and passes the Known Client check. Agent users
@@ -614,12 +704,13 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
 - **The least Microsoft Graph and Power Platform API permissions** for the directory reads (document 24, spike 14).
 - **Deployment.** The azd template in `infra/` has been provisioned as a demo install with fictional data and the
   persona switch on. Still to do for a real install: a run of the `bootstrap` and `upgrade-configuration` commands
-  against a real install's database (both are built and tested on the SQLite store), a retry rule for the error a
-  failover returns at the moment the connection breaks (number 0, class 20, which the transient retries leave out, so
-  one read failed through to its caller in the one measured failover; a retry is safe for a read, not for a commit
-  whose outcome is unknown), a look at the engine reads whose cost grew with the rows in a table in the same run
-  ([sql/README.md](sql/README.md), "Measured on 2026-12-01", on a database made for the run, not an install), and a check
-  that the real Functions worker behaves as the tests' request delegate does. Also not built: the engine endpoints
+  against a real install's database (both are built and tested on the SQLite store), a run on Azure SQL of the retry
+  rule for the error a failover returns at the moment the connection breaks (number 0, class 20; the store now retries
+  it for a read after the open and never for a commit whose outcome is unknown, built and tested offline in
+  `SqlTransientRetryTests`), a run on Azure SQL of the indexes for the engine reads whose cost grew with the rows in a
+  table (`0011-promoted-indexes.sql` and the SQLite expression indexes, built and tested offline in `ReadGrowthTests`;
+  [sql/README.md](sql/README.md), "Reads that grow with the rows"), and a check that the real Functions worker behaves
+  as the tests' request delegate does. Also not built: the engine endpoints
   other than the approval outcome and the runner's routes, the separate approval writer database principal, ledger
   digest storage and the private data tier option.
 - **Typed schema.** Both stores keep each row's columns as JSON beside a few real columns. Of the logical model's 83
@@ -627,7 +718,7 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
   deployment idempotency key, the audit request key) and 77 through the store key table (`sql/0006-store-keys.sql`).
   The engine's record numbers come from a counter table (`sql/0007-record-numbers.sql`, `host.RecordNumber`; the same
   table in SQLite), which reserves the next number after the highest the table holds (document 25, B25-9). A deployed
-  database needs `migrate` to reach schema version 10. 14 of those 80 are held on scoped terms, each to match what the
+  database needs `migrate` to reach schema version 11. 14 of those 80 are held on scoped terms, each to match what the
   engine writes and checks: the 10 configuration alternate keys count active rows only, Technical Component Link Kind
   and External Id counts components with no Retired On, Data Location Data Platform and External Id counts the
   locations in service (no Retired On, and not archived), Data Mapping's key counts open rows (no Ended On, as the

@@ -58,6 +58,7 @@ import { Button } from '../components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { cn } from '../lib/utils';
 import { NotFound, OtherRecord } from './AppPages';
+import { accountLabel } from './a11yLabels';
 import { DemoPersonaMenu } from './DemoPersonaMenu';
 import { devPersonaSwitch, type DemoPersonaSwitch } from './demoPersona';
 import { AppDialog, type DialogRequest } from './dialogs';
@@ -484,7 +485,7 @@ function UserCard({ auth, me, narrow }: { auth: AppAuth; me: Answer<Me> | null; 
           variant="ghost"
           size={narrow ? 'icon-sm' : 'sm'}
           className={cn('text-navy hover:text-navy', !narrow && 'max-w-[260px] pr-2.5 pl-1')}
-          aria-label={narrow ? `Signed in as ${name}. Account and roles` : undefined}
+          aria-label={narrow ? accountLabel(initials, name) : undefined}
         >
           <Avatar size="sm" aria-hidden>
             <AvatarFallback className="bg-secondary text-[11px] font-semibold text-brand-dark ring-1 ring-info-line ring-inset">

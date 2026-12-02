@@ -94,7 +94,7 @@ public static class RecordEndpoints
         string? text = await HttpJson.ReadBody(context, services.GetRequiredService<IOptions<ProductHostOptions>>().Value.MaxRequestBytes).ConfigureAwait(false);
         if (text == null || !HttpJson.IsJson(context.Request.ContentType) || !CanonicalJson.TryParse(text, out JsonTreeNode? body, out _) || body.Kind != JsonTreeKind.Object)
         {
-            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, text == null ? "The request body is larger than this server reads." : "The body is one JSON object, sent as application/json.", "body"), contracts).ConfigureAwait(false);
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, text == null ? "The request body is larger than this server reads." : HttpJson.ObjectBodyWords, "body"), contracts).ConfigureAwait(false);
             return;
         }
 
@@ -239,7 +239,7 @@ public static class RecordEndpoints
         string? text = await HttpJson.ReadBody(context, services.GetRequiredService<IOptions<ProductHostOptions>>().Value.MaxRequestBytes).ConfigureAwait(false);
         if (text == null || !HttpJson.IsJson(context.Request.ContentType) || !CanonicalJson.TryParse(text, out JsonTreeNode? body, out _) || body.Kind != JsonTreeKind.Object)
         {
-            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, text == null ? "The request body is larger than this server reads." : "The body is one JSON object, sent as application/json.", "body"), contracts).ConfigureAwait(false);
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, text == null ? "The request body is larger than this server reads." : HttpJson.ObjectBodyWords, "body"), contracts).ConfigureAwait(false);
             return;
         }
 
@@ -264,7 +264,7 @@ public static class RecordEndpoints
         CompiledSnapshot? snapshot = runtime.Cache.Load(services.GetRequiredService<IConfigurationStore>(), SnapshotPurpose.Read, now).Snapshot;
         var warnings = new List<(string Message, string? Code, string? Ref)>();
 
-        ReportBuild built = correction ? BuildCorrection(body, records) : BuildDeployment(body, records, warnings);
+        ReportBuild built = correction ? BuildCorrection(body, records, now) : BuildDeployment(body, records, warnings);
         if (built.Error != null)
         {
             await HttpJson.WriteFailure(context, built.Error, contracts, now, snapshot?.VersionNumber).ConfigureAwait(false);
@@ -386,7 +386,7 @@ public static class RecordEndpoints
 
     // The correction's report, as the record_deployment_correction tool builds it: fields left out are copied from the
     // corrected record, which is never edited.
-    private static ReportBuild BuildCorrection(JsonTreeNode body, IRecordReader records)
+    private static ReportBuild BuildCorrection(JsonTreeNode body, IRecordReader records, DateTime now)
     {
         string oldId = Js.Text(body, "correctsDeploymentRecordId")!;
         StoredRow? old = records.Get("deployment-record", oldId);
@@ -413,7 +413,7 @@ public static class RecordEndpoints
             appId,
             artifact?.Text("artifactName") ?? "unknown",
             Js.Text(body, "artifactVersion") ?? artifact?.Text("version") ?? "unknown",
-            Moment(Js.Text(body, "finishedOn")) ?? Moment(old.Text("finishedOn")) ?? DateTime.UtcNow)
+            Moment(Js.Text(body, "finishedOn")) ?? Moment(old.Text("finishedOn")) ?? now)
         {
             ArtifactKindKey = artifact?.Text("artifactKind") ?? "other",
             TargetId = old.Text("deploymentTarget"),

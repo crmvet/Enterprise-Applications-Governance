@@ -12,6 +12,8 @@ namespace Product.Engine.Core.Operations;
 
 // One item the inventory returned (document 25, section 5.14, InventoryItem). Only the fields a claim stores
 // (document 22, section 9.1): the engine keeps no copy of the inventory, so the wire reader refuses any other field.
+// One named exception, the listed owner: it is compared with the register's owners and never stored (document 22,
+// "Owner difference without a copy").
 public sealed class InventoryItem
 {
     public InventoryItem(
@@ -21,7 +23,8 @@ public sealed class InventoryItem
         string estateKey,
         string labelAsSeen,
         string? targetAsSeen = null,
-        string? suggestedClaimantObjectId = null)
+        string? suggestedClaimantObjectId = null,
+        string? listedOwnerObjectId = null)
     {
         if (string.IsNullOrEmpty(externalId) || string.IsNullOrEmpty(sourceType) || string.IsNullOrEmpty(labelAsSeen))
         {
@@ -40,6 +43,12 @@ public sealed class InventoryItem
         LabelAsSeen = labelAsSeen;
         TargetAsSeen = string.IsNullOrEmpty(targetAsSeen) ? null : targetAsSeen;
         SuggestedClaimantObjectId = string.IsNullOrEmpty(suggestedClaimantObjectId) ? null : suggestedClaimantObjectId;
+        if (!string.IsNullOrEmpty(listedOwnerObjectId) && !Guid.TryParse(listedOwnerObjectId, out _))
+        {
+            throw new ArgumentException("A listed owner is a Microsoft Entra object ID, a GUID.", nameof(listedOwnerObjectId));
+        }
+
+        ListedOwnerObjectId = string.IsNullOrEmpty(listedOwnerObjectId) ? null : listedOwnerObjectId;
     }
 
     // The item's Microsoft ID, such as the inventory resource name.
@@ -61,6 +70,11 @@ public sealed class InventoryItem
     // The person Microsoft listed as owner at check time. A hint only (fit correction 8).
     public string? SuggestedClaimantObjectId { get; }
 
+    // The owner Microsoft lists for the item (its object ID, a GUID), compared with the owners of a registered
+    // component it matches. Only whether they differ goes into the plan; this ID is never stored. Null means the item
+    // lists no owner, so nothing is compared.
+    public string? ListedOwnerObjectId { get; }
+
     internal static InventoryItem FromJson(WireObject wire)
     {
         return new InventoryItem(
@@ -70,14 +84,21 @@ public sealed class InventoryItem
             wire.RequiredKey("estateKey"),
             wire.RequiredString("labelAsSeen"),
             wire.OptionalString("targetAsSeen"),
-            wire.OptionalString("suggestedClaimantObjectId"));
+            wire.OptionalString("suggestedClaimantObjectId"),
+            wire.OptionalGuid("listedOwnerObjectId"));
     }
 }
 
 // A registered component in a covered estate and kind (O03), fetched by the adapter.
 public sealed class RegisteredComponentFact
 {
-    public RegisteredComponentFact(string technicalComponentId, string? externalId, string componentKindKey, string estateKey, bool isRetired = false)
+    public RegisteredComponentFact(
+        string technicalComponentId,
+        string? externalId,
+        string componentKindKey,
+        string estateKey,
+        bool isRetired = false,
+        IEnumerable<string>? ownerObjectIds = null)
     {
         if (string.IsNullOrEmpty(technicalComponentId))
         {
@@ -94,6 +115,16 @@ public sealed class RegisteredComponentFact
         ComponentKindKey = componentKindKey;
         EstateKey = estateKey;
         IsRetired = isRetired;
+        if (ownerObjectIds != null)
+        {
+            string[] owners = ownerObjectIds.ToArray();
+            if (owners.Any(string.IsNullOrEmpty))
+            {
+                throw new ArgumentException("An owner object ID is never empty.", nameof(ownerObjectIds));
+            }
+
+            OwnerObjectIds = new ReadOnlyCollection<string>(owners.Distinct(StringComparer.Ordinal).ToList());
+        }
     }
 
     public string TechnicalComponentId { get; }
@@ -108,6 +139,11 @@ public sealed class RegisteredComponentFact
     // True when a person confirmed the item is gone (O03 Retired On).
     public bool IsRetired { get; }
 
+    // The object IDs of the application's current owner assignments (deputies included), as the register holds them. A
+    // group assignment is its own object ID: its members are not expanded. Null (absent) means the adapter did not read
+    // them, so nothing is compared; an empty list means the application has no current owners.
+    public IReadOnlyList<string>? OwnerObjectIds { get; }
+
     internal static RegisteredComponentFact FromJson(WireObject wire)
     {
         return new RegisteredComponentFact(
@@ -115,7 +151,8 @@ public sealed class RegisteredComponentFact
             wire.OptionalString("externalId"),
             wire.RequiredKey("componentKindKey"),
             wire.RequiredKey("estateKey"),
-            wire.Bool("isRetired", false));
+            wire.Bool("isRetired", false),
+            wire.Has("ownerObjectIds") ? wire.Strings("ownerObjectIds") : null);
     }
 }
 
@@ -282,10 +319,11 @@ public sealed class GapCompareRequest
                 "estateKey",
                 "labelAsSeen",
                 "targetAsSeen",
-                "suggestedClaimantObjectId")
+                "suggestedClaimantObjectId",
+                "listedOwnerObjectId")
             .Select(InventoryItem.FromJson)
             .ToList();
-        IReadOnlyList<RegisteredComponentFact> components = wire.Objects("components", required: false, "technicalComponentId", "externalId", "componentKindKey", "estateKey", "isRetired")
+        IReadOnlyList<RegisteredComponentFact> components = wire.Objects("components", required: false, "technicalComponentId", "externalId", "componentKindKey", "estateKey", "isRetired", "ownerObjectIds")
             .Select(RegisteredComponentFact.FromJson)
             .ToList();
         var claims = new List<ExistingClaimFact>();
@@ -408,6 +446,27 @@ public sealed class PlannedClaim
     }
 }
 
+// The owner comparison for one matched component (document 23, the gap check's matched step): whether the owner
+// Microsoft lists differs from the register's owners. It never carries Microsoft's owner, so the write that applies it
+// sets only Owner Differs and Owner Checked On (O03).
+public sealed class PlannedOwnerComparison
+{
+    internal PlannedOwnerComparison(string technicalComponentId, bool ownerDiffers)
+    {
+        TechnicalComponentId = technicalComponentId;
+        OwnerDiffers = ownerDiffers;
+    }
+
+    public string TechnicalComponentId { get; }
+
+    public bool OwnerDiffers { get; }
+
+    internal JsonTreeNode ToJson()
+    {
+        return new WireWriter().Add("technicalComponentId", TechnicalComponentId).Add("ownerDiffers", OwnerDiffers).Build();
+    }
+}
+
 // OP-13 output, the gap compare plan (document 25, section 5.14). The runtime applies each write through OP-08.
 public sealed class GapComparePlan : IOperationPayload
 {
@@ -415,6 +474,7 @@ public sealed class GapComparePlan : IOperationPayload
         string gapCheckRunId,
         string evidenceLevel,
         IEnumerable<string> componentLastSeen,
+        IEnumerable<PlannedOwnerComparison> componentOwners,
         IEnumerable<PlannedClaim> newClaims,
         IEnumerable<PlannedClaim> updatedClaims,
         IEnumerable<PlannedClaim> vanishedClaims,
@@ -424,6 +484,7 @@ public sealed class GapComparePlan : IOperationPayload
         GapCheckRunId = gapCheckRunId;
         EvidenceLevel = evidenceLevel;
         ComponentLastSeen = new ReadOnlyCollection<string>(componentLastSeen.ToList());
+        ComponentOwners = new ReadOnlyCollection<PlannedOwnerComparison>(componentOwners.ToList());
         NewClaims = new ReadOnlyCollection<PlannedClaim>(newClaims.ToList());
         UpdatedClaims = new ReadOnlyCollection<PlannedClaim>(updatedClaims.ToList());
         VanishedClaims = new ReadOnlyCollection<PlannedClaim>(vanishedClaims.ToList());
@@ -438,6 +499,10 @@ public sealed class GapComparePlan : IOperationPayload
 
     // Components to stamp with Last Seen On, sorted by ID.
     public IReadOnlyList<string> ComponentLastSeen { get; }
+
+    // Owner comparisons to write with the stamp (Owner Differs, and Owner Checked On as the run's moment), sorted by
+    // component ID: one per matched component whose item lists an owner and whose owners the adapter read.
+    public IReadOnlyList<PlannedOwnerComparison> ComponentOwners { get; }
 
     // Unregistered claims to create, sorted by Claim Key.
     public IReadOnlyList<PlannedClaim> NewClaims { get; }
@@ -460,6 +525,7 @@ public sealed class GapComparePlan : IOperationPayload
             .Add("gapCheckRunId", GapCheckRunId)
             .Add("evidenceLevel", EvidenceLevel)
             .Add("componentLastSeen", ComponentLastSeen)
+            .Add("componentOwners", WireWriter.Array(ComponentOwners.Select(c => c.ToJson())))
             .Add("newClaims", WireWriter.Array(NewClaims.Select(c => c.ToJson())))
             .Add("updatedClaims", WireWriter.Array(UpdatedClaims.Select(c => c.ToJson())))
             .Add("vanishedClaims", WireWriter.Array(VanishedClaims.Select(c => c.ToJson())))
@@ -534,6 +600,7 @@ public static class GapCompareOperation
         List<RegisteredComponentFact> registered = request.Components.Where(c => !c.IsRetired && c.ExternalId != null).ToList();
 
         var stamped = new SortedSet<string>(StringComparer.Ordinal);
+        var owners = new SortedDictionary<string, bool>(StringComparer.Ordinal);
         var newClaims = new SortedDictionary<string, PlannedClaim>(StringComparer.Ordinal);
         var updated = new SortedDictionary<string, PlannedClaim>(StringComparer.Ordinal);
         var compared = new HashSet<string>(StringComparer.Ordinal);
@@ -572,13 +639,13 @@ public static class GapCompareOperation
             }
 
             // Rule 1: a registered, not retired component with the same External Id is stamped. No claim.
-            string[] matches = registered
+            RegisteredComponentFact[] matches = registered
                 .Where(c => string.Equals(c.ExternalId, item.ExternalId, StringComparison.OrdinalIgnoreCase))
-                .Select(c => c.TechnicalComponentId)
                 .ToArray();
             if (matches.Length > 0)
             {
-                stamped.UnionWith(matches);
+                stamped.UnionWith(matches.Select(c => c.TechnicalComponentId));
+                CompareOwners(item, matches, owners);
                 continue;
             }
 
@@ -646,12 +713,33 @@ public static class GapCompareOperation
             request.GapCheckRunId,
             request.IsLiveQuery ? EvidenceRead : EvidenceAsReported,
             stamped,
+            owners.Select(pair => new PlannedOwnerComparison(pair.Key, pair.Value)),
             newClaims.Values,
             updated.Values,
             vanished.Values,
             compared.Count,
             ignoredCount);
         return new OperationAnswer<GapComparePlan>("compared", plan, reasons, trace);
+    }
+
+    // The owner comparison of the matched step (document 23): the owner Microsoft lists differs when it is not among the
+    // register's owner object IDs. IDs compare as one principal when they parse as the same GUID, so letter case and
+    // GUID form never make a difference. A group assignment matches only its own ID. An item that lists no owner, or a
+    // component whose owners the adapter did not read, compares nothing, so its flag and date stay. When two items of
+    // one page match one component, the component differs when either differs.
+    private static void CompareOwners(InventoryItem item, IEnumerable<RegisteredComponentFact> matches, SortedDictionary<string, bool> owners)
+    {
+        if (item.ListedOwnerObjectId == null)
+        {
+            return;
+        }
+
+        string listed = ApprovalStatusOperation.PrincipalKey(item.ListedOwnerObjectId);
+        foreach (RegisteredComponentFact component in matches.Where(c => c.OwnerObjectIds != null))
+        {
+            bool differs = !component.OwnerObjectIds!.Any(id => string.Equals(ApprovalStatusOperation.PrincipalKey(id), listed, StringComparison.Ordinal));
+            owners[component.TechnicalComponentId] = differs || (owners.TryGetValue(component.TechnicalComponentId, out bool before) && before);
+        }
     }
 
     // An update keeps the claim's status. Times Seen rises once per run: a second page of the same run that sees the

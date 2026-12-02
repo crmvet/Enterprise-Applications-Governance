@@ -38,8 +38,8 @@ public sealed class SqlScriptTests
     {
         string[] files = Directory.GetFiles(Paths.Sql, "*.sql").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray()!;
         Assert.Equal(files, SqlServerMigrations.All.Select(m => m.Name));
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, SqlServerMigrations.All.Select(m => m.Version));
-        Assert.Equal(10, SqlServerMigrations.RequiredVersion);
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, SqlServerMigrations.All.Select(m => m.Version));
+        Assert.Equal(11, SqlServerMigrations.RequiredVersion);
         foreach (SqlMigration migration in SqlServerMigrations.All)
         {
             Assert.Equal(Normalize(File.ReadAllText(Path.Combine(Paths.Sql, migration.Name))), Normalize(migration.Text));
@@ -122,9 +122,10 @@ public sealed class SqlScriptTests
                     break;
             }
 
+            // The columns of the table's own migration are in its CREATE TABLE; a later column is added by its migration.
             foreach (PromotedColumn column in e.Promoted)
             {
-                Assert.Contains("[" + column.SqlName + "] " + column.SqlType + " NULL", create);
+                Assert.Equal(column.Migration <= SqlServerSchemaScript.TableMigration(e), create.Contains("[" + column.SqlName + "] " + column.SqlType + " NULL", StringComparison.Ordinal));
             }
 
             Assert.Contains("CREATE INDEX [IX_" + e.Table + "_Key] ON " + e.QualifiedTable + " ([Key]);", tables);
@@ -447,6 +448,112 @@ public sealed class SqlScriptTests
         Assert.Contains("ledger_view_id", script);
     }
 
+    // 0011: a nullable promoted column and its own index for each indexed read, only on tables that take a new column (a
+    // temporal or updatable ledger table, never an append-only ledger table or a live configuration table), with the
+    // security of 0008 again: the one policy dropped before the first change and created again over every table, and
+    // the app's history reads denied again. No computed column.
+    [Fact]
+    public void ThePromotedIndexesScriptAddsNullableColumnsAndKeepsTheSecurityOf0008()
+    {
+        SqlMigration migration = SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.IndexedReadsMigration);
+        string script = Normalize(migration.Text);
+        Assert.Equal(SqlServerSchemaScript.PromotedIndexesFile, migration.Name);
+        Assert.Empty(SqlServerMigrations.VariablesOf(script));
+        Assert.DoesNotContain("CREATE TABLE", script);
+        Assert.DoesNotContain(" AS JSON_VALUE", script);
+        Assert.DoesNotContain("SYSTEM_VERSIONING = OFF", script);
+
+        int added = 0;
+        foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
+        {
+            IReadOnlyList<PromotedColumn> columns = SqlServerSchemaScript.AddedColumns(e, EntityCatalog.IndexedReadsMigration);
+            if (columns.Count > 0)
+            {
+                Assert.NotEqual(EntityStorage.AppendOnlyLedger, e.Storage);
+                Assert.False(e.IsConfiguration && e.Key != "configuration-draft", e + " is behind the configuration writer's block predicate");
+            }
+
+            foreach (PromotedColumn column in columns)
+            {
+                added++;
+                Assert.True(column.Indexed && !column.IsUnique && column.Kind == PromotedKind.Text, column.SqlName);
+                Assert.Contains("IF COL_LENGTH(N'" + e.QualifiedTable + "', N'" + column.SqlName + "') IS NULL\n    ALTER TABLE " + e.QualifiedTable + " ADD [" + column.SqlName + "] " + column.SqlType + " NULL;", script);
+                Assert.Contains("CREATE INDEX [IX_" + e.Table + "_" + column.SqlName + "] ON " + e.QualifiedTable + " ([" + column.SqlName + "]);", script);
+            }
+        }
+
+        Assert.Equal(EntityCatalog.Embedded.IndexedReads.Count(r => r.SqlName != null), added);
+        Assert.Equal(21, added);
+        Assert.Equal(14, EntityCatalog.Embedded.Entities.Count(e => SqlServerSchemaScript.AddedColumns(e, EntityCatalog.IndexedReadsMigration).Count > 0));
+        Assert.Equal(added, Count(script, "ALTER TABLE "));
+        Assert.Contains("[SubjectApplicationId] nvarchar(64) COLLATE Latin1_General_BIN2 NULL", script);
+        Assert.Contains("[SubjectDataDomainKey] nvarchar(450) COLLATE Latin1_General_BIN2 NULL", script);
+
+        // The policy goes before the first ALTER and comes back over every table, the way 0008 leaves it.
+        string drop = "IF OBJECT_ID(N'[security].[" + SqlServerSchemaScript.PolicyName + "]', N'SP') IS NOT NULL DROP SECURITY POLICY [security].[" + SqlServerSchemaScript.PolicyName + "];";
+        Assert.True(script.IndexOf(drop, StringComparison.Ordinal) < script.IndexOf("ALTER TABLE ", StringComparison.Ordinal));
+        Assert.Equal(1, Count(script, "CREATE SECURITY POLICY "));
+        Assert.True(script.IndexOf("CREATE SECURITY POLICY ", StringComparison.Ordinal) > script.LastIndexOf("ALTER TABLE ", StringComparison.Ordinal));
+        string taxonomy = Normalize(SqlServerMigrations.All.Single(m => m.Version == 8).Text);
+        Assert.Equal(Policy(taxonomy), Policy(script));
+        Assert.Contains("history_table_id", script);
+        Assert.Contains("ledger_view_id", script);
+        Assert.Contains("IF @deny IS NOT NULL EXEC sys.sp_executesql @deny;", script);
+    }
+
+    // The fill: one batch loop per promoted column of 0011, which sets the column from the row's JSON where it is null or
+    // differs, with the value the store writes (a non-empty JSON string no longer than the column), and stops when a
+    // batch changes fewer rows than it may. It never touches the row's JSON, version or times.
+    [Fact]
+    public void TheFillSetsEachPromotedColumnOf0011FromTheJsonInBatches()
+    {
+        IReadOnlyList<KeyValuePair<string, string>> fills = SqlServerMigrations.FillStatements(EntityCatalog.Embedded);
+        Assert.Equal(EntityCatalog.Embedded.IndexedReads.Count(r => r.SqlName != null), fills.Count);
+        KeyValuePair<string, string> decision = fills.Single(f => f.Key == "[ops].[Decision].[SubjectApplicationId]");
+        Assert.Contains("UPDATE TOP (" + SqlServerMigrations.FillBatch + ") t SET t.[SubjectApplicationId] = s.[v]", decision.Value);
+        Assert.Contains("WHERE j.[key] = N'subjectApplication' AND j.[type] = 1 AND DATALENGTH(j.[value]) BETWEEN 2 AND 128", decision.Value);
+        Assert.Contains("WHERE (t.[SubjectApplicationId] IS NULL AND s.[v] IS NOT NULL) OR (t.[SubjectApplicationId] IS NOT NULL AND (s.[v] IS NULL OR t.[SubjectApplicationId] <> s.[v] OR DATALENGTH(t.[SubjectApplicationId]) <> DATALENGTH(s.[v])))", decision.Value);
+        Assert.Contains("WHILE @n = " + SqlServerMigrations.FillBatch, decision.Value);
+        Assert.Contains("BETWEEN 2 AND 900", fills.Single(f => f.Key == "[ops].[OwnerAssignment].[SubjectDataDomainKey]").Value);
+        foreach (KeyValuePair<string, string> fill in fills)
+        {
+            Assert.DoesNotContain("[Columns] =", fill.Value);
+            Assert.DoesNotContain("[Version]", fill.Value);
+            Assert.DoesNotContain("[ModifiedOn]", fill.Value);
+            Assert.EndsWith("SELECT @total;", fill.Value);
+        }
+    }
+
+    // A read on Azure SQL compares the promoted column when the entity has one for the member and every value is
+    // non-empty and fits it, since the store writes null for an empty or too long value; otherwise JSON_VALUE, as before.
+    [Fact]
+    public void AReadComparesThePromotedColumnOnlyWhenEveryValueFitsIt()
+    {
+        EntityInfo decision = EntityCatalog.Embedded.Get("decision");
+        string id = "00000000-0000-4000-8000-000000000001";
+        string longValue = new string('a', 65);
+        Assert.Equal(
+            "SELECT [Id], [Key], [Columns], [Version] FROM [ops].[Decision] WHERE [SubjectApplicationId] = @p0 AND [StatusMeaning] = @p1 ORDER BY [Id]",
+            SqlServerRowDatabase.QueryText(decision, new[] { Pair("subjectApplication", id), Pair("statusMeaning", "proposed") }));
+        Assert.Equal(
+            "SELECT [Id], [Key], [Columns], [Version] FROM [ops].[Decision] WHERE JSON_VALUE([Columns], N'$.\"subjectApplication\"') = @p0 AND JSON_VALUE([Columns], N'$.\"decisionType\"') = @p1 ORDER BY [Id]",
+            SqlServerRowDatabase.QueryText(decision, new[] { Pair("subjectApplication", string.Empty), Pair("decisionType", "intake") }));
+        Assert.Contains("JSON_VALUE([Columns], N'$.\"subjectApplication\"') = @p0", SqlServerRowDatabase.QueryText(decision, new[] { Pair("subjectApplication", longValue) }));
+
+        Assert.Equal(
+            "SELECT [Id], [Key], [Columns], [Version] FROM [ops].[Decision] WHERE [SubjectApplicationId] IN (SELECT [v] COLLATE Latin1_General_BIN2 FROM OPENJSON(@values) WITH ([v] nvarchar(64) N'$')) ORDER BY [Id]",
+            SqlServerRowDatabase.QueryInText(decision, "subjectApplication", new[] { id, "00000000-0000-4000-8000-000000000002" }));
+        Assert.Equal(
+            "SELECT [Id], [Key], [Columns], [Version] FROM [ops].[Decision] WHERE JSON_VALUE([Columns], N'$.\"subjectApplication\"') IN (SELECT [v] FROM OPENJSON(@values) WITH ([v] nvarchar(4000) N'$')) ORDER BY [Id]",
+            SqlServerRowDatabase.QueryInText(decision, "subjectApplication", new[] { id, longValue }));
+        Assert.Contains("JSON_VALUE", SqlServerRowDatabase.QueryInText(decision, "subjectApplication", new[] { id, string.Empty }));
+
+        // A member with no promoted column, and the unique keys of the first release, which the reads now use too.
+        Assert.Contains("[RequestKey] = @p0", SqlServerRowDatabase.QueryText(EntityCatalog.Embedded.Get("audit-entry"), new[] { Pair("requestKey", "client-request-0001") }));
+        Assert.Contains("[EntraObjectId] = @p0", SqlServerRowDatabase.QueryText(EntityCatalog.Embedded.Get("principal-reference"), new[] { Pair("entraObjectId", id) }));
+        Assert.Contains("JSON_VALUE([Columns], N'$.\"changeRequest\"') = @p0", SqlServerRowDatabase.QueryText(EntityCatalog.Embedded.Get("deployment-record"), new[] { Pair("changeRequest", id) }));
+    }
+
     [Fact]
     public void NoScriptHoldsAnEnOrEmDash()
     {
@@ -539,6 +646,18 @@ public sealed class SqlScriptTests
     private static string Normalize(string text)
     {
         return text.Replace("\r\n", "\n");
+    }
+
+    // The CREATE SECURITY POLICY statement of a script, to its end.
+    private static string Policy(string script)
+    {
+        int start = script.IndexOf("CREATE SECURITY POLICY ", StringComparison.Ordinal);
+        return script.Substring(start, script.IndexOf("WITH (STATE = ON, SCHEMABINDING = ON);", start, StringComparison.Ordinal) - start);
+    }
+
+    private static KeyValuePair<string, string> Pair(string key, string value)
+    {
+        return new KeyValuePair<string, string>(key, value);
     }
 
     private static int Count(string text, string part)

@@ -41,6 +41,9 @@ export const DIRECTOR_RECORDS = {
   claim: { tool: 'list_claims', input: {}, field: 'claimId' },
   gapCheckRun: { tool: 'list_gap_check_runs', input: {}, field: 'gapCheckRunId' },
   configurationDraft: { tool: 'list_configuration_changes', input: { view: 'drafts' }, field: 'configurationDraftId' },
+  // A decision with a request still pending, which the platform admin may ask again in its last 48 hours (the
+  // director's requests last five days, so with --clock-days 4). DEC-0101 of the estate is accepted, so it has none.
+  pendingDecision: { tool: 'list_approvals', input: { view: 'open' }, field: 'decisionId' },
 };
 
 // The three personas of the role-by-role pass (development personas of appsettings.Development.json): a requester,
@@ -49,7 +52,8 @@ export const DEFAULT_PERSONAS = ['demo-lena', 'nadia-web', 'owen-web'];
 export const LOOKUP_PERSONA = 'owen-web';
 
 // Every page, in the order of the routes file. ids holds DEMO_IDS and the director's records (claim, gapCheckRun,
-// configurationDraft); a record that could not be read is null, and its page is reported as not checked.
+// configurationDraft, pendingDecision); a record that could not be read is null, and its page is reported as not
+// checked.
 export function appPages(ids) {
   const record = (entity, id) => (id ? `records/${entity}/${id}` : null);
   return [
@@ -121,7 +125,9 @@ export function appPages(ids) {
     { name: 'measures-record-decision', path: 'measures', sheet: '^Record a decision', sheetOnly: true },
     { name: 'configuration-import', path: 'configuration', sheet: '^Import data domains', sheetOnly: true },
     { name: 'work-ask-again', path: '', sheet: '^Ask again', sheetOnly: true },
-    { name: 'decision-ask-again', path: record('decision', ids.decision), sheet: '^Ask again', sheetOnly: true },
+    { name: 'decision-ask-again', path: record('decision', ids.pendingDecision), sheet: '^Ask again', sheetOnly: true },
+    // Send again and Close show only for a failed approval card: run "demo local fail-card" (and with --settled) before
+    // the sweep, or the writing e2e run is what checks these sheets.
     { name: 'admin-outbox', path: 'admin', sheet: '^(Send again|Close):', sheetOnly: true },
     // The record pages, one record each.
     { name: 'app', path: record('business-application', ids.application) },

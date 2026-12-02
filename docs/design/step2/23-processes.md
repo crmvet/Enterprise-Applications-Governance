@@ -626,7 +626,7 @@ The last row follows the sweep proposal to reword the AI lead's duty to "decides
 2. **Check the admin's role.** The inventory accepts delegated calls only; a service principal gets HTTP 403 ([inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api)). Global administrator, Power Platform administrator, Dynamics 365 administrator and Global reader see everything; AI administrator and AI reader see "Agents, agentic apps, agent flows, environments, and environment groups only" [S6]. The run records Admin Role Used. Whether the two AI roles can call the inventory API is UNVERIFIED.
 3. **Read live.** The product's MCP server queries Microsoft's inventory with the admin's delegated token. The inventory lists agents, apps (including Copilot managed runtime and App Builder apps), flows (including agent flows and Workflows agent flows) and Power Pages sites (preview) [S6].
 4. **Compare.** Document 25's gap check comparison operation (OP-13) matches each item's Microsoft ID to O03 Technical Component External Id (and environments to O15) and runs the claim lifecycle: claim key, vanished, and dismissed stays dismissed (28, issue 12). Results:
-   - **matched:** Last Seen On is updated; if Microsoft's listed owner differs from the register's owners, Owner Differs is set. Microsoft's owner is not stored;
+   - **matched:** Last Seen On is updated; if Microsoft's listed owner differs from the register's owners, Owner Differs is set. Microsoft's owner is not stored (as built: B23-16);
    - **unregistered:** a new O23 Claim, finding kind unregistered, with Suggested Claimant as a hint only;
    - **vanished:** a registered component of a non-retired application that the run did not see becomes an O23 Claim, finding kind vanished (sweep proposal). Components of kinds the run cannot see (C16 Is Gap Check Covered = no) are never marked vanished.
 5. **Record the run.** O22 Gap Check Run: who, role used, estates, client app, counts. Existing open claims for the same External Id are updated, not duplicated.
@@ -1583,3 +1583,33 @@ reason.
   step said it stays open until a successor is named, but the successor must accept first (P08 step 4).
 - **This note's third part of fix round 5 is corrected.** `run_due_state_refresh` says only how many moved;
   `record_owner_leave` for a leave today and `run_owner_check` also say how many stay.
+
+### B23-16 P06 step 4: the gap check compares the owner Microsoft lists (built 2026-12-02, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-28 (OP-13), and
+the tools' side document 24, B24-28. This note says how step 4's "matched" line is built: "if Microsoft's listed owner
+differs from the register's owners, Owner Differs is set. Microsoft's owner is not stored".
+
+- **What counts as the listed owner.** The owner the inventory lists for an item (its `ownerId`), never its creator.
+  A model-driven app lists none, because Microsoft gives it no owner. An empty value, or one that is not an object ID,
+  is none. The suggested claimant of an unregistered item still falls back to the creator. Reason: a maker is not an
+  owner.
+- **What counts as the register's owners.** The current owner assignments of the component's application, deputies
+  included. A group assignment matches only the group's own ID: a listed owner who is a member of that group still
+  differs, because expanding a group needs a directory read of a real tenant. An application with no current owners
+  differs from any listed owner.
+- **When it compares.** Only for a matched component, registered and not retired, whose item lists an owner, on a run
+  that writes. An item that lists no owner changes nothing: Owner Differs and Owner Checked On stay as they were. A run
+  that only compares (`compareOnly`) and a list a person sends (`compare_inventory_list`) compare no owners.
+- **What it keeps.** Owner Differs and Owner Checked On (the run's moment), written with Last Seen On in one update.
+  Nothing of the listed owner is stored, and no answer returns it. Application 360's owner panel reads the two values:
+  "The owner Microsoft lists for a component differs from this register's owners." and "Owners compared with
+  Microsoft's list on <date>."
+- **Where it is shown in the demo.** The demo inventory lists an owner for two flows: Send inspection reminders, of
+  Inspection Scheduler, lists Jonah Pereira, who holds no owner role there and whom no step makes one, so it differs;
+  Desk Booking calendar connector, of Desk Booking, lists Rosa Tamaki, Desk Booking's business owner, so it agrees.
+  Every other component lists none and keeps its seeded values. Presenter step S-22.15 runs the gap check and then
+  shows both applications' owner panels, with the date of the run.
+- **Not done yet.** Whether a real tenant's inventory fills the listed owner, and whether a real flow carries one
+  (Microsoft documents that flows list their creator), is part of the live reads that need a tenant. The comparison is
+  built and tested over the demo's fictional inventory and recorded fictional responses.

@@ -90,13 +90,15 @@ public static class McpEndpoint
     // One message through the core's own JSON-RPC handling. The engine and the storage ports are synchronous, so the call
     // runs inline once the body has been read.
     // The same handling as the core's pass-through adapter (PassThroughMcpAdapter): a body that does not parse is the
-    // JSON-RPC parse error, a batch is refused, and one message goes to the core with the X-Toolsets header. The host
-    // runs the core itself so it can log a server failure with the correlation ID.
+    // JSON-RPC parse error with the core's words, a batch is refused, and one message goes to the core with the
+    // X-Toolsets header. The host runs the core itself so it can log a server failure with the correlation ID. The
+    // reader refuses a string that is not valid Unicode text (a lone surrogate, escaped or not, in a value or a property
+    // name), so such a key never reaches the engine from here (document 24, B24-28).
     internal static McpHttpResponse Handle(McpServerCore core, string body, HttpContext context)
     {
         if (!CanonicalJson.TryParse(body, out JsonTreeNode? message, out _))
         {
-            return RpcError(StatusCodes.Status400BadRequest, JsonRpcCodes.ParseError, "The body is not JSON.");
+            return ParseError();
         }
 
         if (message.Kind != JsonTreeKind.Object)
@@ -111,6 +113,12 @@ public static class McpEndpoint
     internal static Task Write(HttpContext context, McpHttpResponse response)
     {
         return HttpJson.WriteText(context, response.Status, response.Body, response.Headers);
+    }
+
+    // The JSON-RPC parse error (-32700, status 400) with the core's words, on both transports.
+    internal static McpHttpResponse ParseError()
+    {
+        return RpcError(StatusCodes.Status400BadRequest, JsonRpcCodes.ParseError, PassThroughMcpAdapter.ParseErrorMessage);
     }
 
     internal static McpHttpResponse RpcError(int status, int code, string message)

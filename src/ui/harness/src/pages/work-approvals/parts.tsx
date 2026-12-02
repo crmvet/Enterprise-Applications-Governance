@@ -138,7 +138,7 @@ export function ApprovalRow({ item, now, view, why }: { item: ApprovalItem; now:
   return (
     <Row
       lead={<span className="grid size-8 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden><Gavel className="size-4" /></span>}
-      primary={<TextLink href={decisionHref}>{item.decision.statement || 'Decision without a statement'}</TextLink>}
+      primary={<TextLink small href={decisionHref}>{item.decision.statement || 'Decision without a statement'}</TextLink>}
       secondary={(
         <>
           {item.decision.decisionType.label} decision about{' '}

@@ -68,7 +68,10 @@ public sealed class SqlServerMeasureTests
     // The cost of the row-level security predicates per engine call, for a product_app member (the measure_app user
     // through EXECUTE AS), whose predicates do their work; the owner's would short-circuit. Phases in the order on, off,
     // on: each starts with a cleared plan cache and one warm-up round that does not count, then PRODUCT_MEASURE_ROUNDS
-    // rounds of the parity scenario's engine calls. Seeding runs as the owner, outside the measured part.
+    // rounds of the parity scenario's engine calls. Every round's estate is seeded before the first phase, as the owner,
+    // and each round runs its calls on its own estate, so the estate is the same size in each phase and the tables differ
+    // between phases only by the rows the calls write. Each round still seeds its version as the owner, outside the
+    // measured part.
     [Fact]
     public void TheRowLevelSecurityCostPerCall()
     {
@@ -83,6 +86,16 @@ public sealed class SqlServerMeasureTests
         using RowStoreUnderTest owner = target.NewOwnerStore();
         using RowStoreUnderTest app = target.NewAppStore();
         var phases = new List<Phase> { new("on", true), new("off", false), new("on-again", true) };
+        int allRounds = phases.Count * (rounds + 1);
+        var estates = new Dictionary<int, string>();
+        using (TestCaller.Enter())
+        {
+            for (int r = 1; r <= allRounds; r++)
+            {
+                estates[r] = World.SeedEstate(owner, r);
+            }
+        }
+
         int round = 0;
         try
         {
@@ -90,10 +103,12 @@ public sealed class SqlServerMeasureTests
             {
                 target.SetPolicy(phase.PolicyOn);
                 target.ClearProcedureCache();
-                RunRound(target, app, owner, ++round, expected, null);
+                round++;
+                RunRound(target, app, owner, round, estates[round], expected, null);
                 for (int i = 0; i < rounds; i++)
                 {
-                    RunRound(target, app, owner, ++round, expected, phase);
+                    round++;
+                    RunRound(target, app, owner, round, estates[round], expected, phase);
                 }
             }
         }
@@ -107,6 +122,7 @@ public sealed class SqlServerMeasureTests
         Phase onAgain = phases[2];
         Dictionary<string, object?> report = target.Header("row-level security cost per call");
         report["roundsPerPhase"] = rounds;
+        report["estatesSeededBeforeTheFirstPhase"] = allRounds;
         report["engineCallsPerRound"] = expected.Count;
         report["connectionPooling"] = false;
         report["phases"] = phases.Select(p => p.Report()).ToArray();
@@ -130,10 +146,13 @@ public sealed class SqlServerMeasureTests
     }
 
     // What a planned failover returns to the store. Two stores on the database: raw (no retries) and default (the
-    // product's retries). Every 500 ms each alternates a read and a small commit. When probing starts the case writes
-    // the signal file; the failover itself is started from outside (the case never calls Azure management). It stops
-    // 120 seconds after the first success that follows a failure, or after PRODUCT_MEASURE_FAILOVER_MINUTES, and fails
-    // with "no failover observed" when no operation failed.
+    // product's retries), each with a connection pool of its own, so the default store's pool clear leaves the raw store
+    // a no-retry baseline. Every 500 ms each alternates a read and a small commit. The report counts, for each store,
+    // the reads and commits that failed through, with their error numbers and classes, and whether a commit's outcome
+    // was unknown. It asserts only that a failover was observed: one run is indicative. When probing starts the case
+    // writes the signal file; the failover itself is started from outside (the case never calls Azure management). It
+    // stops 120 seconds after the first success that follows a failure, or after PRODUCT_MEASURE_FAILOVER_MINUTES, and
+    // fails with "no failover observed" when no operation failed.
     [Fact]
     public async Task WhatAPlannedFailoverReturnsToTheStore()
     {
@@ -146,8 +165,8 @@ public sealed class SqlServerMeasureTests
             File.Delete(signal!);
         }
 
-        using RowStoreUnderTest raw = target.NewOwnerStore(retries: 0);
-        using RowStoreUnderTest standard = target.NewOwnerStore();
+        using RowStoreUnderTest raw = target.NewOwnerStore(retries: 0, pool: "Product measure failover raw");
+        using RowStoreUnderTest standard = target.NewOwnerStore(pool: "Product measure failover default");
         string rawRow;
         string standardRow;
         using (TestCaller.Enter())
@@ -190,7 +209,12 @@ public sealed class SqlServerMeasureTests
             ["stores"] = new Dictionary<string, object?>
             {
                 ["raw"] = new Dictionary<string, object?> { ["retries"] = 0 },
-                ["default"] = new Dictionary<string, object?> { ["retries"] = SqlTransientRetry.DefaultRetries, ["firstDelaySeconds"] = SqlTransientRetry.DefaultFirstDelay.TotalSeconds },
+                ["default"] = new Dictionary<string, object?>
+                {
+                    ["retries"] = SqlTransientRetry.DefaultRetries,
+                    ["firstDelaySeconds"] = SqlTransientRetry.DefaultFirstDelay.TotalSeconds,
+                    ["brokenConnection"] = "retried after the open on a read and before the commit; the pool cleared once per call",
+                },
             },
             ["stoppedAfterSeconds"] = Math.Round(log.Elapsed.TotalSeconds, 1),
         };
@@ -199,7 +223,7 @@ public sealed class SqlServerMeasureTests
         Assert.True(log.Observed, "no failover observed in " + MeasureTarget.FailoverMinutes + " minutes");
     }
 
-    private static void RunRound(MeasureTarget target, RowStoreUnderTest app, RowStoreUnderTest owner, int round, IReadOnlyList<string> expected, Phase? phase)
+    private static void RunRound(MeasureTarget target, RowStoreUnderTest app, RowStoreUnderTest owner, int round, string application, IReadOnlyList<string> expected, Phase? phase)
     {
         ServerStats before = default;
         var times = new List<double>();
@@ -209,6 +233,7 @@ public sealed class SqlServerMeasureTests
             Round = round,
             SeedStore = owner,
             SeedDirectory = false,
+            Application = application,
             AfterSeeding = () => before = target.Stats(),
             StepTimer = (_, elapsed) => times.Add(elapsed.TotalMilliseconds),
             CallerContexts = true,
@@ -416,6 +441,8 @@ public sealed class SqlServerMeasureTests
                     ["sqlExceptionFound"] = sql != null,
                     ["errors"] = errors,
                     ["isTransient"] = SqlTransientRetry.IsTransient(sql ?? exception),
+                    ["isBrokenConnection"] = SqlTransientRetry.IsBrokenConnection(sql ?? exception),
+                    ["commitOutcomeUnknown"] = IsUnknownOutcome(exception),
                 });
             }
         }
@@ -436,11 +463,53 @@ public sealed class SqlServerMeasureTests
                     ["operations"] = new SortedDictionary<string, int>(_operations, StringComparer.Ordinal),
                     ["failures"] = _failures.ToArray(),
                     ["failedThroughTheDefaultRetries"] = _failures.Where(f => (string?)f["store"] == "default").ToArray(),
+                    ["byOperation"] = ByOperation(),
                     ["longestDefaultOperationMilliseconds"] = Math.Round(_longestDefaultMs),
                     ["errorNumbersSeen"] = _numbers.ToArray(),
                     ["errorNumbersNotInTheTransientList"] = _numbers.Where(n => !SqlTransientRetry.IsTransientNumber(n)).ToArray(),
                 };
             }
+        }
+
+        // A commit the store answered as an unknown outcome (StoreCommitOutcomeUnknownException).
+        private static bool IsUnknownOutcome(Exception exception)
+        {
+            return exception is StoreCommitOutcomeUnknownException;
+        }
+
+        // For each store, the reads and commits that failed through: how many, their errors as number and class, and
+        // for commits how many had an unknown outcome. Called under the lock.
+        private Dictionary<string, object?> ByOperation()
+        {
+            var stores = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+            foreach (string store in new[] { "raw", "default" })
+            {
+                var operations = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+                foreach (string operation in new[] { "read", "commit" })
+                {
+                    Dictionary<string, object?>[] failed = _failures.Where(f => (string?)f["store"] == store && (string?)f["operation"] == operation).ToArray();
+                    var part = new Dictionary<string, object?>
+                    {
+                        ["failedThrough"] = failed.Length,
+                        ["errors"] = failed
+                            .SelectMany(f => (List<Dictionary<string, object?>>)f["errors"]!)
+                            .Select(e => ((int)e["number"]!).ToString(CultureInfo.InvariantCulture) + " class " + ((byte)e["class"]!).ToString(CultureInfo.InvariantCulture))
+                            .GroupBy(text => text, StringComparer.Ordinal)
+                            .OrderBy(g => g.Key, StringComparer.Ordinal)
+                            .ToDictionary(g => g.Key, g => (object?)g.Count(), StringComparer.Ordinal),
+                    };
+                    if (operation == "commit")
+                    {
+                        part["outcomeUnknown"] = failed.Count(f => (bool)f["commitOutcomeUnknown"]!);
+                    }
+
+                    operations[operation] = part;
+                }
+
+                stores[store] = operations;
+            }
+
+            return new Dictionary<string, object?>(stores, StringComparer.Ordinal);
         }
 
         private void Count(string store, TimeSpan took)

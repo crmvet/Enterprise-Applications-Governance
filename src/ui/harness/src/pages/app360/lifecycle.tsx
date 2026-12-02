@@ -24,7 +24,8 @@ import { ownsOrAdmin, useApp360, type App360Context } from './context';
 import { gateDecisionPassed, gateStanding, gateViews, lifecycleSteps, retirementStep, withArticle, type GateRequirementView, type GateStanding, type GateView, type StageStep } from './logic';
 import { tabHref } from './nav';
 import { KeepMounted } from './parts';
-import { ArchitectureReviewSheet, checkedLabel, DocumentCheckedSheet, DocumentCurrentSheet, ProposeDecisionSheet } from './sheets';
+import { checkedLabel } from '../../app/a11yLabels';
+import { ArchitectureReviewSheet, DocumentCheckedSheet, DocumentCurrentSheet, ProposeDecisionSheet } from './sheets';
 
 // The review type an architecture review request opens (Balanced: architecture).
 const ARCHITECTURE_REVIEW = 'architecture';

@@ -23,6 +23,7 @@ import {
 import { Input } from '../components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '../components/ui/sheet';
 import { cn } from '../lib/utils';
+import { menuTriggerLabel } from './a11yLabels';
 import { groupEntries, menuEntries, menuKeyOf, splitMenu, type MenuEntry, type MenuKey, type ScreenWidth } from './menu';
 import { navigate } from './navigation';
 import { appHref, type AppRoute } from './routes';
@@ -201,7 +202,7 @@ function MoreMenu({ entries, currentKey, href }: { entries: MenuEntry[]; current
         <button
           type="button"
           className={tabClass(currentEntry !== null)}
-          aria-label={currentEntry ? `More pages. Current page: ${currentEntry.label}` : 'More pages'}
+          aria-label={menuTriggerLabel(currentEntry ? currentEntry.label : null)}
         >
           <TabText text={currentEntry ? currentEntry.label : 'More'} />
           <ChevronDown className="size-4 shrink-0" aria-hidden />
@@ -242,7 +243,7 @@ function MenuSheet({ entries, currentKey, href, base }: { entries: MenuEntry[]; 
         <button
           type="button"
           className={tabClass(currentEntry !== null)}
-          aria-label={currentEntry ? `Menu. Current page: ${currentEntry.label}` : 'Menu'}
+          aria-label={menuTriggerLabel(currentEntry ? currentEntry.label : null)}
         >
           <Menu className="size-4 shrink-0" aria-hidden />
           <TabText text="More" />

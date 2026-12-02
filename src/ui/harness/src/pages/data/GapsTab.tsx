@@ -306,10 +306,10 @@ function FindingRow({ finding: f, ctx, text, detail, rows }: {
       tertiary={(
         <span className="flex flex-wrap gap-x-4 gap-y-2">
           {f.domain && <DomainLink domain={f.domain} className="text-xs" />}
-          {app && f.applicationName && <TextLink href={app} className="text-xs">{f.applicationName}</TextLink>}
-          {location && locationHref(location) && <TextLink href={locationHref(location)!} className="text-xs">{location.label}</TextLink>}
+          {app && f.applicationName && <TextLink small href={app} className="text-xs">{f.applicationName}</TextLink>}
+          {location && locationHref(location) && <TextLink small href={locationHref(location)!} className="text-xs">{location.label}</TextLink>}
           {f.principal && <span>{f.principal.displayLabel}</span>}
-          {record && <TextLink href={record} className="text-xs">Open the record</TextLink>}
+          {record && <TextLink small href={record} className="text-xs">Open the record</TextLink>}
         </span>
       )}
       badges={(
@@ -346,7 +346,7 @@ function Suggestion({ finding: f }: { finding: DataFinding }) {
               applicationId={f.businessApplicationId!}
               applicationName={f.applicationName ?? ''}
               domainKey={d.key}
-              trigger={<Button size="sm" variant="outline" aria-label={`Declare a use of ${d.path} by ${f.applicationName ?? 'the application'}`}>{`Declare ${d.path}`}</Button>}
+              trigger={<Button size="sm" variant="outline" aria-label={`Declare ${d.path}: a use of it by ${f.applicationName ?? 'the application'}`}>{`Declare ${d.path}`}</Button>}
             />
           ) : <ToneBadge key={d.key} tone="subtle" icon={null}>{d.path}</ToneBadge>)}
           {domains.size > 6 && <Muted>{`and ${domains.size - 6} more`}</Muted>}

@@ -198,6 +198,8 @@ public sealed class AdminScreenToolTests
         JsonTreeNode data = McpHarness.Data(h.Ok(McpHarness.TokenReader, "get_measures", "{}"));
         Assert.Equal(6, Js.Items(data, "windows").Count);
         Assert.Equal("2026-11-22", McpHarness.Text(Js.Items(data, "windows").Last(), "to"));
+        Assert.Equal("utc", McpHarness.Text(data, "dayBasis"));
+        Assert.Equal(McpHarness.Text(Js.Items(data, "windows")[5], "to"), McpHarness.Text(data, "asOf"));
         var measures = Js.Items(data, "measures");
         Assert.Equal(new[] { "lead-time", "share-registered", "owner-coverage", "decisions-on-time", "standard-change-share", "deployments-on-record", "documents-current", "ai-work-accepted", "slide-back-signals" },
             measures.Select(m => McpHarness.Text(m, "key")).ToArray());

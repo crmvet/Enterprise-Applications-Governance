@@ -334,11 +334,24 @@ public sealed class McpServerCore
         }
 
         List<ToolContract> visible = Visible(session, selection).ToList();
-        ToolResult result = _backend.Invoke(session, new ToolInvocation(tool, arguments, correlationId, visible.Select(t => t.Name), visible.Select(t => t.ToolsetKey).Distinct(StringComparer.Ordinal))
+        ToolResult result;
+        try
         {
-            RecordUrlBase = string.IsNullOrWhiteSpace(_options.RecordUrlBase) ? null : _options.RecordUrlBase,
-            CallerLocalDay = string.IsNullOrWhiteSpace(_options.CallerLocalDay) ? null : _options.CallerLocalDay,
-        });
+            result = _backend.Invoke(session, new ToolInvocation(tool, arguments, correlationId, visible.Select(t => t.Name), visible.Select(t => t.ToolsetKey).Distinct(StringComparer.Ordinal))
+            {
+                RecordUrlBase = string.IsNullOrWhiteSpace(_options.RecordUrlBase) ? null : _options.RecordUrlBase,
+                CallerLocalDay = string.IsNullOrWhiteSpace(_options.CallerLocalDay) ? null : _options.CallerLocalDay,
+            });
+        }
+        catch (Exception failure) when (UnknownCommitOutcome.IsIn(failure))
+        {
+            // The store could not tell whether the write was saved (UnknownCommitOutcome). An answer in the envelope,
+            // never a JSON-RPC internal error, so the client is told to read the record first or to send the change
+            // again only with the same key. The host's callback still gets the exception for its log.
+            ReportFailure(failure, correlationId);
+            return ToolFailure(id, new McpError(McpErrorCodes.UpstreamUnavailable, UnknownCommitOutcome.Message(correlationId)), name, session, caller, correlationId, clock, callParameters: parameters);
+        }
+
         if (!result.Ok)
         {
             return ToolFailure(id, result.Error!, name, session, caller, correlationId, clock, result.ConfigurationSetVersion, result.Summary, parameters, result);

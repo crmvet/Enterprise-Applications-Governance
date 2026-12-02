@@ -236,7 +236,22 @@ public sealed class PowerPlatformInventoryReader : IInventoryReader
             Cut(DirectoryJson.Text(row, "displayName") ?? id, 200),
             target == null ? null : Cut(target, 200),
             kind,
-            claimant);
+            claimant,
+            listedOwnerObjectId: ListedOwnerOf(kind, owner));
+    }
+
+    // The owner Microsoft lists, for the gap check's owner comparison: properties.ownerId only, never createdBy, since
+    // a maker is not an owner (the suggested claimant above keeps its fallback to the creator). A model-driven app has
+    // no owner in the inventory (Microsoft Learn), so it lists none even when a row carries a value. An empty or non-GUID
+    // value lists none. Whether a real tenant fills ownerId on a flow is not verified yet.
+    internal static string? ListedOwnerOf(string? kind, string? ownerId)
+    {
+        if (string.Equals(kind, "model-driven-app", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return DirectoryJson.IsGuid(ownerId) ? ownerId : null;
     }
 
     private static string Cut(string text, int length)

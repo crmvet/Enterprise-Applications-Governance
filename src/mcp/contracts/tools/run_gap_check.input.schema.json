@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "run_gap_check input",
-  "description": "What is running that is not in the register? Runs live as the signed-in admin: the server exchanges the admin's token for a Power Platform API token and queries the inventory. Only unregistered items become claims. Registered components the check no longer sees become vanished claims. Long runs come back in pages: pass gapCheckRunId and skipToken to continue. compareOnly returns the comparison and writes no claims; validateOnly writes nothing at all.",
+  "description": "What is running that is not in the register? Runs live as the signed-in admin: the server exchanges the admin's token for a Power Platform API token and queries the inventory. Only unregistered items become claims. Registered components the check no longer sees become vanished claims. For a registered component it sees whose item lists an owner, it compares that owner with the application's owners and keeps only whether they differ and when it compared (get_application_owners returns both); that listed owner is never stored. Long runs come back in pages: pass gapCheckRunId and skipToken to continue. compareOnly returns the comparison and writes no claims; validateOnly writes nothing at all.",
   "x-tool": "run_gap_check",
   "type": "object",
   "properties": {
@@ -41,7 +41,7 @@
     "compareOnly": {
       "type": "boolean",
       "default": false,
-      "description": "True returns the result and writes no claims."
+      "description": "True returns the result and writes no claims, no Last Seen On and no owner comparison."
     },
     "skipToken": {
       "$ref": "../common.schema.json#/$defs/skipToken"

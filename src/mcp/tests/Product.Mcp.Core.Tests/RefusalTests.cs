@@ -153,6 +153,30 @@ public sealed class RefusalTests
         Assert.Equal(before, h.Store.Rows("intake-request").Count);
     }
 
+    // A check (validateOnly) refuses the keys the call refuses (document 24, B24-28): a reserved clientRequestId, in any
+    // case, is validation on a check too, with error.field clientRequestId and never the value. Before, a check skipped
+    // the key and said the call would pass. A key the call takes passes the check, and the check writes nothing.
+    [Fact]
+    public void AReservedClientRequestIdIsRefusedOnACheckToo()
+    {
+        McpHarness h = McpHarness.Create();
+        string before = h.Store.Dump();
+        foreach (string reserved in new[] { "caller|x", "Due-State|x", "approval-moved|x" })
+        {
+            foreach (string validateOnly in new[] { ",\"validateOnly\":true", string.Empty })
+            {
+                JsonTreeNode refused = h.Fails(McpHarness.TokenOwner, "save_intake_draft", "{\"title\":\"Squat\",\"need\":\"A need\",\"clientRequestId\":\"" + reserved + "\"" + validateOnly + "}", McpErrorCodes.Validation);
+                Assert.Equal("clientRequestId", McpHarness.Text(refused, "error.field"));
+                Assert.DoesNotContain(reserved, Js.Write(refused), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        JsonTreeNode check = h.Ok(McpHarness.TokenOwner, "save_intake_draft", "{\"title\":\"Fine\",\"need\":\"A need\",\"clientRequestId\":\"run-ok-1\",\"validateOnly\":true}");
+        Assert.Equal(false, Js.Flag(McpHarness.Data(check), "created"));
+        Assert.Contains(Js.Items(check, "warnings"), w => Js.Text(w, "code") == "request.validate-only");
+        Assert.Equal(before, h.Store.Dump());
+    }
+
     // A deployment key in a form the engine keeps for its own keys is refused the same way on both record step tools
     // (document 25, B25-27): validation, and error.field names the input field, idempotencyKey, never the value sent.
     // Nothing is written, not even the artifact version.

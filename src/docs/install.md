@@ -223,10 +223,14 @@ a domain the tenant has verified:
 - `azd deploy` publishes a new build. A bare `azd deploy` does not run the prepackage hook that builds the web app (a
   command hook runs with the azd command of its name: `azd package`, and the commands that package, such as `azd up`).
   Before a bare `azd deploy`, run `./infra/hooks/build-web-app.sh` (on Windows,
-  `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1`) from `src/adapters/azure`.
+  `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1`) from `src/adapters/azure`. After the code is deployed,
+  `azd deploy` and `azd up` run the migrations once more (the post-deploy hook).
 - `azd provision` reapplies the infrastructure and runs the migrations again; they are idempotent. Each build needs a
-  database schema version (version 10 today) and refuses an Azure SQL schema older than that, so run the migrations
-  before a new build that needs a newer schema. Migration 0010 adds the `SeedBundle` table.
+  database schema version (version 11 today) and refuses an Azure SQL schema older than that, so run the migrations
+  before a new build that needs a newer schema. Migration 0010 adds the `SeedBundle` table. Migration 0011 adds the
+  promoted columns the store reads by, in one transaction, and every run of the migrations from then on fills them from
+  the rows, the run that applies 0011 included, so the post-deploy run fills the rows an older build wrote while the new
+  code was being deployed (by hand: `azd hooks run postprovision` after the deploy).
 - **A configuration upgrade** after a new build: `upgrade-configuration --dry-run` on the local server compares the
   seed the version in force came from with this build's presets, and writes nothing
   ([admin.md](admin.md#configuration-and-presets), "Upgrade the configuration").

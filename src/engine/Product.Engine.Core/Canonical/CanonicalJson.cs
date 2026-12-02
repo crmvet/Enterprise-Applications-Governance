@@ -125,6 +125,19 @@ public static class CanonicalJson
         return text + "Z";
     }
 
+    // True when the text holds a lone surrogate (half of a UTF-16 pair), which is not valid Unicode text and has no UTF-8
+    // form, so ToUtf8, the hashes and the JSON tree all refuse it. A caller checks a key with it before anything hashes
+    // the key, so the key is answered as invalid input instead of throwing (document 25, B25-28).
+    public static bool HasLoneSurrogate(string text)
+    {
+        if (text == null)
+        {
+            throw new ArgumentNullException(nameof(text));
+        }
+
+        return FindLoneSurrogate(text) >= 0;
+    }
+
     // The index of the first lone surrogate in the text, or -1 when the text is well-formed UTF-16.
     internal static int FindLoneSurrogate(string text)
     {

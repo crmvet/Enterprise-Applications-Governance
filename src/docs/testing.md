@@ -38,7 +38,7 @@ line fails it.
 | `samples` | The pipeline record step samples and the change tool's step samples (`samples/itsm-steps`) against a local stub that validates every request. The change tool's bash sample runs where bash and curl are; its PowerShell sample runs where `pwsh` or Windows PowerShell is, and is reported as skipped elsewhere |
 | `kit` | The demo kit's own tests (`node --test demo/kit/test/kit.test.mjs`), offline, against a fake server on 127.0.0.1 |
 | `mcp-clients` | The second MCP client check ([its README](../tests/mcp-clients/README.md)): its packages by the `ui` check's rules (`check-packages.mjs --package tests/mcp-clients`), then the official MCP TypeScript SDK client against a local server the check starts itself on 127.0.0.1, over a fresh SQLite store seeded with the fictional demo estate. With the SDK's default protocol version and with 2025-06-18: the handshake, the tool list an AI client sees (no `answer_approval`, no `record_change_authorization`), `whoami`, a read, a draft stamped as an AI client's, a made-up approve tool refused, and a resource read, with every structured content validated against its output schema. Runs after `azure`, which builds the server |
-| `e2e` | The end-to-end suite without a browser: its packages by the `ui` check's rules (`check-packages.mjs --package tests/e2e`), its specs against the presenter scripts (`tests/e2e/tools/check-suite.mjs`: one test per step, same IDs, titles and order; no spec throws an error that says a state an earlier step makes is missing ("did not run on this store", "(the director submits it)"), where it calls `demo.missing()` instead; the draft-age words and the store-age reading checked offline), the counts the scripts' proofs name (`tests/e2e/tools/check-scripts.mjs`: each one checked by its step's test), and every side sheet of the web app (`tests/e2e/tools/check-actions.mjs`: each sheet, keyed by its file and component, is performed by a step's test and listed in the catalog's table of side sheets; each write tool in `WRITE_TOOLS` has a sheet) |
+| `e2e` | The end-to-end suite without a browser: its packages by the `ui` check's rules (`check-packages.mjs --package tests/e2e`), its specs against the presenter scripts (`tests/e2e/tools/check-suite.mjs`: one test per step, same IDs, titles and order; no spec throws an error that says a state an earlier step makes is missing ("did not run on this store", "(the director submits it)"), where it calls `demo.missing()` instead; the draft-age words, the store-age reading and the expected-age stop, and the step end accessibility check's wiring and counting, checked offline on fake results), the counts the scripts' proofs name (`tests/e2e/tools/check-scripts.mjs`: each one checked by its step's test), and every side sheet of the web app (`tests/e2e/tools/check-actions.mjs`: each sheet, keyed by its file and component, is performed by a step's test and listed in the catalog's table of side sheets; each write tool in `WRITE_TOOLS` has a sheet) |
 | `docs` | `node tools/docs-gen.mjs --check`: the generated parts of these pages match the contracts, and every link in `docs/` resolves inside `src/` |
 | `generated` | Two runs of the model generators give the same bytes, and `model/generated/` matches a fresh run |
 
@@ -74,6 +74,7 @@ a build can miss a file that changed.
 | What | How |
 |---|---|
 | The Azure SQL store tests | Set `PRODUCT_TEST_SQLSERVER` to a connection string of a new, empty test database; without it they skip. They apply every migration from empty, run one case at a time, and carry the trait `Store=SqlServer`, so `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServer` (from `src/adapters/azure`) runs them alone. Use a new database for each run: ledger rows can never be deleted |
+| The SQL Server collation witness | `PRODUCT_TEST_SQLSERVER` and `PRODUCT_COLLATION_WITNESS_OUT=<folder>`, then `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServerWitness` (from `src/adapters/azure`): reads three SQL Server collations into one CSV each, every code point that equals a piece of a reserved key form or nothing. It reads no table. Copied into `engine/tests/Product.Engine.Runtime.Tests/CollationWitness/`, the CSVs are checked by the engine's tests ([the folder's README](../engine/tests/Product.Engine.Runtime.Tests/CollationWitness/README.md)). The same check against .NET's own collation runs in the `test` check on every run |
 | The read speed timings | `PRODUCT_TIME_READS=1` runs `ReadSpeedTests` in the host tests, which times the heaviest reads on the demo estate and on a generated estate |
 | The Azure SQL scripts in `adapters/azure/sql` | Generated from the logical model. `PRODUCT_WRITE_SQL=1` on the store tests writes them instead of failing on a difference |
 | The walkthrough transcript | `WALKTHROUGH_WRITE=1 dotnet test --project mcp/tests/Product.Mcp.Core.Tests -c Release --no-build` writes `demo/walkthrough/transcript.json`; then `node demo/walkthrough/render-page.mjs`. Needed when a tool list changes size ([the walkthrough README](../demo/walkthrough/README.md)) |
@@ -130,7 +131,23 @@ node run.mjs --base http://127.0.0.1:5080/app/ --reset "node ../../demo/kit/demo
   exits 1, and `summary.json` lists the stop (`stoppedInSetup`).
 - **An older store:** the suite reads the store's age from the estate's anchor, as `demo check` does. On a store that
   reads days old, S-01's overdue and stale counts are checked as a lower bound: a count below the script's fails, and
-  the exact count is listed as not checkable (`notCheckable` in `summary.json`), never failed.
+  the exact count is listed as not checkable (`notCheckable` in `summary.json`), never failed. Every run also reads two
+  ages, the estate's (from its anchor) and the director's own (from its draft's stamp), and records them as
+  `estateDays` and `directorDays` in `run.json` and `summary.json`; `run.mjs` prints them. `--made-days-ago <n>` (0 to
+  3; `E2E_MADE_DAYS_AGO`) says which age the run expects, and a store of another age stops the run before its first
+  step. Without it the ages are only recorded.
+- **A store made days ago:** `node demo/kit/demo.mjs local up --made-days-ago <n> --folder <its own> --port <its own>`
+  (1 to 3, a local run only) makes a store whose seeded estate, director rows and server stamps all read n days old:
+  the server runs on a development clock n days back while the director runs, then restarts on the real clock
+  ([the demo kit README](../demo/kit/README.md)). Play it read only with `--made-days-ago <n>`; its own folder and port
+  keep a fresh store beside it.
+- **Accessibility at each step end:** after each step's screenshot the suite checks the whole page for two WCAG 2.2
+  rules, label in name (2.5.3) and target size (2.5.8), with the web app's own rule module
+  (`ui/harness/scripts/a11y-rules.mjs`). A hit is a soft check on that step, naming up to 10 targets per rule.
+  `summary.json` counts them per step and project, and `run.mjs` prints "Accessibility (label in name, target size): N
+  issues at M step ends" per width. Before the first step the setup runs the rules on a small page with one hit of each
+  kind and stops the run unless both come back, so a broken check cannot pass. It is on by default; `E2E_A11Y=0` turns
+  it off for one run.
 - **Claude Code's steps** call the MCP endpoint with the development identity (`priya`, and `config-admin` for S-10.6)
   on a local server. On a Demo install they are skipped and named in the summary.
 - **Pace:** the server counts a person's REST calls, the page's and the suite's alike, against its request limit
@@ -157,7 +174,8 @@ last: together they perform every side sheet the web app offers.
 
 `scripts/a11y.mjs` in `src/ui/harness` checks pages with headless Chrome at 1280 px and 390 px, with no packages:
 
-- **The harness** (the default): the four harness pages on their fixtures, and again with every tool failing.
+- **The harness** (the default): the four harness pages on their fixtures, and again with every tool failing, and a
+  small link that holds a record number, which must stay at least 24 px tall and keep its space.
 - **The web app** (`--app http://127.0.0.1:<port>/app/`, a loopback URL only): every page and view of the routes, each
   record page on a demo record, signed in as each development persona of `--personas` (by default a requester, an
   application owner and the platform admin). On each page it also opens the first action sheet the persona sees and
@@ -167,7 +185,10 @@ last: together they perform every side sheet the web app offers.
   and "Ask again". A unit test fails when a page kind of the routes is missing from the list.
 - `--clock-days <n>` moves the page's own clock n days ahead (the server's stays), so a sheet that shows only near an
   expiry can be checked on a fresh demo: "Ask again" offers itself in a request's last 48 hours, so
-  `--clock-days 4 --pages work-ask-again` shows it to the requester. Nothing is written.
+  `--clock-days 4 --pages work-ask-again,decision-ask-again` shows it to the requester on My work and to the platform
+  admin on the decision page of a request the director left pending. Nothing is written. "Send again" and "Close" on
+  Admin show only for a failed approval card: run `demo local fail-card` (and with `--settled`) before the check, or
+  the writing end-to-end run is what checks those sheets.
 - `--api-per-minute <n>` (default 240) paces the check. The server answers 429 for the rest of a minute once one caller
   passes 300 REST API requests a minute (`Product:Limits:ApiPerMinute`), and each persona is one caller. Before each
   page the check waits until the persona's requests of the last minute, plus the most one page has made, fit under n.
@@ -176,8 +197,13 @@ last: together they perform every side sheet the web app offers.
 - **What it checks:** the page language and title, one main landmark, one level 1 heading and no skipped level, a name
   for every image, control, link and tab, no duplicate IDs, ARIA references that resolve, no positive tabindex, text
   contrast (4.5 to 1, or 3 to 1 for large text), no sideways scrolling at 390 px, and a walk with the Tab key with no
-  keyboard trap. It does not judge how easy the focus outline is to see, the reading order or what a screen reader
-  says; a person checks those.
+  keyboard trap. Two WCAG 2.2 rules come from `scripts/a11y-rules.mjs`, the module the end-to-end suite runs at each
+  step end too: label in name (2.5.3: an element that shows words and has a name of its own starts its name with those
+  words, as one unbroken run) and target size (2.5.8: a control under 24 by 24 px needs room around it, unless it sits
+  in a sentence; an overlap within one layer fails). The module's unit tests (`src/app/a11yRules.test.ts`) run in the
+  `web` check; the browser checks do not, because CI runs no browser. It does not judge how easy the focus outline is
+  to see, the reading order or what a screen reader says; a person checks those. Passing these checks is not a claim
+  of conformance.
 - `--axe <file>` also runs axe-core from a file the person running it provides. axe-core is MPL-2.0, so it is never a
   dependency here.
 

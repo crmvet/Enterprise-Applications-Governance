@@ -175,7 +175,9 @@ test('the words for a match and for the approvals', () => {
   assert.equal(matchPercent(0.724), '72% match');
   assert.equal(matchPercent(1.4), '100% match');
   assert.equal(approvalsText({ required: 0, approved: 0, rejected: 0, pending: 0 }), null);
-  assert.equal(approvalsText({ required: 1, approved: 0, rejected: 0, pending: 1 }), '0 of 1 approval in, 1 pending');
+  assert.equal(approvalsText({ required: 1, approved: 0, rejected: 0, pending: 1 }), '0 of 1 approval in, 1 request open');
+  // My requests (S-20.1): 2 approvals and 3 consultations open, so the 5 says it holds consultations.
+  assert.equal(approvalsText({ required: 2, approved: 0, rejected: 0, pending: 5 }), '0 of 2 approvals in, 5 requests open, consultations included');
   assert.equal(approvalsText({ required: 2, approved: 1, rejected: 1, pending: 0 }), '1 of 2 approvals in, 1 rejected');
 });
 

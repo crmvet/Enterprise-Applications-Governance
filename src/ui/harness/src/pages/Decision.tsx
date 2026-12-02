@@ -762,11 +762,12 @@ function SubjectPanel({ detail }: { detail: DecisionDetail }) {
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden><FileText className="size-4" /></span>
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-xs font-semibold tracking-[0.04em] text-navy-3 uppercase">{humanizeKey(s.subjectKind)}</span>
-          <span className="text-sm font-semibold text-navy [overflow-wrap:anywhere]">{href ? <TextLink href={href}>{s.label}</TextLink> : s.label}</span>
+          {/* The subject and its application are two links on lines of their own: each a 24 px target (small). */}
+          <span className="text-sm font-semibold text-navy [overflow-wrap:anywhere]">{href ? <TextLink small href={href}>{s.label}</TextLink> : s.label}</span>
           {s.businessApplicationId && s.subjectKind !== 'business-application' && (
             <span className="text-sm text-navy-2">
               Application:{' '}
-              <TextLink href={hrefTo({ page: 'app', id: s.businessApplicationId })}>{s.applicationName ?? 'Open the application'}</TextLink>
+              <TextLink small href={hrefTo({ page: 'app', id: s.businessApplicationId })}>{s.applicationName ?? 'Open the application'}</TextLink>
             </span>
           )}
         </div>

@@ -169,7 +169,7 @@
         "lastSeenUpdated": {
           "type": "integer",
           "minimum": 0,
-          "description": "Registered components whose Last Seen On was updated."
+          "description": "Registered components whose Last Seen On was updated. When the item lists an owner, the same write sets the component's Owner Differs and Owner Checked On."
         },
         "evidenceLevelKey": {
           "$ref": "../common.schema.json#/$defs/key",

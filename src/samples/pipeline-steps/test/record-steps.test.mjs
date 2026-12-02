@@ -22,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { startStub, contractValidators, STUB } from '../stub/server.mjs';
+import { startStub, contractValidators, STUB, BODY_WORDS } from '../stub/server.mjs';
 import { KNOWN_VARIABLES, tokenAllowlist, checkTokenTarget, postWithRetries } from '../record-step/record-step.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -591,4 +591,29 @@ test('the stub refuses bodies that break the contract (exactly one target, no un
   const mismatchedHeader = await postJson('/api/deployments', body, { 'Idempotency-Key': 'another-key' });
   assert.equal(mismatchedHeader.status, 400);
   assert.equal(stub.state.records.size, 0);
+});
+
+test('the stub refuses a body it does not read with the record route words (not JSON, not one object, a lone surrogate)', async () => {
+  const body = readJson(SAMPLE_FILES['power-platform-pipelines'].body);
+  const raw = text => fetch(`${stub.url}/api/deployments`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${STUB.accessToken}`, 'Content-Type': 'application/json' },
+    body: text,
+  }).then(async res => ({ status: res.status, json: await res.json() }));
+  // JSON.stringify escapes a lone surrogate, so the stub reads the escaped form, as the product does.
+  const lone = String.fromCharCode(0xd800);
+  for (const answer of [
+    await raw('{not json'),
+    await raw('[]'),
+    await postJson('/api/deployments', { ...body, idempotencyKey: `run-7${lone}` }),
+    await postJson('/api/deployments', { ...body, [`note${lone}`]: 'x' }),
+  ]) {
+    assert.equal(answer.status, 400);
+    assert.equal(answer.json.error.code, 'validation');
+    assert.equal(answer.json.error.message, BODY_WORDS);
+    assert.equal(answer.json.error.field, 'body');
+  }
+  // A whole pair is valid text and passes the reader.
+  const pair = await postJson('/api/deployments', { ...body, idempotencyKey: `run-7${String.fromCharCode(0xd83d, 0xde00)}` });
+  assert.equal(pair.status, 201);
 });

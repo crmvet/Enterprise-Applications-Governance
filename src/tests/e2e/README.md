@@ -127,12 +127,41 @@ the seeded deployment of Invoice Matching 1.12.1 to Finance Prod, which finished
   as ahead of today: the wrapped counts only check that a number shows and are recorded as not checkable, and the
   suite claims nothing for the other steps.
 - **The demo director's own rows** (S-20.1's draft, the director's approvals and drafts) are stamped when the director
-  runs, with the real clock, so `--demo-day` ages only the seeded estate. S-20.1 counts its draft's age from the
-  draft's own stamp, as the page does. How the director's rows read once they are days old is not shown by a run yet.
+  runs. With `--demo-day` that is the real clock, so only the seeded estate ages. S-20.1 counts its draft's age from
+  the draft's own stamp, as the page does.
 
 On a store made with `demo local up --demo-day` three days back, whose seeded estate read 3 days old and whose
 director's rows were new, S-01, S-05, S-06, S-10 and S-20 passed read only at both widths, with S-01's five wrapped
 counts per width listed as not checkable, and `demo check` showed the Estate day warning.
+
+### A store made days ago
+
+`demo local up --made-days-ago 3` (1 to 3) makes a store whose seeded estate, director's rows and server stamps all
+read 3 days old: the kit moves the estate, runs the server's development clock and the director 3 days back, checks
+both ages itself, saves the copy `demo local reset` puts back, and restarts the server on the real clock. Make it in a
+folder and on a port of its own, so a fresh store can stay up beside it:
+
+```
+node src/demo/kit/demo.mjs local up --made-days-ago 3 --port 5085 --folder <its own folder>
+node run.mjs --base http://127.0.0.1:5085/app/ --read-only --made-days-ago 3
+```
+
+Before the first step the global setup reads two ages in the reader's days: the estate's, from its anchor, and the
+director's rows', from Lena Okoro's own draft "Depot first-aid kit checks" (`performedBy.stampedOn`, the stamp
+S-20.1's "Last saved" line counts from). The rule is the kit's own (`directorDraftAgeOf` in `seed/estate-dates.mjs`).
+Both go to `run.json` and `summary.json` as `estateDays` and `directorDays` on every run, and `run.mjs` prints "Store
+age: the estate reads 3 days old, the director's draft 3 days old (expected 3 days)". `--made-days-ago <n>`
+(`E2E_MADE_DAYS_AGO`, 0 to 3) names the age the run expects: the setup stops each project, before its first step,
+unless both ages read it. A fresh store expects 0. S-20.1 passes at any age, so without this check "Last saved 3 days
+ago" would rest on a number nobody asserts.
+
+On the first read-only run over a store made 3 days ago, every step but one passed at both widths. The one, S-07.7,
+failed on the web app's text, not on the store's age: the record number's 24 px link box puts a space before ", a
+draft". With that fixed and `--made-days-ago 3` given, the run passed 215 of 215 at each width, with both ages 3 in
+`summary.json`. No check had to be loosened or listed for the store's age beyond S-01's five wrapped counts per
+width: the director's five-day approval requests still wait, so S-04.2 still reads "Expires in N days" (about 2
+left), S-20.1 reads its draft's age from the draft's stamp ("Last saved 3 days ago"), and every other step passed as
+written.
 
 ### The install's own bindings
 
@@ -170,6 +199,31 @@ check it. Claude Code's calls are
 skipped there: the MCP endpoint takes no development identity on a Demo install. When the run ends, the tab acts as the
 operator again.
 
+## Accessibility at each step end
+
+The suite checks two WCAG 2.2 rules at the end of every step, after its screenshot, over the whole
+document: label in name (SC 2.5.3: a control that shows words holds them as one unbroken run in its accessible name)
+and target size (SC 2.5.8: a pointer target is 24 by 24 CSS px, or spaced as the criterion allows, or inline in a
+sentence). The rules are the web app's own module, `ui/harness/scripts/a11y-rules.mjs`, which the web app's
+`scripts/a11y.mjs` sweep runs too, so the sweep and the suite judge a page alike (`lib/a11y.ts`).
+
+- **A hit is a failed check on its step,** one per rule ("WCAG 2.5.3 label in name", "WCAG 2.5.8 target size"), naming
+  up to 10 targets with what was found, such as `button "Store": shows "Save" but is named "Store"`. The step goes
+  on, as with any check.
+- **`summary.json` counts them:** each step's `accessibility` (the hits per rule, the names and targets measured, and
+  up to 10 targets per rule; null when the step end was not checked), and `accessibility` at the top with the step ends
+  checked, the issues, and the step ends with an issue, in all and per project. `run.mjs` prints one line per project,
+  such as "desktop-1280: Accessibility (label in name, target size): 0 issues at 215 step ends".
+- **The collector checks itself first.** With the check on, the global setup opens a headless Chrome on a test page
+  that holds one button that shows "Save" and is named "Store" and one 16 by 16 px link beside it, runs the collector
+  there, and stops the run unless both hits come back. A collector that finds nothing cannot pass the suite.
+- **It is on by default** (`A11Y_STEP_END_DEFAULT` in `lib/a11y-summary.mjs`), since the web app's own sweep is
+  clean. `E2E_A11Y=0` turns it off for one run, and `run.mjs` then says "not checked, the step end check is off".
+  `run.json` records which (`accessibility`).
+
+This is a check of two rules, not a conformance claim. The browserless part (`npm run check`) holds the wiring and
+the counting; the check itself needs Chrome and a server, so CI does not run it.
+
 ## What a run leaves
 
 Each run writes one folder, `runs/<run>/` (git ignores `runs/`):
@@ -177,12 +231,12 @@ Each run writes one folder, `runs/<run>/` (git ignores `runs/`):
 | Path | What it holds |
 |---|---|
 | `screenshots/` | One full-page screenshot per step and width, `<scenario>-<step>-<width>.png`, taken at the end of the step, also when it failed, from the top of the page |
-| `summary.json` | Every step played: project, outcome, seconds, the checks that failed, the writes it skipped, the write tools the page performed (`performed`: sent for real and answered ok), the side sheets it performed (`sites`, as `tool@sheet`), the writes the server refused (`refusedWrites`), the engine's answer of each side sheet (`answers`), its notes, the checks it could not make on this store (`notCheckable`, with the reason) and its screenshot; totals per project, the failed steps, the total not checkable, the build check (`webApp`, as in `run.json`; when the run played nothing, the check of the invocation the setup stopped, so a run folder used again never shows an earlier run's check), and each invocation the global setup stopped before its first step, with its problems (`stoppedInSetup`) |
+| `summary.json` | Every step played: project, outcome, seconds, the checks that failed, the writes it skipped, the write tools the page performed (`performed`: sent for real and answered ok), the side sheets it performed (`sites`, as `tool@sheet`), the writes the server refused (`refusedWrites`), the engine's answer of each side sheet (`answers`), its notes, the checks it could not make on this store (`notCheckable`, with the reason), its screenshot and what the step end accessibility check found (`accessibility`); totals per project, the failed steps, the total not checkable, the accessibility totals (`accessibility`), how old the store read (`estateDays`, `directorDays` and `expectedDaysAgo`, as in `run.json`), the build check (`webApp`, as in `run.json`; when the run played nothing, the check of the invocation the setup stopped, so a run folder used again never shows an earlier run's check), and each invocation the global setup stopped before its first step, with its problems (`stoppedInSetup`) |
 | `report/index.html` | Playwright's HTML report (`npx playwright show-report runs/<run>/report`) |
 | `test-results/` | For a failed step: its trace (`npx playwright show-trace <file>`) and the error context |
 | `videos/` | `demo play --record` only: one video per scenario, `<scenario>-<width>.avi` (Motion JPEG) |
 | `setup-stopped.json` | Only when the global setup stopped the last invocation before its first step: its projects, its problems and the build check it made |
-| `run.json` | The run's settings: the web app, the mode, read only or not, the projects, and the build check (`webApp`: the entry the server names, this tree's entry, whether they match, whether the dist is stale, and whether `E2E_WEB_BUILD=any` was set) |
+| `run.json` | The run's settings: the web app, the mode, read only or not, the projects, whether the step end accessibility check is on (`accessibility`), how old the store read before the first step (`estateDays` from the estate's anchor, `directorDays` from the director's own draft, `expectedDaysAgo` from `--made-days-ago`, with `estateDay`, `directorStampedOn` and `storeAgeNotes` saying why an age is missing), and the build check (`webApp`: the entry the server names, this tree's entry, whether they match, whether the dist is stale, and whether `E2E_WEB_BUILD=any` was set) |
 
 The run's name is its start time, or `--run <name>` (`E2E_RUN_ID`).
 
@@ -209,7 +263,14 @@ that writes needs a fresh store, as any writing run does.
   to 3 days, as the intake list writes them: no run shows the words for 2 or 3 days, since the draft S-20.1 reads is
   saved on the day the store is made. `storeAgeOf` (`lib/store-age.mjs`) reads the store's age from the estate's
   anchor for a store made today, three days back (across a month end and a year end), for a later day, and with no
-  anchor or only its correction.
+  anchor or only its correction. The step end accessibility check is wired: `finish()` runs it after the screenshot,
+  `lib/a11y.ts` sends the web app's rule module to the page, the global setup runs the self check when the check is
+  on, and the reporter and `run.mjs` read its notes. Its counting (`lib/a11y-summary.mjs`) is checked on fake results:
+  the notes a step leaves, the row and the totals per project, the lines `run.mjs` prints, the switch, and how the
+  setup judges the self check. The store's ages (`readStoreAges`, `ageProblems`, `expectedAgeOf`) are checked on fake
+  stores: one made today, one made 3 days ago, one whose estate moved but whose director ran today, one whose anchor
+  cannot be read and one without the director's draft; a run that expects another age stops, and one that names none
+  does not. The global setup, the reporter and `run.mjs` are checked to call them.
 - `tools/check-actions.mjs`: every side sheet of the web app (each `<ActionSheet>` in `src/ui/harness/src`, keyed
   `<path>#<component>`, such as `pages/app360/sheets#DocumentCurrentSheet`) is declared by a step's test
   (`demo.writes('<tool>@<key>')`) and has a row in the catalog's table "Every side sheet of the web app", and each
@@ -383,3 +444,32 @@ Recorded in wave 6 (2026-11-30):
     the day the store reads as on, and before the oldest approval stamped with a version in the packs that hold the
     seeded approvals. Why: the estate's history moves with the store, so these properties hold on an older store and
     after S-10.4 has put version 2 in force, where the numbers on the page do not.
+
+Recorded in wave 7 (2026-12-02):
+
+29. **Two WCAG 2.2 rules run at the end of every step, from the web app's own rule module, and the collector checks
+    itself before the first step.** Why: the web app's sweep opens each page once, and the steps reach states no sweep
+    does (an open sheet, an answer, a persona's own rows); one module means the two never judge a page apart. A
+    collector that broke would return nothing and pass every step, so the setup proves it finds a known hit of each
+    rule first. The check was built off and turned on once the sweep's hits were fixed, so no other run failed on
+    them.
+30. **S-13.4 sends a day of its own choosing, and none at all, to prove where the measure windows end.** `apiCall`
+    and `apiData` take `{ localDay }`: left out, the call sends the run's calendar day as before; a day sends that day;
+    null sends no `X-Product-Local-Day`. The step reads the page line and the six window labels, then asks
+    `get_measures` with the day before the UTC day (the reader's day of a US evening, worked out from the UTC date,
+    never from `day(-1)`) and with no day, and asks it once more when the UTC day changed during the call. On a local
+    run it also asks over MCP, where the day is never read. Why: the page line holds at any hour in any zone, so only
+    a chosen day proves the evening case on any machine at any time, and a day that turns during the call must not
+    fail the step.
+31. **The global setup reads the store's two ages on every run, and stops a run that expects another age.** The
+    estate's age comes from its anchor and the director's rows' age from Lena Okoro's own draft, by the kit's own rule,
+    and both go to `run.json` and `summary.json`. `--made-days-ago <n>` names the age a run expects, 0 for a fresh
+    store. Why: S-20.1 passes at any age, so "Last saved 3 days ago" would otherwise rest on a number nobody asserts,
+    and a run named for a store made 3 days ago must not pass on a fresh one. Without the option the ages are only
+    recorded, so a store made with `--demo-day`, or a Demo install's store, still plays.
+32. **S-22.15 checks the owner comparison through the API and on Application 360.** After the run, Inspection
+    Scheduler's `microsoftOwnerDiffers` is true and Desk Booking's false, each `ownerCheckedOn` at or after the step's
+    start moment (to the whole second below it), and each owners panel dates the comparison by the local day of that
+    moment, with the difference line on Inspection Scheduler's only. Why: `ownerCheckedOn` is a UTC moment, so a check
+    by day fails in a US evening, and the server's clock may trail the suite's by milliseconds; the page line is what
+    the presenter shows.

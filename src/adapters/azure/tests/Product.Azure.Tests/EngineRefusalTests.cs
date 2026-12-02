@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Product.Azure.Host;
 using Product.Engine.Core;
 using Product.Engine.Core.Contract;
+using Product.Engine.Core.Operations;
 using Product.Engine.Runtime;
 using Product.Engine.Runtime.Callers;
 using Product.Engine.Runtime.Ports;
@@ -198,6 +199,43 @@ public sealed class EngineRefusalTests
         Assert.Equal(400, invalid.Status);
         Assert.Equal("validation", invalid.Json!["error"]!["code"]!.GetValue<string>());
         Assert.Single(host.Get<IRecordStore>().Query(RowQuery.For("deployment-record")));
+    }
+
+    // An in-process caller of the host's engine can pass a key with a lone surrogate (half of a UTF-16 pair), which no
+    // HTTP body reaches. The engine refuses it as invalid input on the key's field before anything hashes it, reads with
+    // it or writes, on the SQLite store as on the in-memory one (document 25, B25-28), and the host maps the refusal to
+    // validation, 400, with the field set and words that never repeat the key. Nothing is written, no audit entry either.
+    [Fact]
+    public async Task ALoneSurrogateKeyRefusalMapsToValidation()
+    {
+        await using ProductTestHost host = ProductTestHost.Start();
+        EngineRuntime runtime = host.Get<EngineRuntime>();
+        string key = "run-9" + (char)0xD83D;
+        string dump = Dump(host);
+        CallerIdentity ai = CallerIdentity.AiClient(Personas.PriyaId, new[] { Personas.RequesterGroup, Personas.MakerGroup }, "Claude Code", clientAppVerified: true);
+        CallerIdentity pipeline = CallerIdentity.Workload(Personas.PipelineId, clientApp: "release pipeline");
+        var report = new DeploymentReport(key, Personas.InspectionScheduler, "InspectionScheduler_managed", "9.0.0", new DateTime(2026, 11, 23, 8, 52, 0, DateTimeKind.Utc));
+
+        foreach ((string path, string field, RuntimeOutcome refused) in new[]
+        {
+            ("write", EngineRuntime.IdempotencyKeyField, runtime.Write(ai, WriteCommand.Create("intake-request", "{\"requester\":\"" + Personas.PriyaId + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}", key))),
+            ("check", EngineRuntime.ClientRequestIdField, runtime.Compose(ai, new ComposeRequest("save_intake_draft") { IdempotencyKey = key, DryRun = true }, call => null)),
+            ("deployment report", EngineRuntime.IdempotencyKeyField, runtime.RecordDeployment(pipeline, report)),
+            ("own-record read", EngineRuntime.IdempotencyKeyField, runtime.OwnDeploymentRecordId(pipeline, key)),
+        })
+        {
+            Assert.True(refused.Outcome == OperationOutcomes.InvalidInput, path + ": " + refused);
+            Reason reason = Assert.Single(refused.Reasons, r => r.Code == "input.malformed");
+            Assert.Equal(field, reason.Ref);
+            McpError mapped = ProductErrorMap.Map(refused, ContractSet.Embedded, aiCaller: path == "write" || path == "check");
+            Assert.Equal(McpErrorCodes.Validation, mapped.Code);
+            Assert.Equal(400, ContractSet.Embedded.Errors[mapped.Code].HttpStatus);
+            Assert.Equal(field, mapped.Field);
+            Assert.Equal("The " + field + " holds a lone surrogate (half of a UTF-16 pair), which is not valid Unicode text. Use another key.", mapped.Message);
+            Assert.DoesNotContain("run-9", mapped.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(dump, Dump(host));
     }
 
     // Priya, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.

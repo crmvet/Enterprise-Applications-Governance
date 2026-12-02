@@ -154,6 +154,40 @@ public sealed class WebAppApiTests
         Assert.All(approvals, r => Assert.Equal("pending", r.Text("outcomeMeaning")));
     }
 
+    // A tool's arguments with a lone surrogate (half of a UTF-16 pair), escaped, in a key, another value or a property
+    // name, are refused on the REST API as validation (400) with the field body, before the engine runs (document 25,
+    // B25-28). The words name valid Unicode text and never repeat the key. Nothing is written to the SQLite store. A
+    // whole pair is valid text, and the same draft is saved.
+    [Fact]
+    public async Task AToolBodyWithALoneSurrogateIs400()
+    {
+        await using ProductTestHost host = ProductTestHost.Start();
+        string dump = ((RowStore)host.Get<IProductStore>()).Dump();
+        string draft = Intake.TrimEnd('}');
+
+        foreach (string body in new[]
+        {
+            draft + ",\"clientRequestId\":\"web-7\\ud800\"}",
+            draft + ",\"clientRequestId\":\"\\udc00web-7\"}",
+            Intake.Replace("Field inspections app", "Field inspections \\ude00 app", StringComparison.Ordinal),
+            Intake.Replace("\"title\"", "\"title\\ud83d\"", StringComparison.Ordinal),
+        })
+        {
+            HttpCall refused = await host.Post("/api/save_intake_draft", Personas.PriyaWeb, body);
+            Assert.True(refused.Status == 400, refused.ToString());
+            Assert.Equal("validation", refused.Json!["error"]!["code"]!.GetValue<string>());
+            Assert.Equal("body", refused.Json["error"]!["field"]!.GetValue<string>());
+            Assert.Equal("The body is the tool's arguments as one JSON object, sent as application/json, with every string valid Unicode text.", refused.Json["error"]!["message"]!.GetValue<string>());
+            Assert.DoesNotContain("web-7", refused.Body, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(dump, ((RowStore)host.Get<IProductStore>()).Dump());
+
+        HttpCall saved = await host.Post("/api/save_intake_draft", Personas.PriyaWeb, draft + ",\"clientRequestId\":\"web-7\\ud83d\\ude00\"}");
+        Assert.True(saved.Status == 200, saved.ToString());
+        Assert.True(saved.Json!["data"]!["created"]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task AnAiClientStillWritesOnlyThroughTheMcpEndpointAndNoToolApproves()
     {

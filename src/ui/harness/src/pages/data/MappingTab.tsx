@@ -14,7 +14,7 @@ import { DataOriginBadge, DataUseStateBadge } from '../../components/dataChips';
 import { Row, RowList } from '../../components/rows';
 import { Button } from '../../components/ui/button';
 import type { DataMappingItem, DataUseItem } from '../../data/contracts';
-import { DATA_ACCESS_SHORT, DATA_ACCESS_TEXT, DATA_ORIGIN_TEXT, DATA_USE_STATE_TEXT, DATA_USE_STATE_TONE, needsAttention } from '../../data/dataTaxonomy';
+import { DATA_ACCESS_SHORT, DATA_ACCESS_TEXT, DATA_ORIGIN_SHORT, DATA_ORIGIN_TEXT, DATA_USE_STATE_TEXT, DATA_USE_STATE_TONE, needsAttention } from '../../data/dataTaxonomy';
 import { plural } from '../../data/format';
 import { useLabels } from '../../data/labels';
 import { cn } from '../../lib/utils';
@@ -167,7 +167,7 @@ export function MappingTab({ ctx }: { ctx: DataContext }) {
                       <Row
                         key={m.dataMappingId}
                         wideEnd
-                        primary={<TextLink href={domainHref(m.domain.key)}>{m.domain.path}</TextLink>}
+                        primary={<TextLink small href={domainHref(m.domain.key)}>{m.domain.path}</TextLink>}
                         secondary={<>{DATA_ORIGIN_TEXT[m.origin]} at <LocationName location={m.location} />{m.location.stage ? ` (${m.location.stage.label})` : ''}</>}
                         badges={m.copyState ? <DataUseStateBadge state={m.copyState} approvalsNeeded={m.approvalsNeeded} /> : undefined}
                         end={<MappingActionButtons mapping={m} ctx={ctx} />}
@@ -253,7 +253,7 @@ function LocationMatrix({ rows, groups, mappings, selected, onPick }: { rows: Do
                     <span className="flex flex-col items-start gap-0.5">
                       {list.map(m => {
                         const attention = !!m.copyState && needsAttention(m.copyState);
-                        const words = `${r.item.path} at ${c.label}: ${DATA_ORIGIN_TEXT[m.origin].toLowerCase()}${m.copyState ? `, ${DATA_USE_STATE_TEXT[m.copyState].toLowerCase()}` : ''}. Show its details.`;
+                        const words = `${DATA_ORIGIN_SHORT[m.origin]}: ${r.item.path} at ${c.label}, ${DATA_ORIGIN_TEXT[m.origin].toLowerCase()}${m.copyState ? `, ${DATA_USE_STATE_TEXT[m.copyState].toLowerCase()}` : ''}. Show its details.`;
                         return (
                           <button key={m.dataMappingId} type="button" className={cn(cellButton, sameId(selected, m.dataMappingId) && 'ring-2 ring-primary')} aria-label={words} aria-pressed={sameId(selected, m.dataMappingId)} onClick={() => onPick(m.dataMappingId.toLowerCase())}>
                             <DataOriginBadge origin={m.origin} short />
@@ -303,7 +303,7 @@ function AppMatrix({ rows, uses, selected, onPick }: { rows: DomainRow[]; uses: 
                   <td key={c.id} className="border-b border-l border-line px-1.5 py-1.5">
                     <span className="flex flex-col items-start gap-1">
                       {list.map(u => {
-                        const words = `${c.label} ${DATA_ACCESS_TEXT[u.access].toLowerCase()} ${r.item.path}${u.reachesAi ? ', with AI' : ''}: ${DATA_USE_STATE_TEXT[u.state].toLowerCase()}. Show its details.`;
+                        const words = `${DATA_ACCESS_SHORT[u.access]} ${STATE_SHORT[u.state]}: ${c.label} ${DATA_ACCESS_TEXT[u.access].toLowerCase()} ${r.item.path}${u.reachesAi ? ', with AI' : ''}, ${DATA_USE_STATE_TEXT[u.state].toLowerCase()}. Show its details.`;
                         return (
                           <button key={u.dataUseId} type="button" className={cn(cellButton, 'flex-wrap', sameId(selected, u.dataUseId) && 'ring-2 ring-primary')} aria-label={words} aria-pressed={sameId(selected, u.dataUseId)} onClick={() => onPick(u.dataUseId.toLowerCase())}>
                             <span className="font-mono text-xs font-semibold text-navy" aria-hidden>{DATA_ACCESS_SHORT[u.access]}</span>

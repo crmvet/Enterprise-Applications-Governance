@@ -396,12 +396,6 @@ export function ArchitectureReviewSheet(props: { applicationId: string; applicat
 export type DocRow = DocumentationStatus['applications'][number]['documents'][number];
 
 // confirm_document_checked with stillTrue: the person read the document and it still describes the application.
-// The accessible name of a "Confirm it is still true" button: it names the document and the application, so two on one
-// page each say which document they confirm (QA walk, wave 4b). The visible words stay the same.
-export function checkedLabel(typeLabel: string, applicationName: string): string {
-  return `Confirm the ${typeLabel.toLowerCase()} of ${applicationName} is still true`;
-}
-
 export function DocumentCheckedSheet(props: { doc: DocRow; typeLabel: string; trigger: ReactElement }) {
   const [note, setNote] = useState('');
   return (

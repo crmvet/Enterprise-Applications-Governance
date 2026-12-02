@@ -60,6 +60,12 @@ public sealed class McpHttpResponse
 // core answers has no batches.
 public sealed class PassThroughMcpAdapter : IMcpLibraryAdapter
 {
+    // The words of the parse error (-32700, status 400). The engine's JSON reader refuses text that is not JSON and a
+    // string that is not valid Unicode text: a lone surrogate (half of a UTF-16 pair), escaped or not, in a value or a
+    // property name. The words say both, so a client that sent a key with a lone surrogate learns why. The host's core
+    // transport and the SDK transport's gate answer with the same words (document 24, B24-28).
+    public const string ParseErrorMessage = "The body is not JSON text this server reads: send one JSON-RPC message as UTF-8 JSON, with every string valid Unicode text.";
+
     private readonly McpServerCore _core;
 
     public PassThroughMcpAdapter(McpServerCore core)
@@ -78,7 +84,7 @@ public sealed class PassThroughMcpAdapter : IMcpLibraryAdapter
 
         if (!CanonicalJson.TryParse(request.Body, out JsonTreeNode? message, out _))
         {
-            return Error(JsonRpcCodes.ParseError, "The body is not JSON.");
+            return Error(JsonRpcCodes.ParseError, ParseErrorMessage);
         }
 
         if (message.Kind != JsonTreeKind.Object)

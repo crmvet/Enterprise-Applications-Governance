@@ -13,7 +13,7 @@ import type {
   RoleToolLine,
   SlideBackSignalKey,
 } from '../../data/contracts';
-import { humanizeKey, plural } from '../../data/format';
+import { fmtDate, humanizeKey, plural } from '../../data/format';
 import type { Tone } from '../../data/meanings';
 
 // ---------- shared ----------
@@ -402,6 +402,23 @@ export const MEASURE_WINDOWS = 6;
 export function windowDaysOf(value: string | undefined): MeasureWindowDays {
   const n = Number(value);
   return (MEASURE_WINDOW_DAYS as readonly number[]).includes(n) ? (n as MeasureWindowDays) : 30;
+}
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+
+// The page's one line on the windows. The server ends the newest window on the reader's calendar day when it accepted
+// the day the web app sends (dayBasis "caller"), and on the UTC day otherwise. The line says "today" only when the
+// newest window ends on the reader's own today, and names a UTC day as UTC, so it never shows a UTC day as the
+// reader's. An answer from a server that does not say its basis reads as UTC, which is what such a server used.
+// Null when the answer holds no window.
+export function measureWindowsLine(data: Pick<Measures, 'windowDays' | 'windows'> & { dayBasis?: Measures['dayBasis'] }, today: IsoDate): string | null {
+  if (!data.windows.length) return null;
+  const newest = data.windows.reduce((a, b) => (b.index > a.index ? b : a));
+  const count = data.windows.length;
+  const words = `${COUNT_WORDS[count] ?? String(count)} ${count === 1 ? 'window' : 'windows'} of ${data.windowDays} days`;
+  const ending = count === 1 ? 'ending' : 'the newest ending';
+  if (data.dayBasis !== 'caller') return `${words} in UTC days, ${ending} ${fmtDate(newest.to)} (UTC).`;
+  return newest.to === today ? `${words}, ${ending} today, ${fmtDate(newest.to)}.` : `${words}, ${ending} ${fmtDate(newest.to)}.`;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

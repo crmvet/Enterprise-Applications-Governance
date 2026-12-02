@@ -1,9 +1,13 @@
-// Before any step: the run's settings make sense, the server answers, a writing run plays one project per store, and
-// the server serves the web app of this tree, built from its current source.
+// Before any step: the run's settings make sense, the accessibility collector finds the hits of its test page (when
+// the step end check is on), the server answers, a writing run plays one project per store, the server serves the web
+// app of this tree, built from its current source, and the store reads the age the run expects, when it names one.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FullConfig } from '@playwright/test';
 import { env, setupProblems, SRC } from './env';
+import { a11yOn, collectorSelfCheck } from './a11y';
+import { apiAll, appId, day } from './api';
+import { ageProblems, DIRECTOR_DRAFT, ESTATE_ANCHOR, readStoreAges } from './store-age.mjs';
 // The demo kit's own rules for a built web app, so the kit and the suite judge a build alike: the entry script a built
 // index.html names, and a dist older than the harness's source.
 import { webAppIsStale, webEntry } from '../../../demo/kit/lib/local.mjs';
@@ -75,9 +79,33 @@ export async function webAppCheck(): Promise<{ check: WebAppCheck; problems: str
   return { check: { entry, treeEntry, matchesTree, stale, anyBuild: env.anyWebBuild }, problems };
 }
 
+export interface StoreAges {
+  estateDays: number | null;
+  estateDay: string | null;
+  directorDays: number | null;
+  directorStampedOn: string | null;
+  why: string[];
+}
+
+// The store's two ages (lib/store-age.mjs): the estate's, from its anchor as Hugo Brandvold reads it, and the director's
+// rows', from Lena Okoro's own draft, the rule the kit's "local up --made-days-ago" checks itself by. On any store, so
+// run.json and summary.json always say how old the store read (wave 7).
+export function readAges(): Promise<StoreAges> {
+  return readStoreAges(
+    {
+      deployments: async () => apiAll<any>('hugo', 'get_deployments', { businessApplicationId: await appId(ESTATE_ANCHOR.applicationName), latestOnly: false }),
+      drafts: () => apiAll<any>(DIRECTOR_DRAFT.persona, 'list_intake_requests', { view: DIRECTOR_DRAFT.view }),
+    },
+    day(0),
+  ) as Promise<StoreAges>;
+}
+
 export default async function globalSetup(config: FullConfig) {
   const problems = setupProblems();
   const projects = selectedProjects(config);
+  // The step end accessibility check (lib/a11y.ts): first its collector on a page with one hit for each rule, so a
+  // collector that finds nothing cannot pass the suite.
+  if (a11yOn) problems.push(...(await collectorSelfCheck()));
   if (!env.readOnly && projects.length > 1) {
     problems.push(
       `A writing run plays one project per fresh store, and this one selects ${projects.join(' and ')}. `
@@ -106,11 +134,23 @@ export default async function globalSetup(config: FullConfig) {
       problems.push(...built.problems);
     }
   }
+  let ages: StoreAges | null = null;
+  if (!problems.length) {
+    ages = await readAges();
+    // A run that names the age it expects stops unless both ages read it: S-20.1 passes at any age, so only this check
+    // asserts that the store was made that many days ago (run.mjs --made-days-ago; 0 for a fresh store).
+    problems.push(...ageProblems(env.expectedDaysAgo, ages));
+  }
+  const agesRecord = {
+    estateDays: ages?.estateDays ?? null,
+    directorDays: ages?.directorDays ?? null,
+    expectedDaysAgo: env.expectedDaysAgo,
+  };
   if (problems.length) {
     // Recorded for summary.json and run.mjs's closing lines (env.setupStoppedFile); the error below says the same.
     try {
       fs.mkdirSync(env.runDir, { recursive: true });
-      fs.writeFileSync(env.setupStoppedFile, `${JSON.stringify({ run: env.runId, projects, problems, webApp, stoppedOn: new Date().toISOString() }, null, 2)}\n`);
+      fs.writeFileSync(env.setupStoppedFile, `${JSON.stringify({ run: env.runId, projects, problems, webApp, ...agesRecord, stoppedOn: new Date().toISOString() }, null, 2)}\n`);
     } catch {
       // The run folder cannot be written: the error still names every problem.
     }
@@ -130,6 +170,15 @@ export default async function globalSetup(config: FullConfig) {
     startedOn: before?.startedOn ?? new Date().toISOString(),
     projects: [...new Set([...(before?.projects ?? []), ...projects])],
     webApp,
+    // Whether this invocation checks each step end for label in name and target size (E2E_A11Y).
+    accessibility: a11yOn ? 'on' : 'off',
+    // How old the store read before the first step, in the reader's days: the estate (its anchor) and the director's
+    // rows (its own draft), and the age the run expected (null when it named none). storeAgeNotes says why an age is
+    // null.
+    ...agesRecord,
+    estateDay: ages?.estateDay ?? null,
+    directorStampedOn: ages?.directorStampedOn ?? null,
+    storeAgeNotes: ages?.why ?? [],
   };
   fs.writeFileSync(runFile, `${JSON.stringify(run, null, 2)}\n`);
 }

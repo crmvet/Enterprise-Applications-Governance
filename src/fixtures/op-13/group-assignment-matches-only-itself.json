@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "group-assignment-matches-only-itself",
+  "description": "A group owner assignment matches only its own object ID. The first flow lists the group itself and agrees. The second lists a person, who may be a member of the group, and differs: expanding a group needs a directory read.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "power-platform-inventory"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-0000-0000-000000000101",
+        "sourceType": "microsoft.flow/flows",
+        "componentKindKey": "cloud-flow",
+        "estateKey": "power-platform-inventory",
+        "labelAsSeen": "Approval flow",
+        "listedOwnerObjectId": "00000000-0000-0000-0000-00000000a0e1"
+      },
+      {
+        "externalId": "00000000-0000-0000-0000-000000000102",
+        "sourceType": "microsoft.flow/flows",
+        "componentKindKey": "cloud-flow",
+        "estateKey": "power-platform-inventory",
+        "labelAsSeen": "Reminder flow",
+        "listedOwnerObjectId": "00000000-0000-0000-0000-00000000a0d1"
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-0000-0000-000000000101",
+        "componentKindKey": "cloud-flow",
+        "estateKey": "power-platform-inventory",
+        "ownerObjectIds": [
+          "00000000-0000-0000-0000-00000000a0b1",
+          "00000000-0000-0000-0000-00000000a0e1"
+        ]
+      },
+      {
+        "technicalComponentId": "fixture-component-2",
+        "externalId": "00000000-0000-0000-0000-000000000102",
+        "componentKindKey": "cloud-flow",
+        "estateKey": "power-platform-inventory",
+        "ownerObjectIds": [
+          "00000000-0000-0000-0000-00000000a0b1",
+          "00000000-0000-0000-0000-00000000a0e1"
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "componentLastSeen": [
+        "fixture-component-1",
+        "fixture-component-2"
+      ],
+      "componentOwners": [
+        {
+          "technicalComponentId": "fixture-component-1",
+          "ownerDiffers": false
+        },
+        {
+          "technicalComponentId": "fixture-component-2",
+          "ownerDiffers": true
+        }
+      ],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 2,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

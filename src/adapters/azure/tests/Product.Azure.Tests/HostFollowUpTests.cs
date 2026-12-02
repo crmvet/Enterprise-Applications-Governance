@@ -28,6 +28,7 @@ namespace Product.Azure.Tests;
 // Wave 4, the list reads and speed slice: the host follow-ups. A request the client canceled is one information line,
 // never a server failure; the telemetry lines always name a caller (by hash); Strict-Transport-Security on every https
 // answer but a loopback one; /mcp answers 401 to any message before sign-in; the person's local day reaches the tools.
+// Wave 7: the measure windows end on the person's day on the web app's REST entry only.
 public sealed class HostFollowUpTests
 {
     private const string Ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}";
@@ -160,6 +161,69 @@ public sealed class HostFollowUpTests
         HttpCall checkedToday = await host.Post("/api/confirm_document_checked", Personas.NadiaWeb, "{\"documentLinkId\":\"" + link + "\",\"stillTrue\":true}", request => request.Headers.TryAddWithoutValidation("X-Product-Local-Day", day));
         Assert.True(checkedToday.Status == 200, checkedToday + "\n" + host.Logs);
         Assert.Equal(day, checkedToday.Json!["data"]!["lastCheckedOn"]!.GetValue<string>());
+    }
+
+    // Wave 7: the measure windows end on the reader's own day. At 01:30 UTC on 2 Dec it is still the evening of 1 Dec
+    // on the US east coast. The web app's call with the person's day gets windows that end on 1 Dec and dayBasis
+    // caller; without the header, the UTC day and dayBasis utc. The host passes the header on the person entry only:
+    // /mcp (the AI client entry, on either transport) and the REST API from a client that is not the web app answer
+    // the UTC day with the header sent. The host code is unchanged; this test proves the wiring end to end.
+    [Theory]
+    [InlineData("core")]
+    [InlineData("sdk")]
+    public async Task TheMeasureWindowsEndOnThePersonsDayThroughTheApi(string transport)
+    {
+        var settings = new HostSettings();
+        settings.Settings["Product:Mcp:Transport"] = transport;
+        await using ProductTestHost host = ProductTestHost.Start(settings);
+        host.Clock.UtcNow = new DateTime(2026, 12, 2, 1, 30, 0, DateTimeKind.Utc);
+        const string Evening = "2026-12-01";
+        const string UtcDay = "2026-12-02";
+        Action<HttpRequestMessage> withDay = request => request.Headers.TryAddWithoutValidation("X-Product-Local-Day", Evening);
+
+        // The web app with the person's day: the windows end on it.
+        HttpCall web = await host.Post("/api/get_measures", Personas.MateoWeb, "{}", withDay);
+        AssertWindows(web, "caller", Evening, "your calendar day", "REST, web app, with the day");
+
+        // The web app without the header: the UTC day, named as one.
+        HttpCall webNoDay = await host.Post("/api/get_measures", Personas.MateoWeb, "{}");
+        AssertWindows(webNoDay, "utc", UtcDay, "a UTC day", "REST, web app, no day");
+
+        // A client that is not the web app on the REST API sends the header: the host drops it.
+        HttpCall otherClient = await host.Post("/api/get_measures", Personas.Mateo, "{}", withDay);
+        AssertWindows(otherClient, "utc", UtcDay, "a UTC day", "REST, other client, with the day");
+
+        // An AI client on /mcp sends the header: the host drops it on this transport too.
+        string body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_measures\",\"arguments\":{}}}";
+        HttpCall mcp = await host.Post("/mcp", Personas.Mateo, body, request =>
+        {
+            request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
+            withDay(request);
+        });
+        Assert.True(mcp.Status == 200, transport + ": " + mcp);
+        string json = mcp.Body.TrimStart().StartsWith('{')
+            ? mcp.Body
+            : mcp.Body.Split('\n').Select(l => l.TrimEnd('\r')).Single(l => l.StartsWith("data:", StringComparison.Ordinal)).Substring(5);
+        JsonNode envelope = JsonNode.Parse(json)!["result"]!["structuredContent"]!;
+        AssertEnvelope(envelope, "utc", UtcDay, "a UTC day", transport + ": /mcp, AI client, with the day");
+    }
+
+    private static void AssertWindows(HttpCall call, string basis, string end, string words, string what)
+    {
+        Assert.True(call.Status == 200, what + ": " + call);
+        AssertEnvelope(call.Json!, basis, end, words, what);
+    }
+
+    private static void AssertEnvelope(JsonNode envelope, string basis, string end, string words, string what)
+    {
+        Assert.True(envelope["ok"]!.GetValue<bool>(), what + ": " + envelope.ToJsonString());
+        JsonNode data = envelope["data"]!;
+        Assert.True(basis == data["dayBasis"]!.GetValue<string>(), what + ": " + data["dayBasis"]);
+        Assert.Equal(end, data["asOf"]!.GetValue<string>());
+        JsonArray windows = data["windows"]!.AsArray();
+        Assert.Equal(6, windows.Count);
+        Assert.Equal(end, windows[5]!["to"]!.GetValue<string>());
+        Assert.Contains("the newest ending " + end + ", " + words, envelope["summary"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     // ---- The daily refresh past a store conflict (document 25, B25-27) ----

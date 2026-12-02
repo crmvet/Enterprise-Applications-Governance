@@ -333,7 +333,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 14608
+                "schemaCharacters": 14742
               },
               {
                 "name": "get_application_card",
@@ -907,7 +907,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 16289
+                "schemaCharacters": 17017
               },
               {
                 "name": "list_agents",

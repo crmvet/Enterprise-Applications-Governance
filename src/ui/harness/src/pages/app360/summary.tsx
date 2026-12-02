@@ -22,7 +22,8 @@ import { ownsOrAdmin, useApp360 } from './context';
 import { APP360_TABS, deputiesOf, holderOf, isActiveAssignment, leaveDateRead, sameId, TAB_LABELS, type App360Tab } from './logic';
 import { tabHref } from './nav';
 import { KeepMounted } from './parts';
-import { checkedLabel, DocumentCheckedSheet, DocumentCurrentSheet, HandOverSheet } from './sheets';
+import { checkedLabel } from '../../app/a11yLabels';
+import { DocumentCheckedSheet, DocumentCurrentSheet, HandOverSheet } from './sheets';
 import { PlanChangeButton, RecordDeploymentButton, RequestReviewButton, ReviewCompleteAction } from './work';
 
 const TECHNICAL_OWNER = 'technical-owner';
@@ -179,6 +180,7 @@ export function OwnerRowActions({ assignment }: { assignment: OwnerAssignment })
   const as = `${assignment.label.charAt(0).toLowerCase()}${assignment.label.slice(1)}${assignment.isDeputy ? ' deputy' : ''}`;
   const deputy = assignment.isDeputy ? null : deputiesOf(ctx.owners, assignment.ownerRoleKey, ctx.today)[0] ?? null;
   const ending = { assignmentId: assignment.ownerAssignmentId, principal: assignment.principal, isDeputy: assignment.isDeputy };
+  // Each action is a 24 px target (small): at 390 px the row wraps, and the lines would sit closer than 24 px apart.
   return (
     <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1">
       {mayPropose && (
@@ -190,7 +192,7 @@ export function OwnerRowActions({ assignment }: { assignment: OwnerAssignment })
           suggested={deputy?.principal ?? null}
           me={ctx.session.who}
           onProposed={p => ctx.onProposed(p.decisionId, p.subject)}
-          trigger={<LinkButton className="text-xs" aria-label={`Propose a successor to ${name} as ${as}`}>Propose a successor</LinkButton>}
+          trigger={<LinkButton small className="text-xs" aria-label={`Propose a successor to ${name} as ${as}`}>Propose a successor</LinkButton>}
         />
       )}
       {mayPropose && (
@@ -201,14 +203,14 @@ export function OwnerRowActions({ assignment }: { assignment: OwnerAssignment })
           ending={ending}
           me={ctx.session.who}
           onProposed={p => ctx.onProposed(p.decisionId, p.subject)}
-          trigger={<LinkButton className="text-xs" aria-label={`End ${name}'s assignment as ${as}`}>End</LinkButton>}
+          trigger={<LinkButton small className="text-xs" aria-label={`End ${name}'s assignment as ${as}`}>End</LinkButton>}
         />
       )}
       {mayLeave && (
         <RecordLeaveSheet
           person={assignment.principal}
           currentLeavesOn={leavesOn}
-          trigger={<LinkButton className="text-xs" aria-label={`${leavesOn ? 'Change the leave date of' : 'Record a leave for'} ${name}`}>{leavesOn ? 'Change the leave date' : 'Record a leave'}</LinkButton>}
+          trigger={<LinkButton small className="text-xs" aria-label={`${leavesOn ? 'Change the leave date of' : 'Record a leave for'} ${name}`}>{leavesOn ? 'Change the leave date' : 'Record a leave'}</LinkButton>}
         />
       )}
     </span>

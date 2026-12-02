@@ -106,7 +106,7 @@ public static class ApprovalOutcomeEndpoint
         string? text = await HttpJson.ReadBody(context, services.GetRequiredService<IOptions<ProductHostOptions>>().Value.MaxRequestBytes).ConfigureAwait(false);
         if (text == null || !HttpJson.IsJson(context.Request.ContentType) || !CanonicalJson.TryParse(text, out JsonTreeNode? body, out _) || body.Kind != JsonTreeKind.Object)
         {
-            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, "The body is one JSON object, sent as application/json.", "body"), contracts).ConfigureAwait(false);
+            await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, HttpJson.ObjectBodyWords, "body"), contracts).ConfigureAwait(false);
             return;
         }
 

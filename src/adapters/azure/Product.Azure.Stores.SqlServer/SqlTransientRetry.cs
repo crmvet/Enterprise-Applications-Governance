@@ -11,13 +11,24 @@ namespace Product.Azure.Stores.SqlServer;
 // client opens a fresh connection and tries again. The first retry waits at least 5 seconds, each later one twice as
 // long, up to 60 seconds, plus up to a quarter more at random so many clients do not retry at once.
 //
-// What the store retries (SqlServerRowDatabase):
-// - opening a connection and setting its session context, for every operation;
-// - a whole read, on a fresh connection;
-// - a whole commit (IRowDatabase.Apply) when the failure came before the transaction was told to commit: the server
-//   rolled it back, so nothing was written. A failure during the commit itself is never retried, since the transaction
-//   may have committed. The engine's own retry of a StoreConflictException then decides, as for any conflict.
-// A counter increment and an outbox update run one statement each; only their connection open is retried.
+// A failure is one of three kinds (Classify): transient (an error number in TransientErrorNumbers), a broken connection
+// (an error of number 0 and class 20 or more, which a failover returned at the moment it cut the connection), or
+// neither. Each call site of the store names its rule (StoreRetryRule), and ShouldRetry decides:
+// - Read: every read, and the version read of the schema check. A transient failure is retried, at the open or after
+//   it. A broken connection is retried only after the connection opened (setting the session context counts as after
+//   the open): on Linux the client's managed network layer reports many failures to connect as number 0, class 20, so
+//   retrying one at the open would spend every retry on a server that refuses or is misconfigured. A read changes
+//   nothing, so trying it again on a fresh connection is safe.
+// - Commit: a whole commit (IRowDatabase.Apply) takes the read rule while the failure came before the transaction was
+//   told to commit: the server rolls back a transaction whose connection drops before its commit, so nothing was
+//   written. A failure during the commit itself is never retried, since the transaction may have committed; the store
+//   answers it as StoreCommitOutcomeUnknownException.
+// - OpenOnly: a counter increment, a record number, an outbox update and a seed bundle insert run one statement that
+//   commits on its own; only their connection open (and its session context) is retried, on a transient failure
+//   only. A failure after the statement was sent, a broken connection included, goes to the caller at once, since the
+//   statement may have been applied (a second increment would count twice).
+// Before it retries a broken connection, the store clears its connection pool once, since after a failover every
+// pooled connection is dead. The engine's own retry of a StoreConflictException then decides, as for any conflict.
 public sealed class SqlTransientRetry
 {
     // Microsoft's guidance: no retry sooner than 5 seconds after a transient failure, and no wait longer than 60.
@@ -70,6 +81,57 @@ public sealed class SqlTransientRetry
         return TransientErrorNumbers.Contains(number);
     }
 
+    // The class from which SQL Server reports a fatal error that ends the connection.
+    public const byte BrokenConnectionClass = 20;
+
+    // True when one of the errors has number 0 and class 20 or more: the error the client reports when the connection
+    // breaks under it (measured at a planned failover on 2026-12-01). An error with a number of its own is not one,
+    // whatever its class.
+    public static bool IsBrokenConnection(IEnumerable<(int Number, byte Class)> errors)
+    {
+        if (errors == null)
+        {
+            throw new ArgumentNullException(nameof(errors));
+        }
+
+        return errors.Any(e => e.Number == 0 && e.Class >= BrokenConnectionClass);
+    }
+
+    // True for a SqlException whose errors IsBrokenConnection reads as a broken connection.
+    public static bool IsBrokenConnection(Exception exception)
+    {
+        return exception is SqlException sql && IsBrokenConnection(sql.Errors.Cast<SqlError>().Select(e => (e.Number, e.Class)));
+    }
+
+    // The kind of a failure: transient by this policy's test (IsTransient unless the constructor was given another),
+    // else a broken connection, else neither.
+    public SqlFailureKind Classify(Exception exception)
+    {
+        if (exception == null)
+        {
+            throw new ArgumentNullException(nameof(exception));
+        }
+
+        return _isTransient(exception) ? SqlFailureKind.Transient : IsBrokenConnection(exception) ? SqlFailureKind.BrokenConnection : SqlFailureKind.Other;
+    }
+
+    // Whether a call site with this rule tries again after a failure of this kind. opened: the connection's Open()
+    // had returned when it failed. committing: the transaction had been told to commit.
+    public static bool ShouldRetry(StoreRetryRule rule, SqlFailureKind kind, bool opened, bool committing)
+    {
+        if (committing || kind == SqlFailureKind.Other)
+        {
+            return false;
+        }
+
+        if (kind == SqlFailureKind.Transient)
+        {
+            return true;
+        }
+
+        return opened && rule != StoreRetryRule.OpenOnly;
+    }
+
     // The wait before retry number (1 for the first): FirstDelay times 2^(retry - 1), at most 60 seconds, plus up to a
     // quarter more at random (still at most 60 seconds).
     public TimeSpan DelayBefore(int retry)
@@ -119,4 +181,54 @@ public sealed class SqlTransientRetry
             return true;
         }, retryable);
     }
+
+    // Runs the attempt, and runs it again after a wait while retryable allows the failure, up to Retries more times;
+    // retryable alone decides, so the caller classifies (the store's call sites, through ShouldRetry). beforeRetry runs
+    // before each wait. Any other exception, and the last allowed one, goes to the caller unchanged.
+    public T RunWhen<T>(Func<T> attempt, Func<Exception, bool> retryable, Action<Exception>? beforeRetry = null)
+    {
+        if (attempt == null)
+        {
+            throw new ArgumentNullException(nameof(attempt));
+        }
+
+        if (retryable == null)
+        {
+            throw new ArgumentNullException(nameof(retryable));
+        }
+
+        for (int retry = 1; ; retry++)
+        {
+            try
+            {
+                return attempt();
+            }
+            catch (Exception e) when (retry <= Retries && retryable(e))
+            {
+                beforeRetry?.Invoke(e);
+                _sleep(DelayBefore(retry));
+            }
+        }
+    }
+}
+
+// What a failure is to the store's retry rules (SqlTransientRetry.Classify).
+public enum SqlFailureKind
+{
+    Other,
+    Transient,
+    BrokenConnection,
+}
+
+// The rule a call site of the store names (SqlTransientRetry.ShouldRetry).
+public enum StoreRetryRule
+{
+    // A read, and the schema check's version read.
+    Read,
+
+    // A whole commit: the read rule before the transaction is told to commit, never after.
+    Commit,
+
+    // A statement that commits on its own: only the open, on a transient failure.
+    OpenOnly,
 }

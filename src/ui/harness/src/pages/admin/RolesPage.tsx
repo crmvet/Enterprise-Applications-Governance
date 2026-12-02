@@ -35,6 +35,7 @@ import { useRead } from '../../data/reads';
 import { useSession, type Session } from '../../data/session';
 import { filterByText } from '../../data/textSearch';
 import { dataOf, useTool, type ToolState } from '../../data/toolClient';
+import { rolesThroughLabel } from '../../app/a11yLabels';
 import { useInstall } from '../../app/install';
 import { ConfigurationChangeSheet } from '../configuration/sheets';
 import { LeadIcon } from '../ai-audit/parts';
@@ -49,6 +50,7 @@ import {
   groupByToolset,
   isUnbound,
   letterText,
+  lowerFirst,
   ownerRoleDuties,
   ownerRolesOf,
   relationText,
@@ -208,6 +210,7 @@ function RoleRow({ role, through }: { role: RoleItem; through: OwnerRoleDuty[] }
   const viaOwners = !role.isWorkloadRole && role.decisionRights.length === 0 && role.approvals.length === 0 && through.length > 0;
   const ownerRights = through.reduce((n, d) => n + d.rights.length, 0);
   const ownerApprovals = through.reduce((n, d) => n + d.approvals.length, 0);
+  const throughText = `Through ${plural(through.length, 'owner role', 'owner roles')}: ${plural(ownerRights, 'decision right', 'decision rights')}, ${plural(ownerApprovals, 'approval', 'approvals')}`;
   const groups = role.bindings.filter(b => b.group).map(b => b.group!.displayLabel);
   const where = role.isWorkloadRole
     ? role.workloadGrants.length ? `Held through ${plural(role.workloadGrants.length, 'workload grant', 'workload grants')}` : 'No workload grant: nothing holds it'
@@ -229,8 +232,8 @@ function RoleRow({ role, through }: { role: RoleItem; through: OwnerRoleDuty[] }
       )}
       end={<span className="text-xs text-navy-2 tabular-nums">{role.isWorkloadRole ? 'Records through its grant' : plural(role.tools.length, 'tool', 'tools')}</span>}
       endSub={role.isWorkloadRole ? undefined : viaOwners ? (
-        <LinkButton className="text-xs" onClick={() => scrollToPanel('owner-roles')} aria-label={`${role.role.label} decides through ${plural(through.length, 'owner role', 'owner roles')}. Shows the owner roles.`}>
-          {`Through ${plural(through.length, 'owner role', 'owner roles')}: ${plural(ownerRights, 'decision right', 'decision rights')}, ${plural(ownerApprovals, 'approval', 'approvals')}`}
+        <LinkButton small className="text-xs" onClick={() => scrollToPanel('owner-roles')} aria-label={rolesThroughLabel(throughText, lowerFirst(role.role.label))}>
+          {throughText}
         </LinkButton>
       ) : `${plural(role.decisionRights.length, 'decision right', 'decision rights')}, ${plural(role.approvals.length, 'approval', 'approvals')}`}
     />

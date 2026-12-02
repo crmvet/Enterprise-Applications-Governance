@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
 import { cn } from '../lib/utils';
+import { personaSwitchLabel } from './a11yLabels';
 import { personaParts, type DemoPersonaSwitch } from './demoPersona';
 
 const YOURSELF = '';
@@ -52,12 +53,12 @@ export function DemoPersonaMenu({ personas, me, narrow }: { personas: DemoPerson
             'max-w-[260px] gap-1.5 border-warning-line bg-warning-soft pr-2.5 pl-1.5 text-navy hover:bg-warning-soft hover:text-navy narrow:max-w-[150px]',
             mismatch && 'border-danger-line',
           )}
-          aria-label={`Demo persona switch. Acting as ${current ? current.label : 'yourself'}.${mismatch ? ' The server did not apply this persona.' : ''}`}
+          aria-label={personaSwitchLabel({ shown: triggerText, narrow, actingAs: current ? current.label : 'yourself', mismatch })}
         >
           <span className="inline-flex items-center gap-1 rounded-sm bg-warning px-1 py-px text-[11px] leading-4 font-semibold tracking-[0.04em] text-white uppercase" aria-hidden>
             <VenetianMask className="size-3" />
             Demo
-          </span>
+          </span>{' '}
           <span className="truncate">{triggerText}</span>
         </Button>
       </DropdownMenuTrigger>

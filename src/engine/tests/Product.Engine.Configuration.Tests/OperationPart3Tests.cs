@@ -311,10 +311,14 @@ public sealed class OperationPart3Tests
     }
 
     // The engine keeps no copy of the inventory: an item that carries any property a claim does not store is refused.
+    // The listed owner (listedOwnerObjectId) is the one named exception; Microsoft's own owner and creator fields are not.
     [Theory]
     [InlineData("createdOn", "\"2026-01-01T00:00:00Z\"")]
     [InlineData("connectors", "[\"shared_sql\"]")]
     [InlineData("ownerDisplayName", "\"Someone\"")]
+    [InlineData("ownerId", "\"00000000-0000-0000-0000-00000000a0f1\"")]
+    [InlineData("createdBy", "\"00000000-0000-0000-0000-00000000a0f1\"")]
+    [InlineData("listedOwners", "[\"00000000-0000-0000-0000-00000000a0f1\"]")]
     public void AnItemWithAnInventoryPropertyIsRefused(string property, string value)
     {
         CompiledSnapshot compiled = OperationTestData.Snapshot("balanced");
@@ -326,6 +330,115 @@ public sealed class OperationPart3Tests
         Assert.Equal(OperationOutcomes.InvalidInput, result.Outcome);
         Assert.Equal(new[] { "input.malformed" }, OperationTestData.Codes(result.Reasons));
         Assert.Contains(property, result.Reasons[0].Message, StringComparison.Ordinal);
+    }
+
+    // The listed owner is an object ID. Any GUID form is accepted and compares as the same principal; anything else is
+    // refused as input.malformed, the reason names the field, and it never repeats the value.
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-00000000A0B1", true)]
+    [InlineData("0000000000000000000000000000a0b1", true)]
+    [InlineData("{00000000-0000-0000-0000-00000000a0b1}", true)]
+    [InlineData("not-an-object-id", false)]
+    [InlineData("owner@example.test", false)]
+    [InlineData("00000000-0000-0000-0000-00000000a0b", false)]
+    public void AListedOwnerIsAGuidOrRefused(string listed, bool accepted)
+    {
+        CompiledSnapshot compiled = OperationTestData.Snapshot("balanced");
+        JsonTreeNode input = OperationTestData.Json("{\"gapCheckRunId\":\"r\",\"coveredEstateKeys\":[\"" + Estate + "\"],\"items\":[{\"externalId\":\"" + Id(1) + "\",\"sourceType\":\"" + Canvas
+            + "\",\"componentKindKey\":\"canvas-app\",\"estateKey\":\"" + Estate + "\",\"labelAsSeen\":\"X\",\"listedOwnerObjectId\":\"" + listed + "\"}],"
+            + "\"components\":[{\"technicalComponentId\":\"component-1\",\"externalId\":\"" + Id(1) + "\",\"componentKindKey\":\"canvas-app\",\"estateKey\":\"" + Estate + "\","
+            + "\"ownerObjectIds\":[\"00000000-0000-0000-0000-00000000a0b1\"]}]}");
+
+        EvaluationResult<JsonTreeNode?> result = OperationJson.Evaluate(EngineOperation.CompareGapCheckResult, compiled.Snapshot, OperationTestData.Context(compiled), input);
+
+        if (accepted)
+        {
+            Assert.Equal("compared", result.Outcome);
+            Assert.True(result.Payload!.TryGetMember("componentOwners", out JsonTreeNode? owners));
+            JsonTreeNode owner = Assert.Single(owners!.Items);
+            Assert.True(owner.TryGetMember("technicalComponentId", out JsonTreeNode? id) && id.GetString() == "component-1");
+            Assert.True(owner.TryGetMember("ownerDiffers", out JsonTreeNode? differs) && differs.Kind == JsonTreeKind.False);
+        }
+        else
+        {
+            Assert.Equal(OperationOutcomes.InvalidInput, result.Outcome);
+            Assert.Equal(new[] { "input.malformed" }, OperationTestData.Codes(result.Reasons));
+            Assert.Contains("listedOwnerObjectId", result.Reasons[0].Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(listed, result.Reasons[0].Message, StringComparison.Ordinal);
+        }
+
+        Assert.Throws<ArgumentException>(() => new InventoryItem(Id(1), Canvas, "canvas-app", Estate, "X", listedOwnerObjectId: accepted ? "not-an-object-id" : listed));
+        Assert.Throws<ArgumentException>(() => new RegisteredComponentFact("component-1", Id(1), "canvas-app", Estate, ownerObjectIds: new[] { string.Empty }));
+    }
+
+    // The owner comparison over many generated pages, against a separate computation: a component gets one comparison
+    // exactly when an item that matches it lists an owner and its owners were read (absent is not compared, empty is no
+    // owners); it differs exactly when the listed owner, in any letter case, is not one of them. The plan never holds the
+    // listed owner in any case, nor any owner object ID, and the same page gives the same plan.
+    [Fact]
+    public void TheOwnerComparisonMatchesASeparateComputationAndNeverCopiesTheOwner()
+    {
+        CompiledSnapshot compiled = OperationTestData.Snapshot("balanced");
+        EvaluationContext context = OperationTestData.Context(compiled);
+        string[] people = Enumerable.Range(1, 5).Select(n => "00000000-0000-0000-0000-00000000b" + n.ToString("000", CultureInfo.InvariantCulture)).ToArray();
+        uint seed = 20261202;
+        for (int scenario = 0; scenario < 200; scenario++)
+        {
+            var components = new List<RegisteredComponentFact>();
+            var items = new List<InventoryItem>();
+            var expected = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+            for (int n = 1; n <= 4; n++)
+            {
+                string componentId = "component-" + n.ToString(CultureInfo.InvariantCulture);
+                uint ownerRoll = Next(ref seed) % 4;
+                string[]? owners = ownerRoll == 0 ? null : ownerRoll == 1 ? Array.Empty<string>() : people.Where(_ => Next(ref seed) % 2 == 0).ToArray();
+                components.Add(new RegisteredComponentFact(componentId, Id(n), "canvas-app", Estate, ownerObjectIds: owners));
+                if (Next(ref seed) % 4 == 0)
+                {
+                    continue;
+                }
+
+                string? listed = Next(ref seed) % 3 == 0 ? null : people[Next(ref seed) % (uint)people.Length];
+                string? sent = listed != null && Next(ref seed) % 2 == 0 ? listed.ToUpperInvariant() : listed;
+                items.Add(new InventoryItem(Id(n), Canvas, "canvas-app", Estate, "Item " + n.ToString(CultureInfo.InvariantCulture), listedOwnerObjectId: sent));
+                if (listed != null && owners != null)
+                {
+                    expected[componentId] = !owners.Contains(listed, StringComparer.Ordinal);
+                }
+            }
+
+            var request = new GapCompareRequest(Run1, new[] { Estate }, null, false, items, components);
+            EvaluationResult<GapComparePlan?> result = GapCompareOperation.Evaluate(compiled.Snapshot, context, request);
+
+            Assert.Equal("compared", result.Outcome);
+            GapComparePlan plan = result.Payload!;
+            Assert.Equal(expected.Select(p => p.Key + "=" + p.Value), plan.ComponentOwners.Select(c => c.TechnicalComponentId + "=" + c.OwnerDiffers));
+            string json = OperationTestData.Canonical(plan.ToJson());
+            Assert.DoesNotContain("00000000-0000-0000-0000-00000000b", json, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(json, OperationTestData.Canonical(GapCompareOperation.Evaluate(compiled.Snapshot, context, request).Payload!.ToJson()));
+        }
+    }
+
+    // A retired component is not matched, so its owners are never compared; the item raises its unregistered claim, and
+    // the claim carries no listed owner either.
+    [Fact]
+    public void ARetiredComponentIsNeverComparedAndAClaimHoldsNoListedOwner()
+    {
+        CompiledSnapshot compiled = OperationTestData.Snapshot("balanced");
+        string listed = "00000000-0000-0000-0000-00000000a0f1";
+        var request = new GapCompareRequest(
+            Run1,
+            new[] { Estate },
+            null,
+            false,
+            new[] { new InventoryItem(Id(1), Canvas, "canvas-app", Estate, "One", listedOwnerObjectId: listed) },
+            new[] { new RegisteredComponentFact("component-1", Id(1), "canvas-app", Estate, isRetired: true, ownerObjectIds: Array.Empty<string>()) });
+
+        EvaluationResult<GapComparePlan?> result = GapCompareOperation.Evaluate(compiled.Snapshot, OperationTestData.Context(compiled), request);
+
+        Assert.Empty(result.Payload!.ComponentOwners);
+        Assert.Single(result.Payload.NewClaims);
+        Assert.DoesNotContain(listed, OperationTestData.Canonical(result.Payload.ToJson()), StringComparison.OrdinalIgnoreCase);
     }
 
     // Two kinds sharing one Source Type Hint: the engine never picks one silently, so the item is ignored and the reason

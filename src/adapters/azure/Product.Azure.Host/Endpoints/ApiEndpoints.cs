@@ -73,7 +73,7 @@ public static class ApiEndpoints
         {
             if (!HttpJson.IsJson(context.Request.ContentType) || !CanonicalJson.TryParse(text, out JsonTreeNode? parsed, out _) || parsed.Kind != JsonTreeKind.Object)
             {
-                await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, "The body is the tool's arguments as one JSON object, sent as application/json.", "body"), contracts).ConfigureAwait(false);
+                await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.Validation, HttpJson.ToolBodyWords, "body"), contracts).ConfigureAwait(false);
                 return;
             }
 

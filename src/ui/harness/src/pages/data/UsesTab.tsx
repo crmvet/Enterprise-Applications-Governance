@@ -147,7 +147,7 @@ function UseName({ use }: { use: DataUseItem }) {
         {app ? <TextLink href={app}>{use.applicationName}</TextLink> : use.applicationName}
       </span>
       <span className="text-xs text-navy-3">
-        {record ? <TextLink href={record} className="text-xs">{use.recordNumber ?? 'Draft use'}</TextLink> : use.recordNumber ?? 'Draft use'}
+        {record ? <TextLink small href={record} className="text-xs">{use.recordNumber ?? 'Draft use'}</TextLink> : use.recordNumber ?? 'Draft use'}
         {use.status.meaning === 'draft' && use.recordNumber ? ', a draft' : use.status.meaning === 'draft' ? ', no number yet' : ''}
       </span>
     </span>

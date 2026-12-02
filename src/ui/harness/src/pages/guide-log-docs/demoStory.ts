@@ -420,6 +420,7 @@ export const STORY_STEPS: StoryStep[] = [
       pt('S-13.1', 'Measures: nine measures read in pairs, each with its target from the configuration.'),
       pt('S-13.2', 'Short of their target: Owner coverage, and the rows behind it.'),
       pt('S-13.3', 'The ten slide-back signals: which fire, which are quiet, which are read outside the product.'),
+      pt('S-13.4', "The windows end on the reader's own day: the newest ends today, even in a US evening, once the UTC day has turned."),
     ],
     links: [
       { label: 'Measures', to: () => ({ page: 'measures' }) },
@@ -437,7 +438,7 @@ export const STORY_STEPS: StoryStep[] = [
       pt('S-14.2', 'The daily check ran before the demo: it opened the access check of Identity Directory Sync and sent its notices.'),
       pt('S-14.3', 'Run the daily check now: check first, then run; nothing was due, and a rerun changes nothing.'),
       pt('S-14.4', 'Clients and the approval outbox: Claude Code sanctioned; nothing failed.'),
-      pt('S-14.5', 'Host and engine, and the Tool Policy: 102 tools, who may call each.'),
+      pt('S-14.5', 'Host and engine, and the Tool Policy: 103 tools, who may call each.'),
     ],
     links: [
       { label: 'Admin', to: () => ({ page: 'admin' }) },

@@ -25,6 +25,7 @@
       "type": "object",
       "required": [
         "asOf",
+        "dayBasis",
         "windowDays",
         "windows",
         "measures",
@@ -34,7 +35,16 @@
       ],
       "properties": {
         "asOf": {
-          "$ref": "../common.schema.json#/$defs/date"
+          "$ref": "../common.schema.json#/$defs/date",
+          "description": "The reader's day the windows end on: the day the newest window ends."
+        },
+        "dayBasis": {
+          "type": "string",
+          "enum": [
+            "caller",
+            "utc"
+          ],
+          "description": "caller: the windows end on the caller's own calendar day, which the product's web app sends with every request and which counts when it is within a day of the UTC day. utc: the caller sent no day that counts (an AI client sends none), so the windows end on the UTC day."
         },
         "windowDays": {
           "type": "integer",
@@ -63,7 +73,7 @@
             },
             "additionalProperties": false
           },
-          "description": "Oldest first; the last ends today."
+          "description": "Oldest first; the last ends on asOf. An event counts by its UTC day, and one whose UTC day is after asOf (an evening west of UTC) counts in the newest window."
         },
         "measures": {
           "type": "array",

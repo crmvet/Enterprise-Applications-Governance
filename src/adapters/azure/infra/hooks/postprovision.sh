@@ -1,5 +1,7 @@
 #!/bin/sh
-# Post-provision hook (azd runs it after "azd provision" and inside "azd up", before the code is deployed).
+# Post-provision hook (azd runs it after "azd provision" and inside "azd up", before the code is deployed), and the
+# post-deploy hook (azd runs it again after "azd deploy" and at the end of "azd up", so rows an older build wrote during
+# the deploy get the promoted columns the migration runner fills).
 #
 # Runs the product's Azure SQL migrations as the person who ran azd, with that person's own azd sign-in: the tables,
 # the row-level security policies, and the function app's managed identity as a contained database user with its

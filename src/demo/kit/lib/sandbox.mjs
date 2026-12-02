@@ -9,7 +9,9 @@
 //              web app the install serves at /app/, which must be this build. azd runs the project's prepackage hook
 //              around "azd package", the command it is named for, and a bare "azd deploy" did not run it in wave 5, so
 //              the install served the web app of an earlier build beside the new server. The build and the deploy run
-//              with umask 022 on Linux and macOS, because the Functions package keeps file modes;
+//              with umask 022 on Linux and macOS, because the Functions package keeps file modes. azd deploy runs
+//              the template's post-deploy hook, the migrations once more, so a deploy over an existing database
+//              migrates it and fills the columns of rows an older build wrote during the deploy;
 //   seed       the demo estate, through the seed command in the Demo environment, over the install's database;
 //   director   the demo director in dev mode, through a local server on loopback whose store is the install's database
 //              and whose web root is this tree's web app: the development personas carry the same fictional object
@@ -248,12 +250,15 @@ export function plan(options) {
       ],
     },
     deploy: {
-      why: 'build the web app (azd deploy does not run the project\'s prepackage hook), deploy, and check that the install serves this build',
+      why: 'build the web app (azd deploy does not run the project\'s prepackage hook), deploy (then azd applies the migrations again, the template\'s post-deploy hook), and check that the install serves this build',
       actions: [
         windows
           ? cmd('build the web app (azd deploy does not run the project\'s prepackage hook)', 'pwsh', ['-NoProfile', '-File', './infra/hooks/build-web-app.ps1'], modes)
           : cmd('build the web app (azd deploy does not run the project\'s prepackage hook)', 'sh', ['./infra/hooks/build-web-app.sh'], modes),
-        cmd('deploy', 'azd', ['deploy', '--no-prompt'], modes),
+        // azd deploy runs the template's post-deploy hook, which applies the migrations once more after the code is
+        // deployed: from schema version 11 each run fills the promoted columns, and a deploy over a database at an
+        // older version migrates it (azure.yaml, sql/README.md "The order of an upgrade").
+        cmd('deploy, then the migrations again (the template\'s post-deploy hook)', 'azd', ['deploy', '--no-prompt'], modes),
         own('wait for ${PRODUCT_PUBLIC_BASE_URL}/health/ready, then read /app/config.json (demo true and every persona offered) and /app/ (the web app of this build)', 'public-health'),
       ],
     },
@@ -360,6 +365,7 @@ export const DEMO_ONLY = 'PRODUCT_DEMO is not true in the azd environment, so th
 // long the deploy and check steps ask /app/ for this build, and the wait between asks).
 export async function sandbox(args, out, runner = { spawnSync, spawn }, options = {}) {
   if (args.words[1] !== 'rebuild') throw new UsageError('demo sandbox rebuild [--dry-run] [--steps ' + STEPS.join(',') + '] [--yes]');
+  if (args.has('--made-days-ago')) throw new UsageError('--made-days-ago is for a local run only ("demo local up"): a demo install\'s server keeps the real clock. Use --demo-day for a store made before the demo.');
   const dryRun = args.flag('--dry-run');
   const steps = args.text('--steps') ? args.text('--steps').split(',').map(s => s.trim()).filter(Boolean) : STEPS;
   for (const s of steps) if (!STEPS.includes(s)) throw new UsageError('Unknown step "' + s + '". The steps: ' + STEPS.join(', ') + '.');

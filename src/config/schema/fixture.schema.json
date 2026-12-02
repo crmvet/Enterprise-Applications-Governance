@@ -1178,7 +1178,7 @@
     },
     "inventoryItem": {
       "type": "object",
-      "description": "InventoryItem (document 25, section 5.14): only the fields a claim stores (document 22, section 9.1). The engine keeps no copy of the inventory, so any other field is refused.",
+      "description": "InventoryItem (document 25, section 5.14): only the fields a claim stores (document 22, section 9.1). The engine keeps no copy of the inventory, so any other field is refused. One named exception: listedOwnerObjectId, the owner Microsoft lists, which the engine compares with a matched component's owners and never stores. The engine refuses a value that is not a GUID; the schema allows any text so a fixture can prove it.",
       "required": ["externalId", "sourceType", "estateKey", "labelAsSeen"],
       "properties": {
         "externalId": { "type": "string", "minLength": 1, "maxLength": 400 },
@@ -1187,7 +1187,8 @@
         "estateKey": { "$ref": "config-bundle.schema.json#/$defs/key" },
         "labelAsSeen": { "type": "string", "minLength": 1, "maxLength": 200 },
         "targetAsSeen": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "suggestedClaimantObjectId": { "type": "string", "minLength": 1 }
+        "suggestedClaimantObjectId": { "type": "string", "minLength": 1 },
+        "listedOwnerObjectId": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": false
     },
@@ -1206,7 +1207,7 @@
     },
     "gapCompareFacts": {
       "type": "object",
-      "description": "OP-13 facts the adapter fetches: the registered components (O03) in covered estates and kinds, the existing claims (O23) for the keys in play, and the components earlier pages of this run saw. timesSeen and lastSeenRunId on a claim are proposals: the plan writes absolute values, and a run raises Times Seen once.",
+      "description": "OP-13 facts the adapter fetches: the registered components (O03) in covered estates and kinds, the existing claims (O23) for the keys in play, and the components earlier pages of this run saw. timesSeen and lastSeenRunId on a claim are proposals: the plan writes absolute values, and a run raises Times Seen once. ownerObjectIds on a component holds the object IDs of its application's current owner assignments, deputies included: absent means the adapter did not read them, so no owner is compared; an empty list means the application has no current owners.",
       "properties": {
         "components": {
           "type": "array",
@@ -1218,7 +1219,8 @@
               "externalId": { "type": "string", "minLength": 1, "maxLength": 400 },
               "componentKindKey": { "$ref": "config-bundle.schema.json#/$defs/key" },
               "estateKey": { "$ref": "config-bundle.schema.json#/$defs/key" },
-              "isRetired": { "type": "boolean", "default": false }
+              "isRetired": { "type": "boolean", "default": false },
+              "ownerObjectIds": { "type": "array", "items": { "type": "string", "minLength": 1 } }
             },
             "additionalProperties": false
           }

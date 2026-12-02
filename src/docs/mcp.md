@@ -14,6 +14,11 @@ never approves.
   answer. The protocol version is `2025-06-18`. Asked at `initialize` for a version it serves (`2025-06-18` or
   `2025-03-26`), the server answers that version; asked for any other, or for none, it answers `2025-06-18`, and the
   client decides whether to go on. It never answers the handshake with an error.
+- **A body it does not read.** A body that is not one JSON-RPC message in UTF-8 JSON, or that holds a string or a
+  property name that is not valid Unicode text (a lone surrogate, half of a UTF-16 pair, escaped or not), answers the
+  JSON-RPC parse error -32700 with status 400 and "The body is not JSON text this server reads: send one JSON-RPC
+  message as UTF-8 JSON, with every string valid Unicode text." Nothing runs. Both server transports answer the same.
+  Bytes that are not UTF-8 are read as the replacement character U+FFFD.
 - **Tested clients.** Two official MCP SDK clients run against the endpoint in the tests, over the standard Streamable
   HTTP transport: the C# SDK client in the Azure host's tests, and the TypeScript SDK client in the `mcp-clients` check
   ([its README](../tests/mcp-clients/README.md)). Both run the handshake, the tool list, whoami, a read and a resource
@@ -98,7 +103,9 @@ Ask Claude Code to call `whoami`. It answers who the person is, the actor kind o
   returned. A `clientRequestId`, change authorization key or deployment key that another caller used first is
   recorded as this caller's own, so it never blocks them. A key may not start with `caller|`, `approval-moved|` or
   `due-state|`, the forms the engine keeps for its own keys: it is refused as `validation`, and `error.field` names
-  the field.
+  the field. A check (`validateOnly`) refuses such a key too, as the call would. A check does not look up an earlier
+  call under the key, so a key this caller already used for something else passes a check and is a conflict on the
+  call.
 
 ## What an AI client may do
 
@@ -183,6 +190,12 @@ with their HTTP status). The ones an AI client meets most:
 - **`rule_violation`** when a configuration rule refuses the write, such as a data use whose rule is never. The
   message names the rule and where it is set; `error.ruleKey` names the row.
 - **`validation`** for an input that is missing, malformed or not an allowed key. `error.field` names it.
+- **`upstream_unavailable`** when a Microsoft API the tool needs did not answer: wait a little and call again. It also
+  answers a write when the server lost its connection to the database while saving it: "The server lost its connection
+  while saving this change and cannot tell whether it was saved. Read the record first, or send it again only with the
+  same key.", with the correlation ID. The client then reads the record before it sends the change again, and sends it
+  again only with the same `clientRequestId` or `idempotencyKey`, so a save that went through is never made twice. It is
+  a tool error in the envelope, never a JSON-RPC internal error.
 
 A call refused by a rule, a role or the AI rules (`rule_violation`, `locked`, `not_authorized` or
 `ai_cannot_do_this`) leaves one audit entry (operation `call-refused`) with the tool, the record it named, the code and

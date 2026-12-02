@@ -75,20 +75,22 @@ public sealed class ToolScope
     // is done, a document checked, a use or a mapping starts or ends, a component or a place retires, a review falls due
     // (wave 4, B24-21). The product's web app sends the person's local day with every request; it counts when it is the
     // UTC day or the day before or after, the range every time zone falls in. Any other value, or none (an AI client, a
-    // script), gives the UTC day, as before. Reads keep the UTC day.
-    public string PersonToday
+    // script), gives the UTC day, as before. Reads keep the UTC day, except the reader's "today" of a few reads: what is
+    // overdue (wave 4b, B24-24), and the measure windows and the signal ages of get_measures (wave 7), which end on this
+    // day. No engine rule, gate, expiry or data row test reads it.
+    public string PersonToday => PersonDayCounts ? Invocation.CallerLocalDay! : Today;
+
+    // Whether the caller's own day counts for this call: it was sent and is within a day of the UTC day, the test
+    // PersonToday makes. get_measures answers it as dayBasis, so a reader knows whether its windows end on the caller's
+    // calendar day or on a UTC day.
+    public bool PersonDayCounts
     {
         get
         {
             string? local = Invocation.CallerLocalDay;
-            if (local != null && local.Length == 10
+            return local != null && local.Length == 10
                 && DateTime.TryParseExact(local, "yyyy'-'MM'-'dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime day)
-                && Math.Abs((day.Date - Now.Date).TotalDays) <= 1)
-            {
-                return local;
-            }
-
-            return Today;
+                && Math.Abs((day.Date - Now.Date).TotalDays) <= 1;
         }
     }
 

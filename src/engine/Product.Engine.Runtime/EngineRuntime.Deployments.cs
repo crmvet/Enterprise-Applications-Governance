@@ -116,7 +116,7 @@ public sealed partial class EngineRuntime
         return Run(caller, SnapshotPurpose.Read, call =>
         {
             RequireDeploymentRecorder(call.Actor);
-            RefuseReservedKey(idempotencyKey, IdempotencyKeyField);
+            RefuseMalformedKey(idempotencyKey, IdempotencyKeyField);
             string callerKey = CallerKey(call.Actor, idempotencyKey);
             FactSet facts = FactSet.Run(call.Tx, f => new[] { FactPlan.Of(DeploymentKeyQueries(idempotencyKey, callerKey)) });
             call.FactRounds += facts.Rounds;
@@ -134,8 +134,8 @@ public sealed partial class EngineRuntime
             RequireDeploymentRecorder(actor);
 
             // The key is the caller's own (G-15 per caller; document 25, B25-27). A key in a form the engine keeps for
-            // itself is refused first, and nothing is written.
-            RefuseReservedKey(report.IdempotencyKey, IdempotencyKeyField);
+            // itself, or one that holds a lone surrogate (B25-28), is refused first, and nothing is written.
+            RefuseMalformedKey(report.IdempotencyKey, IdempotencyKeyField);
             string callerKey = CallerKey(actor, report.IdempotencyKey);
             FactSet facts = FactSet.Run(call.Tx, f => RecordFacts(f, report, callerKey));
             call.FactRounds += facts.Rounds;
@@ -249,7 +249,7 @@ public sealed partial class EngineRuntime
     // so nothing of it reaches this caller. recordKey is the key a new record of this caller is written under: the key as
     // sent when no record holds it, and the caller's own form when another caller's record does. Should another caller
     // hold this caller's own form, the report is refused as a reused key (KeyHeldByAnotherCaller); no caller can send
-    // that form (RefuseReservedKey), so only a row written outside the engine could hold it. Reason: an AI client whose
+    // that form (RefuseMalformedKey), so only a row written outside the engine could hold it. Reason: an AI client whose
     // person may record a deployment could send a pipeline's predictable key first, and the pipeline's real report then
     // failed as a conflict, which could keep a flagged deployment out of the evidence.
     private static StoredRow? OwnDeploymentRecord(ActorInfo actor, FactSet facts, string idempotencyKey, string callerKey, out string recordKey)

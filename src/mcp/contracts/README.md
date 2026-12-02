@@ -106,6 +106,21 @@ from configuration, `targetMet`, each signal's decisions), `save_decision_propos
 `get_data_gaps` (`appLevelDataOwners`, and DC-10's `suggestion` in `dataFinding`), `propose_configuration_change`
 (`impact.dataUses`).
 
+**The measure windows end on the reader's day** (wave 7; document 24, B24-21 and B24-24). Changed contract:
+`get_measures` gains the required `dayBasis`. With `caller`, the windows and `asOf` end on the caller's own calendar
+day, which the product's web app sends with every request and which counts within a day of the UTC day. With `utc`,
+the caller sent no day that counts (an AI client sends none), so they end on the UTC day. `asOf` is the newest
+window's end. An event counts by its UTC day, and one whose UTC day is after the reader's day falls in the newest
+window. The two signal ages count from the same day, and a moment after it reads "today".
+
+**The gap check compares owners** (wave 7; document 23, the matched step; document 25, OP-13). Changed contracts:
+`run_gap_check` (descriptions only) and `get_application_owners` (the words of `microsoftOwnerDiffers` and
+`ownerCheckedOn`). For a registered component the run sees whose item lists an owner, the server reads the
+application's current owner assignments (deputies included; a group counts only as itself) once per application, and
+OP-13 compares. The run writes only Owner Differs and Owner Checked On beside Last Seen On. An item that lists no owner
+leaves both as they were, and the comparison never stores the listed owner (an unregistered item's claim still keeps
+it as its suggested claimant). `compare_inventory_list` items carry no owner, so that tool compares none.
+
 **The data rows across domains** (tools 97 and 98; document 24, B24-21). Two reads for any role, in the data toolset:
 `list_data_uses` (every open data use across the domains, with its OP-16 state, counts by state, filters for domain and
 its subtree, application, state, AI, access and words, and uses by ID) and `list_data_mappings` (every open mapping with

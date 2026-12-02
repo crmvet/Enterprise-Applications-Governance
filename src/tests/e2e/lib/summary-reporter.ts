@@ -1,12 +1,15 @@
 // The run's summary.json: every step played, by project, with its outcome, the checks that failed, the writes it
 // skipped, the write tools and side sheets the page performed (sent for real and answered ok), the writes the server
 // refused, the engine's answer of each side sheet, the checks it could not make on this store (notCheckable, such as a
-// count that moves with the store's age) and its screenshot. Several invocations into the same run folder (run.mjs
-// plays one project at a time) add to the same file; a step played again in the same project replaces its earlier row.
+// count that moves with the store's age), its screenshot and what the step end accessibility check found; and how
+// old the store read before the first step (estateDays, directorDays, from run.json). Several invocations into the
+// same run folder (run.mjs plays one project at a time) add to the same file; a step played again in the same project
+// replaces its earlier row.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import { env } from './env';
+import { a11yStepEndOn, countAccessibility, rowAccessibility } from './a11y-summary.mjs';
 
 interface Row {
   step: string;
@@ -26,6 +29,9 @@ interface Row {
   // The checks the step could not make on this store, with the reason (demo.notCheckable): never a failure.
   notCheckable: string[];
   screenshot: string | null;
+  // The step end accessibility check (lib/a11y.ts): the hits per rule, the names and targets measured, and up to 10
+  // targets per rule; null when the step end was not checked.
+  accessibility: { labelInName: number; targetSize: number; names: number; targets: number; issues: string[] } | null;
 }
 
 // Strips the terminal colors Playwright puts in error messages.
@@ -64,6 +70,7 @@ export default class SummaryReporter implements Reporter {
       notes: notes.filter(a => a.type === 'note').map(a => a.description ?? ''),
       notCheckable: notes.filter(a => a.type === 'not checkable').map(a => a.description ?? ''),
       screenshot: shot,
+      accessibility: rowAccessibility(notes),
     });
   }
 
@@ -88,26 +95,36 @@ export default class SummaryReporter implements Reporter {
     // The build check of the global setup (run.json's webApp), so a pass count read from this file also says whether
     // the run played this tree's web app or bypassed the check with E2E_WEB_BUILD=any.
     let webApp: unknown = null;
+    // The store's ages the global setup read (run.json): the estate's and the director's rows', in the reader's days,
+    // and the age the run expected (null when it named none), so a pass count read from this file says how old the
+    // store was (wave 7).
+    let ages: { estateDays: number | null; directorDays: number | null; expectedDaysAgo: number | null } | null = null;
     try {
-      webApp = JSON.parse(fs.readFileSync(path.join(env.runDir, 'run.json'), 'utf8')).webApp ?? null;
+      const run = JSON.parse(fs.readFileSync(path.join(env.runDir, 'run.json'), 'utf8'));
+      webApp = run.webApp ?? null;
+      ages = { estateDays: run.estateDays ?? null, directorDays: run.directorDays ?? null, expectedDaysAgo: run.expectedDaysAgo ?? null };
     } catch {
       webApp = null;
     }
     // A global setup that stopped this invocation before its first step (env.setupStoppedFile): its projects, its
     // problems and the build check it made, so this file never reads as a run that played and failed nothing.
-    let stopped: { projects?: string[]; problems?: string[]; webApp?: unknown } | null = null;
+    let stopped: { projects?: string[]; problems?: string[]; webApp?: unknown; estateDays?: number | null; directorDays?: number | null; expectedDaysAgo?: number | null } | null = null;
     try {
       stopped = JSON.parse(fs.readFileSync(env.setupStoppedFile, 'utf8'));
     } catch {
       stopped = null;
     }
     if (stopped && webApp === null) webApp = stopped.webApp ?? null;
+    if (stopped && ages === null) ages = { estateDays: stopped.estateDays ?? null, directorDays: stopped.directorDays ?? null, expectedDaysAgo: stopped.expectedDaysAgo ?? null };
     const summary = {
       run: env.runId,
       app: env.base.toString(),
       mode: env.mode,
       readOnly: env.readOnly,
       webApp,
+      estateDays: ages?.estateDays ?? null,
+      directorDays: ages?.directorDays ?? null,
+      expectedDaysAgo: ages?.expectedDaysAgo ?? null,
       finishedOn: new Date().toISOString(),
       lastStatus: result.status,
       // Each invocation the global setup stopped before its first step, with its problems (run.mjs writes the whole
@@ -120,6 +137,9 @@ export default class SummaryReporter implements Reporter {
       // Rows written before this field existed have none.
       notCheckable: steps.reduce((n, r) => n + (r.notCheckable?.length ?? 0), 0),
       failedSteps: steps.filter(r => r.status === 'failed' || r.status === 'timedOut').map(r => `${r.project} ${r.step}`),
+      // The step end accessibility check: whether this invocation ran it, the step ends checked, the issues found and the
+      // step ends with an issue, in all and per project (lib/a11y-summary.mjs).
+      accessibility: countAccessibility(steps, a11yStepEndOn(process.env.E2E_A11Y)),
       steps,
     };
     fs.writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`);

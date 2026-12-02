@@ -15,13 +15,15 @@ applied in file order by `SqlServerMigrations`, which records each one in `host.
 | `0008-data-taxonomy.sql` | Generated | The data taxonomy (D-37; document 22, B22-14): the seven tables of C47 to C50 and O25 to O27 as system-versioned temporal tables in the shape of `0001`; `CK_OwnerAssignment_OneSubject`, a check on the row's JSON that exactly one of Business Application, Subject Data Domain and Subject Data Location holds a value and Subject Kind names it (an empty kind means the application, so every existing row passes `WITH CHECK`); the one security policy dropped and created again over every table; and the app's reads of the new history tables denied, as `0003` does for the others. `SqlServerSchemaScript.LaterTables` says which migration creates each table that came after the first release |
 | `0009-location-key-in-service.sql` | By hand | The Data Location key (Data Platform and External Id) counts the locations in service: no Retired On, and not archived, as the engine counts them (wave 4b). Removes the key rows of archived locations, so a draft location withdrawn under an earlier build gives its External Id back. Changes no engine row |
 | `0010-seed-bundle.sql` | By hand | `host.SeedBundle`, the seed each version of the working set came from: the shipped presets and overlays composed as one bundle (never the client binding patch), its preset keys, its Content Hash and when it was staged, written by the local server's `seed`, `bootstrap` and `upgrade-configuration` commands. A row names either the version it gave (seed and bootstrap) or its upgrade draft (upgrade). The app reads and inserts rows and never updates or deletes them. Builds nothing from existing rows: a version from an earlier build has no kept seed |
+| `0011-promoted-indexes.sql` | Generated | The promoted columns of the engine's filtered reads (`EntityCatalog.IndexedReads`): a nullable column with a nonclustered index of its own for each reference or key the engine narrows a read by, on the temporal and updatable ledger tables that take one; the one security policy dropped and created again over every table, and the app's history reads denied again, as `0008` does. The columns are added empty; the migration runner fills them from the rows' JSON on every run once the schema is at version 11 (see "Reads that grow with the rows") |
 
 ## Who runs them
 
 A deployment identity that owns the database: the server's Microsoft Entra administrator, which maps to `dbo`. The
 local server's `migrate` command calls `SqlServerMigrations.Apply` with `Authentication=Active Directory Default`, and the
-Azure Developer CLI template's post-provision hook runs that command as the person who deployed. Another deployment
-identity needs `product_migrator` membership and DDL rights from a person.
+Azure Developer CLI template's post-provision hook runs that command as the person who deployed; its post-deploy hook
+runs the same script again after `azd deploy` and at the end of `azd up`. Another deployment identity needs
+`product_migrator` membership and DDL rights from a person.
 
 The app's managed identity never runs DDL. At startup `SqlServerProductStore.EnsureSchema` only checks that
 `host.SchemaVersion` has reached the version the build needs and stops the host when it has not.
@@ -30,7 +32,9 @@ The app's managed identity never runs DDL. At startup `SqlServerProductStore.Ens
 Microsoft Entra ID shows it. An empty value skips the user, for a test server without Microsoft Entra ID.
 
 Every statement checks before it acts, so a script that stops part way can run again from the start. A recorded
-script never runs again.
+script never runs again. A script that holds the line `-- Runs in one transaction.` (`0011`) runs with its record in
+one transaction: a stop part way rolls back every batch it ran, so a script that drops the security policy never leaves
+it off. Requests wait while that transaction holds its locks.
 
 ## Row shape
 
@@ -38,10 +42,110 @@ Each table keeps the engine's rows in the shape of its storage ports: `Id` (the 
 configuration key path, null for operational rows), `Columns` (the row's columns as canonical JSON in logical names) and
 `Version` (the optimistic version). Beside them are the performer of the last write and a few promoted columns the
 store copies from the JSON in the same statement: the two unique keys (Audit Entry Request Key, Deployment Record
-Idempotency Key), the Configuration Set Version pair, the version probe, and the columns the block predicates read.
+Idempotency Key), the Configuration Set Version pair, the version probe, the columns the block predicates read, and,
+from `0011-promoted-indexes.sql`, the references and keys the engine's filtered reads compare (see "Reads that grow with
+the rows").
 
 Audit Entry Request Key is unique on its own, which is stricter than the model's Operation and Request Key pair and is
 what the engine's replay lookup reads.
+
+**Unique keys and trailing spaces.** SQL Server pads the shorter of two strings with spaces before it compares them,
+under the columns' binary collation (`Latin1_General_BIN2`) and in a unique index too, so "k" and "k " would be one
+key there. On the other stores they are two, and the engine's per-caller key rule and its reserved key check count on
+that. So the store writes a unique text key (Request Key, Idempotency Key and the Configuration Set Version's set key)
+that ends in a space or in U+FFFF with one U+FFFF appended (`PromotedColumn.StoredText`). The mapping is one to one: a
+stored value ends in U+FFFF only when it was escaped, and no stored value ends in a space, so padding never equates two
+keys. The row's JSON keeps the key as sent; only the promoted column holds the escaped form. Every read by one of these
+columns (a query, a read of several values, the version rows) sends the escaped form. The length check counts the
+escaped form, on every row store alike: a key of 400 characters that ends in a space is refused as a longer one is. No
+migration: an older row keeps its unescaped value. No release exists, and the product's own keys never end in a space,
+so only a key that a client sent with a trailing space to an Azure SQL store of an earlier build would be missed by a
+read now. The store conformance case `UniqueKeysThatDifferOnlyInCaseAMarkOrATrailingSpaceNeverCollide` runs keys that
+differ only in case, in a mark or by a trailing space through every store; on Azure SQL it passed in the run of
+2026-12-02, as did `RowStoresCountAUniqueKeysEscapeInItsLength`.
+
+## Reads that grow with the rows
+
+A filtered read of the engine (a query by a column, or by one of several values of a column) compared a member of the
+row's JSON: `JSON_VALUE` on Azure SQL, `json_extract` on SQLite. No index held those members, so each such read read
+every row of its entity, and its cost grew with the rows in the table: in the measurement of 2026-12-01 the logical
+reads per engine call grew from about 86 to 179 as rounds added estates. This section says how the reads were found,
+what now has an index, and what is left.
+
+**How they were found.** `ReadGrowthTests` in the store tests puts a recorder in front of the SQLite row database and
+runs the parity scenario twice: on a new store, and after 20 earlier rounds, each with an estate of its own and the rows
+its calls wrote. For each read of each engine call it keeps the kind, the entity, the condition columns and the rows
+returned, and asks SQLite for the read's query plan (`EXPLAIN QUERY PLAN` of the same statement text the store runs). A
+plan that searches the entity alone reads every row of it. A rows count could not find these reads: a narrowed read
+returns only its matching rows even when it scans, and the padded run returned the same rows per call as the plain one.
+`PRODUCT_READ_GROWTH_OUT` names a file the test writes the list to.
+
+**What has an index.** `EntityCatalog.IndexedReads` lists each pair of an entity and a column that the engine narrows a
+read by, where the column holds a reference to another row or a key: 26 pairs over 18 entities, such as Decision by
+Subject Application, Approval Record by Decision, Owner Assignment by Business Application, Tier Assessment by Intake
+Request and Deployment Target by External Id.
+
+- **SQLite** gives each listed column a partial expression index on the entity and the same `json_extract` the read
+  compares (`IX_Row_<column>`), made if missing on every open, so a file of an earlier build gains them. The read text
+  does not change. Without statistics, SQLite takes a search by the entity alone over an index, because the primary
+  key also gives the ID order every read asks for, so the store writes the planner's statistics for the `Row` table
+  itself on every open (`sqlite_stat1`): fixed numbers that say an entity holds many rows and each index narrows it to a
+  few. They describe the shape of the data, not its size, and nothing in the product runs an `ANALYZE` that measures
+  the `Row` table (the store's own `ANALYZE sqlite_schema` only loads the statistics it wrote).
+- **Azure SQL** gets a promoted column for each listed pair whose table takes one, with a nonclustered index of its
+  own, from `0011-promoted-indexes.sql`: 21 columns on 14 tables. A nullable column is the one schema change a
+  system-versioned temporal table and an updatable ledger table take, so no computed column is used and versioning
+  stays on. No column goes on an append-only ledger table or on a live configuration table. The script drops the one
+  security policy first, because it is schema-bound to the tables, then creates it again over every table and denies
+  the app's history reads again, as `0008` does. The runner applies it in one transaction, so a stop part way rolls
+  back every change and the policy is never left off; requests wait for it while the indexes build. The store writes
+  each column in the same statement as the row's JSON.
+- A read on Azure SQL compares the promoted column (`[SubjectApplicationId] = @p0`) when the entity has one for the
+  member and the value is non-empty and fits it, and `JSON_VALUE` otherwise: the store writes null for an empty value
+  and for one too long to hold, so a read of such a value by the column would miss its rows. A read of several values
+  uses the column only when every value fits. The unique keys and the Entra Object Id of the first release are read
+  the same way.
+- **The case rule.** A promoted text column compares ordinally (binary collation); `JSON_VALUE` compares in the
+  database's collation, which may ignore case. The store filters every read exactly, by code point, so a read answers
+  the same rows either way, a value that differs in case or in a trailing space included. `PromotedColumnTests` holds
+  the case for Azure SQL; it passed there in the run of 2026-12-02.
+- **The fill.** `0011` adds the columns empty. Once the schema is at version 11, every run of the migration runner
+  sets each column from its row's JSON where the column is null or differs, in batches of 5,000 rows, table by table,
+  so it also mends a value an older build left stale when it changed a row's JSON without the column. It is safe to run
+  again: a row whose column already holds its value is not touched. Each change is an update, so a temporal or ledger
+  table keeps a history row for it. The fill runs as the deployment identity; the app identity never runs it.
+- **The order of an upgrade.** The template's post-provision hook runs the migrations before the code is deployed, so
+  an older build still serving in the upgrade window writes rows without the columns. The new build reads by the
+  columns as soon as it starts, so the migration runner has to run once more after the code deploy to fill those
+  rows. The template's post-deploy hook does that (`azure.yaml` runs the post-provision script again after `azd
+  deploy` and at the end of `azd up`), and so does the demo kit's sandbox deploy step; by hand it is `azd hooks run
+  postprovision`. Until it has run, a filtered read can miss a row written in that window: a row the older build
+  wrote after the first fill has no column, so the new build does not see it in a read by that reference (a pending
+  approval by its decision, an open decision by its subject), and the engine judges a state that is not the stored
+  one. The window runs from the new build's start to the end of the post-deploy fill, and it needs writes during the
+  upgrade. To keep it closed, hold writes for the upgrade, and if a deploy stops before its hook, run `azd hooks run
+  postprovision` at once. A read that falls back to `JSON_VALUE` until a fill has finished is not built; it goes with
+  the first release's upgrade path.
+
+**What is left, by design or carried.** `ReadGrowthTests` holds each with its reason, and fails on a new read with no
+index and no reason, in the scenario or in the engine's source:
+
+- Reads of a whole entity by design: the directory of principal references a call resolves its caller from, and the
+  views and sweeps of the whole estate (the data tree and the due states sweep). They read every row on purpose.
+- Open work by status alone (pending approval records, open claims, submitted intakes, changes and drafts, proposed
+  decisions): bounded by the items open now. A status is not indexed: it narrows little, and SQLite would take it
+  over a reference beside it.
+- The store's own configuration reads: the version probe, the set by its key path and the rows of one version, bounded
+  by the configuration sets and their activations.
+- On Azure SQL, the reads of append-only ledger tables by a column they do not promote: Deployment Record by Change
+  Request and Evidence Link by Subject Change Request. They still read every row of their table there; SQLite has
+  their indexes.
+- Reads made by the MCP and host tools rather than by the engine, such as the whole audit entry reads: the recorder and
+  the inventory read the engine's sites only, so these need a pass of their own.
+
+The store suite runs `0011` and the reads by promoted column from empty, with the fill over rows written without the
+columns, in `PromotedColumnTests`, and `MigrationTransactionLiveTests` checks that a script in one transaction rolls
+back whole. On Azure SQL they passed in the run of 2026-12-02.
 
 ## Store keys
 
@@ -116,6 +220,35 @@ The store sets these keys on every connection it opens, read-only for the connec
 request (`StoreCallContext.Enter`) before the engine runs; a connection without a caller sees no product row, and an
 engine write without one is refused before it reaches the database.
 
+## Retries
+
+The store retries what Microsoft's guidance for Azure SQL Database calls transient (`SqlTransientRetry`): SqlClient's
+own list of transient error numbers plus the connection drops 64, 10053 and 10054. It waits at least 5 seconds before
+the first retry and twice as long before each next one, up to 60 seconds, plus up to a quarter more at random; the
+options set 0 to 10 retries (3 by default). A second kind of failure is a broken connection: a SqlException with an
+error of number 0 and class 20 or more, which a planned failover returned at the moment it cut the connection
+(measured on 2026-12-01). Each call site names its rule:
+
+| Rule | Call sites | Retried |
+|---|---|---|
+| Read | Every read (`Get`, `GetByKey`, `GetMany`, `Query`, `QueryIn`, `ProbeInForce`, `GetVersionRows`, the three outbox reads, `SeedBundleList`) and the schema check's version read | A transient failure, at the open or after it; a broken connection only after `Open()` returned (setting the session context counts as after the open) |
+| Commit | `Apply`, one transaction | As a read, while the failure came before the transaction was told to commit (the server rolls such a transaction back); never during the commit |
+| Open only | `Increment`, `NextRecordNumber`, `OutboxSet`, `SeedBundleAdd`: one statement that commits on its own | Only the open and its session context, on a transient failure only; never after the statement was sent, a broken connection included |
+
+A broken connection at `Open()` itself is not retried: on Linux the client's managed network layer reports many failures
+to connect as number 0, class 20, so a retry there would spend every attempt on a server that refuses the connection or
+is misconfigured. Before it retries a broken connection, the store clears its connection pool once per call, since
+after a failover every pooled connection is dead. A failure during the commit leaves its outcome unknown: the
+transaction may have been saved. The store never retries it and answers it as `StoreCommitOutcomeUnknownException`,
+with the failure as its inner exception; the host and the MCP endpoint answer that as `upstream_unavailable`, with words
+that say to read the record first or to send the change again only with the same key. A statement that commits on its
+own is never sent twice (a second increment would count twice; a second outbox update would answer "lost the claim" for
+an update that was made). The rules and the call sites are tested without a database (`SqlTransientRetryTests`),
+through a test seam of the store that the product leaves null: a classifier that marks an exception as transient,
+broken or neither, and an open that leaves the connection closed, so a call fails after the open. On Azure SQL,
+`SqlRetryLiveTests` passed in the run of 2026-12-02: a broken connection after the open is retried on a read, and a
+commit that fails is an unknown outcome, never retried. A planned failover with these rules has not run yet.
+
 ## Changing a generated script
 
 Change the logical model, rebuild, and run the store tests with `PRODUCT_WRITE_SQL=1`
@@ -134,7 +267,11 @@ tests. 240 of 264 cases passed, none failed, and 24 were skipped: 23 cases of th
 it, and one Azure SQL case that needs a database of its own. An earlier run, on another new and empty database, found
 one fault, in a test: it wrote live configuration rows outside an activation, which the `fn_ConfigWriter` block
 predicate refuses. The test now writes them inside an activation, and on Azure SQL it also checks that a plain write of
-one is refused. Each database was deleted after its run.
+one is refused. In the run of 2026-12-02, on the wave 7 tree and another new, empty database of the same kind, the tests
+applied 0001 to 0011 from empty: 285 of 313 cases passed, none failed, and 28 were skipped (24 cases of the in-memory
+store, the one Azure SQL case that needs a database of its own, and the 3 measurement cases). So `0011` and its fill,
+the reads by promoted column, the retry rule's live cases, the key escape and the collation witness ran and passed on
+Azure SQL; a planned failover with the new retry rule has not run yet. Each database was deleted after its run.
 
 To run the store suite and the migrations against a database again, set `PRODUCT_TEST_SQLSERVER` to the connection
 string of a new, empty Azure SQL Database (or SQL Server 2022) database whose identity owns it, and optionally
@@ -143,6 +280,19 @@ apply every migration once, from empty, before the first Azure SQL case. Every c
 collection, one case at a time, because the cases share the database and a version one case seeds moves the version
 another case reads; each is marked with the trait `Store=SqlServer`, so
 `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServer` runs them alone.
+
+**The collation witness.** `CollationWitnessTests` (trait `Store=SqlServerWitness`, a collection of its own) reads three
+collations that ignore case and accents, `Latin1_General_CI_AI`, `Latin1_General_100_CI_AI_SC` and
+`SQL_Latin1_General_CP1_CI_AI`, into the CSV files the engine's reserved key check is tested against
+(`engine/tests/Product.Engine.Runtime.Tests/CollationWitness`, whose README gives the format). It runs only when both
+`PRODUCT_TEST_SQLSERVER` and `PRODUCT_COLLATION_WITNESS_OUT` (the folder for the files) are set; it reads no table and
+writes none. For every code point from U+0000 to U+10FFFF but the surrogates, 65,536 at a time, it compares inside a
+frame, `N'a' + NCHAR(cp) + N'b' = N'a' + piece + N'b'`, so padding gives no false hit, and sends a supplementary code
+point as its surrogate pair. A code point equal to a piece of a reserved form, or to nothing, is written with that
+reading, and neighbors with one reading are written as one range. It ran in the run of 2026-12-02:
+`Latin1_General_100_CI_AI_SC` gave 714 ranges, and `Latin1_General_CI_AI` and `SQL_Latin1_General_CP1_CI_AI` 480
+each. The engine's fold table took up the 22 readings of letters the check missed, and 18 marks that repeat or
+lengthen the character before them are carried as known misses (the witness folder's README has the detail).
 
 ## Measurements
 
@@ -171,7 +321,10 @@ client, one run.
   the order on, off, on (`ALTER SECURITY POLICY [security].[ProductPolicy] WITH (STATE = OFF)` and back). Each starts
   with `ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE` and one warm-up round that does not count, then
   `PRODUCT_MEASURE_ROUNDS` rounds of the engine calls of the parity scenario (`EngineScenario.cs`), each round with an
-  estate and keys of its own. Per phase: client milliseconds per step (median and p95), and, from the query stats
+  estate and keys of its own. Every round's estate is seeded before the first phase, as the owner, and each round then
+  runs its calls on its own estate, so the estate is the same size in each phase and the tables differ between phases
+  only by the rows the calls write. Each round still seeds its configuration version as the owner, outside the
+  measured part. Per phase: client milliseconds per step (median and p95), and, from the query stats
   around each round, the worker time in microseconds, logical reads and statements per engine call, leaving out the
   harness's own statements (marked `/*eag-measure*/`). The results: on minus off per call, and the drift between the
   two on phases in percent, which shows how much of a difference is noise. The case turns the policy off only on its
@@ -179,17 +332,20 @@ client, one run.
   enabled.
 - **What a planned failover returns to the store** (`WhatAPlannedFailoverReturnsToTheStore`, report
   `failover-errors.json`). Two stores on the database: raw (`TransientRetries` 0) and default (3 retries, 5 seconds
-  before the first). Every 500 ms each alternates a read of one row and a commit that changes it. When probing starts,
-  the case writes the file that `PRODUCT_MEASURE_FAILOVER_SIGNAL` names; the failover is then started from outside, and
-  the case never calls Azure management. For every failure: the store, the operation, the exception type, every
-  SqlError Number, Class and State, whether `SqlTransientRetry.IsTransient` holds, and the second. Also: the outage
-  window, the operations that failed through the default store's retries, the longest operation on that store, every
-  error number seen, and the numbers not in `SqlTransientRetry.TransientErrorNumbers`. It stops 120 seconds after the
-  first success that follows a failure, or after `PRODUCT_MEASURE_FAILOVER_MINUTES`, and fails with "no failover
-  observed" when nothing failed.
+  before the first), each with a connection pool of its own (its own Application Name), so the default store's pool
+  clear leaves the raw store a no-retry baseline. Every 500 ms each alternates a read of one row and a commit that
+  changes it. When probing starts, the case writes the file that `PRODUCT_MEASURE_FAILOVER_SIGNAL` names; the failover
+  is then started from outside, and the case never calls Azure management. For every failure: the store, the operation,
+  the exception type, every SqlError Number, Class and State, whether `SqlTransientRetry.IsTransient` and
+  `IsBrokenConnection` hold, whether a commit's outcome was unknown, and the second. Also: the outage window, the
+  operations that failed through the default store's retries, for each store the reads and commits that failed through
+  with their numbers and classes and how many commits had an unknown outcome, the longest operation on that store, every
+  error number seen, and the numbers not in `SqlTransientRetry.TransientErrorNumbers`. It asserts only that a failover
+  was observed. It stops 120 seconds after the first success that follows a failure, or after
+  `PRODUCT_MEASURE_FAILOVER_MINUTES`, and fails with "no failover observed" when nothing failed.
 
 A setup runs once per test run, before the first case: it stops unless the database is empty and is not the
-`PRODUCT_TEST_SQLSERVER` one, applies migrations 0001 to 0010, creates `measure_app` in `product_app`, and runs the
+`PRODUCT_TEST_SQLSERVER` one, applies every migration, creates `measure_app` in `product_app`, and runs the
 bootstrap measurement, so the other cases find version 1 in any order. With unpooled connections SqlClient would ask
 for an access token on every open, so the setup keeps each token until five minutes before it expires (a test-only
 wrapper around SqlClient's own provider). The reports hold numbers, SQL error numbers, the edition and service
@@ -199,15 +355,15 @@ objective, and the retry settings only: never the server, the database, a tenant
 |---|---|
 | `PRODUCT_MEASURE_SQLSERVER` | Required. The connection string of a new, empty database of its own, never the store tests' database, whose identity owns it (`Authentication=Active Directory Default`) |
 | `PRODUCT_MEASURE_OUT` | The folder for the reports. Default: the test run's output folder |
-| `PRODUCT_MEASURE_ROUNDS` | The counted rounds per phase of the row-level security case. Default 20 |
+| `PRODUCT_MEASURE_ROUNDS` | The counted rounds per phase of the row-level security case. Default 8 |
 | `PRODUCT_MEASURE_PRESET` | The preset of the bootstrap measurement: `balanced` (the default install preset), `starter` or `regulated` |
 | `PRODUCT_MEASURE_FAILOVER_SIGNAL` | Required by the failover case: the path of the file it writes when probing starts |
 | `PRODUCT_MEASURE_FAILOVER_MINUTES` | The failover case's longest wait. Default 10 |
 
 The command: `dotnet test --project tests/Product.Azure.Stores.Tests -- --filter-trait Store=SqlServerMeasure`. The
-row-level security case opens a new connection for each store call, so it takes the longest of the three: about nine
-hours with the default 20 rounds on the database below (about 8.5 minutes a round). A smaller
-`PRODUCT_MEASURE_ROUNDS` shortens it.
+row-level security case opens a new connection for each store call, so it takes the longest of the three. The first
+measurement ran 20 rounds a phase, about nine hours on the database below (about 8.5 minutes a round); the default is
+now 8, 27 rounds in all with the warm-ups. A smaller `PRODUCT_MEASURE_ROUNDS` shortens it further.
 
 The database: a new one for each run, General Purpose serverless, Gen5 at 1 vCore, with auto-pause off, so that a
 resume's error 40613 is never taken for the failover's; Microsoft Entra only authentication, with the person who runs
@@ -276,6 +432,7 @@ first success after a failure at 69 seconds. Two error numbers came back:
   seconds. It is in the list. The default store recorded no failure in that window; its longest operation took 46
   seconds, its retries waiting out the outage.
 
-So, on this run, the retries cover what a failover returns while the database is away, but not the error at the moment
-the connection breaks. Retrying that error is safe for a read but not for a commit, whose outcome is unknown, so it
-waits for a change of its own with its own tests; until then a caller can see one failed request at a failover.
+So, on this run, the retries covered what a failover returns while the database is away, but not the error at the
+moment the connection breaks. Since then the store retries that error on a read after the open and before a commit
+(see "Retries"); a failure during a commit is still not retried, since its outcome is unknown. This run measured the
+store before that change.

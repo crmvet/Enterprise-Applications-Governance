@@ -69,7 +69,7 @@ the database user name.
 | `modules/monitoring.bicep` | Log Analytics and Application Insights |
 | `modules/keyvault.bicep` | The Key Vault and the telemetry salt secret |
 | `modules/role-assignments.bicep` | The app identity's role assignments |
-| `hooks/` | The post-provision migration, and the pre-package build of the web app (`build-web-app.ps1`, `build-web-app.sh`: `npm ci --ignore-scripts` and `npm run build:app` in `src/ui/harness`; the Functions project then carries `dist/app` as `wwwroot/app`) |
+| `hooks/` | The post-provision migration (`azure.yaml` runs it again as the post-deploy hook), and the pre-package build of the web app (`build-web-app.ps1`, `build-web-app.sh`: `npm ci --ignore-scripts` and `npm run build:app` in `src/ui/harness`; the Functions project then carries `dist/app` as `wwwroot/app`) |
 
 ## Before you deploy: the Microsoft Entra app registrations
 
@@ -307,7 +307,9 @@ azd up
 ```
 
 `azd up` provisions the resources, runs the post-provision hook (the SQL migrations, as you), then builds the Functions
-project and uploads the package, all with your own sign-in. Run the hook again at any time with
+project and uploads the package, and runs the migrations once more as the post-deploy hook, all with your own sign-in.
+`azd deploy` runs the post-deploy hook too: from schema version 11 each run of the migrations fills the promoted
+columns of rows an older build wrote while the new code was being deployed. Run the hook again at any time with
 `azd hooks run postprovision`; the migrations are idempotent.
 
 Then check, with the URL azd prints (`azd env get-values` lists `PRODUCT_PUBLIC_BASE_URL` and `PRODUCT_MCP_URL`):

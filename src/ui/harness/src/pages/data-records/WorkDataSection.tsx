@@ -136,8 +136,8 @@ export function WorkDataSection() {
                     <Row
                       key={u.dataUseId}
                       lead={<span className="grid size-8 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden><Bot className="size-4" /></span>}
-                      primary={<TextLink href={tabHref(u.businessApplicationId, 'data')}>{u.applicationName}</TextLink>}
-                      secondary={<><DomainLink domain={u.domain} />{u.aiServiceAsSeen ? `, to ${u.aiServiceAsSeen}` : ''}</>}
+                      primary={<TextLink small href={tabHref(u.businessApplicationId, 'data')}>{u.applicationName}</TextLink>}
+                      secondary={<><DomainLink small domain={u.domain} />{u.aiServiceAsSeen ? `, to ${u.aiServiceAsSeen}` : ''}</>}
                       tertiary={(() => {
                         const href = rowHref(u.recordUrl, u.domain.key);
                         return href ? <TextLink href={href}>{u.recordNumber ?? 'The use'}</TextLink> : undefined;

@@ -20,7 +20,7 @@
 3. **AI-created rows start as Draft or Proposed.** Facts an AI client reports (a deployment, a document status) are stored "as reported", with the actor kind.
 4. **Everything is configuration** (D-06, D-07, D-10). Which role may call which tool, the highest state an AI client may set, page sizes and depth limits are configuration rows (section 2.3). No tool branches on a fixed tier number or label.
 5. **Roles come only through Entra groups** (D-11). The server reads product roles from group-based bindings. It never assigns a role. Non-human workloads (pipelines, the approval runner) hold their workload role through a recorded, expiring Workload Grant (C42) instead (working default; open design question 12, see 28-working-defaults.md). They do not use MCP.
-6. **Links, not copies** (D-15, D-17, D-19). Tools store an ID, a URL, a label and a "last seen" date for anything another tool owns. Entra rosters and Microsoft's inventory are read live and never stored.
+6. **Links, not copies** (D-15, D-17, D-19). Tools store an ID, a URL, a label and a "last seen" date for anything another tool owns. Entra rosters and Microsoft's inventory are read live and not copied. The gap check keeps only what a claim needs: an unregistered item's ID, kind, label and environment as seen, with the owner or maker the inventory lists as the claim's suggested claimant, and for a registered component only whether its listed owner differs and when it compared.
 7. **Stateless.** No session state lives in the server between calls. Any instance can answer any request (section 5).
 8. **No gateway holds a shared credential.** A gateway in front of the server passes the caller's own token through [T15].
 
@@ -921,7 +921,7 @@ Tools 46 to 51 were added in the alignment pass for process steps that had no to
 - **Purpose:** "What is running that is not in the register?" Runs live, as the signed-in admin (D-15). The server exchanges the admin's token for a Power Platform API token and queries the inventory. Only unregistered items become claims. Registered components the check no longer sees become "vanished" claims (sweep proposal). The engine compares the result with the register and runs the claim lifecycle (document 25, OP-13; 28, issue 12).
 - **In:** `{ gapCheckRunId?: id(O22) (continue a run), estateKeys?: key(C07)[] = all covered estates, environmentIds?: text(100)[], includeVanished?: bool = true, compareOnly?: bool = false (return the result, write no claims), skipToken? }`
 - **Out:** `{ gapCheckRunId, adminRoleUsed, estatesCovered, itemsSeen, newClaims: [{ claimId, componentKind, labelAsSeen, targetAsSeen, suggestedClaimant }], vanished: [{ claimId, technicalComponentId }], lastSeenUpdated, more: bool, skipToken }`
-- **Reads:** the Power Platform inventory, live through `POST {PowerPlatformAPI url}/resourcequery/resources/query` [T18]; O03 External Ids; O23; C16 Source Type Hint. **Writes:** O22 Gap Check Run, O23 Claim (open), O03 Last Seen On.
+- **Reads:** the Power Platform inventory, live through `POST {PowerPlatformAPI url}/resourcequery/resources/query` [T18]; O03 External Ids; O23; C16 Source Type Hint. **Writes:** O22 Gap Check Run, O23 Claim (open), O03 Last Seen On. (Amended 2026-12-02, B24-28: also O03 Owner Differs and Owner Checked On, from the owner Microsoft lists for a matched component compared with its application's owners, which it reads once per application; the listed owner is never stored.)
 - **Who can run it:** the product role `platform-admin`, and Microsoft's own rule on top: six Entra roles can query the inventory, and only Global administrator, Power Platform administrator, Dynamics 365 administrator and Global reader see everything; AI administrator and AI reader see only agents, agentic apps, agent flows, environments and environment groups (doc 20, S6). Whether the two AI roles can use the inventory API is UNVERIFIED. The tool reads the admin's directory roles from the token's `wids` claim when present to fill Admin Role Used; whether that claim arrives in the server's token depends on the app registration's optional claims (UNVERIFIED).
 - **Route:** A only.
 - **In a demo** (built 2026-11-25, B24-23, item 2): a demo install and a local run with the directory mode Demo read the demo's fictional inventory instead of Microsoft's (the Azure host's `DemoInventoryReader`), so the gap check can be run in a demo. `adminRoleUsed` reads "demo: the demo's fictional inventory".
@@ -1824,7 +1824,7 @@ Eight tools serve them, three tools changed, and refusals, requirements and gate
 | 88 | `get_configuration_draft` | configuration | Any role | One C46 draft as its record page shows it: the rationale, the row diff and the impact (applications touched, gate levels that move, gates whose requirements change, records in flight), the rule errors and warnings the engine stored, the decision with its approvals. nextSteps name `submit_record` and `withdraw_record` while it is open |
 | 89 | `get_role_access` | configuration | Any role | Per product role: its party and duties, its group bindings (C30), the people in those groups read live from Entra as the person, its workload grants (C42), the tools it may call with how far an AI client goes through each, its decision rights (C31) and approval rules (C32) with their scope in words, and the separation rules (C40) in one sentence each |
 | 90 | `list_guidelines` | configuration | Any role | C39 with the adopter's copy, adoption and where each guideline is used; the playbook chapters by track with the guidelines each applies; the build paths; the Known Client list |
-| 91 | `get_measures` | portfolio | Any role | The nine default measures and the ten slide-back signals of playbook chapters 19 and 17, over equal windows that end today, each drilling to its rows |
+| 91 | `get_measures` | portfolio | Any role | The nine default measures and the ten slide-back signals of playbook chapters 19 and 17, over equal windows that end today (the reader's day, else the UTC day; B24-28), each drilling to its rows |
 | 92 | `get_admin_status` | configuration | platform-admin, configuration-admin, auditor | The host settings that are safe to show, the engine and configuration in force, the Tool Policy as a list, the clients and what each did recently, the notices the daily refresh sent, the approval outbox, and the run-now action |
 | 93 | `list_agents` | portfolio | Any role | Every agent with its autonomy level (agreed, waiting or missing), owners and owner gaps, its security review, its go-live gate state (OP-07), its flags, its data uses and up to five Microsoft resources |
 | 94 | `request_security_review` | decisions | Owner of the app, ai-lead, security-reviewer, architect, platform-admin | Writes O21 (type security-review, status due, trigger request) and O20 evidence links. An open security review is returned and nothing new is written |
@@ -1885,6 +1885,8 @@ Eight tools serve them, three tools changed, and refusals, requirements and gate
    and AI work accepted count events per window by the date that ends them. Owner coverage and documents current read
    the records as they are now, because the store keeps no history of a state, so only the newest window holds a value.
    Share registered reads each window's latest gap check run. Windows are 30 days, six of them, by default.
+   (Amended 2026-12-02, B24-28: the windows end on the reader's own day when the web app sends it, else on the UTC
+   day, and the answer's `dayBasis` says which.)
 10. **Targets and thresholds are the playbook defaults, shipped and marked.** No configuration entity holds them yet
     (`targetSource` not-set, `thresholdSource` product-default). Adding one needs a new configuration entity, its
     validation, the presets and a migration, which is a configuration slice of its own; this read's shape already
@@ -2080,7 +2082,9 @@ AI sessions' under D-41, with the reason.
    date. An AI client sends none and gets the UTC day, as before. Data rows (a use's or a mapping's start and end, a
    location's retirement) keep the UTC day: the engine judges a data row open or ended by the UTC day, and a move ends
    one row and starts the next on the same day, so a person's day there could leave both open for a day. Reason: the
-   person sees the day they acted; one header covers every write without a field on each contract.
+   person sees the day they acted; one header covers every write without a field on each contract. (Amended
+   2026-12-02, B24-28: on a read, the same day also ends the measure windows and counts the signal ages of
+   `get_measures`.)
 4. **The request limit on a demo install.** While a demo persona acts, the operator's requests to the REST API and the
    MCP endpoint are counted apart from their own, under `Product:Limits:DemoOperatorPerMinute`, default 1,200 a minute
    (the per-person API limit is 300, MCP 120). Reason: one person presenting fifteen personas reloads every page with
@@ -2853,7 +2857,8 @@ of the changed tools moved (`get_ai_activity`, `get_decision`, `get_decision_log
     Microsoft's." and "Owners compared with Microsoft's list on <date>.", or "No comparison with Microsoft's owner list
     is on record." The texts of `get_application_owners`' `microsoftOwnerDiffers` and `ownerCheckedOn` say that this
     build has no owner comparison, so only seeded data sets them (fix round 1 of wave 6). Reason: the date is the
-    comparison's, not the owner check's (P08), and no code in this build makes the comparison.
+    comparison's, not the owner check's (P08), and no code in this build makes the comparison. (Amended 2026-12-02,
+    B24-28: the gap check now makes the comparison, and the two texts say so.)
 14. **The Demo guide's subtitle** says what its data holds: "Each scenario names the persona to act as and links to the
     pages it uses." Reason: its tests check the guide's data and links; no end-to-end step opens it.
 15. **The Guidelines page's subtitle:** "A refusal, requirement or gate that applies a guideline names it and opens it
@@ -2870,3 +2875,137 @@ of the changed tools moved (`get_ai_activity`, `get_decision`, `get_decision_log
     `tools/test/content-check.test.mjs`) run inside the `content` check. Reason: under `--no-sources`, a file whose
     first line was the marker skipped every hygiene check, which is the public CI's mode. The new `web` check of
     `tools/ci.mjs` runs the web app's lint, unit tests and both builds, so the check runner has 22 checks.
+
+### B24-28 Wave 7 in the tools: the measure windows on the reader's day, the transports' words, a check that refuses what the call refuses, the owner comparison and a commit whose outcome is unknown (built 2026-12-02, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The engine's side is document 25, B25-28; the security
+side, document 26, B26-25. The catalog keeps its 103 tools. One output field was added (`get_measures` `dayBasis`,
+required); the other contract changes are descriptions: `get_measures` (input and output), `get_application_owners`
+(`microsoftOwnerDiffers` and `ownerCheckedOn`), `run_gap_check` (input and output), tool 91's comment in `tools.json`,
+and the `upstream_unavailable` meaning and client action in `errors.json`. `contracts/README.md` names the `get_measures` and gap check changes. The
+generated docs were written again with `node tools/docs-gen.mjs` (the REST API page's error table), and the
+walkthrough transcript with its documented command, where only two `schemaCharacters` values moved (`get_measures` and
+`get_application_owners`); its page was rendered again. No outcome digest changed. The words of the fix rounds of wave
+7 (2026-12-02) are in the parts they changed.
+
+**The measure windows end on the reader's day** (amends B24-18, item 9 and its row for tool 91).
+
+1. **The end day.** `get_measures` ends its windows on `ToolScope.PersonToday`: the person's own calendar day when the
+   web app sends it (`X-Product-Local-Day`, on the person entry only, within a day of the UTC day, as B24-21 item 3
+   set), else the UTC day. `ToolScope.PersonDayCounts` makes the same test `PersonToday` makes. Reason: B24-21 and
+   B24-24 already settled "today" for a person; in a US evening the page said "the newest ending 2 Dec 2026" on 1 Dec.
+   Rejected: a UTC label alone, since the page would still name tomorrow.
+2. **The answer says which day it is.** A new required output field, `dayBasis`, is `caller` or `utc`, and the summary
+   names it: "9 measures over 6 windows of 30 days, the newest ending 2026-11-21, your calendar day; ..." or "..., a
+   UTC day; ...". `asOf` is the newest window's end. An AI client on `/mcp` always reads a UTC day: the host drops the
+   header there, and a REST caller that is not the web app is the AI client entry too. Reason: an AI client reads the
+   same numbers with an honest label, and one answer has one "today".
+3. **Events keep their UTC day; the newest window takes what lies past its end.** A day after the later of the end day
+   and the UTC day, or before the first window, counts in none; a day after the end day counts in the newest window;
+   else the windows count as before. When the two days agree nothing changes. East of UTC the bound is the end day, so
+   a moment dated on the reader's own day counts even when its UTC day is after the UTC day now. Reason: without the
+   fold a deployment at 8 pm on the US east coast fell out of every window. Accepted: at a boundary between two older
+   windows, an event within the zone's offset of midnight can sit in the neighboring window.
+4. **The two signal ages count from the same end day and never go below 0.** 0 reads "today" ("Last gap check today",
+   "The version in force was published today"); else "1 day ago", "2 days ago". The threshold reads the same age.
+   Reason: a gap check run at 7:30 pm on the US east coast read a negative number of days ago.
+5. **The web app's line** comes from one pure function (`measureWindowsLine`): "Six windows of 30 days, the newest
+   ending today, 1 Dec 2026." on the reader's day, "... the newest ending 1 Dec 2026." on another day, and "Six windows
+   of 30 days in UTC days, the newest ending 2 Dec 2026 (UTC)." for a UTC day, also when it matches the reader's day.
+   An answer without `dayBasis`, from an older server, reads as UTC. Reason: never say today when it is not, and never
+   show a UTC day without naming it.
+6. **Tests.** `MeasureWindowDayTests` (a US evening, no day or an AI client, the day accepted only within a day of the
+   UTC day, east of UTC, and the clamped ages);
+   `AdminScreenToolTests.TheMeasuresAndSignalsComeFromTheRecordsAndDrillToTheRows` adds `dayBasis` and `asOf`, and every
+   other measures test runs unchanged, which shows the fold changes nothing when the days agree; the host's
+   `HostFollowUpTests.TheMeasureWindowsEndOnThePersonsDayThroughTheApi` (the REST API as the web app with and without
+   the header, a REST client that is not the web app, and `/mcp` on both transports); the web app's
+   `measures-day.test.ts`; the demo kit's window model against the server's rule; presenter step S-13.4.
+
+**The transports say what they read** (document 25, B25-28).
+
+7. **The words.** A body the product does not read is refused with words that name valid Unicode text and imply no check
+   that does not exist. The MCP endpoint, on both transports, keeps -32700 and 400 with "The body is not JSON text this
+   server reads: send one JSON-RPC message as UTF-8 JSON, with every string valid Unicode text."
+   (`PassThroughMcpAdapter.ParseErrorMessage`, one constant the core and the host share). The tool route answers
+   `validation` on `body` with "The body is the tool's arguments as one JSON object, sent as application/json, with
+   every string valid Unicode text.", and the record, approval outcome and runner routes with "The body is one JSON
+   object, sent as application/json, with every string valid Unicode text." (`HttpJson`'s two constants). The record
+   endpoint's local stub in the pipeline step samples takes the record route's words and now makes the check they name:
+   a body that is not JSON, not one object, or that holds a lone surrogate. Codes and statuses do not change. No
+   contract changes: a schema string is Unicode text already. Reason: the old words said the body was not JSON, which is
+   false for a body that is JSON with a lone surrogate.
+8. **The SDK transport answers before the SDK reads the body.** For a signed-in caller, its gate reads the body with
+   the product's reader (`HttpJson.ReadBody`), parses it with `CanonicalJson.TryParse`, and on a failure answers the
+   core's -32700 itself. Otherwise it hands the SDK the checked text again as UTF-8 and restores the body after. Reason:
+   the SDK unescapes `method`, `params.name` and property names before the product's code runs, so a catch later could
+   never see them, and the SDK answered such a body "-32603 An error occurred." Handing it the checked text, rather than
+   the bytes as sent, means bytes that are not UTF-8 read as U+FFFD on both transports, as the core transport reads
+   them.
+9. **Tests.** `AdapterTests.AStringWithALoneSurrogateIsAParseErrorAndWritesNothing` (five broken keys, in
+   `clientRequestId` on a real call and a check and in `idempotencyKey`, in `method` and in a property name; the store
+   unchanged; a whole pair key creates once and replays); the host's
+   `McpEndpointTests.ALoneSurrogateInAKeyIsAParseErrorOnBothTransports`,
+   `RecordEndpointTests.AKeyWithALoneSurrogateIs400`, `WebAppApiTests.AToolBodyWithALoneSurrogateIs400` and
+   `EngineRefusalTests.ALoneSurrogateKeyRefusalMapsToValidation`; and the stub's own test in the pipeline step samples.
+
+**A check refuses the keys the call refuses** (document 25, B25-28).
+
+10. A check (`validateOnly`) of `save_intake_draft` with a reserved `clientRequestId` is now refused as the real call
+    is, as `validation` on `clientRequestId`, with the value never in the answer; a key that is fine passes the check
+    and writes nothing (`RefusalTests.AReservedClientRequestIdIsRefusedOnACheckToo`). Residual, carried: a check does
+    not look up a prior request under its key, so a key used before for a different request passes a check and is
+    refused as a conflict on the real call.
+
+**The gap check compares the owner Microsoft lists** (document 23, B23-16; amends B24-27, item 13).
+
+11. **The readers.** The live reader takes an item's listed owner from `properties.ownerId` only, never from
+    `createdBy`, and gives none for a model-driven app (Microsoft lists no owner for one), for an empty value or for a
+    value that is not a GUID. The suggested claimant of an unregistered item keeps its fallback to the creator. The demo
+    reader takes an optional `listedOwners` map in the demo inventory file, from External Id to a fictional object ID,
+    applies it to any item it serves with that External Id, through the live reader's rule, and leaves out a value
+    that is not a fictional ID. The port's `InventoryItem` keeps a listed owner only when it parses as a GUID, so no
+    reader can pass one OP-13 would refuse. Reason: a maker is not an owner; one rule for both readers shows in the demo
+    what the live read would give.
+12. **What `run_gap_check` sends and writes.** Each item sends its listed owner when it has one. A component sends
+    `ownerObjectIds` only when it is not retired, an item of this page with a listed owner has its External Id, it names
+    its application, and the run writes: the IDs are the principals of the application's current owner assignments,
+    deputies included, a group as its own ID, read once per application per call. An application with no current
+    owners sends an empty list. The one update that stamps Last Seen On also writes Owner Differs and Owner Checked On
+    (the run's moment) for each component the plan compared. Nothing of the listed owner is written, and the run's
+    answer does not hold it. A `compareOnly` run reads no owners and writes no comparison, as it writes no Last Seen On.
+    `compare_inventory_list` compares none, because its items carry no owner. No output field was added: the answer is
+    read through `get_application_owners`. Reason: the tool passes every covered component on every page, so reading
+    owners per component would grow with the table.
+13. **The words.** `microsoftOwnerDiffers` reads "True when the gap check last compared the owner Microsoft lists for
+    one of the application's components and found it differs from the register's owners; seeded data may set it too.
+    Null when never compared. The Microsoft owner itself is never returned.", and `ownerCheckedOn` says the same of
+    when. `run_gap_check`'s description adds the comparison, `compareOnly` writes "no claims, no Last Seen On and no
+    owner comparison", and `lastSeenUpdated` says the same write sets Owner Differs and Owner Checked On when the item
+    lists an owner. The web app's lines of B24-27, item 13 do not change; they now come from the comparison once a run
+    has compared. Whether a real tenant's inventory fills the listed owner, and whether a real flow carries one, is part
+    of the live reads that need a tenant.
+14. **Tests.** `GapCheckOwnerTests` (an owner outside the register differs and no row or answer holds it; a deputy, the
+    business owner and the business owner in upper case agree; an application with no owners differs; an item with no
+    owner, an empty one or one that is not an object ID leaves the seeded flag and date as they were; a `compareOnly`
+    run compares nothing; owners are read once per application and only where an item lists one, counted through the
+    store's reads; the port keeps only a GUID); the host's
+    `DirectoryReadTests.TheGapCheckReadsTheListedOwnerAndNeverTheCreatorAsOwner` and the widened two-page live gap
+    check, `DemoInventoryTests.TheFilesListedOwnersReachTheirItemsButNeverAModelDrivenApp` and
+    `DemoInventoryTests.InTheDemoModeTheGapCheckComparesTheListedOwners` (over the shipped demo inventory, Inspection
+    Scheduler differs and Desk Booking agrees, each date compared as a moment); presenter step S-22.15.
+
+**A commit whose outcome is unknown** (document 25, B25-28; document 26, B26-25).
+
+15. `McpServerCore.CallTool` answers `StoreCommitOutcomeUnknownException`, anywhere in an exception's chain, as the
+    envelope's `upstream_unavailable` (a tool error, never the JSON-RPC internal error -32603), also when
+    `RethrowInternalErrors` is on, and still hands the exception to the host's failure callback. The words, in one
+    constant the core and the host share (`UnknownCommitOutcome.Words`): "The server lost its connection while saving
+    this change and cannot tell whether it was saved. Read the record first, or send it again only with the same
+    key.", then " If it is still unclear, give an administrator the correlation ID <id>." The host's failure guard
+    answers the same on the REST API, with status 503, where any other failure keeps its 500. `errors.json`'s
+    `upstream_unavailable` meaning and client action gain the case; the code stays `retryable: true`, since it covers
+    the other upstream cases too. Reason: a client that sends no key and follows "call again" would resend a write whose
+    first commit may have been saved. Tests: `FailureCallbackTests.AnUnknownCommitOutcomeIsAnEnvelopeNotAnInternalError`
+    and the host's `FailureAnswerTests.AnUnknownCommitOutcomeIs503WithTheReadFirstWords`. A machine signal for this case
+    beside the fixed code (a contract change across the twelve codes and the web client) is carried.

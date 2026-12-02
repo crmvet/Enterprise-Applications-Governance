@@ -785,7 +785,7 @@
       "outputSchema": "tools/list_owner_assignments.output.schema.json"
     },
     {
-      "$comment": "Added for the Measures and slide-back signals screen (document 24, B24-18; playbook chapters 17 and 19; G24). Reads O02, O06, O07, O09, O10, O11, O14, O15, O19, O22, O23, O24, C02 and C42. Targets and thresholds are the playbook defaults until an install sets its own.",
+      "$comment": "Added for the Measures and slide-back signals screen (document 24, B24-18; playbook chapters 17 and 19; G24). Reads O02, O06, O07, O09, O10, O11, O14, O15, O19, O22, O23, O24, C02 and C42. Targets and thresholds are the playbook defaults until an install sets its own. Wave 7: the windows end on the reader's own calendar day when the caller sends one within a day of the UTC day (the web app does), else on the UTC day, and dayBasis says which.",
       "number": 91,
       "name": "get_measures",
       "toolset": "portfolio",

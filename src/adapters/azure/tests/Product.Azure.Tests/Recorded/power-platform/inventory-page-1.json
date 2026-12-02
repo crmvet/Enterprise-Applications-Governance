@@ -1,5 +1,5 @@
 {
-  "description": "First page of the inventory query: the two registered apps of the walkthrough, and a skip token. Fictional.",
+  "description": "First page of the inventory query: the two registered apps of the walkthrough, and a skip token. Inspection Scheduler lists as its owner a person who is not one of its owners, and was made by its technical owner; Route Planner, a model-driven app, carries an owner value the reader never lists, since a model-driven app has no owner in the inventory. Fictional.",
   "request": {
     "method": "POST",
     "url": "https://api.powerplatform.com/resourcequery/resources/query?api-version=2024-10-01",
@@ -20,8 +20,8 @@
             "displayName": "Inspection Scheduler",
             "environmentId": "field-ops-prod",
             "environmentName": "Field Ops Prod",
-            "ownerId": "",
-            "createdBy": "",
+            "ownerId": "00000000-0000-4000-8000-000000000271",
+            "createdBy": "00000000-0000-4000-8000-000000000211",
             "subType": ""
           },
           {
@@ -30,8 +30,8 @@
             "displayName": "Route Planner",
             "environmentId": "field-ops-prod",
             "environmentName": "Field Ops Prod",
-            "ownerId": "",
-            "createdBy": "",
+            "ownerId": "00000000-0000-4000-8000-000000000271",
+            "createdBy": "00000000-0000-4000-8000-000000000215",
             "subType": ""
           }
         ]

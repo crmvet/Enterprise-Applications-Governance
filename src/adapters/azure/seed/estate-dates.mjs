@@ -24,8 +24,13 @@
 // because no version judged it. 119 days is the first day of the third 30-day measure window on the estate day, so the
 // measure history fits after the install, and the 180-day configuration review falls 61 days after the estate day.
 //
+// A store made days ago (wave 7): "demo local up --made-days-ago N" moves the estate to the day N days before today,
+// and runs the server's development clock and the director N days back, so the director's own rows read N days old
+// too. The director's own draft (DIRECTOR_DRAFT) is the witness of their age, as the anchor is of the estate's.
+//
 // Usage: import { ESTATE_DAY, estateShiftDays, moveDates } from './estate-dates.mjs', and for a store's age
-// { daysBetween, estateDayFromAnchor, isEstateAnchor, localDayOf }. Every name in the estate is fictional.
+// { daysBetween, directorDraftAgeOf, estateDayFromAnchor, isEstateAnchor, localDayOf, shiftedNow }. Every name in the
+// estate is fictional.
 
 // The day the estate is told from: the day its figures were counted for the demo scenarios and the end-to-end suite.
 export const ESTATE_DAY = '2026-11-28';
@@ -96,6 +101,29 @@ export function estateDayFromAnchor(finishedOn) {
   } catch {
     return null;
   }
+}
+
+// The director's own draft: Lena Okoro's "Depot first-aid kit checks", which the director saves and never submits. The
+// intake list counts its "Last saved" age from its stamp (performedBy.stampedOn), and S-20.1 reads that line. On a store
+// made days ago (demo local up --made-days-ago) the server's clock and the director's run days back, so this stamp is
+// the witness that the director's rows read that many days old. The kit's age check and the end-to-end suite read it.
+export const DIRECTOR_DRAFT = Object.freeze({ persona: 'lena', title: 'Depot first-aid kit checks', view: 'mine' });
+
+// The age of the director's own draft, from the items list_intake_requests returns (view mine, as Lena Okoro): the whole
+// days from the local day of its stamp to today (YYYY-MM-DD). { days, stampedOn, why }: days null, with why, when the
+// draft or its stamp is missing.
+export function directorDraftAgeOf(items, today) {
+  const draft = (items ?? []).find(i => i?.title === DIRECTOR_DRAFT.title) ?? null;
+  const stampedOn = draft?.performedBy?.stampedOn ?? null;
+  if (!draft) return { days: null, stampedOn: null, why: 'the director\'s draft "' + DIRECTOR_DRAFT.title + '" is not on this store' };
+  if (!stampedOn || Number.isNaN(Date.parse(stampedOn))) return { days: null, stampedOn: null, why: 'the director\'s draft "' + DIRECTOR_DRAFT.title + '" has no saved stamp' };
+  return { days: daysBetween(localDayOf(new Date(stampedOn)), today), stampedOn, why: '' };
+}
+
+// The moment daysBack whole days (of 24 hours) before now: the "now" of the demo director run with --days-back, which
+// agrees with the server's development clock (Product:DevClock:DaysBack), the system clock less the same days.
+export function shiftedNow(daysBack = 0, now = Date.now()) {
+  return new Date(Number(now) - daysBack * DAY_MS);
 }
 
 // One string moved by days, or the string as it was when it is not a date or a date and time.

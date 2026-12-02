@@ -46,10 +46,12 @@ public sealed class McpServerOptions
     public string? AiClientLabelSuffix { get; set; }
 
     // Called with an unexpected failure and its correlation ID before the core answers it as a JSON-RPC internal error, so
-    // the host can log why a request failed (for example an envelope that does not match its output schema). Never called
-    // for an expected refusal (every fixed error code is an answer, not a failure) or when RethrowInternalErrors is on. A
-    // callback that throws is ignored and the answer does not change. The exception's message may quote request data, so
-    // a host outside Development logs its type and stack only.
+    // the host can log why a request failed (for example an envelope that does not match its output schema). Also called,
+    // whatever RethrowInternalErrors says, for a write whose commit outcome is unknown, which the core answers as
+    // upstream_unavailable (UnknownCommitOutcome). Otherwise never called for an expected refusal (every fixed error
+    // code is an answer, not a failure) or when RethrowInternalErrors is on. A callback that throws is ignored and the
+    // answer does not change. The exception's message may quote request data, so a host outside Development logs its
+    // type and stack only.
     public Action<Exception, string>? OnInternalFailure { get; set; }
 
     // How callers reach the engine through this server (document 22, section 2.4; document 24, section 4.5):
@@ -76,9 +78,11 @@ public sealed class McpServerOptions
     public string? RecordUrlBase { get; set; }
 
     // The caller's own calendar day (YYYY-MM-DD), when the caller sent it: the product's web app sends the person's local
-    // day with every request (X-Product-Local-Day), so a date-only value a write stamps by default is the person's day,
-    // not the UTC day (wave 4, B24-21). The host sets it per request. The backend uses it only when it is the UTC day or
-    // the day before or after (ToolScope.PersonToday); anything else, or none, gives the UTC day.
+    // day with every request (X-Product-Local-Day). It sets the date-only values a write stamps by default (wave 4,
+    // B24-21) and the reader's "today" on a read: what is overdue, the measure windows and the signal ages (wave 7). The
+    // host sets it per request, on the person entry only. The backend uses it only when it is the UTC day or the day
+    // before or after (ToolScope.PersonToday); anything else, or none, gives the UTC day. No engine rule, gate, expiry or
+    // data row test reads it.
     public string? CallerLocalDay { get; set; }
 
     public Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;

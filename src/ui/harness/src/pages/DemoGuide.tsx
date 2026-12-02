@@ -36,6 +36,7 @@ import { ArrowRight, Bot, CircleCheck, ClipboardCopy, Hourglass, Info, RefreshCw
 import { useMemo, useState, type MouseEvent } from 'react';
 import { hrefTo, recordHref, useQueryParam, withParams } from '../app/links';
 import { navigate } from '../app/navigation';
+import { goThereLabel } from '../app/a11yLabels';
 import { personaParts, type DemoPersonaSwitch } from '../app/demoPersona';
 import { useInstall } from '../app/install';
 import { Empty, LinkButton, Muted, PageHeader, Panel, PanelFailure, TextLink, ToneBadge } from '../components/blocks';
@@ -527,10 +528,12 @@ function StepCard(props: {
                 <a
                   href={href}
                   onClick={e => props.onOpen(step, link, href, e)}
-                  aria-label={switches ? `Act as ${persona.person} and open ${link.label}` : `Open ${link.label}`}
+                  aria-label={goThereLabel(link.label, switches ? { firstName: firstName(persona.person), person: persona.person } : null)}
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-line bg-card px-3 py-1 text-sm font-medium text-primary no-underline shadow-xs hover:border-primary hover:text-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   {link.label}
+                  {/* A space in the text between the label and the persona, so the words read apart (WCAG 2.5.3). */}
+                  {switches && ' '}
                   {switches && <span className="text-xs font-normal text-navy-3">as {firstName(persona.person)}</span>}
                   <ArrowRight className="size-3.5 shrink-0" aria-hidden />
                 </a>
@@ -561,9 +564,9 @@ function CoveragePanel({ onStep }: { onStep: (n: number) => void }) {
             {rows.map(r => (
               <div key={r.useCase} className="grid grid-cols-[116px_minmax(0,1fr)] items-baseline gap-x-2 border-b border-line py-1">
                 <dt className="font-mono text-xs text-navy">{r.useCase}</dt>
-                <dd className="m-0 flex flex-wrap gap-x-3 gap-y-0.5">
+                <dd className="m-0 flex flex-wrap gap-x-3 gap-y-1">
                   {r.steps.map(n => (
-                    <LinkButton key={n} className="text-sm" onClick={() => onStep(n)} aria-label={`Go to ${STORY_STEPS[n - 1].id}, ${STORY_STEPS[n - 1].title}`}>
+                    <LinkButton key={n} small className="min-w-6 text-sm" onClick={() => onStep(n)} aria-label={`Go to ${STORY_STEPS[n - 1].id}, ${STORY_STEPS[n - 1].title}`}>
                       {STORY_STEPS[n - 1].id}
                     </LinkButton>
                   ))}

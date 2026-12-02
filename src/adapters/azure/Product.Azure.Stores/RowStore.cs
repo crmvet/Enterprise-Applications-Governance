@@ -490,7 +490,8 @@ public abstract class RowStore : IProductStore, IKeySetReader
         {
             if (column.IsTooLong(change.Columns))
             {
-                throw new InvalidOperationException(change.Entity.Key + " " + column.JsonName + " is longer than " + column.MaxLength + " characters, the most its unique index holds.");
+                throw new InvalidOperationException(change.Entity.Key + " " + column.JsonName + " is longer than " + column.MaxLength
+                    + " characters, the most its unique index holds (a value that ends in a space or in U+FFFF counts one more).");
             }
         }
     }

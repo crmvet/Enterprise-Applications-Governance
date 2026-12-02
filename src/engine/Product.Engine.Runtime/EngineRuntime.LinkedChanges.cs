@@ -106,6 +106,8 @@ public sealed partial class EngineRuntime
     // record_change_authorization, a person's own entry).
     private CallAnswer RecordChangeAuthorizationIn(RuntimeCall call, ChangeAuthorizationReport report)
     {
+        // The key is checked before the report's JSON is built, since the JSON holds the key (document 25, B25-28).
+        RefuseMalformedKey(report.IdempotencyKey, IdempotencyKeyField);
         JsonTreeNode parameters = RuntimeJson.Object(("api", JsonTreeNode.FromString(ChangeAuthorizationApi)), ("parameters", report.ToJson()));
         CallAnswer? replay = ApiReplay(call, report.IdempotencyKey, IdempotencyKeyField, parameters, out string? requestHash, out string? recordKey);
         if (replay != null)

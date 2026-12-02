@@ -136,6 +136,25 @@ public sealed class CanonicalJsonTests
         Assert.Equal(new byte[] { 99, 97, 102, 0xC3, 0xA9, 32, 0xF0, 0x9F, 0x98, 0x80 }, bytes);
     }
 
+    // The check a caller's key takes before the engine hashes it (document 25, B25-28): every half pair is found, alone,
+    // at the start, at the end or reversed, and a whole pair is valid text. Null throws, as ToUtf8 does.
+    [Fact]
+    public void HasLoneSurrogateFindsEveryHalfPairAndNoWholePair()
+    {
+        Assert.False(CanonicalJson.HasLoneSurrogate(string.Empty));
+        Assert.False(CanonicalJson.HasLoneSurrogate("run-1"));
+        Assert.False(CanonicalJson.HasLoneSurrogate("😀"));
+        Assert.False(CanonicalJson.HasLoneSurrogate("run-😀-1"));
+
+        Assert.True(CanonicalJson.HasLoneSurrogate("\uD800"));
+        Assert.True(CanonicalJson.HasLoneSurrogate("run-\uD83D"));
+        Assert.True(CanonicalJson.HasLoneSurrogate("\uDE00run"));
+        Assert.True(CanonicalJson.HasLoneSurrogate("\uDE00\uD83D"));
+        Assert.True(CanonicalJson.HasLoneSurrogate("run-😀\uD83D"));
+
+        Assert.Throws<ArgumentNullException>(() => CanonicalJson.HasLoneSurrogate(null!));
+    }
+
     [Theory]
     [InlineData("\"\\ud83d\"")]
     [InlineData("\"\\ude00\"")]

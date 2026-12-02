@@ -169,6 +169,20 @@ function nowUtc() {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+// The record route's words for a body it does not read (the product's record routes answer the same).
+export const BODY_WORDS = 'The body is one JSON object, sent as application/json, with every string valid Unicode text.';
+
+// A high surrogate not followed by a low one, or a low surrogate not after a high one.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+// True when every string in the parsed value, property names included, is valid Unicode text.
+function wellFormed(value) {
+  if (typeof value === 'string') return !LONE_SURROGATE.test(value);
+  if (Array.isArray(value)) return value.every(wellFormed);
+  if (value && typeof value === 'object') return Object.keys(value).every(k => !LONE_SURROGATE.test(k) && wellFormed(value[k]));
+  return true;
+}
+
 function readBody(req, limit = 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -368,11 +382,17 @@ export async function startStub({ port = 0, host = '127.0.0.1', log = () => {} }
     if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) {
       return failure(route, 400, 'validation', 'The body must be application/json.');
     }
+    // The record route's words for a body it does not read: not JSON, not one object, or a string (a value or a
+    // property name) that is not valid Unicode text, such as a lone surrogate (half of a UTF-16 pair). JSON.parse
+    // takes a lone surrogate, so the stub looks for one as the product's reader does.
     let body;
     try {
       body = JSON.parse(text);
     } catch {
-      return failure(route, 400, 'validation', 'The body is not JSON.');
+      body = undefined;
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body) || !wellFormed(body)) {
+      return failure(route, 400, 'validation', BODY_WORDS, { field: 'body' });
     }
     entry.body = body;
     const v = validators[route.operation].request;

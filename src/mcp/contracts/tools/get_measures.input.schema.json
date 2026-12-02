@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "get_measures input",
-  "description": "The nine default measures and the ten slide-back signals (playbook chapters 17 and 19), computed from the records the product keeps over equal windows that end today, each with the rows behind it. A read for any role. Targets and thresholds come from the measure-targets and signal-thresholds settings (configuration rows), and each signal lists the decisions it led to.",
+  "description": "The nine default measures and the ten slide-back signals (playbook chapters 17 and 19), computed from the records the product keeps over equal windows that end on the reader's day (the caller's own calendar day when the web app sends it, else the UTC day; the output says which in dayBasis), each with the rows behind it. A read for any role. Targets and thresholds come from the measure-targets and signal-thresholds settings (configuration rows), and each signal lists the decisions it led to.",
   "x-tool": "get_measures",
   "type": "object",
   "properties": {
@@ -17,7 +17,7 @@
       "minimum": 1,
       "maximum": 12,
       "default": 6,
-      "description": "How many windows, the newest ending today."
+      "description": "How many windows, the newest ending on the reader's day."
     },
     "measureKey": {
       "$ref": "../common.schema.json#/$defs/key",

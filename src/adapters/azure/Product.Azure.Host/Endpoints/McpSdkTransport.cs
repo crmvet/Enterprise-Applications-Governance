@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -74,7 +76,9 @@ public static class McpSdkTransport
     /// <summary>
     /// Runs before the SDK on every request routing sends to the MCP endpoint: the Origin and media type checks, then the
     /// core's token rules. A request the core would refuse is answered here with the core's 401 or 403 and its JSON-RPC
-    /// body. Only POST is served, as on the core transport: the endpoint has no stream and no session.
+    /// body. For a signed-in caller the gate then reads the body with the product's JSON reader, and a body the reader
+    /// refuses is the core's parse error. Only POST is served, as on the core transport: the endpoint has no stream and
+    /// no session.
     /// </summary>
     public static async Task Gate(HttpContext context, RequestDelegate next)
     {
@@ -118,6 +122,31 @@ public static class McpSdkTransport
                 limit.MaxRequestBodySize = maxBytes;
             }
 
+            // The gate reads the body with the product's reader before the SDK does (document 24, B24-28). The SDK reads
+            // it with System.Text.Json, which unescapes the method, the tool name and the property names before the
+            // forwarders run, so a string that is not valid Unicode text (a lone surrogate, escaped or not) could never be
+            // answered there. A body the reader refuses is the parse error with the core's words and status, as on the
+            // core transport. The SDK then reads the text the gate checked, as UTF-8: bytes that are not UTF-8 read as
+            // U+FFFD on both transports, never as a lone surrogate.
+            string? text = await HttpJson.ReadBody(context, maxBytes).ConfigureAwait(false);
+            if (text == null)
+            {
+                await McpEndpoint.Write(context, McpEndpoint.RpcError(StatusCodes.Status413PayloadTooLarge, Product.Mcp.Core.Protocol.JsonRpcCodes.InvalidRequest, "The request body is larger than this server reads.")).ConfigureAwait(false);
+                return;
+            }
+
+            if (!CanonicalJson.TryParse(text, out _, out _))
+            {
+                await McpEndpoint.Write(context, McpEndpoint.ParseError()).ConfigureAwait(false);
+                return;
+            }
+
+            byte[] checkedBody = new UTF8Encoding(false, true).GetBytes(text);
+            Stream sent = context.Request.Body;
+            long? sentLength = context.Request.ContentLength;
+            context.Request.Body = new MemoryStream(checkedBody, writable: false);
+            context.Request.ContentLength = checkedBody.Length;
+
             // The forwarders find the request through IHttpContextAccessor. Kestrel's hosting layer sets it when it makes
             // the context, but a host that hands an existing context to the pipeline may not (the Functions wrapper calls
             // the pipeline from the function's own invocation), so the gate sets it for the SDK's handling and restores it.
@@ -131,6 +160,8 @@ public static class McpSdkTransport
             finally
             {
                 accessor.HttpContext = before;
+                context.Request.Body = sent;
+                context.Request.ContentLength = sentLength;
             }
 
             return;

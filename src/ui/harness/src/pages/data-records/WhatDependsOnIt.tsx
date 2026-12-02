@@ -38,7 +38,7 @@ export function WhatDependsOnIt({ start, name, trigger }: { start: ImpactStart; 
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {trigger ?? (
-          <Button size="sm" variant="outline" aria-label={`What depends on ${name}?`}>
+          <Button size="sm" variant="outline" aria-label={`What depends on it: ${name}?`}>
             <Network aria-hidden />What depends on it?
           </Button>
         )}

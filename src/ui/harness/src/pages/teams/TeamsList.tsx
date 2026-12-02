@@ -230,7 +230,7 @@ function PeopleFigure({ team, readFrom }: { team: TeamListItem; readFrom: Member
 function WaitingFigure({ team }: { team: TeamListItem }) {
   if (!team.waitingCount) return <Muted className="text-sm">Nothing waits</Muted>;
   return (
-    <TextLink href={teamSectionHref(team.teamId, 'waiting')} aria-label={`${plural(team.waitingCount, 'approval request waits', 'approval requests wait')} on ${team.team.displayLabel}. Open them.`}>
+    <TextLink href={teamSectionHref(team.teamId, 'waiting')} aria-label={`${plural(team.waitingCount, 'request', 'requests')}: approval ${team.waitingCount === 1 ? 'request waits' : 'requests wait'} on ${team.team.displayLabel}. Open them.`}>
       <ToneBadge tone="warning">{plural(team.waitingCount, 'request', 'requests')}</ToneBadge>
     </TextLink>
   );
@@ -250,7 +250,7 @@ function GapsFigure({ team }: { team: TeamListItem }) {
   if (!team.applicationCount) return <Muted className="text-sm">None to check</Muted>;
   if (!team.ownerGapCount) return <ToneBadge tone="success">No gaps</ToneBadge>;
   return (
-    <TextLink href={teamSectionHref(team.teamId, 'gaps')} aria-label={`${plural(team.ownerGapCount, 'owner gap', 'owner gaps')} on the applications of ${team.team.displayLabel}. Open them.`}>
+    <TextLink href={teamSectionHref(team.teamId, 'gaps')} aria-label={`${plural(team.ownerGapCount, 'gap', 'gaps')}: owner ${team.ownerGapCount === 1 ? 'gap' : 'gaps'} on the applications of ${team.team.displayLabel}. Open them.`}>
       <ToneBadge tone="warning">{plural(team.ownerGapCount, 'gap', 'gaps')}</ToneBadge>
     </TextLink>
   );

@@ -35,8 +35,23 @@ hooks:
       continueOnError: false
       interactive: false
   # Runs the Azure SQL migrations as the signed-in deployer, which also creates the function app's managed identity
-  # as a contained database user. Runs before the code is deployed.
+  # as a contained database user. Runs before the code is deployed, and again after it (postdeploy, below).
   postprovision:
+    windows:
+      shell: pwsh
+      run: ./infra/hooks/postprovision.ps1
+      continueOnError: false
+      interactive: true
+    posix:
+      shell: sh
+      run: ./infra/hooks/postprovision.sh
+      continueOnError: false
+      interactive: true
+  # Runs the same migrations once more after the code is deployed ("azd up" and "azd deploy"). From schema version 11
+  # every run of the migration runner fills the promoted columns from the rows' JSON, and the runner is safe to run
+  # again, so rows an older build wrote while the code was being deployed get their columns too (sql/README.md, "The
+  # order of an upgrade").
+  postdeploy:
     windows:
       shell: pwsh
       run: ./infra/hooks/postprovision.ps1

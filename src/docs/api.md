@@ -16,9 +16,12 @@ Content-Type: application/json
 - **The path** names the tool, such as `/api/find_applications` or `/api/save_intake_draft`. Every tool of
   [the tool list](mcp.md#the-tools) has a route.
 - **The body** is the tool's arguments as one JSON object, sent as `application/json`, checked against
-  `mcp/contracts/tools/<tool>.input.schema.json`. An empty body is the same as `{}`. A body that is not one JSON object
-  answers `validation` on the field `body`, and so does a body larger than `Product:MaxRequestBytes` (1 MiB by
-  default).
+  `mcp/contracts/tools/<tool>.input.schema.json`. An empty body is the same as `{}`. A body that is not one JSON object,
+  or that holds a string or a property name that is not valid Unicode text (a lone surrogate, half of a UTF-16 pair),
+  answers `validation` on the field `body` with "The body is the tool's arguments as one JSON object, sent as
+  application/json, with every string valid Unicode text.", and nothing runs. A body larger than
+  `Product:MaxRequestBytes` (1 MiB by default) answers `validation` on `body` too. Bytes that are not UTF-8 are read as
+  the replacement character U+FFFD.
 - **The answer** is the tool's envelope, the same as on MCP (`mcp/contracts/envelope.schema.json`): `ok`, `summary`,
   `data` and the rest on success; `ok: false` and `error` on failure. The status is 200 when the call succeeded, else
   the HTTP status of the error code below. A `rate_limited` answer carries `Retry-After`.
@@ -29,7 +32,10 @@ Content-Type: application/json
   field). The record routes below, `POST /api/deployments`, `POST /api/deployments/corrections` and
   `POST /api/change-authorizations`, take `idempotencyKey` in the body, and an optional `Idempotency-Key` header that
   must equal it. On them, the same key from the same caller with another body is a conflict (409). A key that another
-  caller's record holds is recorded as this caller's own, and nothing of the other record is returned.
+  caller's record holds is recorded as this caller's own, and nothing of the other record is returned. A body those
+  routes do not read, the approval runner's routes included, answers `validation` on `body` with "The body is one JSON
+  object, sent as application/json, with every string valid Unicode text." A check (`validateOnly`) refuses a key in a
+  reserved form as the call does.
 
 ## Sign-in and the two kinds of caller
 
@@ -59,7 +65,7 @@ challenge in `WWW-Authenticate`, and records nothing. A dry run (`validateOnly`)
 |---|---|---|
 | `Authorization: Bearer <token>` | Every caller | The delegated token, scope `api.access` |
 | `X-Toolsets` | Optional | Narrows the tools a call may reach to the named toolsets, as on MCP |
-| `X-Product-Local-Day: YYYY-MM-DD` | The web app | The person's own calendar day. The server uses it for date-only defaults, such as the day a review is done, when it is within a day of the UTC day |
+| `X-Product-Local-Day: YYYY-MM-DD` | The web app | The person's own calendar day, read on the person entry only and only when it is within a day of the UTC day. It sets the date-only values a write stamps by default, such as the day a review is done; the today a write's date checks compare with (a review date that has passed, a done date after today); and the reader's today on a read: what is overdue, the measure windows and the signal ages. No engine rule, gate, expiry or data row test reads it |
 | `X-Product-Demo-Persona: <name>` | The web app on a demo install | Acts as one of the install's fictional demo personas for this request. Only in the environment named `Demo`, only on the person entry. A name the install does not know answers `validation` on that header, and nothing runs. Elsewhere the header is ignored |
 | `X-Product-Dev-Identity: <persona>` | A local run only | Signs in as a fictional development persona, in place of a token. Only in the Development environment, with the switch on, from a loopback address |
 
@@ -105,12 +111,19 @@ link to update instead of linking a second one. The codes never change and are n
 | `conflict` | 409 | No | The record changed since it was read, the baseVersionNumber is stale, the same caller reused a clientRequestId or a change authorization's idempotencyKey with a different payload, or the record endpoint got a deployment report from the same caller under its recorded idempotencyKey with a different body. | Read the record again, then call again with the fresh state. |
 | `locked` | 422 | No | The write touches a locked setting or an engine contract value. | Do not retry. A locked value does not change through any tool. |
 | `rate_limited` | 429 | Yes, later | The Tool Policy limit of calls per person per hour was reached. The error carries retryAfterSeconds. | Wait for retryAfterSeconds, then call again. |
-| `upstream_unavailable` | 503 | Yes, later | A Microsoft API the tool needs did not answer, for example the inventory or Microsoft Graph. | Wait a little, then call again. For the gap check, compare_inventory_list is the fallback. |
+| `upstream_unavailable` | 503 | Yes, later | A Microsoft API the tool needs did not answer, for example the inventory or Microsoft Graph. Also: the server lost its connection while saving a change and cannot tell whether it was saved. | Wait a little, then call again. For the gap check, compare_inventory_list is the fallback. When the message says the server cannot tell whether a change was saved, read the record first, or send the change again only with the same key. |
 | `configuration_unavailable` | 503 | No | The engine cannot load a valid active configuration version, or a rule row it needs is missing, such as a gate policy row. Governed writes are refused. There is no built-in fallback. | Tell the person the configuration is broken and a configuration admin must fix it. get_configuration_health shows the cause. |
 <!-- end generated: errors -->
 
 A server failure answers 500 with a failure envelope whose message gives only the correlation ID, for an
 administrator to look up. Outside Development the log keeps the exception's type and stack, never its message.
+
+One failure has its own answer: when the server lost its connection to the database while saving a change, it cannot
+tell whether the change was saved. It answers 503 `upstream_unavailable` with "The server lost its connection while
+saving this change and cannot tell whether it was saved. Read the record first, or send it again only with the same
+key. If it is still unclear, give an administrator the correlation ID <id>." Do not send such a change again without
+its key: if the first save went through, a second one without the key writes it twice. With the same
+`clientRequestId` or `idempotencyKey`, a second call returns the first result when the first was saved.
 
 ## An example
 
