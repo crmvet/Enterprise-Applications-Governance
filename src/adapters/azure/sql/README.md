@@ -247,7 +247,8 @@ an update that was made). The rules and the call sites are tested without a data
 through a test seam of the store that the product leaves null: a classifier that marks an exception as transient,
 broken or neither, and an open that leaves the connection closed, so a call fails after the open. On Azure SQL,
 `SqlRetryLiveTests` passed in the run of 2026-12-02: a broken connection after the open is retried on a read, and a
-commit that fails is an unknown outcome, never retried. A planned failover with these rules has not run yet.
+commit that fails is an unknown outcome, never retried. A planned failover with these rules ran on 2026-12-02: no
+operation of the store with the retry rule failed through ("Measured on 2026-12-02").
 
 ## Changing a generated script
 
@@ -271,7 +272,8 @@ one is refused. In the run of 2026-12-02, on the wave 7 tree and another new, em
 applied 0001 to 0011 from empty: 285 of 313 cases passed, none failed, and 28 were skipped (24 cases of the in-memory
 store, the one Azure SQL case that needs a database of its own, and the 3 measurement cases). So `0011` and its fill,
 the reads by promoted column, the retry rule's live cases, the key escape and the collation witness ran and passed on
-Azure SQL; a planned failover with the new retry rule has not run yet. Each database was deleted after its run.
+Azure SQL. The same day a planned failover ran with the new retry rule, on a database of its own ("Measured on
+2026-12-02"). Each database was deleted after its run.
 
 To run the store suite and the migrations against a database again, set `PRODUCT_TEST_SQLSERVER` to the connection
 string of a new, empty Azure SQL Database (or SQL Server 2022) database whose identity owns it, and optionally
@@ -436,3 +438,47 @@ So, on this run, the retries covered what a failover returns while the database 
 moment the connection breaks. Since then the store retries that error on a read after the open and before a commit
 (see "Retries"); a failure during a commit is still not retried, since its outcome is unknown. This run measured the
 store before that change.
+
+### Measured on 2026-12-02
+
+The failover case again, on the wave 7 tree, which retries a broken connection on a read and before a commit (see
+"Retries"), from WSL on the developer machine, on a new General Purpose serverless database (Gen5, 1 vCore, auto-pause
+off) of its own, deleted after the run. One run, so the numbers are indicative.
+
+**What a planned failover returns to the store.** The failover call was answered without an error (202 Accepted). The
+probes ran for 201 seconds: 292 operations on the default store, 286 on the raw store. The first failure came 23.5
+seconds after probing started, the last at 57.6 seconds, and the first success after a failure at 80.3 seconds.
+
+| Store | Operations | Failed through to the caller | Errors |
+|---|---|---|---|
+| Default (3 retries, the product's rules) | 292 | 0 | none reached the caller |
+| Raw (no retries, the baseline) | 286 | 5 (3 commits, 2 reads) | number 0, class 20, once, at the cut (a commit, 109 ms); 40613 four times (three of class 20, one of class 14), each after about 11 seconds |
+
+The longest operation on the default store took 50.8 seconds, its retries waiting out the outage. On 2026-12-01 one
+read on the default store failed through with number 0; this time none did. The report counts what failed through, not
+what the default store retried, so it does not show whether the cut reached the default store with number 0 or with
+40613. No commit on either store had an unknown outcome.
+
+### Measured on 2026-12-04
+
+The row-level security cost again, on the same tree and the same kind of database (General Purpose serverless, Gen5,
+1 vCore, auto-pause off, its own, deleted after the run), changed so the estate size stays the same in each phase: 27
+estates seeded before the first phase, 8 counted rounds per phase, 34 engine calls a round, so 272 calls per phase. One
+run, so the numbers are indicative.
+
+| Phase | Worker time per call | Logical reads per call | Statements per call | Client median per step |
+|---|---|---|---|---|
+| On | 1,825 µs | 76.9 | 9.94 | 3,861 ms |
+| Off | 1,824 µs | 95.7 | 9.94 | 3,874 ms |
+| On again | 2,255 µs | 82.7 | 9.94 | 3,846 ms |
+
+On minus off, per call: 217 µs of worker time, 15.8 fewer logical reads, the same statements, and 20 ms less at the
+client. The drift between the two on phases is 23.5% for worker time and 7.5% for logical reads, down from 112% and 109%
+when every round added an estate; the growth on 2026-12-01 came from the rows, not the predicates. The worker time
+difference is smaller than the drift between the two on phases, so on this run the predicates' cost is within the
+noise: no measurable cost per call at this estate size. Reads per call are fewer with the policy on, which fits the
+predicates narrowing what a read touches to the caller's own estate. The client times (3.9 s median, 25.8 s at p95,
+per step) are again those of an impersonated connection opened for each store call, not the product's response time.
+
+The bootstrap key case ran again with it and agreed with the 2026-12-01 run (368 seconds at the client, the same rows
+written).

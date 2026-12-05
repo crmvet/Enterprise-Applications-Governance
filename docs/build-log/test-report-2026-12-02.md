@@ -114,7 +114,8 @@ checks, and [the browser suite's README](../../src/tests/e2e/README.md) has the 
 CI runs no SQL Server, so the Azure SQL cases run only against a real database. This run was the first on SQL Server
 of what wave 7 changed in the Azure SQL store: migration 0011 (the promoted columns and their indexes, and the fill),
 the promoted column reads, the retry rule for a broken connection, and the escape of a key that ends in a space.
-A planned failover with the new retry rule and a second measurement have not run yet.
+A planned failover with the new retry rule ran the same afternoon on a database of its own (the last item below); the
+second measurement of the row-level security cost ran on 2026-12-04 (the last item below).
 
 - **When and where.** From about 12:05 to 12:25 PM on 2026-12-02, on the wave 7 tree, from WSL on the developer
   machine. A script made a new resource group with one server (Microsoft Entra only authentication, the test identity
@@ -133,6 +134,22 @@ A planned failover with the new retry rule and a second measurement have not run
   run. 18 marks that repeat or lengthen the character before them, such as the iteration mark U+3005, are recorded in
   the test as known misses and carried: the witness reads each as the character before it in its frame, so folding
   them as one letter would be wrong, and a check that reads them needs a design of its own.
+- **A planned failover with the new retry rule** (`WhatAPlannedFailoverReturnsToTheStore`), from about 1:20 to 1:30 PM
+  on another new database of its own, deleted after the run. The failover call was accepted. Over 201 seconds of
+  probes, no operation of the store with the product's retry rule failed through to its caller (0 of 292); the store
+  with no retries, the baseline, had 5 of 286 fail through: error number 0, class 20, once at the moment the connection
+  broke, and error 40613 four times while the database was away. The longest operation of the default store took 51
+  seconds. In wave 6's run, one read of the default store failed through with number 0. One run, so this is
+  indicative, not a claim that the store rides out every failover
+  ([the Azure SQL scripts README](../../src/adapters/azure/sql/README.md), "Measured on 2026-12-02").
+- **The second row-level security measurement** (`TheCostOfTheRowLevelSecurityPredicatesPerEngineCall`, with the
+  bootstrap key case), from about 7:20 PM to 11:22 PM ET on 2026-12-04, on the same tree, on another new database of
+  its own, deleted after the run: 3 cases, 2 passed, 0 failed, 1 skipped (the failover, not asked for). The estate size
+  stayed the same in each phase (27 estates seeded first, 8 rounds a phase, 272 engine calls a phase). The worker time
+  per call differed by 0.2 ms between the policy on and off, less than the 23.5% drift between the two on phases, and
+  reads per call were fewer with the policy on: no measurable cost per call at this estate size. The growth seen on
+  2026-12-01 came from the rows each round added. One run, so indicative
+  ([the Azure SQL scripts README](../../src/adapters/azure/sql/README.md), "Measured on 2026-12-04").
 
 The product's own stores compare keys under a binary collation, so the witness concerns a store that would compare keys
 ignoring case and accents, not the stores the product ships.
@@ -146,7 +163,7 @@ ignoring case and accents, not the stores the product ships.
 | The accessibility sweep | It needs a running demo server | This report, section 4 |
 | The Azure SQL store tests | They need a new, empty test database, named by `PRODUCT_TEST_SQLSERVER` | This report, section 5, on the wave 7 tree; [the test report of 2026-12-01](test-report-2026-12-01.md), section 5, on the wave 6 tree |
 | The collation witness | It needs a SQL Server database | This report, section 5; its files are in the engine's tests, which CI runs |
-| The Azure SQL measurement cases | They need a database of their own, named by `PRODUCT_MEASURE_SQLSERVER` | [The test report of 2026-12-01](test-report-2026-12-01.md), section 5: one run, indicative numbers. A second measurement has not run yet |
+| The Azure SQL measurement cases | They need a database of their own, named by `PRODUCT_MEASURE_SQLSERVER` | [The test report of 2026-12-01](test-report-2026-12-01.md), section 5: one run, indicative numbers; this report, section 5, the failover (2026-12-02) and the second row-level security measurement (2026-12-04) |
 | The read speed timings | They are opt in, with `PRODUCT_TIME_READS=1` | Nowhere yet: skipped in these runs too |
 
 ## 7. How to rerun them

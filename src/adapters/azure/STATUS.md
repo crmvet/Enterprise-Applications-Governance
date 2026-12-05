@@ -13,7 +13,9 @@ migration from empty, 240 of 264 cases passed, none failed, 24 skipped; 2026-12-
 passed, none failed, 27 skipped; 2026-12-02, the wave 7 tree: 0001 to 0011 from empty, 285 of 313 passed, none
 failed, 28 skipped; [sql/README.md](sql/README.md)), and no real install exists. So the wave 7 store changes
 (migration 0011 and its fill, the reads by promoted column, the retry rule's live cases and the key escape) ran and
-passed on Azure SQL; a planned failover with the new retry rule has not run yet.
+passed on Azure SQL; a planned failover with the new retry rule ran the
+same day on a database of its own: no operation of the store with the retry rule failed through to its caller (0 of
+292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
@@ -23,8 +25,9 @@ One migration, `0011-promoted-indexes.sql`: **the host now requires schema versi
 `migrate` (since this wave `azd deploy` and `azd up` run the migrations again after the code deploy, through a
 `postdeploy` hook in `azure.yaml`). A SQLite file keeps its schema version 5 and gains its indexes on first use. The
 Azure SQL parts below (the retry rule's call sites, the commit wrap, 0011 and its fill, the reads by its columns and the
-key escape) are built and tested offline, and their Azure SQL cases passed on a new, empty database on 2026-12-02; a
-planned failover with the new retry rule has not run yet.
+key escape) are built and tested offline, and their Azure SQL cases passed on a new, empty database on 2026-12-02. A
+planned failover with the new retry rule ran the same day: 0 of 292 operations of the default store failed through
+([sql/README.md](sql/README.md), "Measured on 2026-12-02").
 
 - The measure windows through the API: no host code changed. The host passes `X-Product-Local-Day` to the core on the
   person entry only, so `get_measures` on the REST API as the web app ends its windows on the person's day
