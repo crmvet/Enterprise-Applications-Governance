@@ -2049,9 +2049,7 @@ test('local up and the sandbox\'s files step seed the history after the estate, 
 test('the history generator writes the same file on every run', () => {
   const file = join(SEED_DIR, 'demo-history.json');
   // Line endings are compared as LF: a Windows checkout turns the committed LF into CRLF (public CI, wave 8).
-  const lf = (text) => text.replace(/
-/g, '
-');
+  const lf = (text) => text.split('\r\n').join('\n');
   const before = lf(readFileSync(file, 'utf8'));
   const run = spawnSyncNode([join(SEED_DIR, 'demo-history.gen.mjs')]);
   assert.equal(run.status, 0, run.stderr);
