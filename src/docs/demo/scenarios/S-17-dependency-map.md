@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Elif Dunmore, architect |
+| Persona | Rachel Foster, architect |
 | Use cases | A-DEPENDENCIES, P03, P09, UC-13 |
 | Screens | Dependency map, Application 360 (Components, Lifecycle and gates), the data location record |
 | Time | 45 seconds in the 5-minute run, 4 minutes in full |
@@ -10,7 +10,7 @@
 | Story section | W4 Changes, releases and what they touch |
 | Ready check | `demo check --base <url> --scenario S-17` |
 
-**Before it starts.** Act as Elif Dunmore ("Elif Dunmore, architect"). Inspection Scheduler has the richest map in
+**Before it starts.** Act as Rachel Foster ("Rachel Foster, architect"). Inspection Scheduler has the richest map in
 the estate; Finance Ledger is the best example of a retirement's impact; PAYLIB shows the impact of a data location.
 
 **Reset.** Nothing to reset: every step only reads.
@@ -19,7 +19,7 @@ the estate; Finance Ledger is the best example of a retirement's impact; PAYLIB 
 
 ### S-17.1 Inspection Scheduler's map
 
-- **Persona:** Elif Dunmore, architect.
+- **Persona:** Rachel Foster, architect.
 - **Page and clicks:** Inspection Scheduler's dependency map
   (`/app/records/business-application/00000000-0000-4000-8000-000000000511/map`), or "Dependency map" on its
   Application 360.
@@ -33,7 +33,7 @@ the estate; Finance Ledger is the best example of a retirement's impact; PAYLIB 
 
 ### S-17.2 Only what breaks, as a list
 
-- **Persona:** Elif Dunmore.
+- **Persona:** Rachel Foster.
 - **Page and clicks:** Show "What breaks", then View "List".
 - **Say:** "The same walk as a list, each link with its type and criticality, ready for a change or a retirement."
 - **Proof on screen:** "What breaks if Inspection Scheduler changes or retires" with the count 9. 1 HOP: Route
@@ -44,7 +44,7 @@ the estate; Finance Ledger is the best example of a retirement's impact; PAYLIB 
 
 ### S-17.3 What depends on one component
 
-- **Persona:** Elif Dunmore.
+- **Persona:** Rachel Foster.
 - **Page and clicks:** Inspection Scheduler's Application 360, Components, "What depends on it?" on "Inspection
   Scheduler solution".
 - **Say:** "Start from a technical part, not the application: the walk says how each application joined."
@@ -56,7 +56,7 @@ the estate; Finance Ledger is the best example of a retirement's impact; PAYLIB 
 
 ### S-17.4 The impact of retiring Finance Ledger
 
-- **Persona:** Elif Dunmore.
+- **Persona:** Rachel Foster.
 - **Page and clicks:** Finance Ledger's Application 360, "Lifecycle and gates"
   (`/app/records/business-application/00000000-0000-4000-8000-000000001317?tab=lifecycle`). Under Retirement, "See
   what breaks".
@@ -68,7 +68,7 @@ the estate; Finance Ledger is the best example of a retirement's impact; PAYLIB 
 
 ### S-17.5 What depends on a data location
 
-- **Persona:** Elif Dunmore.
+- **Persona:** Rachel Foster.
 - **Page and clicks:** the PAYLIB data location (`/app/records/data-location/00000000-0000-4000-8000-000000006017`),
   then "What depends on it?".
 - **Say:** "A database or a store is a starting point too: the applications with a data use there, and what depends on

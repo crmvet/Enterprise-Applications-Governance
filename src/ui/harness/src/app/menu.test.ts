@@ -8,19 +8,20 @@ import { appHref, parseAppPath, type AppRoute } from './routes';
 const APP = '00000000-0000-4000-8000-000000000511';
 const ID = '00000000-0000-4000-8000-000000000901';
 
-test('a wide screen keeps the daily pages in the bar, Changes, Reviews, Owners and Teams among them, and the rest under More', () => {
+test('a wide screen keeps the daily pages in the bar, Health, Reporting, Changes, Reviews, Owners and Teams among them, and the rest under More', () => {
   const { bar, more } = splitMenu(menuEntries(null), 'wide');
-  assert.deepEqual(bar.map(e => e.key), ['work', 'approvals', 'applications', 'overview', 'intake', 'changes', 'reviews', 'owners', 'teams']);
+  assert.deepEqual(bar.map(e => e.key), ['work', 'approvals', 'applications', 'health', 'overview', 'reporting', 'intake', 'changes', 'reviews', 'owners', 'teams']);
   assert.deepEqual(more.map(e => e.key), [
     'demand', 'deployments', 'documents', 'gap-check', 'retirement', 'portfolios', 'agents', 'data', 'places', 'decisions', 'timeline', 'audit',
     'ai-activity', 'configuration', 'roles', 'guidelines', 'measures', 'admin',
   ]);
 });
 
-test('a medium screen keeps six pages in the bar and moves the overview, owners and teams under More', () => {
+test('a medium screen keeps seven pages in the bar, Health among them, and moves the overview, reporting, owners and teams under More', () => {
   const { bar, more } = splitMenu(menuEntries(null), 'medium');
-  assert.deepEqual(bar.map(e => e.key), ['work', 'approvals', 'applications', 'intake', 'changes', 'reviews']);
+  assert.deepEqual(bar.map(e => e.key), ['work', 'approvals', 'applications', 'health', 'intake', 'changes', 'reviews']);
   assert.ok(more.some(e => e.key === 'overview'));
+  assert.ok(more.some(e => e.key === 'reporting'));
   assert.ok(more.some(e => e.key === 'owners'));
   assert.ok(more.some(e => e.key === 'teams'));
 });
@@ -132,6 +133,7 @@ test('a record page highlights its list; pages with no entry highlight nothing',
     [{ page: 'roles', roleKey: 'auditor' }, 'roles'],
     [{ page: 'guidelines', guideline: 'G17' }, 'guidelines'],
     [{ page: 'measures' }, 'measures'],
+    [{ page: 'reporting' }, 'reporting'],
     [{ page: 'admin' }, 'admin'],
     [{ page: 'record', entity: 'technical-component', id: ID }, null],
     [{ page: 'not-found' }, null],
@@ -152,4 +154,21 @@ test('Teams sits right after Owners, in the bar from 1024 px, and shows only to 
   const { bar, more } = splitMenu(all, 'narrow');
   assert.equal(bar.length, 3);
   assert.ok(groupEntries(more).find(g => g.group === 'work')?.items.some(e => e.key === 'teams'));
+});
+
+test('Health sits in the Home group right before the Overview, in the bar from 720 px, and shows only to a person who may call get_health', () => {
+  const home = groupEntries(menuEntries(null)).find(g => g.group === 'home');
+  assert.deepEqual(home?.items.map(e => e.key), ['work', 'health', 'overview', 'reporting']);
+  const health = menuEntries(null).find(e => e.key === 'health');
+  assert.equal(health?.label, 'Health');
+  assert.equal(health?.bar, 'medium');
+  assert.deepEqual(health?.route, { page: 'health' });
+  assert.equal(menuEntries(null, { tools: new Set(['get_health']) }).some(e => e.key === 'health'), true);
+  assert.equal(menuEntries(null, { tools: new Set(['whoami', 'get_reporting']) }).some(e => e.key === 'health'), false);
+  assert.equal(menuEntries(null, { tools: null }).some(e => e.key === 'health'), true);
+  // On a phone Health is under More, in the side sheet's Home group.
+  const { bar, more } = splitMenu(menuEntries(null), 'narrow');
+  assert.equal(bar.length, 3);
+  assert.ok(groupEntries(more).find(g => g.group === 'home')?.items.some(e => e.key === 'health'));
+  assert.equal(menuKeyOf({ page: 'health', portfolioId: ID }), 'health');
 });

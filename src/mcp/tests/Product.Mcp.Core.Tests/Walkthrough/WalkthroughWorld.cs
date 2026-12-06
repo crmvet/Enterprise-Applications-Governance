@@ -38,20 +38,20 @@ internal sealed class WalkthroughWorld
     public static readonly DateTime Start = new(2026, 11, 23, 9, 0, 0, DateTimeKind.Utc);
 
     // People. The groups are the harness's role groups, so the client binding patch binds the roles.
-    public const string Priya = "00000000-0000-4000-8000-000000000211";
-    public const string Nadia = "00000000-0000-4000-8000-000000000212";
-    public const string Owen = "00000000-0000-4000-8000-000000000213";
-    public const string Mateo = "00000000-0000-4000-8000-000000000214";
-    public const string Ines = "00000000-0000-4000-8000-000000000215";
+    public const string Emily = "00000000-0000-4000-8000-000000000211";
+    public const string Sarah = "00000000-0000-4000-8000-000000000212";
+    public const string Mike = "00000000-0000-4000-8000-000000000213";
+    public const string Jason = "00000000-0000-4000-8000-000000000214";
+    public const string Megan = "00000000-0000-4000-8000-000000000215";
 
     // Workloads: the approval runner holds approval-writer, the release pipeline deployment-recorder (harness grants).
     public const string Runner = McpHarness.Runner;
     public const string Pipeline = McpHarness.Pipeline;
 
-    public const string TokenPriya = "mock-priya-castell";
-    public const string TokenNadia = "mock-nadia-ferreira";
-    public const string TokenOwen = "mock-owen-achterberg";
-    public const string TokenMateo = "mock-mateo-brandt";
+    public const string TokenEmily = "mock-emily-carter";
+    public const string TokenSarah = "mock-sarah-mitchell";
+    public const string TokenMike = "mock-mike-donovan";
+    public const string TokenJason = "mock-jason-brooks";
     public const string TokenPipeline = "mock-release-pipeline-app-only";
 
     // The estate before the story starts.
@@ -96,11 +96,11 @@ internal sealed class WalkthroughWorld
 
     public static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
-        [Priya] = "Priya Castell",
-        [Nadia] = "Nadia Ferreira",
-        [Owen] = "Owen Achterberg",
-        [Mateo] = "Mateo Brandt",
-        [Ines] = "Ines Varga",
+        [Emily] = "Emily Carter",
+        [Sarah] = "Sarah Mitchell",
+        [Mike] = "Mike Donovan",
+        [Jason] = "Jason Brooks",
+        [Megan] = "Megan Ward",
         [Runner] = "Approval runner",
         [Pipeline] = "Field ops release pipeline",
         [McpHarness.RequesterGroup] = "Product requesters",
@@ -150,20 +150,20 @@ internal sealed class WalkthroughWorld
     {
         DateTime expires = new(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc);
         return new MockTokenValidator(new TokenAudience(McpHarness.Audience, McpHarness.Tenant))
-            .Add(TokenPriya, new MockToken(Priya, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.RequesterGroup, McpHarness.MakerGroup } })
-            .Add(TokenNadia, new MockToken(Nadia, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.OwnerGroup } })
-            .Add(TokenOwen, new MockToken(Owen, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.PlatformAdminGroup } })
-            .Add(TokenMateo, new MockToken(Mateo, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.ReaderGroup } })
+            .Add(TokenEmily, new MockToken(Emily, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.RequesterGroup, McpHarness.MakerGroup } })
+            .Add(TokenSarah, new MockToken(Sarah, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.OwnerGroup } })
+            .Add(TokenMike, new MockToken(Mike, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.PlatformAdminGroup } })
+            .Add(TokenJason, new MockToken(Jason, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { GroupObjectIds = new[] { McpHarness.ReaderGroup } })
             .Add(TokenPipeline, new MockToken(Pipeline, McpHarness.Audience, McpHarness.Tenant, ClaudeCode, expires) { PrincipalKind = PrincipalKind.ServicePrincipal, IsAppOnly = true });
     }
 
     // The groups people belong to, for the engine-path calls (the same claims the tokens carry).
     public static IReadOnlyList<string> GroupsOf(string person)
     {
-        return person == Priya ? new[] { McpHarness.RequesterGroup, McpHarness.MakerGroup }
-            : person == Nadia ? new[] { McpHarness.OwnerGroup }
-            : person == Owen ? new[] { McpHarness.PlatformAdminGroup }
-            : person == Mateo ? new[] { McpHarness.ReaderGroup }
+        return person == Emily ? new[] { McpHarness.RequesterGroup, McpHarness.MakerGroup }
+            : person == Sarah ? new[] { McpHarness.OwnerGroup }
+            : person == Mike ? new[] { McpHarness.PlatformAdminGroup }
+            : person == Jason ? new[] { McpHarness.ReaderGroup }
             : Array.Empty<string>();
     }
 
@@ -190,7 +190,7 @@ internal sealed class WalkthroughWorld
             yield return new KeyValuePair<string, PrincipalKind>(group, PrincipalKind.Group);
         }
 
-        foreach (string person in new[] { Priya, Nadia, Owen, Mateo, Ines })
+        foreach (string person in new[] { Emily, Sarah, Mike, Jason, Megan })
         {
             yield return new KeyValuePair<string, PrincipalKind>(person, PrincipalKind.User);
         }
@@ -206,11 +206,11 @@ internal sealed class WalkthroughWorld
         SeedApp(RoutePlanner, "Route Planner", "APP-0102", "Plan the daily routes of the field crews", "tier-1", "2025-06-02");
         SeedApp(CrewRoster, "Crew Roster", "APP-0103", "Keep the crew shifts and skills", "tier-2", "2025-01-13");
         SeedApp(CrewShiftMobile, "Crew Shift Mobile", "APP-0104", "Show each crew member their shifts on the phone", "tier-1", "2025-09-01");
-        SeedOwner(InspectionScheduler, "business-owner", Nadia, "551");
-        SeedOwner(InspectionScheduler, "technical-owner", Priya, "552");
-        SeedOwner(RoutePlanner, "business-owner", Ines, "553");
-        SeedOwner(CrewRoster, "business-owner", Ines, "554");
-        SeedOwner(CrewShiftMobile, "business-owner", Ines, "555");
+        SeedOwner(InspectionScheduler, "business-owner", Sarah, "551");
+        SeedOwner(InspectionScheduler, "technical-owner", Emily, "552");
+        SeedOwner(RoutePlanner, "business-owner", Megan, "553");
+        SeedOwner(CrewRoster, "business-owner", Megan, "554");
+        SeedOwner(CrewShiftMobile, "business-owner", Megan, "555");
         Store.Seed("deployment-target", "{\"targetKind\":\"power-platform-environment\",\"targetStage\":\"test\",\"changePath\":\"pipeline-only\",\"linkKind\":\"power-platform-resource\","
             + "\"externalId\":\"field-ops-test\",\"labelAsSeen\":\"Field Ops Test\"}", id: FieldOpsTest);
         Store.Seed("deployment-target", "{\"targetKind\":\"power-platform-environment\",\"targetStage\":\"production\",\"changePath\":\"pipeline-only\",\"linkKind\":\"power-platform-resource\","
@@ -277,7 +277,7 @@ internal sealed class WalkthroughInventory : IInventoryReader
                 new InventoryItem(WalkthroughWorld.SchedulerCanvas, "microsoft.powerapps/canvasapps", "Inspection Scheduler", "Field Ops Prod", "canvas-app"),
                 new InventoryItem(WalkthroughWorld.RoutePlannerApp, "microsoft.powerapps/apps", "Route Planner", "Field Ops Prod", "model-driven-app"),
                 new InventoryItem(WalkthroughWorld.FieldInspectionsCanvas, "microsoft.powerapps/canvasapps", "Field Inspections", "Field Ops Prod", "canvas-app"),
-                new InventoryItem(WalkthroughWorld.OvertimeCanvas, "microsoft.powerapps/canvasapps", "Crew Overtime Tracker", "Field Ops Prod", "canvas-app", WalkthroughWorld.Priya),
+                new InventoryItem(WalkthroughWorld.OvertimeCanvas, "microsoft.powerapps/canvasapps", "Crew Overtime Tracker", "Field Ops Prod", "canvas-app", WalkthroughWorld.Emily),
             },
             null,
             "Power Platform administrator"));

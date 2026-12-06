@@ -146,9 +146,10 @@ public sealed class WebAppTests
     }
 
     [Fact]
-    public async Task ADemoInstallTellsThePageToShowTheDemoBadge()
+    public async Task ADemoInstallsConfigSaysItIsADemoInstall()
     {
-        // D-33: a demo install holds the fictional demo estate, so its page says so on every page.
+        // D-33: a demo install holds the fictional demo estate, and config.json says so. The page shows no data label for it
+        // (D-51); src/ui/harness/src/app/TopBarMarks.test.ts checks the top bar.
         string root = BuiltApp();
         HostSettings settings = Enabled(root);
         settings.DevIdentity = false;
@@ -173,10 +174,10 @@ public sealed class WebAppTests
             Assert.Equal("development", config["auth"]!["mode"]!.GetValue<string>());
             Assert.Null(config["auth"]!["clientId"]);
             string[] names = config["development"]!["personas"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ToArray();
-            // Fix round 1 (product review): the seventeen demo personas in the persona file's order (Marcus Oyelaran after Tomas
-            // Rendel, wave 4b), then the harness logins, which the sign-in page lists only with ?all=1.
-            Assert.Equal(new[] { "demo-lena", "demo-priya", "demo-nadia", "demo-kai", "demo-elif", "demo-hugo", "demo-tomas", "demo-marcus", "demo-mateo", "demo-dmitri", "demo-noor", "demo-owen", "demo-yusuf", "demo-bianca", "demo-theo", "demo-hana", "demo-jonah", "nadia-web", "priya-web", "owen-web", "mateo-web", "config-admin-web" }, names);
-            Assert.Equal(new[] { "nadia-web", "priya-web", "owen-web", "mateo-web", "config-admin-web" }, config["development"]!["personas"]!.AsArray().Where(p => p!["harness"]?.GetValue<bool>() == true).Select(p => p!["name"]!.GetValue<string>()));
+            // Fix round 1 (product review): the seventeen demo personas in the persona file's order (Marcus Reed after Brian
+            // Cooper, wave 4b), then the harness logins, which the sign-in page lists only with ?all=1.
+            Assert.Equal(new[] { "demo-laura", "demo-emily", "demo-sarah", "demo-kevin", "demo-rachel", "demo-greg", "demo-brian", "demo-marcus", "demo-jason", "demo-daniel", "demo-nicole", "demo-mike", "demo-ryan", "demo-amanda", "demo-tyler", "demo-jennifer", "demo-chris", "sarah-web", "emily-web", "mike-web", "jason-web", "config-admin-web" }, names);
+            Assert.Equal(new[] { "sarah-web", "emily-web", "mike-web", "jason-web", "config-admin-web" }, config["development"]!["personas"]!.AsArray().Where(p => p!["harness"]?.GetValue<bool>() == true).Select(p => p!["name"]!.GetValue<string>()));
         }
 
         HostSettings off = Enabled(root);
@@ -232,8 +233,8 @@ public sealed class WebAppTests
             ("Product:WebApp:Enabled", "true"),
             ("Product:WebApp:RootPath", root),
             ("Product:WebApp:ClientIds:0", Personas.WebApp),
-            ("Product:WebApp:DevelopmentPersonas:0:Name", "nadia-web"),
-            ("Product:WebApp:DevelopmentPersonas:0:Label", "Nadia")))), StringComparison.Ordinal);
+            ("Product:WebApp:DevelopmentPersonas:0:Name", "sarah-web"),
+            ("Product:WebApp:DevelopmentPersonas:0:Label", "Sarah")))), StringComparison.Ordinal);
         Assert.Contains("API's own client ID", Message(StartFails(Production(("Product:WebApp:ClientIds:0", Personas.Audience)))), StringComparison.Ordinal);
         Assert.Contains("GUID", Message(StartFails(Production(("Product:WebApp:ClientIds:0", "web-app")))), StringComparison.Ordinal);
     }

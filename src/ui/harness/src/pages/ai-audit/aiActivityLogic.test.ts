@@ -31,8 +31,8 @@ import {
 } from './aiActivityLogic';
 import { REFUSED_TRAIL_NOTE } from './auditLogic';
 
-const PRIYA = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Priya Castell', principalKind: 'user' as const };
-const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira', principalKind: 'user' as const };
+const PRIYA = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Emily Carter', principalKind: 'user' as const };
+const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell', principalKind: 'user' as const };
 const APP = '00000000-0000-4000-8000-00000000a001';
 const IR = '00000000-0000-4000-8000-00000000b001';
 
@@ -101,7 +101,7 @@ test('a tab counts what its view lists; everything is drafts, refusals, answers 
 
 test('a waiting draft speaks to the person it was drafted for, and names them to anyone else', () => {
   assert.match(draftState(draft(), PRIYA.objectId).detail ?? '', /^Waiting for you/);
-  assert.match(draftState(draft(), NADIA.objectId).detail ?? '', /Waiting for Priya Castell/);
+  assert.match(draftState(draft(), NADIA.objectId).detail ?? '', /Waiting for Emily Carter/);
   assert.equal(draftState(draft(), null).tone, 'warning');
 });
 
@@ -109,15 +109,15 @@ test('a draft taken forward names who took it forward, from the history or from 
   const fromHistory = draftState(draft({ state: 'submitted', takenForward: { actorKind: 'person', principal: PRIYA, on: '2026-11-24T09:00:00Z', fromHistory: true } }), null);
   assert.equal(fromHistory.label, 'Taken forward by a person');
   assert.equal(fromHistory.tone, 'success');
-  assert.match(fromHistory.detail ?? '', /Taken forward by Priya Castell, 24 Nov 2026, 09:00 UTC\./);
+  assert.match(fromHistory.detail ?? '', /Taken forward by Emily Carter, 24 Nov 2026, 09:00 UTC\./);
   const fromStamp = draftState(draft({ state: 'submitted', takenForward: { actorKind: 'person', principal: PRIYA, on: null, fromHistory: false }, editedByPersonFirst: null, hasCallHistory: false }), null);
-  assert.match(fromStamp.detail ?? '', /^Taken forward by Priya Castell, as the row's last stamp says; no call history says when it went forward\.$/);
+  assert.match(fromStamp.detail ?? '', /^Taken forward by Emily Carter, as the row's last stamp says; no call history says when it went forward\.$/);
   assert.match(fromStamp.note ?? '', /No call history/);
   // The last stamp's date is the row's last write, such as the decision, so it is named as the stamp's, never as the
   // day the draft went forward.
   const stampDated = draftState(draft({ state: 'decided', takenForward: { actorKind: 'person', principal: PRIYA, on: '2026-11-24T09:00:00Z', fromHistory: false }, editedByPersonFirst: null, hasCallHistory: false }), null);
-  assert.match(stampDated.detail ?? '', /Taken forward by Priya Castell, as the row's last stamp says \(24 Nov 2026, 09:00 UTC\); no call history says when it went forward\./);
-  assert.doesNotMatch(stampDated.detail ?? '', /Taken forward by Priya Castell, 24 Nov/);
+  assert.match(stampDated.detail ?? '', /Taken forward by Emily Carter, as the row's last stamp says \(24 Nov 2026, 09:00 UTC\); no call history says when it went forward\./);
+  assert.doesNotMatch(stampDated.detail ?? '', /Taken forward by Emily Carter, 24 Nov/);
 });
 
 test('a draft the AI client submitted itself says people still decide; a decided one names the outcome', () => {
@@ -131,12 +131,12 @@ test('a draft the AI client submitted itself says people still decide; a decided
     editedByPersonFirst: true,
   }), null);
   assert.match(decided.detail ?? '', /changed it before it went forward/);
-  assert.match(decided.detail ?? '', /Decided: Accept by Nadia Ferreira/);
+  assert.match(decided.detail ?? '', /Decided: Accept by Sarah Mitchell/);
 });
 
 test('withdrawn and recorded drafts', () => {
   const withdrawn = draftState(draft({ state: 'withdrawn', withdrawn: { principal: PRIYA, on: null } }), null);
-  assert.equal(withdrawn.detail, 'Withdrawn by Priya Castell.');
+  assert.equal(withdrawn.detail, 'Withdrawn by Emily Carter.');
   assert.equal(draftState(draft({ state: 'recorded' }), null).label, 'Recorded');
 });
 
@@ -148,7 +148,7 @@ test('a refused call to a tool the product does not have says so', () => {
     refusal: { code: 'not_found', ruleKey: null, reasonCode: null, ruleIds: [], rule: 'No tool has this name.', knownTool: false, tool: 'approve_decision', auditEntryId: '00000000-0000-4000-8000-00000000c001' },
   });
   assert.equal(refusalHeadline(refusal), 'Claude Code called approve_decision, a tool the product does not have');
-  assert.equal(draftedLine(refusal), 'Called through Claude Code for Priya Castell, 24 Nov 2026, 08:00 UTC');
+  assert.equal(draftedLine(refusal), 'Called through Claude Code for Emily Carter, 24 Nov 2026, 08:00 UTC');
   assert.equal(itemKey(refusal), 'refusal-00000000-0000-4000-8000-00000000c001');
 });
 
@@ -163,7 +163,7 @@ test('lines without a client or a time still read well', () => {
 });
 
 test('a deployment an AI client recorded with an AI-only code approval is one row that says who recorded it (B24-17)', () => {
-  assert.equal(draftedLine(draft({ kind: 'code-approval', state: 'recorded', occurredOn: null })), 'Recorded by Claude Code for Priya Castell');
+  assert.equal(draftedLine(draft({ kind: 'code-approval', state: 'recorded', occurredOn: null })), 'Recorded by Claude Code for Emily Carter');
 });
 
 test('accept and submit shows only on a waiting draft of a submittable kind made for the reader who may submit', () => {
@@ -236,7 +236,7 @@ test('one deployment an AI client drafted and started shows once, as its code ap
 });
 
 test('the Everything tab counts each activity once, from counts.everything; a server without it gives the sum', () => {
-  // Priya's scope after the story: 8 drafts, one of them a deployment an AI client drafted and started, which is also
+  // Emily's scope after the story: 8 drafts, one of them a deployment an AI client drafted and started, which is also
   // the one code approval. The sum counts it twice; everything counts it once.
   const counts: AiActivity['counts'] = { ...COUNTS, drafts: 8, codeApprovals: 1, refused: 3, answers: 1, everything: 12 };
   assert.equal(viewCount(counts, 'all'), 12);
@@ -250,14 +250,14 @@ test('in the drafts view a drafted deployment reads as a draft that was then rec
   const record: RecordRef = { entity: 'deployment-record', recordId: DEP, recordNumber: null, label: 'Deployment of route-planner 2.0.0', status: { label: 'Completed', meaning: 'completed' }, recordUrl: `https://product.example.org/app/records/deployment-record/${DEP}` };
   const drafted = draft({ kind: 'code-approval', record, state: 'recorded', occurredOn: null });
   assert.equal(isDraftedCodeApproval(drafted, 'drafts'), true);
-  assert.equal(draftedLine(drafted, 'drafts'), 'Drafted by Claude Code for Priya Castell, then recorded');
+  assert.equal(draftedLine(drafted, 'drafts'), 'Drafted by Claude Code for Emily Carter, then recorded');
   // Elsewhere it keeps its own line, and a code approval no AI client drafted (state null) is not a draft.
   assert.equal(isDraftedCodeApproval(drafted, 'code-approvals'), false);
-  assert.equal(draftedLine(drafted, 'code-approvals'), 'Recorded by Claude Code for Priya Castell');
-  assert.equal(draftedLine(drafted), 'Recorded by Claude Code for Priya Castell');
+  assert.equal(draftedLine(drafted, 'code-approvals'), 'Recorded by Claude Code for Emily Carter');
+  assert.equal(draftedLine(drafted), 'Recorded by Claude Code for Emily Carter');
   const started = draft({ kind: 'code-approval', record, state: null, occurredOn: null });
   assert.equal(isDraftedCodeApproval(started, 'drafts'), false);
-  assert.equal(draftedLine(started, 'drafts'), 'Started by Claude Code for Priya Castell');
+  assert.equal(draftedLine(started, 'drafts'), 'Started by Claude Code for Emily Carter');
 });
 
 test('the scope passes the portfolio the Overview tile opens with', () => {

@@ -1,6 +1,10 @@
 // The web app's addresses, under its base path (/app/):
 //   /app/                                            My work, the home for signed-in people (also /app/work)
 //   /app/overview                                    the portfolio overview
+//   /app/health?portfolio=<id>                      the health board (wave 8, W8-05): every portfolio and team against
+//                                                    the nine signals; portfolio= narrows it to one portfolio's view
+//   /app/reporting?window=7|90&portfolio=<id>         the reporting dashboard (wave 8, W8-02): every figure of
+//                                                    get_reporting, six windows of 30 days unless window= says 7 or 90
 //   /app/timeline                                    the timeline
 //   /app/search?q=<text>                             the global search: applications, people, record numbers
 //   /app/applications?stage=<key>&tier=<key>&kind=<key>&portfolio=<id>&owner=<objectId>&registration=<meaning>
@@ -98,6 +102,9 @@ export const CONFIGURATION_VIEWS = ['rules', 'presets', 'versions', 'drafts'] as
 // ---- wave 4 ----
 // The kinds of a team (list_teams kind, document 24 B24-20), in the order the Teams page lists them.
 export const TEAM_KINDS = ['committee', 'support-team', 'role-group', 'other'] as const;
+// ---- wave 8 ----
+// The window lengths the Reporting page offers besides its default of 30 days (get_reporting windowDays).
+export const REPORTING_WINDOW_ROUTE_DAYS = ['7', '90'] as const;
 // The answers of the register's uses AI filter that the tool takes (find_applications usesAi). ai=unknown is the
 // register's own parameter: an application with no answer matches neither true nor false.
 export const USES_AI_ROUTE_VALUES = ['yes', 'no'] as const;
@@ -231,6 +238,11 @@ export type AppRoute =
   // keeps the teams that hold one role (role=: the decision page's "waiting on" link). The team page is RecordRoute's
   // { page: 'team'; id } with the group's object ID.
   | { page: 'teams'; kind?: TeamKindRoute; text?: string; roleKey?: string }
+  // ---- wave 8 ----
+  // The Reporting page: windowDays is left out for the default 30; portfolioId narrows every figure to one portfolio.
+  | { page: 'reporting'; windowDays?: 7 | 90; portfolioId?: string }
+  // The health board (W8-05-12): portfolioId narrows it to one portfolio, the portfolios below it and its teams.
+  | { page: 'health'; portfolioId?: string }
   | RecordRoute
   | { page: 'record'; entity: string; id: string }
   | { page: 'not-found' };
@@ -334,6 +346,12 @@ function listRoute(name: string, params: URLSearchParams): AppRoute {
   switch (name) {
     case 'overview':
       return { page: 'overview' };
+    case 'health':
+      return defined({ page: 'health', portfolioId: idParam(params, 'portfolio') });
+    case 'reporting': {
+      const days = oneOf(params, 'window', REPORTING_WINDOW_ROUTE_DAYS);
+      return defined({ page: 'reporting', windowDays: days ? (Number(days) as 7 | 90) : undefined, portfolioId: idParam(params, 'portfolio') });
+    }
     case 'timeline':
       return { page: 'timeline' };
     case 'search':
@@ -543,6 +561,10 @@ export function appHref(route: AppRoute, base: string): string {
       return `${root}work`;
     case 'overview':
       return `${root}overview`;
+    case 'health':
+      return withQuery(`${root}health`, query([['portfolio', route.portfolioId]]));
+    case 'reporting':
+      return withQuery(`${root}reporting`, query([['window', route.windowDays ? String(route.windowDays) : undefined], ['portfolio', route.portfolioId]]));
     case 'timeline':
       return `${root}timeline`;
     case 'search':
@@ -749,6 +771,10 @@ export function routeTitle(route: AppRoute): string {
       return 'My work';
     case 'overview':
       return 'Portfolio overview';
+    case 'health':
+      return 'Health';
+    case 'reporting':
+      return 'Reporting';
     case 'timeline':
       return 'Timeline';
     case 'search':

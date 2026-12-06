@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Mateo Brandt, PMO |
+| Persona | Jason Brooks, PMO |
 | Use cases | A-MEASURES |
 | Screens | Measures |
 | Time | 15 seconds in the 15-minute run, 3 minutes in full |
@@ -10,7 +10,7 @@
 | Story section | W9 Run it and measure it |
 | Ready check | `demo check --base <url> --scenario S-13` |
 
-**Before it starts.** Act as Mateo Brandt ("Mateo Brandt, PMO"). The values move with what was played before, so the
+**Before it starts.** Act as Jason Brooks ("Jason Brooks, PMO"). The values move with what was played before, so the
 script names the measures and signals, not their numbers.
 
 **Reset.** Nothing to reset: the scenario only reads. "Record a decision" is not used here.
@@ -19,7 +19,7 @@ script names the measures and signals, not their numbers.
 
 ### S-13.1 Nine measures, read in pairs
 
-- **Persona:** Mateo Brandt, PMO.
+- **Persona:** Jason Brooks, PMO.
 - **Page and clicks:** More, Govern, Measures (`/app/measures`). Window 30 days.
 - **Say:** "Is AI app development working? Read the measures in pairs: lead time with deployments on record, standard
   changes with failed changes, AI work accepted with decisions on time."
@@ -32,7 +32,7 @@ script names the measures and signals, not their numbers.
 
 ### S-13.2 One measure, its target and its rows
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** the target filter "Short of their target", then "Owner coverage" and its "Open the ... rows".
 - **Say:** "Each measure has a baseline, a target from the configuration, and the rows behind its value."
 - **Proof on screen:** "Owner coverage, Watched by the PMO, G2", "Short of its target", "Target: 95%, set in your
@@ -41,7 +41,7 @@ script names the measures and signals, not their numbers.
 
 ### S-13.3 The slide-back signals
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** scroll to "Slide-back signals" (10).
 - **Say:** "Ten signs that governance is slipping back to tickets and meetings, each with its threshold and who
   watches it. Some are read outside the product, and the page says so."
@@ -53,9 +53,9 @@ script names the measures and signals, not their numbers.
 
 ### S-13.4 The windows end on the reader's day
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** More, Govern, Measures (`/app/measures`). Window 30 days.
-- **Say:** "The newest window ends today on Mateo's own calendar, even in a US evening, once the server's UTC day has
+- **Say:** "The newest window ends today on Jason's own calendar, even in a US evening, once the server's UTC day has
   already turned to tomorrow."
 - **Proof on screen:** "Six windows of 30 days, the newest ending today, <date>." with today's date, and the last
   column under each measure labelled with today's day and month. Claude Code, which sends no day, is told so: its

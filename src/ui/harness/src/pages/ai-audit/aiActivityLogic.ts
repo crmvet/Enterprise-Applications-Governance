@@ -265,8 +265,8 @@ export function viewCount(counts: AiActivity['counts'], view: AiActivityView): n
 
 // ---------- one item in words ----------
 
-// "Drafted by Claude Code for Priya Castell, 24 Nov 2026, 08:00 UTC". In the drafts view, a code approval row that an AI
-// client drafted (its state is set) reads as the draft it is: "Drafted by Claude Code for Priya Castell, then recorded"
+// "Drafted by Claude Code for Emily Carter, 24 Nov 2026, 08:00 UTC". In the drafts view, a code approval row that an AI
+// client drafted (its state is set) reads as the draft it is: "Drafted by Claude Code for Emily Carter, then recorded"
 // (wave 4b review), so the drafts the tab counts are the rows it lists.
 export function draftedLine(item: AiActivityItem, view?: AiActivityView): string {
   const client = item.clientApp || 'an AI client';

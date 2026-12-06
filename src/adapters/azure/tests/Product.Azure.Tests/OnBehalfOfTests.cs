@@ -48,7 +48,7 @@ public sealed class OnBehalfOfTests
         var entra = new FakeEntra();
         RecordedHttpHandler graph = RecordedHttpHandler.Create();
         await using ProductTestHost host = ProductTestHost.Start(Production(scratch, entra, graph));
-        string incoming = Token(Owen());
+        string incoming = Token(Mike());
 
         JsonNode holders = await CallTool(host, incoming, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
         JsonNode again = await CallTool(host, incoming, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
@@ -84,7 +84,7 @@ public sealed class OnBehalfOfTests
         var entra = new FakeEntra();
         RecordedHttpHandler recorded = RecordedHttpHandler.Create();
         await using ProductTestHost host = ProductTestHost.Start(Production(scratch, entra, recorded));
-        string incoming = Token(Owen());
+        string incoming = Token(Mike());
 
         JsonNode gapCheck = await CallTool(host, incoming, "run_gap_check", "{}");
 
@@ -105,7 +105,7 @@ public sealed class OnBehalfOfTests
         RecordedHttpHandler graph = RecordedHttpHandler.Create();
         await using ProductTestHost host = ProductTestHost.Start(Production(scratch, entra, graph));
 
-        JsonNode holders = await CallTool(host, Token(Owen()), "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode holders = await CallTool(host, Token(Mike()), "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
 
         Assert.False(holders["ok"]!.GetValue<bool>());
         Assert.Equal("upstream_unavailable", holders["error"]!["code"]!.GetValue<string>());
@@ -127,8 +127,8 @@ public sealed class OnBehalfOfTests
         settings.Settings["Product:Directory:Mode"] = "Off";
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        JsonNode whoami = await CallTool(host, Token(Owen()), "whoami", "{}");
-        JsonNode holders = await CallTool(host, Token(Owen()), "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode whoami = await CallTool(host, Token(Mike()), "whoami", "{}");
+        JsonNode holders = await CallTool(host, Token(Mike()), "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
 
         Assert.True(whoami["ok"]!.GetValue<bool>(), whoami.ToJsonString());
         Assert.Equal("upstream_unavailable", holders["error"]!["code"]!.GetValue<string>());
@@ -141,19 +141,19 @@ public sealed class OnBehalfOfTests
     public void TheTokenSourceRefusesAnyoneButTheSignedInPersonBeforeAskingEntra()
     {
         var source = new OnBehalfOfTokenSource(new HttpContextAccessor(), NullLogger<OnBehalfOfTokenSource>.Instance);
-        BackendCaller owen = new(Personas.OwenId, PrincipalKind.User, Personas.ClaudeCode);
-        Assert.Contains("no signed-in request", source.ForUser(DownstreamApi.MicrosoftGraph, owen, CancellationToken.None).Problem, StringComparison.Ordinal);
+        BackendCaller mike = new(Personas.MikeId, PrincipalKind.User, Personas.ClaudeCode);
+        Assert.Contains("no signed-in request", source.ForUser(DownstreamApi.MicrosoftGraph, mike, CancellationToken.None).Problem, StringComparison.Ordinal);
 
-        Dictionary<string, object> person = Owen();
+        Dictionary<string, object> person = Mike();
         var cases = new (string Name, HttpContext Context, BackendCaller Caller, string Expected)[]
         {
             ("app-only", Context("Production", Principal(new Dictionary<string, object> { ["oid"] = Personas.RunnerId, ["sub"] = Personas.RunnerId, ["tid"] = Personas.Tenant, ["azp"] = "00000000-0000-4000-8000-000000000311", ["idtyp"] = "app", ["roles"] = "Approval.Write" })), new BackendCaller(Personas.RunnerId, PrincipalKind.User, "00000000-0000-4000-8000-000000000311"), "app-only caller"),
-            ("development identity", Context("Development", Principal(With(person, ("product_dev_identity", "true")), ProductAuthenticationDefaults.DevelopmentScheme)), owen, "development identity"),
-            ("another person", Context("Production", Principal(person)), new BackendCaller(Personas.PriyaId, PrincipalKind.User, Personas.ClaudeCode), "not the person signed in"),
+            ("development identity", Context("Development", Principal(With(person, ("product_dev_identity", "true")), ProductAuthenticationDefaults.DevelopmentScheme)), mike, "development identity"),
+            ("another person", Context("Production", Principal(person)), new BackendCaller(Personas.EmilyId, PrincipalKind.User, Personas.ClaudeCode), "not the person signed in"),
             ("agent user", Context("Production", Principal(With(person, ("oid", Personas.AgentUserId)))), new BackendCaller(Personas.AgentUserId, PrincipalKind.AgentUser, Personas.ClaudeCode), "Agent identities, agent users and workloads never do"),
-            ("password claims", Context("Production", Principal(With(person, ("xms_username", "fictional"), ("xms_password", "fictional")))), owen, "claims the product does not accept"),
-            ("no bearer token", Context("Production", Principal(person), bearer: false), owen, "no bearer token"),
-            ("demo persona", AsDemoPersona(Context("Demo", Principal(person))), new BackendCaller(Personas.NadiaId, PrincipalKind.User, Personas.WebApp), "A demo persona is fictional"),
+            ("password claims", Context("Production", Principal(With(person, ("xms_username", "fictional"), ("xms_password", "fictional")))), mike, "claims the product does not accept"),
+            ("no bearer token", Context("Production", Principal(person), bearer: false), mike, "no bearer token"),
+            ("demo persona", AsDemoPersona(Context("Demo", Principal(person))), new BackendCaller(Personas.SarahId, PrincipalKind.User, Personas.WebApp), "A demo persona is fictional"),
         };
 
         foreach ((string name, HttpContext context, BackendCaller caller, string expected) in cases)
@@ -217,12 +217,12 @@ public sealed class OnBehalfOfTests
         return call.Json?["result"]?["structuredContent"] ?? throw new InvalidOperationException("No structured content from " + tool + ": " + call.Body);
     }
 
-    // Owen, a platform admin, signed in through Claude Code, with the Power Platform Administrator directory role.
-    private static Dictionary<string, object> Owen()
+    // Mike, a platform admin, signed in through Claude Code, with the Power Platform Administrator directory role.
+    private static Dictionary<string, object> Mike()
     {
         return new Dictionary<string, object>(StringComparer.Ordinal)
         {
-            ["oid"] = Personas.OwenId,
+            ["oid"] = Personas.MikeId,
             ["sub"] = "pairwise-subject-0213",
             ["tid"] = Personas.Tenant,
             ["azp"] = Personas.ClaudeCode,
@@ -293,16 +293,16 @@ public sealed class OnBehalfOfTests
         return context;
     }
 
-    // The same request after the demo persona switch (D-39) put Nadia in place of the signed-in operator: the bearer
+    // The same request after the demo persona switch (D-39) put Sarah in place of the signed-in operator: the bearer
     // token is still the operator's own, so it must never be exchanged for the persona.
     private static HttpContext AsDemoPersona(HttpContext context)
     {
         CallerClaims signedIn = new CallerMapper(new FixedEnvironment("Demo")).Map(context.User)!;
         ProductRequest.SetCaller(context, signedIn.ForDemoPersona(new ProductDemoPersona
         {
-            Name = "nadia",
-            Label = "Nadia Ferreira, application owner",
-            ObjectId = Personas.NadiaId,
+            Name = "sarah",
+            Label = "Sarah Mitchell, application owner",
+            ObjectId = Personas.SarahId,
             Groups = new[] { Personas.OwnerGroup },
         }));
         return context;
@@ -413,7 +413,7 @@ public sealed class OnBehalfOfTests
                 }
 
                 bool graph = form.TryGetValue("scope", out string? scope) && scope.Contains("graph.microsoft.com", StringComparison.Ordinal);
-                string clientInfo = Base64Url("{\"uid\":\"" + Personas.OwenId + "\",\"utid\":\"" + Personas.Tenant + "\"}");
+                string clientInfo = Base64Url("{\"uid\":\"" + Personas.MikeId + "\",\"utid\":\"" + Personas.Tenant + "\"}");
                 return Json(HttpStatusCode.OK, "{\"token_type\":\"Bearer\",\"scope\":\"" + (graph ? DirectoryOptions.GraphScope : DirectoryOptions.PowerPlatformScope) + "\",\"expires_in\":3599,\"ext_expires_in\":3599,\"access_token\":\"" + (graph ? GraphToken : PowerPlatformToken) + "\",\"client_info\":\"" + clientInfo + "\"}");
             }
 

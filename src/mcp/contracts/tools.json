@@ -1,7 +1,7 @@
 {
   "$comment": "WORKING DEFAULT (open design question 12). The three workload roles never call MCP tools. Each non-human workload holds its role through a recorded, expiring Workload Grant (C42), not a group binding. The change tool's step reports a linked change's authorization through the record endpoint, not MCP.",
   "description": "Index of the product's MCP tools: name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations and contract files. Source: document 24, sections 2.1, 2.3, 3.6, 6.0, 6.1, 6.13 and 7. The default roles and AI write states are the shipped defaults of the Tool Policy rows (proposed C41). Configuration can only tighten them. inputSchema and outputSchema are null where the contract is not written yet.",
-  "toolCount": 103,
+  "toolCount": 105,
   "toolsets": [
     {
       "key": "session",
@@ -11,7 +11,7 @@
     {
       "key": "portfolio",
       "label": "Portfolio",
-      "covers": "Portfolio questions: owners, card, impact, summary, requirements, the lists of reviews, portfolios and owner assignments across the portfolio, one review, the AI activity across the estate with its clients view, the measures and slide-back signals, the agents, and a person's portfolio write (the web app only)"
+      "covers": "Portfolio questions: owners, card, impact, summary, requirements, the lists of reviews, portfolios and owner assignments across the portfolio, one review, the AI activity across the estate with its clients view, the measures and slide-back signals, the reporting figures with their history, the health board, the agents, and a person's portfolio write (the web app only)"
     },
     {
       "key": "intake",
@@ -810,6 +810,60 @@
       },
       "inputSchema": "tools/get_measures.input.schema.json",
       "outputSchema": "tools/get_measures.output.schema.json"
+    },
+    {
+      "$comment": "Added in wave 8 for the Reporting page (W8-02-1). Reads O01, O02, O04, O06, O07, O09, O10, O14, O15, O19, O21, O22, O23, O24 and O28 State Snapshot: state figures read the newest window live and each earlier window from the daily snapshot of its last day, and every point names its source. Every bucket links to the web app route of the records behind it. Any role, for the reason get_measures gives: every figure is a count of rows every role reads already, and a snapshot holds counts only.",
+      "number": 104,
+      "name": "get_reporting",
+      "toolset": "portfolio",
+      "access": "read",
+      "question": "Is governance working? The portfolio, coverage, approvals, AI work, flags, reviews and the dependency map, over six windows",
+      "writes": [],
+      "aiWriteStates": [
+        "read-only"
+      ],
+      "aiWriteStateText": "Read only",
+      "defaultRoles": {
+        "roleKeys": [],
+        "relations": [
+          "any-role"
+        ],
+        "text": "Any role"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": "tools/get_reporting.input.schema.json",
+      "outputSchema": "tools/get_reporting.output.schema.json"
+    },
+    {
+      "$comment": "Added in wave 8 for the health board (W8-05-1; D-51). Reads O01, O02, O04, O05, O06, O07, O09, O10, O14, O15, O19, O21, O22, O23, O24 and O28 State Snapshot, and the group principal references of the support teams: nine signals for the estate, each portfolio and each support team, each cell coloured by the health-thresholds setting and the measure targets, never by a number of its own, with the existing write tool that fixes each item. Any role, for the reason get_measures and get_reporting give: every count is a count of rows every role reads already, and the visibility rules every read applies hold.",
+      "number": 105,
+      "name": "get_health",
+      "toolset": "portfolio",
+      "access": "read",
+      "question": "Is everything green? Where is it yellow or red, and what do I fix first?",
+      "writes": [],
+      "aiWriteStates": [
+        "read-only"
+      ],
+      "aiWriteStateText": "Read only",
+      "defaultRoles": {
+        "roleKeys": [],
+        "relations": [
+          "any-role"
+        ],
+        "text": "Any role"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": "tools/get_health.input.schema.json",
+      "outputSchema": "tools/get_health.output.schema.json"
     },
     {
       "$comment": "Added for the Agents screen (document 24, B24-18; playbook chapter 11; D-20). Reads O02 of the agent kinds, O06, O09, O21, O27 and O03, and runs OP-07 for the go-live gate. Replaces the choice of B24-11 to have no list_agents.",

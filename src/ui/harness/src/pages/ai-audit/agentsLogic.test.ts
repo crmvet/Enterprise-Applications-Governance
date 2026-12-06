@@ -28,7 +28,7 @@ import {
 
 const APP = '00000000-0000-4000-8000-00000000a001';
 const OTHER = '00000000-0000-4000-8000-00000000a002';
-const DMITRI = { objectId: '00000000-0000-4000-8000-000000001109', displayLabel: 'Dmitri Halloran' };
+const DMITRI = { objectId: '00000000-0000-4000-8000-000000001109', displayLabel: 'Daniel Ross' };
 const TODAY = '2026-11-24';
 
 type Review = NonNullable<ApplicationCard['reviews']>[number];
@@ -94,7 +94,7 @@ test('owner gaps in words, and the reader\'s own owner roles', () => {
   ];
   assert.deepEqual(myOwnerRoles(owners, DMITRI.objectId.toUpperCase()), ['business-owner', 'technical-owner']);
   assert.deepEqual(myOwnerRoles(owners, null), []);
-  assert.equal(holderName(owners, 'business-owner'), 'Dmitri Halloran');
+  assert.equal(holderName(owners, 'business-owner'), 'Daniel Ross');
   assert.equal(holderName(owners, 'technical-owner'), null);
 });
 
@@ -215,7 +215,7 @@ const agent = (over: Partial<AgentItem> = {}): AgentItem => ({
   autonomy: { agreed: null, decisionId: null, waiting: null, requiredAtGoLive: true },
   owners: [
     { ownerRole: { key: 'business-owner', label: 'Business owner' }, principal: DMITRI, isDeputy: false },
-    { ownerRole: { key: 'business-owner', label: 'Business owner' }, principal: { objectId: OTHER, displayLabel: 'Noor Safadi' }, isDeputy: true },
+    { ownerRole: { key: 'business-owner', label: 'Business owner' }, principal: { objectId: OTHER, displayLabel: 'Nicole Adams' }, isDeputy: true },
   ],
   ownerGaps: [{ ownerRole: { key: 'technical-owner', label: 'Technical owner' }, missing: 'holder' }],
   securityReview: { reviewType: { key: 'security-review', label: 'Security review' }, state: 'none', requiredAtGoLive: true, lastDoneOn: null, dueOn: null, reviewId: null, recordUrl: null },
@@ -247,7 +247,7 @@ test('the security review of an agent in words, a missing one a need only where 
 
 test('the owners, gaps, reader roles and data uses of an agent', () => {
   assert.deepEqual(agentGaps(agent()).map(g => g.text), ['No technical owner']);
-  assert.equal(agentHolder(agent(), 'business-owner'), 'Dmitri Halloran');
+  assert.equal(agentHolder(agent(), 'business-owner'), 'Daniel Ross');
   assert.equal(agentHolder(agent(), 'technical-owner'), null);
   assert.deepEqual(myAgentOwnerRoles(agent(), DMITRI.objectId.toUpperCase()), ['business-owner']);
   assert.deepEqual(myAgentOwnerRoles(agent(), null), []);

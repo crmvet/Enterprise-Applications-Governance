@@ -7,7 +7,7 @@
 //   DATA_ORIGIN_TEXT / DATA_ORIGIN_SHORT     a mapping's origin: "Copy of production", matrix cell "Copy"
 //   DATA_ACCESS_TEXT / DATA_ACCESS_SHORT     "Reads and writes", matrix cell "RW"
 //   DATA_CHECKS[code]                        a data check's title and its severity as designed (DC-01 to DC-14)
-//   inheritedText(person)                    "Hana Lindqvist, from People"
+//   inheritedText(person)                    "Jennifer Hughes, from People"
 //   needsAttention(state)                    true for the states someone must act on
 // The engine computes every state; the page only names it.
 import type {
@@ -180,7 +180,7 @@ export function dataCheckOf(check: string): DataCheckCode | null {
   return (DATA_CHECK_CODES as readonly string[]).includes(check) ? (check as DataCheckCode) : null;
 }
 
-// An owner or steward with where it comes from: "Hana Lindqvist", or "Hana Lindqvist, from People" when inherited.
+// An owner or steward with where it comes from: "Jennifer Hughes", or "Jennifer Hughes, from People" when inherited.
 export function inheritedText(person: Pick<DataPersonValue, 'principal' | 'inheritedFrom'> | null | undefined, none = 'No one'): string {
   if (!person) return none;
   const name = person.principal.displayLabel || person.principal.objectId;

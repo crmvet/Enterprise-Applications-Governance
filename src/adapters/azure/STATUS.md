@@ -1,13 +1,14 @@
 # Status of the Azure binding
 
-As of 2026-12-02.
+As of 2026-12-06.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
 the product's web app (the four first page designs plus the work and record pages, D-36), the approval loop with a
 stand-in for the approval runner (rules that need several answers, expiry and restarts, a rejection that sends the work
 back to its draft, and a request moved when nobody it asked can still act, never a consent or a product role request,
-included), and the directory reads over recorded responses. On Azure it runs as a demo install with fictional data, over
+included, and since wave 8 the open approvals an accepted ownership decision moves to the owner role's new holder in the
+same call), and the directory reads over recorded responses. On Azure it runs as a demo install with fictional data, over
 Azure SQL; the store tests passed against new, empty Azure SQL databases (2026-11-28, the wave 5 tree: every
 migration from empty, 240 of 264 cases passed, none failed, 24 skipped; 2026-12-01, the wave 6 tree: 243 of 270
 passed, none failed, 27 skipped; 2026-12-02, the wave 7 tree: 0001 to 0011 from empty, 285 of 313 passed, none
@@ -18,6 +19,37 @@ same day on a database of its own: no operation of the store with the retry rule
 292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-06, wave 8: state snapshots, the Reporting page, the demo's history and the health board.** Built and
+tested; runs as a demo install. One migration, `0012-state-snapshot.sql`: **the host now requires schema version 12**,
+so a deployed database needs `migrate` (the `postdeploy` hook runs it after a code deploy). On 2026-12-06 the store
+suite ran on the wave 8 tree against a new, empty Azure SQL database, deleted after the run: migrations 0001 to 0012
+applied from empty, `0012`'s append-only ledger table among them in the script's one transaction, and 287 of 316 cases
+passed, none failed, 29 skipped, `StateSnapshotSqlTests` among the passed ([sql/README.md](sql/README.md), "Run
+against a live database"). The sandbox at the demo address gets wave 8 at its rebuild.
+
+- **The daily check's state snapshot.** After each due-state refresh, on all three triggers (the Functions timer, a
+  platform admin's run on the web app, the local server's `refresh-due-states` command), the host takes the day's
+  State Snapshot (O28, counts only) as the engine; never on a dry run, and a snapshot failure never changes the
+  refresh's answer. A second run the same UTC day writes nothing, and two racing runs meet the unique Snapshot Day.
+  Tests: `StateSnapshotHostTests.TheTimerRunTakesTheDaysSnapshotOnceAsTheEngine`,
+  `StateSnapshotHostTests.TheHostRequiresSchemaVersion12`, and in the engine and the MCP core `StateSnapshotTests`
+  and `ReportingTests`.
+- **The daily check's hour on Azure.** `main.bicep` takes `dueStateRefreshHourUtc`, mapped from
+  `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC`, and sets `Product__DueStateRefresh__HourUtc` only when it names an hour
+  ([infra/README.md](infra/README.md)). The demo kit's sandbox rebuild sets 6. Compiled locally; not yet provisioned.
+- **Two read tools on the REST tool route and `/mcp`, with no host change:** `get_reporting` (tool 104) and
+  `get_health` (tool 105). Both answer every role that holds them under the Tool Policy, and an AI client reads them
+  too. Their record links take the loopback http base of a local run, as every other tool's do
+  (`ReportingTests.DrillLinksOnALocalHttpBasePassTheSchema`). `ReadSpeedTests` time `get_health` at 2,000
+  applications; `get_reporting` has no row there yet. `ContractConformanceTests` cover 105 tools.
+- **The web app:** the Reporting page (`/app/reporting`) and the health board (`/app/health`), the landing page for a
+  platform admin, a PMO and a portfolio's accountable person. A demo install shows no data label (D-51); the demo
+  flag, the persona switch and every demo-only guard stay.
+- **The demo's history.** `seed/demo-history.json` (432 rows: 174 daily snapshots and backdated decisions, approval
+  answers, deployments, artifact versions and reviews) goes into the seed after the estate, moved by the same days; the
+  fictional install moves to 175 days before the estate day. `HealthDemoTests.TheDemoBoardShowsTheEstatesOwnFacts`
+  pins the demo board. The seed still runs only in the Development and Demo environments.
 
 **2026-12-02, wave 7: the measure windows on the person's day, the transports' words, a development clock, the owner
 comparison, the retry rule for a broken connection, an unknown commit outcome, and indexes for the engine's reads.**
@@ -151,7 +183,10 @@ the Principal Reference (Leave Confirmed By) live in the row's Columns JSON, so 
   any answer that does not count, whether or not someone else the first request asked can answer: an owner role
   request asks the holders who can act (the deputy, in the test), and a consent opens a new consent request of the
   same person. An answer to a moved request's old card is a 409 that names the request opened in its place. A move is
-  one commit, so the outbox settles the old row as canceled and opens the new one; the outbox keeps no state of its
+  one commit, so the outbox settles the old row as canceled and opens the new one. Wave 8 (W8-06-1): an accepted
+  ownership decision also moves the application's open approvals of that owner role to the role's new holder in the
+  same call (a request nobody can answer, and a request the deputy covered); the replacement of a request the deputy
+  covered names no Moved From, so its card carries no "asked again" line; the outbox keeps no state of its
   own for a move. Tests: `ApprovalRunnerTests.AMovedRequestsRowIsCanceledAndTheDeputyGetsTheNextCard`,
   `TheClaimMovesARequestWhoseAskedPeopleCannotActBeforeAnyCard`,
   `ALateAnswerToAMovedRequestIsAConflictThatNamesTheNewRequest` and `AnOwnerRoleAnswerRelayedFromALeaverNeverCounts`;
@@ -285,7 +320,7 @@ unknown otherwise), and the run says "checked in the demo's fictional directory"
 item and leaves two out, so the first run of a demo opens a claim and raises two vanished items. Fixes the demo steps
 found: a data move whose mapping would collide is refused (it answered an internal error), withdrawing a draft
 application withdraws its ownership decision, and marking a registered application as holding no business data
-answers within its output contract. Marcus Oyelaran is the seventeenth demo persona.
+answers within its output contract. Marcus Reed is the seventeenth demo persona.
 
 **2026-11-25, wave 4b: the backend follow-ups (D-41).** The gap check runs in a demo: the Demo
 environment, and Development with the directory mode Demo, bind `DemoInventoryReader` (the register's covered components,
@@ -300,17 +335,17 @@ stays under its ceiling in `ReadSpeedTests` (for example `get_measures` 219 to 2
 0.3 s, the application card 1.2 s to 0.4 s). New setting `review-request-due-days` (14) in Balanced, so the replay
 records carry the new Balanced hash. No table, column or migration: the schema version stays 8.
 
-**2026-11-25, wave 4: the demo kit (D-41).** `src/demo/kit` runs the local demo in one command (`demo local up`, `down`, `status`), checks every scenario before a demo (`demo check`), asks expired story approvals again (`demo refresh`, through `renew_approval_request`) and prints the rebuild of a demo install (`demo sandbox rebuild --dry-run`). The host change: on a local run `DemoDirectoryReader` adds every login of a named persona to that person, so `demo-priya` and `demo-owen`, which carry the teams, make Priya Castell a member of Field Apps Support and Owen Achterberg of Platform Team (before, the two teams showed no members locally; `DemoPersonaTests.OnALocalRunEverySupportTeamListsItsPersonas`). The demo director takes `--timeout` and proposes an exception about the Desk Booking calendar connector update, so work waits on the Change board. No table, column or migration was added: the schema version stays 8.
+**2026-11-25, wave 4: the demo kit (D-41).** `src/demo/kit` runs the local demo in one command (`demo local up`, `down`, `status`), checks every scenario before a demo (`demo check`), asks expired story approvals again (`demo refresh`, through `renew_approval_request`) and prints the rebuild of a demo install (`demo sandbox rebuild --dry-run`). The host change: on a local run `DemoDirectoryReader` adds every login of a named persona to that person, so `demo-emily` and `demo-mike`, which carry the teams, make Emily Carter a member of Field Apps Support and Mike Donovan of Platform Team (before, the two teams showed no members locally; `DemoPersonaTests.OnALocalRunEverySupportTeamListsItsPersonas`). The demo director takes `--timeout` and proposes an exception about the Desk Booking calendar connector update, so work waits on the Change board. No table, column or migration was added: the schema version stays 8.
 
 **2026-11-25, wave 4: the engine leftovers (D-41).** The REST API serves tools 99 to 102 with the same contracts as the MCP endpoint. The host gives the backend its approval outbox (`ApprovalOutboxPort` over `ApprovalOutbox`, `InProcessBackendOptions.ApprovalOutbox`), so a platform admin sends a failed or long-sent card again from the Admin page (`retry_approval_card`, person entry only): the row goes back to pending with no attempts used, a compare and set like the runner's own changes, and the call's Audit Entry names the person and the host row (`EngineLeftoverHostTests.APlatformAdminSendsAFailedCardAgainThroughTheRestApi`, `ApprovalOutboxStoreTests.ARetryPutsAFailedOrLongSentRowBackToPendingAndLeavesOtherRowsAlone`). `HostFacts.HoldsDemoEstate` carries `Product:WebApp:Demo`, so `get_demo_freshness` answers on a Demo install and on a local Development run that holds the demo estate, and not_found anywhere else. The seed's demo patch adds the measure targets the demo sponsor agreed. No table, column or migration was added: the schema version stays 8. A deployed database needs nothing new: the decision's Slide Back Signal is one more member of its JSON columns, and the two new settings arrive with the configuration (a rebuilt sandbox gets them from Balanced; an installed one through an upgrade draft).
 
-**2026-11-25, wave 4: teams and committees (D-41).** The REST API serves the two new reads, `list_teams` (95) and `get_team` (96), with the same contracts as the MCP endpoint. A demo persona may name `teams`, fictional groups that bind no role: `DemoDirectoryReader` lists the persona among each team's members, and a request as the persona still carries only its role groups. The shipped personas put Priya Castell in Field Apps Support, Jonah Pereira in Finance Apps Support, Hugo Brandvold and Theo Marsh in Service Desk and Owen Achterberg in Platform Team, and the development personas carry the same `Teams` (`DemoPersonaTests.OnTheDemoEstateTheTeamsAreTheCommitteesAndSupportTeamsWithTheirPersonas` reads the demo estate's 19 teams through the REST API as a persona). No table, column or migration was added: the schema version stays 8. A deployed demo install shows the support teams' members once it runs with this persona file.
+**2026-11-25, wave 4: teams and committees (D-41).** The REST API serves the two new reads, `list_teams` (95) and `get_team` (96), with the same contracts as the MCP endpoint. A demo persona may name `teams`, fictional groups that bind no role: `DemoDirectoryReader` lists the persona among each team's members, and a request as the persona still carries only its role groups. The shipped personas put Emily Carter in Field Apps Support, Chris Walker in Finance Apps Support, Greg Wilson and Tyler Grant in Service Desk and Mike Donovan in Platform Team, and the development personas carry the same `Teams` (`DemoPersonaTests.OnTheDemoEstateTheTeamsAreTheCommitteesAndSupportTeamsWithTheirPersonas` reads the demo estate's 19 teams through the REST API as a persona). No table, column or migration was added: the schema version stays 8. A deployed demo install shows the support teams' members once it runs with this persona file.
 
 **2026-11-25, the wave 3 verification fixes (D-36 to D-41).** On a demo install or a local run, `get_role_holders` answers `readFrom` "Demo personas" and names each fictional group for the role it is bound to ("Reader group (demo)"), as the binding check does; `DemoDirectoryReader` itself names a group "Demo group", never for one of its members, and leaves out a development login with no name of its own ("A configuration admin"), so the story's two configuration admins are the only holders. The answer to a runner's card says when every approval is in and the gate still holds the decision. No table, column or migration was added: the schema version stays 8, and nothing here needs a deployed database to change.
 
-**2026-11-25, the wave 3 fix pass (D-36 to D-41).** The host gains the directory mode `Demo` (`Product:Directory:Mode=Demo`, Development or Demo only): `DemoDirectoryReader` lists role holders and answers the binding check from the fictional demo personas and their groups (the persona file on a Demo install, the development identity's personas locally), reads no Entra and holds no token; a Demo install with personas uses it whatever the mode. It knows no account state, so the owner check and the gap check still say the directory is not connected, and the demo has no app role assignments, so a workload grant reads as having none. Record links follow a request's own address only when the request is loopback. The MCP initialize instructions of both transports say people answer approvals on the decision page. The demo director runs Claude Code's part on a Demo install when `PRODUCT_DEMO_MCP_TOKEN` holds the operator's Claude Code token for the MCP endpoint (`--ai-token-env` names another variable); without it those steps are skipped, as before. The estate names Noor Safadi security owner of Customer Feedback Bot and Priya Castell technical owner of Mileage Claims (909 rows). No table, column or migration was added: the schema version stays 8. The deployed sandbox gets the Balanced wording changes (G2, the sensitivity answer) through a configuration change, and the estate changes when it is seeded again.
+**2026-11-25, the wave 3 fix pass (D-36 to D-41).** The host gains the directory mode `Demo` (`Product:Directory:Mode=Demo`, Development or Demo only): `DemoDirectoryReader` lists role holders and answers the binding check from the fictional demo personas and their groups (the persona file on a Demo install, the development identity's personas locally), reads no Entra and holds no token; a Demo install with personas uses it whatever the mode. It knows no account state, so the owner check and the gap check still say the directory is not connected, and the demo has no app role assignments, so a workload grant reads as having none. Record links follow a request's own address only when the request is loopback. The MCP initialize instructions of both transports say people answer approvals on the decision page. The demo director runs Claude Code's part on a Demo install when `PRODUCT_DEMO_MCP_TOKEN` holds the operator's Claude Code token for the MCP endpoint (`--ai-token-env` names another variable); without it those steps are skipped, as before. The estate names Nicole Adams security owner of Customer Feedback Bot and Emily Carter technical owner of Mileage Claims (909 rows). No table, column or migration was added: the schema version stays 8. The deployed sandbox gets the Balanced wording changes (G2, the sensitivity answer) through a configuration change, and the estate changes when it is seeded again.
 
-**2026-11-25, the demo data of the data taxonomy and the demo of every wave 3 screen (D-37, D-39, D-41).** The demo estate (906 rows) holds the demo data of the data taxonomy (`docs/architecture/data-taxonomy.md`): 22 data locations, 28 mappings, 30 confirmed data uses, the owners of data domains and locations with their accepted ownership decisions, and one tier answer; the 25-row domain tree is configuration, written by the generator into `seed/demo-binding.patch.json` (the demo configuration patch, compiled into version 1 by the seed command). A sixteenth demo persona, Jonah Pereira, is a second configuration admin. The demo director makes the data cards, a copy and a retention decision, a configuration change, the daily refresh and a security review request live. One runtime fix: the data checks read a tier answer as the tools store it, so DC-09 fires from a stored answer. No table, column or migration was added: the schema version stays 8. The deployed sandbox gets the tree and the data rows only when it is seeded again from these files (seeding fills an empty store only).
+**2026-11-25, the demo data of the data taxonomy and the demo of every wave 3 screen (D-37, D-39, D-41).** The demo estate (906 rows) holds the demo data of the data taxonomy (`docs/architecture/data-taxonomy.md`): 22 data locations, 28 mappings, 30 confirmed data uses, the owners of data domains and locations with their accepted ownership decisions, and one tier answer; the 25-row domain tree is configuration, written by the generator into `seed/demo-binding.patch.json` (the demo configuration patch, compiled into version 1 by the seed command). A sixteenth demo persona, Chris Walker, is a second configuration admin. The demo director makes the data cards, a copy and a retention decision, a configuration change, the daily refresh and a security review request live. One runtime fix: the data checks read a tier answer as the tools store it, so DC-09 fires from a stored answer. No table, column or migration was added: the schema version stays 8. The deployed sandbox gets the tree and the data rows only when it is seeded again from these files (seeding fills an empty store only).
 
 **2026-11-24, the reads and the write of the screens still missing (D-36, D-41).** The REST API serves tools 87 to 94 with the same contracts as the MCP endpoint: the configuration versions and drafts and one draft, role access (holders read live through the host's Graph client), the guidelines and playbook chapters, the measures and slide-back signals, the Admin page's status, the agents, and a security review request. The host gives `get_admin_status` the settings that are safe to show through `HostFactsReader` (`InProcessBackendOptions.HostFacts`): the environment name, the demo flag, the step-up mode, the refresh hour, the store kind and the schema version this build needs, and the approval outbox by state with its failed and long-sent rows; never a URL, key, connection string, client ID or tenant ID (`LeftoverHostTests.TheAdminPageShowsTheHostSettingsThatAreSafeToShow`). A platform admin retires a deployment target in the web app, and the record endpoint refuses a new deployment to it with the reason (`deployment.target-retired`). O15 gains Retired On and Retired Reason in its JSON columns: no table, column or migration was added, and the schema version stays 8.
 
@@ -342,8 +377,8 @@ and passes), creates the one security policy again over every table, and denies 
 `0001` to `0007` do not change. **The host now requires schema version 8**, so a deployed database needs `migrate`
 before the new build starts. The store makes the same subject check before a write on both providers, and holds three
 new store keys (a location by platform and External Id, a mapping by domain, location and origin, a data use by its
-DU record number). The demo binding binds the new role data-governance-lead to a fictional group, played by Hana
-Lindqvist. The new configuration rows reach a deployed install only through a configuration change (seeding fills an
+DU record number). The demo binding binds the new role data-governance-lead to a fictional group, played by Jennifer
+Hughes. The new configuration rows reach a deployed install only through a configuration change (seeding fills an
 empty store only); until then every configuration draft reports the missing link kind of category data location
 (V17) and the two data settings (V38).
 
@@ -352,8 +387,8 @@ runner's outcome route refuses a person's answer relayed from a card while step-
 links to the decision page, D-38), and writes nothing. In the Demo environment only, the MCP endpoint takes the persona
 header from the operator's AI client, so Claude Code acts for a persona on a demo install, stamped "Claude Code, demo
 operator"; the operator's ID never reaches the store. `record_deployment` answers a person's hand-recorded deployment
-(route person-in-app) without the HTTP 500 its output check gave. The demo estate makes Mateo Brandt the sponsor of
-Claims Triage Agent and Nadia Ferreira the deputy business owner of Legacy Timesheet App, and the demo director records
+(route person-in-app) without the HTTP 500 its output check gave. The demo estate makes Jason Brooks the sponsor of
+Claims Triage Agent and Sarah Mitchell the deputy business owner of Legacy Timesheet App, and the demo director records
 one deployment by hand. The intake request gains a Portfolio column, a JSON member of the row, so no migration was
 added and the schema version stays 7. Request visibility, the refused-call budget (60 per caller and hour in the
 ledger), leave dates and the restricted demand fields are in the MCP core (document 24, B24-14).
@@ -365,7 +400,7 @@ refused by a rule, a role or the AI rules leaves one in a transaction of its own
 rows of the existing audit table, so no migration was added and the schema version stays 7. New reads: the audit trail
 (auditor and platform admin), the evidence pack, the AI activity, the tier assessment, the documentation list, the
 deployment targets and the gap check runs; `save_dependency` writes the dependency map. The demo director, in a local
-run, has Claude Code try to approve for Priya, so the AI activity shows the refused attempt.
+run, has Claude Code try to approve for Emily, so the AI activity shows the refused attempt.
 
 **2026-11-24, completion and record fixes.** The REST API serves three tools to the person entry
 only: `answer_approval`, and now `complete_review` (a review done once its outcome decision is accepted) and
@@ -428,7 +463,7 @@ above):
 | The approval runner: outbox rows in the engine's own commit, claims and leases, sent reports, idempotent answers, conflicts, the engine's expiry of a request and its judgment of a late answer, the refresh batch per claim, releases, restarts of the server, the routes closed to everyone but the runner (15); a rule that needs two answers: two different people, one person counted once, an AI's answer never counted, a rejection that cancels the other card, an expired request refused by the engine and restarted (3); the whole loop through the product's wiring, from an AI draft to a person's answer on a card to the web app's view of it (2) | 20 |
 | The approver's ID: an agent user's, the approval runner's or the release pipeline's ID spelled another way (without hyphens, in braces, in parentheses) is refused and nothing is written (4); an agent user's answer in the usual form is a recommendation only, a self-approval is refused however the proposer's ID is spelled, an ID in capitals is stored in lower case, a second person's same answer that races the first is a conflict (4); an answer that says it was given before its request was made is refused (1) | 9 |
 | Security probes: path spellings of the MCP endpoint on both transports, body size, browser preflights, proxy headers, response headers, the development identity guards, SQL passwords outside Development | 18 |
-| The web app: off unless switched on, the page, its files and their caching, the Content-Security-Policy, nothing outside its folder, `config.json` for Entra sign-in and for a local run, startup checks, the Functions request delegate (8); a demo install: the badge in `config.json` and the seed in the `Demo` environment, refused in every other (2); the person entry: `/api/me` and `whoami` answer `person`, `SESSION_CONTEXT` names the person, a person files and submits an intake as the person, an AI client still writes only through the MCP endpoint and no tool approves, the Tool Policy and the engine refuse a person without the role or the decision right and nothing is written, only the declared web app, agents hold no role (7); a person answers the approval request they were asked through `answer_approval` and the engine moves the decision, with the person not asked, a missing typed reason and a second answer refused, and an AI client or a workload never answers an approval on any entry and nothing is written (2); the Approvals list and the decision page read through the REST API: the web app offers the person `answer_approval` on a request that asks them, an AI client reads the same list with no next tool, and the page evaluates the rules while the decision is proposed and shows the stored records once it is settled (1) | 20 |
+| The web app: off unless switched on, the page, its files and their caching, the Content-Security-Policy, nothing outside its folder, `config.json` for Entra sign-in and for a local run, startup checks, the Functions request delegate (8); a demo install: the demo flag in `config.json` and the seed in the `Demo` environment, refused in every other (2); the person entry: `/api/me` and `whoami` answer `person`, `SESSION_CONTEXT` names the person, a person files and submits an intake as the person, an AI client still writes only through the MCP endpoint and no tool approves, the Tool Policy and the engine refuse a person without the role or the decision right and nothing is written, only the declared web app, agents hold no role (7); a person answers the approval request they were asked through `answer_approval` and the engine moves the decision, with the person not asked, a missing typed reason and a second answer refused, and an AI client or a workload never answers an approval on any entry and nothing is written (2); the Approvals list and the decision page read through the REST API: the web app offers the person `answer_approval` on a request that asks them, an AI client reads the same list with no next tool, and the page evaluates the rules while the decision is proposed and shows the stored records once it is settled (1) | 20 |
 | The demo persona switch (D-39), with Microsoft Entra tokens in the `Demo` environment: a demo operator acts as the persona the header names (its object ID, name and roles), and its write is stamped with the persona and the Client App label "Web app, demo operator" in the row, the audit entries and `SESSION_CONTEXT`, with nothing naming the operator; a persona the install does not name is refused and nothing is written; the header is ignored for an AI client on both entries, for an agent, and outside the Demo environment; a host with demo personas outside Demo refuses to start, and the personas are checked (fictional IDs only, one list, the file present, the web app known); `config.json` lists them only in Demo; the Functions request delegate switches as the local server does; the shipped personas play all fifteen human roles through the demo binding, with a second configuration admin | 9 |
 | Sign-in refusals on every product route, the development identity switch, the core's token rules over HTTP | 9 |
 | MCP endpoint: initialize, tool lists per caller, a read and a write tool, resources, the REST facade, the official SDK client | 9 |
@@ -463,31 +498,31 @@ its own SQLite file outside the repository (`--Product:Store:Sqlite:ConnectionSt
    32 rows.
 2. Start the server in Development on a loopback address with the development identity, the approval runner's routes
    and the recorded directory reads switched on. `/health/ready` answers `{"status":"ready"}` with the hardening
-   headers; `whoami` answers that Priya acts through Claude Code as `ai-client-for-person` with the roles maker and
+   headers; `whoami` answers that Emily acts through Claude Code as `ai-client-for-person` with the roles maker and
    requester, and that the agent user is `not_authorized`; the record call answers 201, then 200 for the same key.
 3. The web app: `/app` redirects to `/app/`; the page carries its Content-Security-Policy and is not cached;
    `/app/config.json` offers the five `*-web` personas; three encoded paths outside the web app's folder answer 404.
-   `/api/me` as Nadia on the web app answers her name, `person` and her role; Owen on the web app reads the platform
+   `/api/me` as Sarah on the web app answers her name, `person` and her role; Mike on the web app reads the platform
    admins from the recorded directory; a write tool on the REST API answered that the pages are read-only (this run came before D-36 opened the write tools to the person; the host tests cover the new answers). In headless
    Chrome (`ui/harness/scripts/a11y.mjs --app`), the Overview, Application 360, the dependency map, the timeline, the
    applications list, a missing page and the development sign-in open at 1280 and 390 pixels with no issue (14 page
    loads). The same check on the harness build (`npm run build`, then `a11y.mjs`) opens the four pages on their
    fixtures, and again with every tool failing, at both widths with no issue (16 page loads).
-4. The approval loop of the README: Priya submits an intake through the MCP endpoint; the runner persona claims it
-   (the claim's `refresh` reports nothing due) and reports the card as sent. Owen's ID without hyphens and in braces
+4. The approval loop of the README: Emily submits an intake through the MCP endpoint; the runner persona claims it
+   (the claim's `refresh` reports nothing due) and reports the card as sent. Mike's ID without hyphens and in braces
    answers 400 on `approver`, and an answer that says it was given before the request answers 400 on `respondedOn`;
-   Priya, Owen, Owen on the web app and the agent user get 403 on the outcome route. Then the runner posts Owen's
+   Emily, Mike, Mike on the web app and the agent user get 403 on the outcome route. Then the runner posts Mike's
    approval with its Idempotency-Key. The answer counts; the decision stays proposed because the new intake has no
    business owner, which the answer's warnings say (`gate.not-ready`, `gate.requirement-owner-missing`). The same
    answer again returns the first result, and nothing is left to claim. 29 checks with steps 2 and 3, all passed.
 5. A rule that needs two answers: a second store seeded with the README's two-answer options (the change authorization
-   rule at Minimum Count 2, and Ines Varga as a second business owner of Inspection Scheduler; 33 rows). Priya submits a
-   change; the engine opens two requests, each asking both owners. Priya, Nadia and Nadia on the web app get 403 on the
-   outcome route, and Priya on the claims route. Nadia approves both cards: the first counts, the second does not
-   (`approval.responder-already-counted`), and the engine opens a third request that asks only Ines. The runner reports
-   an AI client's answer for Ines: stored as recommendation only, and the engine opens a fourth request. Ines approves
+   rule at Minimum Count 2, and Megan Ward as a second business owner of Inspection Scheduler; 33 rows). Emily submits a
+   change; the engine opens two requests, each asking both owners. Emily, Sarah and Sarah on the web app get 403 on the
+   outcome route, and Emily on the claims route. Sarah approves both cards: the first counts, the second does not
+   (`approval.responder-already-counted`), and the engine opens a third request that asks only Megan. The runner reports
+   an AI client's answer for Megan: stored as recommendation only, and the engine opens a fourth request. Megan approves
    it: two different people, and the engine accepts the decision. The same answer replays; another person's answer to
-   that request is a 409; Priya on the web app sees two counting answers; nothing is left to claim. 27 checks, all
+   that request is a 409; Emily on the web app sees two counting answers; nothing is left to claim. 27 checks, all
    passed.
 6. Stop the process on the second store (killed, not shut down cleanly) and start it again on the same file. The same
    configuration version; the same approval status, field for field; the same answer replays; nothing to claim.
@@ -521,11 +556,11 @@ pending approvals on every fourth copy (`ScaledEstate`).
 
 | Read (persona) | Demo estate, 48 apps: reads off / on | Time off / on | 2,000 apps: reads off / on | Time off / on |
 |---|---|---|---|---|
-| Overview, `get_portfolio_summary` (Mateo) | 766 / 22 | 141 ms / 53 ms | 27,099 / 22 | 45.1 s / 1.34 s |
-| My work, `get_my_queue` (Nadia, owner) | 615 / 29 | 109 ms / 38 ms | 21,133 / 30 | 46.8 s / 1.12 s |
-| My work, `get_my_queue` (Owen, platform admin) | 632 / 29 | 97 ms / 55 ms | 21,564 / 30 | 49.3 s / 1.25 s |
-| Applications, `find_applications` (Priya) | 74 / 6 | 23 ms / 10 ms | 79 / 6 | 231 ms / 86 ms |
-| Applications by owner, `find_applications` (Priya) | 73 / 6 | 28 ms / 8 ms | 2,079 / 6 | 15.2 s / 389 ms |
+| Overview, `get_portfolio_summary` (Jason) | 766 / 22 | 141 ms / 53 ms | 27,099 / 22 | 45.1 s / 1.34 s |
+| My work, `get_my_queue` (Sarah, owner) | 615 / 29 | 109 ms / 38 ms | 21,133 / 30 | 46.8 s / 1.12 s |
+| My work, `get_my_queue` (Mike, platform admin) | 632 / 29 | 97 ms / 55 ms | 21,564 / 30 | 49.3 s / 1.25 s |
+| Applications, `find_applications` (Emily) | 74 / 6 | 23 ms / 10 ms | 79 / 6 | 231 ms / 86 ms |
+| Applications by owner, `find_applications` (Emily) | 73 / 6 | 28 ms / 8 ms | 2,079 / 6 | 15.2 s / 389 ms |
 
 What it means: on Azure SQL each of these reads is one round trip, so over a slow connection a page's time follows the
 count of reads, not the time to build the answer. The count no longer grows with the estate:
@@ -551,8 +586,8 @@ because no demo install exists yet; with a token the server refuses, the directo
 **Since then (2026-11-24):** Balanced follows the process documents, so a
 fresh run asks differently. An intake opens three consultation cards beside the platform admin's card; the ownership
 steps ask the successor by name and the sponsor for the business owner role that changes hands (Safety Findings
-Tracker: Ines Varga; Claims Triage Agent: Iris Calloway); the new tier 3 data use on Field Knowledge MCP Server asks
-Kai Ostrowski's deputy and the security reviewer. The regenerated estate has 724 rows. The director was not run again
+Tracker: Megan Ward; Claims Triage Agent: Heather Collins); the new tier 3 data use on Field Knowledge MCP Server asks
+Kevin Shaw's deputy and the security reviewer. The regenerated estate has 724 rows. The director was not run again
 against this build; its own checks and step code are unchanged apart from the new proposal and the summary of who is
 asked. The runner sends a card that names a person (Asked Principal) to that person only.
 
@@ -584,15 +619,15 @@ earlier screens. The Gaps tab counted DC-01 2, DC-03 2, DC-04 3, DC-05 4, DC-06 
 and DC-12 2 (each count is true of the estate: a recorded leave makes DC-04 3, four applications that use AI and declare
 no data use make DC-10 13, and DC-13 shows once a retirement is proposed complete). The
 live steps were then run as their personas: Visit Report Agent's use of safety findings with AI went from 0 of 2 to 1
-of 2 when Kai Ostrowski approved and to allowed when Noor Safadi approved; Priya Castell's save of Expense Assistant's
-AI use of bank details was refused (422 `rule_violation`, naming the rule and where it is set); Jonah Pereira accepted
-Yusuf Brennan's configuration change, and version 2 was in force; a proposed retirement of Legacy Timesheet App made
+of 2 when Kevin Shaw approved and to allowed when Nicole Adams approved; Emily Carter's save of Expense Assistant's
+AI use of bank details was refused (422 `rule_violation`, naming the rule and where it is set); Chris Walker accepted
+Ryan Sullivan's configuration change, and version 2 was in force; a proposed retirement of Legacy Timesheet App made
 DC-13 appear. The server was stopped by its PID. The demo mode was not run (no demo install).
 
 **The role-by-role accessibility pass (2026-11-25).** `ui/harness/scripts/a11y.mjs --app` now opens
 every page of the routes (`ui/harness/scripts/a11y-pages.mjs`, 69 pages and views, each record page on a demo record;
 the claim, gap check run and configuration draft the director makes are read first through the REST API), as three
-development personas (`--personas`, default `demo-lena`, `nadia-web`, `owen-web`: a requester, an application owner and
+development personas (`--personas`, default `demo-laura`, `sarah-web`, `mike-web`: a requester, an application owner and
 the platform admin), at 1280 and 390 pixels, and on each page opens the first action sheet the persona sees: the sheet
 gets the same checks, plus focus moving into it, staying in it, Escape closing it and focus going back to its trigger.
 A unit test (`src/app/a11yPages.test.ts`) fails when a page kind of the routes is not on the list. Run on a fresh
@@ -615,7 +650,7 @@ again" (a request's last 48 hours) can be checked on a fresh store. Run on a fre
 demo binding and estate, 909 rows), directed (64 steps, none failed), against a Release server on 127.0.0.1:5084 with
 the development identity, `--Product:WebApp:Demo=true`, `--Product:Directory:Mode=Demo` and the API limit off as in wave
 3, with Chrome on Windows: 744 page and sheet states for the three personas (522 page loads, 222 open sheets) passed
-the script's own checks, and so did "Import data domains" as `config-admin-web` and "Ask again" as `demo-lena` with
+the script's own checks, and so did "Import data domains" as `config-admin-web` and "Ask again" as `demo-laura` with
 `--clock-days 4`. The harness target passes too. The same pass with axe-core 4.13 (`--axe`) found two rules on pages
 built before wave 4, none on the Teams pages or any sheet: `link-in-text-block` (links inside a sentence drawn with
 `font-normal`, no underline and 1.12 to 1 against the text around them, on My work, Approvals and a data domain) and
@@ -626,7 +661,7 @@ decision, DEC-0101, is accepted). The server was stopped by its PID.
 **The wave 7 accessibility pass (2026-12-02).** Two WCAG 2.2 rules are now checked by script, from one rule module with
 no package (`ui/harness/scripts/a11y-rules.mjs`): label in name (2.5.3) and target size (2.5.8). `a11y.mjs --app` runs
 them on every page and open sheet beside its own checks, and the end-to-end suite runs them at the end of every step at
-both widths. The first sweep, before any fix (`demo-lena`, `nadia-web` and `owen-web`, `config-admin-web` for "Import
+both widths. The first sweep, before any fix (`demo-laura`, `sarah-web` and `mike-web`, `config-admin-web` for "Import
 data domains", `--clock-days 4` for "Ask again", at 1280 and 390 pixels, sheets on), found 1,948 hits on 272 controls
 (1,703 label in name, 245 target size) in 345 of 758 page and sheet checks, and no hit of the script's other rules. The
 fixes give names that start with the visible words and make standalone small links at least 24 px tall
@@ -716,12 +751,13 @@ with axe-core's matching rules, found 0 issues. This is still not a claim of con
   as the tests' request delegate does. Also not built: the engine endpoints
   other than the approval outcome and the runner's routes, the separate approval writer database principal, ledger
   digest storage and the private data tier option.
-- **Typed schema.** Both stores keep each row's columns as JSON beside a few real columns. Of the logical model's 83
-  store keys, the database now enforces 80: 3 through unique indexes (version number per configuration set, the
-  deployment idempotency key, the audit request key) and 77 through the store key table (`sql/0006-store-keys.sql`).
+- **Typed schema.** Both stores keep each row's columns as JSON beside a few real columns. Of the logical model's 84
+  store keys, the database now enforces 81: 4 through unique indexes (version number per configuration set, the
+  deployment idempotency key, the audit request key, and since wave 8 the State Snapshot day, from `0012`, run on
+  Azure SQL on 2026-12-06) and 77 through the store key table (`sql/0006-store-keys.sql`).
   The engine's record numbers come from a counter table (`sql/0007-record-numbers.sql`, `host.RecordNumber`; the same
   table in SQLite), which reserves the next number after the highest the table holds (document 25, B25-9). A deployed
-  database needs `migrate` to reach schema version 11. 14 of those 80 are held on scoped terms, each to match what the
+  database needs `migrate` to reach schema version 12. 14 of those 81 are held on scoped terms, each to match what the
   engine writes and checks: the 10 configuration alternate keys count active rows only, Technical Component Link Kind
   and External Id counts components with no Retired On, Data Location Data Platform and External Id counts the
   locations in service (no Retired On, and not archived), Data Mapping's key counts open rows (no Ended On, as the

@@ -19,10 +19,13 @@ application.
   the main holder can no longer act (their confirmed leave date has come, or their account is disabled or deleted), each
   open request that asks only them, by name or through an owner role, is asked again of the deputy or another holder who
   can act. A request also asked of someone who can still act stays where it is, and a consent and a product role request
-  never move. **My work** says why the request is theirs now, for example "Hugo Brandvold can no longer answer, and you
+  never move. **My work** says why the request is theirs now, for example "Greg Wilson can no longer answer, and you
   are the deputy business owner.", and the decision page marks the earlier request Moved. Nothing is approved by the
   move: the deputy still decides. An owner who can no longer act reads "You can no longer answer this request." and
-  their answer is not recorded. The page never shows the leave date or its cause.
+  their answer is not recorded. The page never shows the leave date or its cause. Once the successor's owner change
+  is accepted, a request the deputy covered moves to the successor: the decision page shows it canceled, because "the
+  business owner role has a new holder, so the decision now asks" the successor by name, and the deputy no longer
+  answers it.
 - **Records a leave.** An owner may record their own leave, or a fellow owner's (`record_owner_leave`). A leave the
   leaving person records counts; one a fellow owner records shows as "Leave reported, not confirmed" and moves nothing
   until a platform admin confirms it.
@@ -49,15 +52,15 @@ separation rule refuses it.
 
 ## In the demo
 
-Nadia Ferreira plays the application owner. She is business owner of Inspection Scheduler.
+Sarah Mitchell plays the application owner. She is business owner of Inspection Scheduler.
 
 - **S-04:** she answers the Inspection Scheduler change, her own risk acceptance (allowed at tier 2), the owner change
   that makes her business owner of Claims Triage Agent, the business owner role a new request names her for, and a
   data-use request as data owner of Customers. On Application 360 she confirms the runbook current, uses Hand over, and
-  proposes a deputy from Owners, Gaps. Mateo Brandt answers the owner change as sponsor.
+  proposes a deputy from Owners, Gaps. Jason Brooks answers the owner change as sponsor.
 - **S-09:** she funds the priority of "Weather alerts for outdoor jobs", and answers the retirement of Legacy
   Timesheet App as its deputy business owner.
-- **S-20:** she accepts the business owner role that Lena Okoro's request "Depot first-aid kit checks" names her for,
+- **S-20:** she accepts the business owner role that Laura Bennett's request "Depot first-aid kit checks" names her for,
   and the application is registered.
 - **S-22:** she requests an architecture review of Contractor Portal, links its runbook, and proposes a risk acceptance
   on it: Contractor Portal is tier 3, so the separation rule keeps her from answering her own proposal.
@@ -65,8 +68,8 @@ Nadia Ferreira plays the application owner. She is business owner of Inspection 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Nadia Ferreira (`nadia`).
-- **Reads:** 57 of the 61 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
+- **Demo persona:** Sarah Mitchell (`sarah`).
+- **Reads:** 59 of the 63 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
 
 The shipped Tool Policy lets this role call 29 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

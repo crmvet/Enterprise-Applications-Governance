@@ -171,7 +171,7 @@
         "owners": [
           {
             "ownerRoleKey": "data-owner",
-            "addObjectId": "fixture-person-kai"
+            "addObjectId": "fixture-person-kevin"
           }
         ]
       }
@@ -204,7 +204,7 @@
             "subjectKind": "data-domain",
             "subjectDataDomain": "safety-findings",
             "ownerRole": "data-owner",
-            "principal": "fixture-person-kai"
+            "principal": "fixture-person-kevin"
           }
         },
         {

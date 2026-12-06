@@ -115,6 +115,8 @@ test('hrefs round-trip through the parser', () => {
   const routes: AppRoute[] = [
     { page: 'work' },
     { page: 'overview' },
+    { page: 'reporting' },
+    { page: 'reporting', windowDays: 7, portfolioId: PORTFOLIO },
     { page: 'timeline' },
     { page: 'app', id: APP },
     { page: 'map', id: APP },

@@ -15,7 +15,7 @@ and ID here is fictional, except the two Microsoft portal hosts that the Defende
 
 ## How a scenario is written
 
-- **IDs.** A scenario is `S-01` to `S-23`. A step is the scenario ID and a number, such as `S-03.2`. The end-to-end
+- **IDs.** A scenario is `S-01` to `S-25` (wave 8 adds `S-24`, the Reporting page, and `S-25`, the health board). A step is the scenario ID and a number, such as `S-03.2`. The end-to-end
   test of the step carries the same ID at the start of its title, so a failing test names the presenter step.
 - **Each step** gives the persona, the page and the clicks, what to say in one or two sentences, what proves it on
   screen, and how to reset it. "Proof on screen" quotes the words the app shows; the end-to-end test checks the same
@@ -35,58 +35,60 @@ and ID here is fictional, except the two Microsoft portal hosts that the Defende
 
 The seventeen personas of `src/adapters/azure/seed/demo-personas.json`. On a demo install the "Acting as" menu in the
 top bar switches between them. On a local run the development sign-in page and the account menu (the name at the top
-right) list the same seventeen, by the same names and roles ("Mateo Brandt, PMO"). Claude Code connects with its own
+right) list the same seventeen, by the same names and roles ("Jason Brooks, PMO"). Claude Code connects with its own
 header ([claude-code.md](claude-code.md)). The persona file's "members" are the estate's other fictional people (the
-Change board's Ines Varga and Felix Arendt, the data owners Greta Lund and Wren Abernathy, and more):
+Change board's Megan Ward and Frank Miller, the data owners Diane Lewis and Paul Jenkins, and more):
 nobody signs in as them, and the Teams page lists them in their committees and teams.
 
 | Persona | Product role | Scenarios |
 |---|---|---|
-| Lena Okoro | Requester | S-20, S-22, S-23 |
-| Priya Castell | Maker | S-02, S-05, S-07, S-12, S-21, S-22, S-23 |
-| Nadia Ferreira | Application owner | S-04, S-09, S-20, S-22, S-23 |
-| Kai Ostrowski | Data owner | S-07, S-16, S-23 |
-| Elif Dunmore | Architect | S-06, S-17, S-22, S-23 |
-| Hugo Brandvold | Change manager | S-05, S-22, S-23 |
-| Tomas Rendel | Change board | S-16 |
-| Marcus Oyelaran | Architect and change board | S-06, S-16 |
-| Mateo Brandt | PMO | S-01, S-04, S-09, S-13, S-22, S-23 |
-| Dmitri Halloran | AI lead | S-08, S-22, S-23 |
-| Noor Safadi | Security reviewer | S-07, S-08, S-23 |
-| Owen Achterberg | Platform admin | S-03, S-07, S-09, S-11, S-14, S-16, S-20, S-21, S-22, S-23 |
-| Yusuf Brennan | Configuration admin | S-10, S-23 |
-| Jonah Pereira | Configuration admin | S-10, S-23 |
-| Bianca Ferro | Auditor | S-15, S-19, S-23 |
-| Theo Marsh | Reader | S-18 |
-| Hana Lindqvist | Data governance lead | S-07, S-22, S-23 |
+| Laura Bennett | Requester | S-20, S-22, S-23 |
+| Emily Carter | Maker | S-02, S-05, S-07, S-12, S-21, S-22, S-23 |
+| Sarah Mitchell | Application owner | S-02, S-04, S-09, S-20, S-22, S-23, S-25 |
+| Kevin Shaw | Data owner | S-07, S-16, S-23 |
+| Rachel Foster | Architect | S-06, S-17, S-22, S-23 |
+| Greg Wilson | Change manager | S-05, S-22, S-23 |
+| Brian Cooper | Change board | S-16 |
+| Marcus Reed | Architect and change board | S-06, S-16 |
+| Jason Brooks | PMO | S-01, S-04, S-09, S-13, S-22, S-23, S-24, S-25 |
+| Daniel Ross | AI lead | S-08, S-22, S-23 |
+| Nicole Adams | Security reviewer | S-07, S-08, S-23 |
+| Mike Donovan | Platform admin | S-03, S-07, S-09, S-11, S-14, S-16, S-20, S-21, S-22, S-23, S-25 |
+| Ryan Sullivan | Configuration admin | S-10, S-23 |
+| Chris Walker | Configuration admin | S-10, S-23 |
+| Amanda Price | Auditor | S-15, S-19, S-23 |
+| Tyler Grant | Reader | S-18 |
+| Jennifer Hughes | Data governance lead | S-07, S-22, S-23 |
 
 ## The catalog
 
 | ID | Scenario | Personas | Use cases | Screens | Story section |
 |---|---|---|---|---|---|
-| [S-01](scenarios/S-01-portfolio-overview.md) | PMO: the portfolio at a glance | Mateo | UC-05, UC-06, UC-02, UC-03 | Overview, Owners, Reviews | W2 |
-| [S-02](scenarios/S-02-ai-build-loop.md) | Maker and Claude Code: governance inside the AI build loop | Priya | P01, P02, P10, UC-05, UC-10, A-AI-BUILD-POLICY | Claude Code, My work, intake wizard, AI activity | W1 |
-| [S-03](scenarios/S-03-triage-gap-check-places-leavers.md) | Platform admin: triage, the gap check, places and leavers | Owen | P01, A-DELIVERY, P06, A-PLACES, P08 | Intake, intake request, Gap check, Places, Owners | W7 |
-| [S-04](scenarios/S-04-business-owner-approvals.md) | Business owner: approvals, owners and the lifecycle | Nadia, Mateo | UC-01, P03, UC-02, UC-14, P08, P07, A-LIFECYCLE, A-GRADUATION | Approvals, Decision, Application 360, Owners | W3 |
-| [S-05](scenarios/S-05-changes-and-deployments.md) | Change manager: changes and flagged deployments | Hugo, Priya | P03, P05, A-EXCEPTIONS, A-DEPENDENCIES | New change, Timeline, change record, Changes, Deployments, a change in linked mode | W4 |
-| [S-06](scenarios/S-06-reviews-and-exceptions.md) | Architect: reviews and exceptions | Elif, Marcus | P04, UC-03, UC-04, A-LIFECYCLE, A-EXCEPTIONS | Reviews, review record, Decision, Exceptions, My work | W3 |
-| [S-07](scenarios/S-07-data-taxonomy.md) | Data: domains, a data-use card, the never rule and copies | Hana, Kai, Noor, Priya, Owen | P02-DATA, UC-13, P10, A-AI-BUILD-POLICY | Data (all tabs), Decision, Application 360 | W5 |
-| [S-08](scenarios/S-08-agents.md) | AI lead and security reviewer: agents | Dmitri, Noor | A-AGENTS, P02, P10 | Agents, AI activity, Approvals, Reviews | W6 |
-| [S-09](scenarios/S-09-demand-portfolio-retirement.md) | PMO, business owner and platform admin: demand, the portfolio and retirement | Mateo, Nadia, Owen | A-DEMAND, UC-06, P09 | Demand, Decision, Application 360, Portfolios, Retirement, Data | W7 |
-| [S-10](scenarios/S-10-configuration.md) | Configuration admins: change the rules safely | Yusuf, Jonah | P11, UC-11 | Configuration, configuration draft, Decision, the draft builder | W8 |
-| [S-11](scenarios/S-11-roles-and-access.md) | Platform admin: roles and access | Owen | A-ROLES, UC-07 | Roles and access | W8 |
-| [S-12](scenarios/S-12-guidelines.md) | Maker: guidelines and the playbook | Priya | UC-11, A-AI-BUILD-POLICY | AI activity, Guidelines | W1 |
-| [S-13](scenarios/S-13-measures.md) | PMO: measures and slide-back signals | Mateo | A-MEASURES | Measures | W9 |
-| [S-14](scenarios/S-14-admin.md) | Platform admin: run the product | Owen | A-ADMIN, UC-08 | Admin | W9 |
-| [S-15](scenarios/S-15-auditor.md) | Auditor: answer from the record | Bianca | UC-09, A-EVIDENCE, UC-11, P10 | Evidence pack, Audit trail | W10 |
-| [S-16](scenarios/S-16-teams-and-committees.md) | Teams and committees: who answers, who supports, what waits | Owen, Marcus, Tomas | UC-07, UC-02, A-ROLES | Teams, team page, Decision | W2 |
-| [S-17](scenarios/S-17-dependency-map.md) | Architect: the dependency map and what breaks | Elif | A-DEPENDENCIES, P03, P09, UC-13 | Dependency map, Application 360, data location | W4 |
-| [S-18](scenarios/S-18-search-and-lists.md) | Reader: search, filters and what a reader may do | Theo | UC-05, UC-07, UC-02 | Search, person page, Decision, Applications, Application 360, Teams | W11 |
-| [S-19](scenarios/S-19-decision-log-and-documents.md) | Auditor: the decision log and the documents | Bianca | UC-04, UC-09, P07, UC-14 | Decisions, Documents | W10 |
-| [S-20](scenarios/S-20-requester.md) | Requester: a request from the web app, with no AI | Lena, Nadia, Owen | P01, P02, UC-05, UC-07 | Intake, intake wizard, Approvals, Decision | W7 |
-| [S-21](scenarios/S-21-claude-code-refusals.md) | Claude Code over MCP: what an AI client may do, and what it may not | Priya, Owen | UC-10, P10, A-AI-BUILD-POLICY, UC-11 | Claude Code, AI activity, Admin | W1 |
-| [S-22](scenarios/S-22-everyday-records.md) | Everyday records: the work between the decisions | Priya, Elif, Nadia, Owen, Hugo, Hana, Lena, Dmitri, Mateo | UC-05, A-DEPENDENCIES, P04, P08, P05, P03, P07, UC-14, P06, A-PLACES, P02-DATA, UC-13, P01, UC-06, UC-01 | Applications, Dependency map, Application 360, Owners, Record a deployment, change record, Documents, Gap check, Places, Data, intake request, Portfolios, Approvals | W12 |
-| [S-23](scenarios/S-23-every-other-action.md) | Every other action: drafts, answers, rules and records | Claude Code, Priya, Owen, Hugo, Elif, Nadia, Kai, Hana, Yusuf, Jonah, Dmitri, Mateo, Lena, Noor, Bianca | P10, UC-10, UC-01, P04, UC-04, P03, P02, P08, P02-DATA, P11, A-AGENTS, P07, A-MEASURES, UC-06, P09, P01, UC-08 | Decision, AI activity, My work, change, data and review records, Application 360, Data, Configuration, Roles and access, Agents, Documents, Decisions, Measures, Portfolios, Retirement, intake wizard, Admin, document record, evidence pack | W12 |
+| [S-01](scenarios/S-01-portfolio-overview.md) | PMO: the portfolio at a glance | Jason | UC-05, UC-06, UC-02, UC-03 | Overview, Owners, Reviews | W2 |
+| [S-02](scenarios/S-02-ai-build-loop.md) | Maker and Claude Code: governance inside the AI build loop | Emily, Sarah | P01, P02, P10, UC-05, UC-10, A-AI-BUILD-POLICY | Claude Code, My work, intake wizard, AI activity, Approvals, Decision | W1 |
+| [S-03](scenarios/S-03-triage-gap-check-places-leavers.md) | Platform admin: triage, the gap check, places and leavers | Mike | P01, A-DELIVERY, P06, A-PLACES, P08 | Intake, intake request, Gap check, Places, Owners | W7 |
+| [S-04](scenarios/S-04-business-owner-approvals.md) | Business owner: approvals, owners and the lifecycle | Sarah, Jason | UC-01, P03, UC-02, UC-14, P08, P07, A-LIFECYCLE, A-GRADUATION | Approvals, Decision, Application 360, Owners | W3 |
+| [S-05](scenarios/S-05-changes-and-deployments.md) | Change manager: changes and flagged deployments | Greg, Emily | P03, P05, A-EXCEPTIONS, A-DEPENDENCIES | New change, Timeline, change record, Changes, Deployments, a change in linked mode | W4 |
+| [S-06](scenarios/S-06-reviews-and-exceptions.md) | Architect: reviews and exceptions | Rachel, Marcus | P04, UC-03, UC-04, A-LIFECYCLE, A-EXCEPTIONS | Reviews, review record, Decision, Exceptions, My work | W3 |
+| [S-07](scenarios/S-07-data-taxonomy.md) | Data: domains, a data-use card, the never rule and copies | Jennifer, Kevin, Nicole, Emily, Mike | P02-DATA, UC-13, P10, A-AI-BUILD-POLICY | Data (all tabs), Decision, Application 360 | W5 |
+| [S-08](scenarios/S-08-agents.md) | AI lead and security reviewer: agents | Daniel, Nicole | A-AGENTS, P02, P10 | Agents, AI activity, Approvals, Reviews | W6 |
+| [S-09](scenarios/S-09-demand-portfolio-retirement.md) | PMO, business owner and platform admin: demand, the portfolio and retirement | Jason, Sarah, Mike | A-DEMAND, UC-06, P09 | Demand, Decision, Application 360, Portfolios, Retirement, Data | W7 |
+| [S-10](scenarios/S-10-configuration.md) | Configuration admins: change the rules safely | Ryan, Chris | P11, UC-11 | Configuration, configuration draft, Decision, the draft builder | W8 |
+| [S-11](scenarios/S-11-roles-and-access.md) | Platform admin: roles and access | Mike | A-ROLES, UC-07 | Roles and access | W8 |
+| [S-12](scenarios/S-12-guidelines.md) | Maker: guidelines and the playbook | Emily | UC-11, A-AI-BUILD-POLICY | AI activity, Guidelines | W1 |
+| [S-13](scenarios/S-13-measures.md) | PMO: measures and slide-back signals | Jason | A-MEASURES | Measures | W9 |
+| [S-14](scenarios/S-14-admin.md) | Platform admin: run the product | Mike | A-ADMIN, UC-08 | Admin | W9 |
+| [S-15](scenarios/S-15-auditor.md) | Auditor: answer from the record | Amanda | UC-09, A-EVIDENCE, UC-11, P10 | Evidence pack, Audit trail | W10 |
+| [S-16](scenarios/S-16-teams-and-committees.md) | Teams and committees: who answers, who supports, what waits | Mike, Marcus, Brian | UC-07, UC-02, A-ROLES | Teams, team page, Decision | W2 |
+| [S-17](scenarios/S-17-dependency-map.md) | Architect: the dependency map and what breaks | Rachel | A-DEPENDENCIES, P03, P09, UC-13 | Dependency map, Application 360, data location | W4 |
+| [S-18](scenarios/S-18-search-and-lists.md) | Reader: search, filters and what a reader may do | Tyler | UC-05, UC-07, UC-02 | Search, person page, Decision, Applications, Application 360, Teams | W11 |
+| [S-19](scenarios/S-19-decision-log-and-documents.md) | Auditor: the decision log and the documents | Amanda | UC-04, UC-09, P07, UC-14 | Decisions, Documents | W10 |
+| [S-20](scenarios/S-20-requester.md) | Requester: a request from the web app, with no AI | Laura, Sarah, Mike | P01, P02, UC-05, UC-07 | Intake, intake wizard, Approvals, Decision | W7 |
+| [S-21](scenarios/S-21-claude-code-refusals.md) | Claude Code over MCP: what an AI client may do, and what it may not | Emily, Mike | UC-10, P10, A-AI-BUILD-POLICY, UC-11 | Claude Code, AI activity, Admin | W1 |
+| [S-22](scenarios/S-22-everyday-records.md) | Everyday records: the work between the decisions | Emily, Rachel, Sarah, Mike, Greg, Jennifer, Laura, Daniel, Jason | UC-05, A-DEPENDENCIES, P04, P08, P05, P03, P07, UC-14, P06, A-PLACES, P02-DATA, UC-13, P01, UC-06, UC-01 | Applications, Dependency map, Application 360, Owners, Record a deployment, change record, Documents, Gap check, Places, Data, intake request, Portfolios, Approvals | W12 |
+| [S-23](scenarios/S-23-every-other-action.md) | Every other action: drafts, answers, rules and records | Claude Code, Emily, Mike, Greg, Rachel, Sarah, Kevin, Jennifer, Ryan, Chris, Daniel, Jason, Laura, Nicole, Amanda | P10, UC-10, UC-01, P04, UC-04, P03, P02, P08, P02-DATA, P11, A-AGENTS, P07, A-MEASURES, UC-06, P09, P01, UC-08 | Decision, AI activity, My work, change, data and review records, Application 360, Data, Configuration, Roles and access, Agents, Documents, Decisions, Measures, Portfolios, Retirement, intake wizard, Admin, document record, evidence pack | W12 |
+| [S-24](scenarios/S-24-reporting.md) | Reporting: is governance working? | Jason | A-MEASURES | Reporting, Applications | W9 |
+| [S-25](scenarios/S-25-health.md) | Health: what needs fixing? | Mike, Jason, Sarah | A-MEASURES, P08 | Health, its side panel, the owner change sheet, Decision, Approvals | W9 |
 
 The end-to-end spec of each scenario is `src/tests/e2e/specs/<ID>-<slug>.spec.ts`, the presenter script's file name
 with `.spec.ts`: for example `S-03-triage-gap-check-places-leavers.spec.ts`. `src/demo/kit/scenarios.json` names the
@@ -107,7 +109,7 @@ it.
 | W6 | Agents with an agreed autonomy | S-08 |
 | W7 | From request to retirement | S-03, S-09, S-20 |
 | W8 | Rules that change safely, and who may do what | S-10, S-11 |
-| W9 | Run it and measure it | S-13, S-14 |
+| W9 | Run it and measure it | S-13, S-14, S-24, S-25 |
 | W10 | Answer the auditor from the record | S-15, S-19 |
 | W11 | Find anything | S-18 |
 | W12 | Everyday records: the register stays true between the decisions, and every action the web app offers | S-22, S-23 |
@@ -124,7 +126,7 @@ it.
 | P05 Deployment record | S-05, S-22 |
 | P06 Gap check and claim | S-03, S-22 |
 | P07 Documentation tracking | S-04, S-19, S-22, S-23 |
-| P08 Owner leaves | S-03, S-04, S-22, S-23 |
+| P08 Owner leaves | S-03, S-04, S-22, S-23, S-25 |
 | P09 Retirement | S-09, S-17, S-23 |
 | P10 AI draft and human accept | S-02, S-07, S-08, S-15, S-21, S-23 |
 | P11 Configuration change | S-10, S-23 |
@@ -152,7 +154,7 @@ it.
 | A-EXCEPTIONS | S-05, S-06 |
 | A-GRADUATION | S-04 |
 | A-LIFECYCLE | S-04, S-06, S-23 |
-| A-MEASURES | S-13, S-23 |
+| A-MEASURES | S-13, S-23, S-24, S-25 |
 | A-PLACES | S-03, S-22 |
 | A-ROLES | S-11, S-16 |
 
@@ -189,14 +191,23 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
 - S-22 plays last: each of its steps writes a record (a registered app, a dependency, a leave, a deployment, a closed
   change, a document link, claims, a target and a pipeline, a data location, a withdrawn request, a portfolio, a risk
   acceptance) that earlier steps would count. After S-22, a store is no longer fresh: reset it before another run.
-- S-20.6 sends Lena's "Spare parts returns from field vans" back to her draft, and S-20.7 submits it again with the
+- S-20.6 sends Laura's "Spare parts returns from field vans" back to her draft, and S-20.7 submits it again with the
   same business owner, so S-22.11 still withdraws it with "Withdrawn. 5 waiting approvals are canceled."
 - S-23 plays after S-22, on the same store: its steps accept what S-23.1 drafts, answer and supersede what S-04 and
   S-02 left waiting, and act on the records S-22 made. S-23.28 needs the demo kit's failed card, on a local run only.
   S-23.32 sends back the change S-23.5 submits, and S-23.34 rejects the import S-23.20 submits. S-23.36 adds evidence
   to the security review S-08.6 shows, which is still due then.
-- S-23.37 plays last of all: it records a leave for today for Hugo Brandvold, and from then on he can no longer answer
-  his approvals, which S-23.8, S-23.26 and S-23.32 need him to.
+- S-23.37 is the last step of S-23: it records a leave for today for Greg Wilson, and from then on he can no longer
+  answer his approvals, which S-23.8, S-23.26 and S-23.32 need him to.
+- S-24 plays after S-23 and before S-25, on the same store, and only reads: the Reporting page counts the store as it
+  stands, so the script names the tiles, the lines and the panels, and its test reads the numbers from get_reporting.
+- S-25 plays last, after S-24, on the same store: it reads the health board and proposes one successor, to Natalie
+  Brooks on Travel Requests, which no other step touches and Greg Wilson's leave does not reach. Then it names Sarah
+  Mitchell successor to Greg Wilson on Field Knowledge MCP Server, which needs S-23.37's confirmed leave; Jason Brooks,
+  the deputy, and Sarah accept it, and the go-live approval Jason covered moves to Sarah. The verdict's numbers are
+  those of the store as it stands, so the script names the rows, the cell and the item, not the numbers.
+- S-02.9 registers "Depot parking permits" (tier 1, no portfolio, no AI), with Sarah Mitchell as business owner, once
+  she says yes in S-02.10.
 - S-05.8 needs the demo kit's stand-in for the change tool, on a local run only (`demo local itsm-report`).
 - Played alone, a scenario still works on a fresh store, apart from the counts these notes name.
 
@@ -205,7 +216,7 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
 | | Local run (`demo local up`) | Demo install (Azure, environment `Demo`) |
 |---|---|---|
 | Switch persona | Account menu, Development persona | "Acting as" menu in the top bar |
-| Claude Code | `X-Product-Dev-Identity: priya` on the local MCP endpoint | The operator's sign-in and `X-Product-Demo-Persona: priya` |
+| Claude Code | `X-Product-Dev-Identity: emily` on the local MCP endpoint | The operator's sign-in and `X-Product-Demo-Persona: emily` |
 | Claude Code's seeded work | Always there: the director runs it | There after `demo sandbox rebuild` (its director runs over the install's database through a local server); a director run against the install itself does it only with the operator's Claude Code token |
 | Writes are stamped | The persona, through "Web app" | The seeded rows: the persona, through "Web app" ("Claude Code" for Claude Code's). Live persona switches: "Web app, demo operator" |
 | Reset | `demo local reset` (seconds), or `demo local up` again | `demo sandbox rebuild`, then `demo refresh` |
@@ -218,8 +229,8 @@ steps. On a fresh local store after the director:
 
 | Screen | What it shows |
 |---|---|
-| My work, Approvals | Work for every persona but the auditor; the reader has one owner gap. Kai Ostrowski has the Visit Report Agent data card; Jonah Pereira has Yusuf's configuration change; Hana Lindqvist has the Onboarding Buddy Agent data card and the archive decision |
-| Intake | Two requests in triage (three after S-02), Lena's draft "Depot first-aid kit checks", Claude Code's "Toolbox talk sign-off" draft |
+| My work, Approvals | Work for every persona but the auditor; the reader has one owner gap. Kevin Shaw has the Visit Report Agent data card; Chris Walker has Ryan's configuration change; Jennifer Hughes has the Onboarding Buddy Agent data card and the archive decision |
+| Intake | Two requests in triage (three after S-02), Laura's draft "Depot first-aid kit checks", Claude Code's "Toolbox talk sign-off" draft |
 | Demand | Four scored requests, one priority waiting, "Weather alerts for outdoor jobs" unscored |
 | Changes, Timeline | The windows of the coming weeks, two drafts, a withdrawn change, the closed removal change and the closed emergency. Customer services keeps its own change tool (linked mode): its two open changes carry the change tool's number and link, and the submitted one asks nobody |
 | Deployments | Seven flagged deployments; three AI-only code approvals (Route Planner 2.0.0-rc.1 from Claude Code, Invoice Matching 1.12.0 and 1.12.1) |
@@ -228,11 +239,11 @@ steps. On a fresh local store after the director:
 | Reviews | Due, overdue and done reviews; Quote Builder's architecture review done today; Identity Directory Sync's access check opened by the daily check; Customer Feedback Bot's security review; Contract Clause Finder's architecture review, opened by the rules when its tier decision was accepted (the director's one answered decision: the platform admin and the security reviewer answer it) |
 | Decisions, Exceptions | Two standing exceptions (one review overdue) and two waiting |
 | Documents | Missing, stale, draft and current documents |
-| Owners | Six owner gaps; Wren Abernathy and Amara Quist as leavers |
-| Teams | 19 teams: 9 committees, 4 support teams and 6 role groups. The Change board has four members (Tomas Rendel and three people of the estate); every committee but the configuration admins lists more than its persona. Work waits on 8 of the 9 committees (not the Data governance leads, whose lead has her requests asked of her by name) |
+| Owners | Six owner gaps; Paul Jenkins and Natalie Brooks as leavers |
+| Teams | 19 teams: 9 committees, 4 support teams and 6 role groups. The Change board has four members (Brian Cooper and three people of the estate); every committee but the configuration admins lists more than its persona. Work waits on 8 of the 9 committees (not the Data governance leads, whose lead has her requests asked of her by name) |
 | Agents | Six agents; an autonomy proposal and a flagged-agent decision waiting |
 | Data | 25 domains, 22 locations, 29 mappings and 31 uses (Claude Code's drafts among them), six data decisions waiting, 31 gaps |
-| Configuration | Version 1 in force; Yusuf's change submitted for the second configuration admin |
+| Configuration | Version 1 in force; Ryan's change submitted for the second configuration admin |
 | Admin | The daily check's run with one review opened and its notices; Claude Code's calls and refused calls |
 | AI activity | Drafts taken forward, changed first, withdrawn and waiting; four refused calls; one AI answer (a recommendation only); three AI-only code approvals |
 | Audit trail, Evidence pack | Every director write, and the director's refused calls on record; Invoice Matching's decisions, answers, deployments and flags |
@@ -279,7 +290,7 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Map data here, Change the copy, Change, End the mapping, Check and confirm | Data location record, Data Mapping, mapping record | `save_data_mapping` | `pages/data/sheets#DataMappingSheet` | S-22.10, S-22.35, S-23.7, S-23.17 | Application 360, Data ("Map the data") |
 | Propose a decision (DC-05), a retention decision (DC-13), a copy decision | Data, Gaps and Mapping | `save_decision_proposal` (data) | `pages/data/sheets#DataDecisionSheet` | S-23.16, S-23.17 | Application 360, Data ("Propose retention"); the mapping record ("Propose the copy decision") |
 | Add a location, Confirm it is still there, Change, Retire, Confirm seen, Check and confirm | Data, Locations, data location record | `save_data_location` | `pages/data/sheets#DataLocationSheet` | S-22.10, S-22.33, S-22.35, S-23.7, and 1 more |  |
-| Approve, Reject, give advice | Decision page | `answer_approval` | `components/actions#AnswerSheet` | S-03.3, S-04.3, S-04.4, S-04.5, and 17 more | Approvals and My work ("Answer" opens the decision page); the team page ("Answer on the decision page") |
+| Approve, Reject, give advice | Decision page | `answer_approval` | `components/actions#AnswerSheet` | S-03.3, S-04.3, S-04.4, S-04.5, and 19 more | Approvals and My work ("Answer" opens the decision page); the team page ("Answer on the decision page") |
 | Edit the AI draft | Decision page | `save_decision_proposal` (update) | `pages/work-approvals/decisionSheets#EditProposalSheet` | S-23.2 |  |
 | Add evidence | Decision page | `save_link` (evidence) | `pages/work-approvals/decisionSheets#EvidenceSheet` | S-23.10 | Audit trail evidence pack on a decision |
 | Supersede | Decision page | `save_decision_proposal` (supersedes) | `pages/work-approvals/decisionSheets#SupersedeSheet` | S-23.10 |  |
@@ -298,7 +309,7 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Update the link, Link a missing document | Document record | `record_document_link` | `pages/Records#DocumentLinkSheet` | S-23.24 | Application 360, Summary ("Link a missing document") |
 | Link a document | Documents | `record_document_link` | `pages/guide-log-docs/DocumentSheets#LinkDocumentSheet` | S-22.7 |  |
 | Confirm current | Documents, Drafts | `confirm_document_checked` | `pages/guide-log-docs/DocumentSheets#ConfirmDocumentSheet` | S-23.24 |  |
-| Send for approval | Follow-up sheet after a proposal | `submit_record` | `pages/data/sheetParts#SubmitFollowUp` | S-04.10, S-08.2, S-09.3, S-09.9, and 16 more | Every proposal sheet that saves a decision |
+| Send for approval | Follow-up sheet after a proposal | `submit_record` | `pages/data/sheetParts#SubmitFollowUp` | S-04.10, S-08.2, S-09.3, S-09.9, and 18 more | Every proposal sheet that saves a decision |
 | Compare a list | Gap check | `compare_inventory_list` | `pages/deployments-places/sheets#CompareListSheet` | S-22.8 |  |
 | Check the owners | Gap check | `run_owner_check` | `pages/deployments-places/sheets#OwnerCheckSheet` | S-22.18 |  |
 | Run the gap check, Continue the run | Gap check | `run_gap_check` | `pages/deployments-places/sheets#RunGapCheckSheet` | S-22.15 |  |
@@ -311,13 +322,13 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Save the tier answers | Intake wizard | `answer_tier_questions` | `pages/intake/Wizard#TierAnswersSheet` | S-02.5, S-20.3 |  |
 | Save as a draft, Save draft | Intake wizard | `save_intake_draft` | `pages/intake/Wizard#Wizard` | S-20.2, S-23.27 |  |
 | Edit the sent-back draft | Intake wizard, a request sent back by a rejection | `save_intake_draft` (sent back) | `pages/intake/Wizard#Wizard` | S-20.7 |  |
-| Submit the request, Accept and submit | Intake wizard, intake request | `submit_record` | `pages/intake/sheets#SubmitSheet` | S-02.7, S-20.4, S-20.7 |  |
+| Submit the request, Accept and submit | Intake wizard, intake request | `submit_record` | `pages/intake/sheets#SubmitSheet` | S-02.7, S-02.9, S-20.4, S-20.7 |  |
 | Ask again | My work | `renew_approval_request` | `pages/demo-admin/AskAgain#AskAgainSheet` | S-23.11 | The decision page ("Ask again") |
 | Plan the change, Save draft, Edit the draft, Draft the removal change | New change, change record, Retirement tracker | `save_change_request_draft` | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-05.2, S-05.7, S-22.29, S-23.11, S-23.26 | Deployment record ("Draft a change after the fact" opens New change) |
 | Edit the sent-back draft | Change record, a change sent back by a rejection | `save_change_request_draft` (sent back) | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-23.33 |  |
 | Take an application off the affected list | Change record, a draft change, Edit the draft | `save_change_request_draft` (removeAffected) | `pages/changes-records/ChangeDraftSheet#ChangeDraftSheet` | S-23.33 |  |
 | Submit for approval, after Cancel | Owners banner, review record | `submit_record` (banner) | `pages/owners-reviews/OwnerSheets#SubmitDecisionSheet` | S-04.11, S-23.23 |  |
-| Propose a deputy, Propose a successor, End an owner assignment | Owners, Application 360 Summary | `propose_owner_change` | `pages/owners-reviews/OwnerSheets#ProposeOwnerChangeSheet` | S-04.11, S-22.21, S-22.22 | Application 360 owner rows ("Propose a successor"), Summary ("Propose an owner") and Data ("Propose a data owner", "Propose a deputy") |
+| Propose a deputy, Propose a successor, End an owner assignment | Owners, Application 360 Summary | `propose_owner_change` | `pages/owners-reviews/OwnerSheets#ProposeOwnerChangeSheet` | S-04.11, S-22.21, S-22.22, S-25.3, S-25.4 | Application 360 owner rows ("Propose a successor"), Summary ("Propose an owner") and Data ("Propose a data owner", "Propose a deputy"); the Health side panel ("Name the successor", "Name a deputy", "Assign the holder") |
 | Record a leave, Change the leave date | Owners, Leavers | `record_owner_leave` | `pages/owners-reviews/OwnerSheets#RecordLeaveSheet` | S-22.4, S-22.20, S-23.37 | Application 360 owner rows ("Record a leave", or "Change the leave date" for a person with one) |
 | Confirm the leave | Owners, Leavers, a leave someone else reported | `record_owner_leave` (confirm) | `pages/owners-reviews/OwnerSheets#RecordLeaveSheet` | S-23.37 | The person page ("Confirm the leave") |
 | Map a pipeline, Change the map | Places, Pipelines | `map_pipeline` | `pages/deployments-places/sheets#MapPipelineSheet` | S-22.9, S-22.32 |  |
@@ -344,7 +355,8 @@ Recorded on 2026-11-25, when the scenarios were walked step by step on a fresh l
   the Teams page, and S-17 to S-23 cover what the story only touched: the dependency map, search and filters, the
   decision log and documents, a requester without AI, Claude Code's refusals, the everyday records, and every other
   action. Why: the demo kit's checks, the Demo
-  guide and earlier notes already used S-01 to S-16, so their IDs stay valid.
+  guide and earlier notes already used S-01 to S-16, so their IDs stay valid. Wave 8 added S-24 (the Reporting page)
+  and S-25 (the health board) after S-23, so the scenarios are 25 now and every earlier ID stays valid.
 - **Step IDs are the test titles.** The end-to-end test of `S-03.2` starts its title with `S-03.2`. Why: a failing
   test then names the presenter step to fix, and a screenshot per step lands in a folder by the same ID.
 - **Proof quotes the app's own words.** Every "Proof on screen" was read from the running app on a fresh local store,
@@ -360,8 +372,8 @@ Recorded on 2026-11-25, when the scenarios were walked step by step on a fresh l
   would open (one approval and three consultations for the crew overtime tracker), and the check of a proposal name
   the role the submit asks after its fallback (the business owner when no sponsor is named). Why: a preview that
   differs from the submit cannot be shown on stage, and an AI client reads the same answer.
-- **A second architect and change board member answers.** Marcus Oyelaran, a second architect and change board member,
-  is a persona (seventeen in all), so he answers S-06.3 (Elif's design decision) and S-16.4 (Tomas's Desk Booking
+- **A second architect and change board member answers.** Marcus Reed, a second architect and change board member,
+  is a persona (seventeen in all), so he answers S-06.3 (Rachel's design decision) and S-16.4 (Brian's Desk Booking
   exception): the person who asked is not the one who answers. S-04.4 shows Balanced letting a proposer answer at tier
   2, on purpose, and S-22.13 shows the tier 3 separation rule refusing it. Why: on stage, "can they approve their own?"
   has one deliberate yes and one refusal, and the other answers come from another person.

@@ -23,7 +23,8 @@ namespace Product.Engine.Testing.InMemory;
 //   rolled-back transaction are skipped, as a database identity does.
 // - One transaction at a time per caller: writes go to an overlay that reads see, and Commit applies them at once.
 // - Two unique keys, as document 25, section 8 asks of a store: Audit Entry Request Key and Deployment Record
-//   Idempotency Key. A commit that would repeat one throws StoreConflictException.
+//   Idempotency Key, and State Snapshot's Snapshot Day (wave 8, W8-01-5), which the row stores hold as a promoted unique
+//   column. A commit that would repeat one throws StoreConflictException.
 // - Seeding for tests: rows that exist before the engine runs (the estate and the directory), and a version as an
 //   earlier activation left it. Seeding is not an engine write and is never a product path.
 public sealed class InMemoryStore : IRecordStore, IConfigurationStore, IKeySetReader
@@ -32,6 +33,7 @@ public sealed class InMemoryStore : IRecordStore, IConfigurationStore, IKeySetRe
     {
         ("audit-entry", "requestKey"),
         ("deployment-record", "idempotencyKey"),
+        ("state-snapshot", "snapshotDay"),
     };
 
     private readonly object _gate = new();

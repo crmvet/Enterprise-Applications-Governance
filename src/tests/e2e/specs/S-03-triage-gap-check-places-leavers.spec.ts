@@ -5,17 +5,17 @@ import { scenario, type Demo } from '../lib/demo';
 import { CREW, crewSubmitted, WEATHER } from '../lib/story';
 
 async function openWeatherIntake(demo: Demo) {
-  await demo.open('intake?view=triage', 'owen');
+  await demo.open('intake?view=triage', 'mike');
   await demo.click({ text: WEATHER, contains: true, role: 'link', scope: 'main' });
   await demo.at(/\/records\/intake-request\/[0-9a-f-]{36}/, `"${WEATHER}" opens its intake request`);
 }
 
 scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', step => {
   step('S-03.1 The triage queue', async ({ demo }) => {
-    await demo.open('intake?view=triage', 'owen');
+    await demo.open('intake?view=triage', 'mike');
     const crew = await crewSubmitted();
     await demo.count('Waiting for triage', crew ? 3 : 2);
-    if (crew) await demo.see(new RegExp(`${CREW}.{0,200}Drafted by Claude Code for Priya Castell`), { what: 'the crew overtime tracker Priya submitted waits, drafted by Claude Code' });
+    if (crew) await demo.see(new RegExp(`${CREW}.{0,200}Drafted by Claude Code for Emily Carter`), { what: 'the crew overtime tracker Emily submitted waits, drafted by Claude Code' });
     await demo.see('Spare parts returns from field vans');
     await demo.see(WEATHER);
     await demo.see('Suggested Tier 2');
@@ -25,7 +25,7 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
     await openWeatherIntake(demo);
     await demo.see('You are asked. As Platform admin.');
     await demo.see(/WHO IS ASKED/i);
-    await demo.see('Nadia Ferreira, the owner the request names, everyone must approve');
+    await demo.see('Sarah Mitchell, the owner the request names, everyone must approve');
     await demo.see('Platform admin, the first answer counts');
     await demo.see(/Architect.{0,120}Consulted: a recommendation only, never counts/, { what: 'the architect is consulted: a recommendation only' });
     await demo.see(/PMO.{0,120}Consulted: a recommendation only, never counts/, { what: 'the PMO is consulted: a recommendation only' });
@@ -35,22 +35,22 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
   step('S-03.3 The platform admin approves', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
     await openWeatherIntake(demo);
-    await demo.act('Owen approves the intake with a typed reason', async () => {
+    await demo.act('Mike approves the intake with a typed reason', async () => {
       await demo.answer('No current app covers weather checks before mast jobs; Crew Roster plans crews but has no forecast.', {
         near: 'You are asked',
         preview: true,
         previewShows: ['Your answer would count toward the approval. The decision would stay proposed.'],
         answerShows: ['Your approval is recorded and counts. The decision still waits for other answers.'],
-        what: 'Owen approves the intake request',
+        what: 'Mike approves the intake request',
       });
-      await demo.see('Still needed: 1 from Nadia Ferreira, the owner the request names.', { timeout: 15000 });
+      await demo.see('Still needed: 1 from Sarah Mitchell, the owner the request names.', { timeout: 15000 });
     });
   });
 
   step('S-03.4 Link the delivery work item', async ({ demo }) => {
     demo.writes('save_link@pages/intake/sheets#LinkSheet');
     await openWeatherIntake(demo);
-    await demo.act('Owen links the Azure DevOps work item on the request', async () => {
+    await demo.act('Mike links the Azure DevOps work item on the request', async () => {
       await demo.sheet({
         open: { text: 'Add a link', scope: 'main' },
         fill: async () => {
@@ -69,7 +69,7 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
   });
 
   step('S-03.5 The gap check', async ({ demo }) => {
-    await demo.open('gap-check', 'owen');
+    await demo.open('gap-check', 'mike');
     await demo.count('Not registered', 2);
     await demo.count('Vanished', 1);
     await demo.count('Claimed', 1);
@@ -81,9 +81,9 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
 
   step('S-03.6 Claim the photo flow', async ({ demo }) => {
     demo.writes('claim_resource@pages/Records#ClaimSheet');
-    await demo.open('gap-check?view=open', 'owen');
-    await demo.see(/Copy visit photos to SharePoint.{0,200}Suggested to Priya Castell/, { what: '"Copy visit photos to SharePoint" is suggested to Priya Castell' });
-    await demo.act('Owen claims the photo flow into Visit Report Agent', async () => {
+    await demo.open('gap-check?view=open', 'mike');
+    await demo.see(/Copy visit photos to SharePoint.{0,200}Suggested to Emily Carter/, { what: '"Copy visit photos to SharePoint" is suggested to Emily Carter' });
+    await demo.act('Mike claims the photo flow into Visit Report Agent', async () => {
       await demo.sheet({
         open: { text: 'Claim', near: 'Copy visit photos to SharePoint', scope: 'main' },
         fill: async () => {
@@ -102,9 +102,9 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
 
   step('S-03.7 Dismiss the personal test flow', async ({ demo }) => {
     demo.writes('dismiss_claim@pages/Records#DismissSheet');
-    await demo.open('gap-check?view=open', 'owen');
+    await demo.open('gap-check?view=open', 'mike');
     await demo.see('Test reminder flow (personal)');
-    await demo.act('Owen dismisses the test flow with a reason', async () => {
+    await demo.act('Mike dismisses the test flow with a reason', async () => {
       await demo.sheet({
         open: { text: 'Dismiss', near: 'Test reminder flow (personal)', scope: 'main' },
         fill: () => demo.fill('Reason', 'A personal test flow; its maker removes it this week.', 'dialog'),
@@ -114,7 +114,7 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
       });
       await demo.see('Nothing unregistered is waiting.');
       await demo.api('the two claims after triage', async () => {
-        const open = await apiAll<any>('owen', 'list_claims', { statusMeanings: ['open'] });
+        const open = await apiAll<any>('mike', 'list_claims', { statusMeanings: ['open'] });
         demo.check(!open.some(c => /Copy visit photos|Test reminder flow/.test(c.labelAsSeen)), 'list_claims: neither item is open any more', JSON.stringify(open.map(c => c.labelAsSeen)));
       });
     });
@@ -123,7 +123,7 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
   });
 
   step('S-03.8 Places', async ({ demo }) => {
-    await demo.open('places', 'owen');
+    await demo.open('places', 'mike');
     await demo.count('Targets', 13);
     await demo.count('Development', 1);
     await demo.count('Test', 5);
@@ -136,12 +136,12 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
   });
 
   step('S-03.9 Leavers', async ({ demo }) => {
-    await demo.open('owners?view=leavers', 'owen');
+    await demo.open('owners?view=leavers', 'mike');
     await demo.count('Leavers', 2);
-    await demo.see(/Amara Quist.{0,120}Account disabled in Entra/, { what: 'Amara Quist: account disabled in Entra' });
-    await demo.see(/Travel Requests.{0,80}Business owner/, { what: 'Amara Quist held the Travel Requests business owner role' });
+    await demo.see(/Natalie Brooks.{0,120}Account disabled in Entra/, { what: 'Natalie Brooks: account disabled in Entra' });
+    await demo.see(/Travel Requests.{0,80}Business owner/, { what: 'Natalie Brooks held the Travel Requests business owner role' });
     await demo.see('No deputy: the role has nobody once they leave.');
-    await demo.see(/Wren Abernathy.{0,80}Leaves/, { what: 'Wren Abernathy leaves' });
+    await demo.see(/Paul Jenkins.{0,80}Leaves/, { what: 'Paul Jenkins leaves' });
     await demo.see('Holds 7 owner roles and 4 deputy roles on 7 applications.');
     await demo.see(/Claims Triage Agent.{0,300}Owner change proposed/, { what: 'Claims Triage Agent: owner change proposed' });
   });

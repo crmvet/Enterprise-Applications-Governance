@@ -72,7 +72,7 @@ export function devPersonaSwitch(auth: Pick<DevAuth, 'personas' | 'persona' | 'c
   };
 }
 
-// "Nadia Ferreira, application owner" reads as the name "Nadia Ferreira" and the role "application owner".
+// "Sarah Mitchell, application owner" reads as the name "Sarah Mitchell" and the role "application owner".
 export function personaParts(label: string): { name: string; role: string | null } {
   const at = label.indexOf(',');
   if (at < 0) return { name: label.trim(), role: null };

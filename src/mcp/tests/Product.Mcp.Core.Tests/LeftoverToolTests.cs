@@ -55,6 +55,33 @@ public sealed class LeftoverToolTests
         h.Fails(McpHarness.TokenOwnerWeb, "run_due_state_refresh", "{}", McpErrorCodes.NotAuthorized, server: web);
     }
 
+    // A State Snapshot that is not taken on a platform admin's run leaves a warning, as the host's timer logs one, and the
+    // refresh's answer stands (wave 8 security review S8-04): a refused outcome names its outcome and first reason code, a
+    // store error names only the kind of error, and a snapshot that was taken leaves nothing.
+    [Fact]
+    public void ASnapshotNotTakenOnAPersonsRunLeavesAWarning()
+    {
+        McpHarness h = McpHarness.Create();
+        JsonTreeNode figures = CanonicalJson.Parse("{\"snapshotDay\":\"2026-11-22\",\"trigger\":\"person\"}");
+        Product.Engine.Core.Reason? refused = Product.Mcp.Core.Backend.InProcess.ToolHandlers.SnapshotNotTaken(
+            () => h.Runtime.RecordStateSnapshot(Product.Engine.Runtime.Callers.CallerIdentity.Person(McpHarness.Admin, null, "Web app"), figures));
+        Assert.NotNull(refused);
+        Assert.Equal(Product.Engine.Core.Reasons.ReasonCodes.DueStateItemFailed, refused!.Code);
+        Assert.Equal(Product.Engine.Core.Contract.ReasonSeverity.Warning, refused.Severity);
+        Assert.Contains("refused, " + Product.Engine.Core.Reasons.ReasonCodes.SnapshotEngineOnly, refused.Message, StringComparison.Ordinal);
+
+        Product.Engine.Core.Reason? failed = Product.Mcp.Core.Backend.InProcess.ToolHandlers.SnapshotNotTaken(() => throw new InvalidOperationException("secret store detail"));
+        Assert.NotNull(failed);
+        Assert.Contains("error, InvalidOperationException", failed!.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret", failed.Message, StringComparison.Ordinal);
+
+        Assert.Null(Product.Mcp.Core.Backend.InProcess.ToolHandlers.SnapshotNotTaken(() => h.Backend.TakeStateSnapshot("person")));
+
+        // The tool itself still answers when the day's snapshot is there already.
+        JsonTreeNode envelope = h.Ok(McpHarness.TokenAdminWeb, "run_due_state_refresh", "{}", server: h.PersonServer());
+        Assert.DoesNotContain(Js.Items(envelope, "warnings"), w => (Js.Text(w, "message") ?? string.Empty).Contains("State Snapshot was not taken", StringComparison.Ordinal));
+    }
+
     // ---- The drafted by pair (document 22, B22-15) ----
 
     [Fact]

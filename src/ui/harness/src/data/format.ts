@@ -204,7 +204,7 @@ export function externalHref(value: string | null | undefined): string | null {
 }
 
 // The person a write was made for, only when that is someone other than who made it. A person's own write on the web
-// app carries On Behalf Of as themselves, and "Nadia Ferreira for Nadia Ferreira" says nothing.
+// app carries On Behalf Of as themselves, and "Sarah Mitchell for Sarah Mitchell" says nothing.
 export function forSomeoneElse<P extends { objectId: string; displayLabel?: string | null }>(
   principal: { objectId: string } | null | undefined,
   onBehalfOf: P | null | undefined,

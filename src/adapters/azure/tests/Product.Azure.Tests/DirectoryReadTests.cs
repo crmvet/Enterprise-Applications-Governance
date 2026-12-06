@@ -35,22 +35,22 @@ public sealed class DirectoryReadTests
     private const string InspectionScheduler = "00000000-0000-4000-8000-000000000511";
     private const string RoutePlanner = "00000000-0000-4000-8000-000000000512";
 
-    private static readonly BackendCaller Owen = DirectoryRig.Person(Personas.OwenId, PowerPlatformAdministrator);
+    private static readonly BackendCaller Mike = DirectoryRig.Person(Personas.MikeId, PowerPlatformAdministrator);
 
     [Fact]
     public void RoleHoldersFollowEveryPageAndTellAnAgentUserFromAPerson()
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
 
-        DirectoryAnswer<DirectoryObject?> group = rig.Graph.Group(Owen, Group105);
-        DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = rig.Graph.GroupMembers(Owen, Group105);
+        DirectoryAnswer<DirectoryObject?> group = rig.Graph.Group(Mike, Group105);
+        DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = rig.Graph.GroupMembers(Mike, Group105);
 
         Assert.True(group.Answered, group.Problem);
         Assert.Equal("Platform admins", group.Value!.DisplayLabel);
         Assert.Equal("group", group.Value.PrincipalKind);
         Assert.True(members.Answered, members.Problem);
         var kinds = members.Value.ToDictionary(m => m.ObjectId, m => m.PrincipalKind);
-        Assert.Equal("user", kinds[Personas.OwenId]);
+        Assert.Equal("user", kinds[Personas.MikeId]);
         Assert.Equal("agent-user", kinds[Personas.AgentUserId]);
         Assert.Equal("group", kinds["00000000-0000-4000-8000-000000000109"]);
 
@@ -66,12 +66,12 @@ public sealed class DirectoryReadTests
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
 
-        DirectoryUserState enabled = Answer(rig.Graph.UserState(Owen, Personas.PriyaId));
-        DirectoryUserState disabled = Answer(rig.Graph.UserState(Owen, Personas.NadiaId));
-        DirectoryUserState leaving = Answer(rig.Graph.UserState(Owen, "00000000-0000-4000-8000-000000000215"));
-        DirectoryUserState deleted = Answer(rig.Graph.UserState(Owen, "00000000-0000-4000-8000-000000000299"));
+        DirectoryUserState enabled = Answer(rig.Graph.UserState(Mike, Personas.EmilyId));
+        DirectoryUserState disabled = Answer(rig.Graph.UserState(Mike, Personas.SarahId));
+        DirectoryUserState leaving = Answer(rig.Graph.UserState(Mike, "00000000-0000-4000-8000-000000000215"));
+        DirectoryUserState deleted = Answer(rig.Graph.UserState(Mike, "00000000-0000-4000-8000-000000000299"));
 
-        Assert.Equal(("enabled", (DateTime?)null, "Priya Castell"), (enabled.State, enabled.LeavesOnUtc, enabled.DisplayLabel));
+        Assert.Equal(("enabled", (DateTime?)null, "Emily Carter"), (enabled.State, enabled.LeavesOnUtc, enabled.DisplayLabel));
         Assert.Equal("disabled", disabled.State);
         Assert.Equal("enabled", leaving.State);
         Assert.Equal(new DateTime(2026, 12, 15, 17, 0, 0, DateTimeKind.Utc), leaving.LeavesOnUtc);
@@ -80,7 +80,7 @@ public sealed class DirectoryReadTests
 
         // An ID that is not a GUID is never put into a URL.
         int sent = rig.Handler.Requests.Count;
-        Assert.Equal("unknown", Answer(rig.Graph.UserState(Owen, "../me")).State);
+        Assert.Equal("unknown", Answer(rig.Graph.UserState(Mike, "../me")).State);
         Assert.Equal(sent, rig.Handler.Requests.Count);
     }
 
@@ -89,13 +89,13 @@ public sealed class DirectoryReadTests
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
 
-        IReadOnlyList<DirectAssignment> assignments = Answer(rig.Graph.DirectAssignments(Owen));
+        IReadOnlyList<DirectAssignment> assignments = Answer(rig.Graph.DirectAssignments(Mike));
 
         var found = assignments.Select(a => (a.Principal.ObjectId, a.Principal.PrincipalKind, a.RoleKey)).OrderBy(a => a.ObjectId, StringComparer.Ordinal).ToArray();
         Assert.Equal(
             new[]
             {
-                (Personas.MateoId, "user", "maker"),
+                (Personas.JasonId, "user", "maker"),
                 (Personas.RunnerId, "service-principal", "approval-writer"),
                 (Personas.PipelineId, "managed-identity", "deployment-recorder"),
                 (Personas.UnknownWorkloadId, "agent-identity", "deployment-recorder"),
@@ -114,8 +114,8 @@ public sealed class DirectoryReadTests
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
 
-        InventoryPage first = Answer(rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, null));
-        InventoryPage second = Answer(rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, first.NextSkipToken));
+        InventoryPage first = Answer(rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, null));
+        InventoryPage second = Answer(rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, first.NextSkipToken));
 
         Assert.Equal(new[] { "00000000-0000-0000-0000-000000000201", "00000000-0000-0000-0000-000000000202" }, first.Items.Select(i => i.ExternalId).ToArray());
         Assert.Equal(new[] { "canvas-app", "model-driven-app" }, first.Items.Select(i => i.ComponentKindKey).ToArray());
@@ -123,7 +123,7 @@ public sealed class DirectoryReadTests
         Assert.Equal("Power Platform administrator", first.AdminRoleUsed);
         Assert.Null(second.NextSkipToken);
         InventoryItem owned = second.Items.Single(i => i.ExternalId == "00000000-0000-0000-0000-000000000210");
-        Assert.Equal(("Crew Overtime Tracker", "Field Ops Prod", "microsoft.powerapps/canvasapps", Personas.PriyaId), (owned.LabelAsSeen, owned.TargetAsSeen, owned.SourceType, owned.SuggestedClaimantObjectId));
+        Assert.Equal(("Crew Overtime Tracker", "Field Ops Prod", "microsoft.powerapps/canvasapps", Personas.EmilyId), (owned.LabelAsSeen, owned.TargetAsSeen, owned.SourceType, owned.SuggestedClaimantObjectId));
 
         // The query names the table and the component types, and pages with the service's own skip token.
         SeenRequest[] posts = rig.Handler.Requests.Where(r => r.Method == "POST").ToArray();
@@ -143,13 +143,13 @@ public sealed class DirectoryReadTests
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
 
-        InventoryPage first = Answer(rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, null));
-        InventoryPage second = Answer(rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, first.NextSkipToken));
+        InventoryPage first = Answer(rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, null));
+        InventoryPage second = Answer(rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, first.NextSkipToken));
 
         // Inspection Scheduler: made by its technical owner, listing someone else as owner. The listed owner is the other one.
         InventoryItem canvas = first.Items.Single(i => i.ExternalId == "00000000-0000-0000-0000-000000000201");
         Assert.Equal(ListedOutsider, canvas.ListedOwnerObjectId);
-        Assert.NotEqual(Personas.PriyaId, canvas.ListedOwnerObjectId);
+        Assert.NotEqual(Personas.EmilyId, canvas.ListedOwnerObjectId);
         InventoryItem modelDriven = first.Items.Single(i => i.ExternalId == "00000000-0000-0000-0000-000000000202");
         Assert.Equal("model-driven-app", modelDriven.ComponentKindKey);
         Assert.Null(modelDriven.ListedOwnerObjectId);
@@ -158,7 +158,7 @@ public sealed class DirectoryReadTests
         InventoryItem makerOnly = second.Items.Single(i => i.ExternalId == "00000000-0000-0000-0000-000000000209");
         Assert.Equal(("00000000-0000-4000-8000-000000000216", (string?)null), (makerOnly.SuggestedClaimantObjectId, makerOnly.ListedOwnerObjectId));
         InventoryItem owned = second.Items.Single(i => i.ExternalId == "00000000-0000-0000-0000-000000000210");
-        Assert.Equal((Personas.PriyaId, Personas.PriyaId), (owned.SuggestedClaimantObjectId, owned.ListedOwnerObjectId));
+        Assert.Equal((Personas.EmilyId, Personas.EmilyId), (owned.SuggestedClaimantObjectId, owned.ListedOwnerObjectId));
 
         // One row at a time: the values that list no owner, and the kinds that list one.
         const string maker = "00000000-0000-4000-8000-000000000216";
@@ -199,9 +199,9 @@ public sealed class DirectoryReadTests
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Only(RecordedHttpHandler.Exchange("POST", Query, (200, "{\"data\":[]}", null))));
 
-        Assert.True(rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, new[] { "Field-Ops-Prod" }, null).Answered);
-        DirectoryAnswer<InventoryPage> injected = rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, new[] { "x') | project secrets" }, null);
-        DirectoryAnswer<InventoryPage> otherEstate = rig.Inventory.Query(Owen, "github", null, null);
+        Assert.True(rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, new[] { "Field-Ops-Prod" }, null).Answered);
+        DirectoryAnswer<InventoryPage> injected = rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, new[] { "x') | project secrets" }, null);
+        DirectoryAnswer<InventoryPage> otherEstate = rig.Inventory.Query(Mike, "github", null, null);
 
         Assert.Equal(new[] { "'field-ops-prod'" }, QueryValues(rig.Handler.Requests.Single().Body!, "joinKey"));
         Assert.False(injected.Answered);
@@ -215,7 +215,7 @@ public sealed class DirectoryReadTests
     public void AnInventory403NamesTheAdminRolesAndThePermissionToGrant()
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Only(RecordedHttpHandler.Exchange("POST", Query, (403, "{\"error\":{\"code\":\"Forbidden\",\"message\":\"Fictional.\"}}", null))));
-        BackendCaller maker = DirectoryRig.Person(Personas.PriyaId);
+        BackendCaller maker = DirectoryRig.Person(Personas.EmilyId);
 
         DirectoryAnswer<InventoryPage> page = rig.Inventory.Query(maker, DirectoryOptions.PowerPlatformEstate, null, null);
 
@@ -229,10 +229,10 @@ public sealed class DirectoryReadTests
     [Fact]
     public void AGraph403NamesThePermissionsAndTheDirectoryRole()
     {
-        string user = Graph + "users/" + Personas.NadiaId + "?$select=id,displayName,accountEnabled,employeeLeaveDateTime";
+        string user = Graph + "users/" + Personas.SarahId + "?$select=id,displayName,accountEnabled,employeeLeaveDateTime";
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Only(RecordedHttpHandler.Exchange("GET", user, (403, "{\"error\":{\"code\":\"Authorization_RequestDenied\",\"message\":\"Insufficient privileges to complete the operation.\"}}", null))));
 
-        DirectoryAnswer<DirectoryUserState> state = rig.Graph.UserState(Owen, Personas.NadiaId);
+        DirectoryAnswer<DirectoryUserState> state = rig.Graph.UserState(Mike, Personas.SarahId);
 
         Assert.False(state.Answered);
         Assert.Contains("(Authorization_RequestDenied)", state.Problem, StringComparison.Ordinal);
@@ -250,9 +250,9 @@ public sealed class DirectoryReadTests
         using DirectoryRig twice = DirectoryRig.Create(RecordedHttpHandler.Only(RecordedHttpHandler.Exchange("GET", group, (429, null, "1"), (429, null, "1"), (200, Found, null))));
         using DirectoryRig tooLong = DirectoryRig.Create(RecordedHttpHandler.Only(RecordedHttpHandler.Exchange("GET", group, (429, null, "120"), (200, Found, null))));
 
-        DirectoryAnswer<DirectoryObject?> retried = once.Graph.Group(Owen, Group105);
-        DirectoryAnswer<DirectoryObject?> throttled = twice.Graph.Group(Owen, Group105);
-        DirectoryAnswer<DirectoryObject?> notWaited = tooLong.Graph.Group(Owen, Group105);
+        DirectoryAnswer<DirectoryObject?> retried = once.Graph.Group(Mike, Group105);
+        DirectoryAnswer<DirectoryObject?> throttled = twice.Graph.Group(Mike, Group105);
+        DirectoryAnswer<DirectoryObject?> notWaited = tooLong.Graph.Group(Mike, Group105);
 
         Assert.True(retried.Answered, retried.Problem);
         Assert.Equal("Platform admins", retried.Value!.DisplayLabel);
@@ -279,10 +279,10 @@ public sealed class DirectoryReadTests
     [InlineData("https://graph.microsoft.com:8443/v1.0/groups/" + Group105 + "/members?$skiptoken=next")]
     public void ANextPageLinkOffTheGraphV1AddressIsRefusedAndGetsNoToken(string nextLink)
     {
-        string page = "{\"value\":[{\"@odata.type\":\"#microsoft.graph.user\",\"id\":\"" + Personas.OwenId + "\",\"displayName\":\"Owen Achterberg\"}],\"@odata.nextLink\":" + System.Text.Json.JsonSerializer.Serialize(nextLink) + "}";
+        string page = "{\"value\":[{\"@odata.type\":\"#microsoft.graph.user\",\"id\":\"" + Personas.MikeId + "\",\"displayName\":\"Mike Donovan\"}],\"@odata.nextLink\":" + System.Text.Json.JsonSerializer.Serialize(nextLink) + "}";
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Only(RecordedHttpHandler.Exchange("GET", Members105, (200, page, null))));
 
-        DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = rig.Graph.GroupMembers(Owen, Group105);
+        DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = rig.Graph.GroupMembers(Mike, Group105);
 
         Assert.False(members.Answered);
         Assert.Contains("next page link to another address", members.Problem, StringComparison.Ordinal);
@@ -308,7 +308,7 @@ public sealed class DirectoryReadTests
             {
                 rig.Graph.GroupMembers(caller, Group105).Problem,
                 rig.Graph.Group(caller, Group105).Problem,
-                rig.Graph.UserState(caller, Personas.PriyaId).Problem,
+                rig.Graph.UserState(caller, Personas.EmilyId).Problem,
                 rig.Graph.DirectAssignments(caller).Problem,
                 rig.Inventory.Query(caller, DirectoryOptions.PowerPlatformEstate, null, null).Problem,
             };
@@ -325,8 +325,8 @@ public sealed class DirectoryReadTests
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
         rig.Tokens.RefuseWith = "An administrator has not granted consent for the product's API to call Microsoft Graph on behalf of people.";
 
-        DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = rig.Graph.GroupMembers(Owen, Group105);
-        DirectoryAnswer<InventoryPage> page = rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, null);
+        DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = rig.Graph.GroupMembers(Mike, Group105);
+        DirectoryAnswer<InventoryPage> page = rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, null);
 
         Assert.Equal(rig.Tokens.RefuseWith, members.Problem);
         Assert.Equal(rig.Tokens.RefuseWith, page.Problem);
@@ -340,7 +340,7 @@ public sealed class DirectoryReadTests
         context.Items[DirectoryHttp.BudgetKey] = new DirectoryBudget(TimeSpan.Zero);
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create(), accessor: new HttpContextAccessor { HttpContext = context });
 
-        DirectoryAnswer<DirectoryObject?> group = rig.Graph.Group(Owen, Group105);
+        DirectoryAnswer<DirectoryObject?> group = rig.Graph.Group(Mike, Group105);
 
         Assert.False(group.Answered);
         Assert.Contains("used up their 0 second budget", group.Problem, StringComparison.Ordinal);
@@ -354,13 +354,13 @@ public sealed class DirectoryReadTests
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create(
             RecordedHttpHandler.Exchange("GET", Graph + "groups/" + Personas.ReaderGroup + "?$select=id,displayName", (500, "{\"error\":{\"code\":\"serviceNotAvailable\",\"message\":\"Fictional.\"}}", null))));
 
-        rig.Graph.GroupMembers(Owen, Group105);
-        rig.Graph.Group(Owen, Group105);
-        rig.Graph.Group(Owen, Personas.ReaderGroup);
-        rig.Graph.UserState(Owen, Personas.NadiaId);
-        rig.Graph.DirectAssignments(Owen);
-        InventoryPage first = Answer(rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, null));
-        rig.Inventory.Query(Owen, DirectoryOptions.PowerPlatformEstate, null, first.NextSkipToken);
+        rig.Graph.GroupMembers(Mike, Group105);
+        rig.Graph.Group(Mike, Group105);
+        rig.Graph.Group(Mike, Personas.ReaderGroup);
+        rig.Graph.UserState(Mike, Personas.SarahId);
+        rig.Graph.DirectAssignments(Mike);
+        InventoryPage first = Answer(rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, null));
+        rig.Inventory.Query(Mike, DirectoryOptions.PowerPlatformEstate, null, first.NextSkipToken);
 
         Assert.True(rig.Handler.Requests.Count >= 10, string.Join("\n", rig.Handler.Requests));
         foreach (SeenRequest request in rig.Handler.Requests)
@@ -370,7 +370,7 @@ public sealed class DirectoryReadTests
         }
 
         Assert.Contains(rig.Handler.Requests, r => r.Authorization == "Bearer " + FakeTokenSource.PowerPlatformToken);
-        Assert.All(rig.Tokens.Asked, a => Assert.Equal(Personas.OwenId, a.ObjectId));
+        Assert.All(rig.Tokens.Asked, a => Assert.Equal(Personas.MikeId, a.ObjectId));
 
         // The failed read was logged, without the token and without the URL.
         Assert.Contains(rig.Logs.Entries, e => e.Contains("answered 500 serviceNotAvailable", StringComparison.Ordinal));
@@ -403,40 +403,40 @@ public sealed class DirectoryReadTests
         RecordedHttpHandler handler = RecordedHttpHandler.Create();
         await using ProductTestHost host = ProductTestHost.Start(Live(handler, tokens));
 
-        JsonNode holders = await host.Call(Personas.Owen, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode holders = await host.Call(Personas.Mike, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
         Assert.True(holders["ok"]!.GetValue<bool>(), holders.ToJsonString());
         Assert.Equal("Entra, live", holders["data"]!["readFrom"]!.GetValue<string>());
         Assert.Equal("Platform admins", holders["data"]!["groups"]![0]!["displayLabel"]!.GetValue<string>());
         Assert.Equal(4, holders["data"]!["members"]!.AsArray().Count);
 
-        JsonNode bindings = await host.Call(Personas.Owen, "check_role_bindings");
+        JsonNode bindings = await host.Call(Personas.Mike, "check_role_bindings");
         Assert.True(bindings["ok"]!.GetValue<bool>(), bindings.ToJsonString());
         string[] findings = bindings["data"]!["findings"]!.AsArray().Select(f => f!.GetValue<string>()).ToArray();
         Assert.Contains(findings, f => f.Contains("bound to architect", StringComparison.Ordinal) && f.Contains("does not exist in Entra", StringComparison.Ordinal));
-        Assert.Contains("Mateo Brandt holds maker directly with no current Workload Grant.", findings);
+        Assert.Contains("Jason Brooks holds maker directly with no current Workload Grant.", findings);
         Assert.Contains("Release helper agent holds deployment-recorder directly with no current Workload Grant.", findings);
         Assert.All(bindings["data"]!["workloadGrants"]!.AsArray(), g => Assert.True(g!["assignmentFound"]!.GetValue<bool>(), g.ToJsonString()));
 
-        JsonNode owners = await host.Call(Personas.Owen, "run_owner_check");
+        JsonNode owners = await host.Call(Personas.Mike, "run_owner_check");
         Assert.True(owners["ok"]!.GetValue<bool>(), owners.ToJsonString());
         var states = owners["data"]!["findings"]!.AsArray().ToDictionary(f => f!["principal"]!["objectId"]!.GetValue<string>(), f => f!["directoryState"]!.GetValue<string>());
-        Assert.Equal("disabled", states[Personas.NadiaId]);
+        Assert.Equal("disabled", states[Personas.SarahId]);
         Assert.Equal("enabled", states["00000000-0000-4000-8000-000000000215"]);
-        Assert.DoesNotContain(Personas.PriyaId, states.Keys);
+        Assert.DoesNotContain(Personas.EmilyId, states.Keys);
         Assert.Equal("2026-12-15", owners["data"]!["findings"]!.AsArray().Single(f => f!["principal"]!["objectId"]!.GetValue<string>() == "00000000-0000-4000-8000-000000000215")!["leavesOn"]!.GetValue<string>());
 
         RowStore store = (RowStore)host.Get<IProductStore>();
         Assert.DoesNotContain(ListedOutsider, store.Dump(), StringComparison.OrdinalIgnoreCase);
-        JsonNode routePlannerBefore = (await host.Call(Personas.Owen, "get_application_owners", "{\"businessApplicationId\":\"" + RoutePlanner + "\"}"))["data"]!;
+        JsonNode routePlannerBefore = (await host.Call(Personas.Mike, "get_application_owners", "{\"businessApplicationId\":\"" + RoutePlanner + "\"}"))["data"]!;
         host.Clock.Advance(TimeSpan.FromMinutes(3));
         DateTime runMoment = host.Clock.UtcNow;
 
-        JsonNode first = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode first = await host.Call(Personas.Mike, "run_gap_check");
         Assert.True(first["ok"]!.GetValue<bool>(), first.ToJsonString());
         Assert.True(first["data"]!["more"]!.GetValue<bool>());
         Assert.Equal("Power Platform administrator", first["data"]!["adminRoleUsed"]!.GetValue<string>());
         string next = "{\"gapCheckRunId\":\"" + first["data"]!["gapCheckRunId"]!.GetValue<string>() + "\",\"skipToken\":\"" + first["data"]!["skipToken"]!.GetValue<string>() + "\"}";
-        JsonNode second = await host.Call(Personas.Owen, "run_gap_check", next);
+        JsonNode second = await host.Call(Personas.Mike, "run_gap_check", next);
         Assert.True(second["ok"]!.GetValue<bool>(), second.ToJsonString());
         Assert.False(second["data"]!["more"]!.GetValue<bool>());
         Assert.Equal(new[] { "Crew Overtime Tracker", "Field Inspections" }, second["data"]!["newClaims"]!.AsArray().Select(c => c!["labelAsSeen"]!.GetValue<string>()).OrderBy(l => l, StringComparer.Ordinal).ToArray());
@@ -444,10 +444,10 @@ public sealed class DirectoryReadTests
         // The owner comparison over the live read: Inspection Scheduler lists an owner outside its register's owners, so it
         // differs, checked at the run's moment; Route Planner is a model-driven app, so it was not compared and is as it
         // was. The listed owner is in no row and in no answer.
-        JsonNode inspection = (await host.Call(Personas.Owen, "get_application_owners", "{\"businessApplicationId\":\"" + InspectionScheduler + "\"}"))["data"]!;
+        JsonNode inspection = (await host.Call(Personas.Mike, "get_application_owners", "{\"businessApplicationId\":\"" + InspectionScheduler + "\"}"))["data"]!;
         Assert.True(inspection["microsoftOwnerDiffers"]!.GetValue<bool>(), inspection.ToJsonString());
         Assert.Equal(runMoment, DateTimeOffset.Parse(inspection["ownerCheckedOn"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture).UtcDateTime);
-        JsonNode routePlanner = (await host.Call(Personas.Owen, "get_application_owners", "{\"businessApplicationId\":\"" + RoutePlanner + "\"}"))["data"]!;
+        JsonNode routePlanner = (await host.Call(Personas.Mike, "get_application_owners", "{\"businessApplicationId\":\"" + RoutePlanner + "\"}"))["data"]!;
         Assert.Equal(routePlannerBefore["microsoftOwnerDiffers"]?.ToJsonString(), routePlanner["microsoftOwnerDiffers"]?.ToJsonString());
         Assert.Equal(routePlannerBefore["ownerCheckedOn"]?.ToJsonString(), routePlanner["ownerCheckedOn"]?.ToJsonString());
         Assert.DoesNotContain(ListedOutsider, store.Dump(), StringComparison.OrdinalIgnoreCase);
@@ -457,7 +457,7 @@ public sealed class DirectoryReadTests
         // credential, and the source acted for the signed-in person only.
         Assert.All(handler.Requests, r => Assert.True(r.Recorded, r.ToString()));
         Assert.All(handler.Requests, r => Assert.Equal("Bearer " + FakeTokenSource.TokenFor(new Uri(r.Url).Host == "graph.microsoft.com" ? DownstreamApi.MicrosoftGraph : DownstreamApi.PowerPlatform), r.Authorization));
-        Assert.All(tokens.Asked, a => Assert.Equal(Personas.OwenId, a.ObjectId));
+        Assert.All(tokens.Asked, a => Assert.Equal(Personas.MikeId, a.ObjectId));
         Assert.DoesNotContain(FakeTokenSource.GraphToken, host.Logs.ToString(), StringComparison.Ordinal);
     }
 
@@ -489,7 +489,7 @@ public sealed class DirectoryReadTests
         settings.Settings["Product:Directory:Mode"] = "Live";
         settings.Settings["Product:Directory:Credential:SourceType"] = DirectoryCredentialOptions.FilePath;
         settings.Settings["Product:Directory:Credential:SignedAssertionFilePath"] = "not-used-by-the-fake-token-source.jwt";
-        settings.Settings["Product:DevIdentity:Personas:t-owen:DirectoryRoleIds:0"] = PowerPlatformAdministrator;
+        settings.Settings["Product:DevIdentity:Personas:t-mike:DirectoryRoleIds:0"] = PowerPlatformAdministrator;
         settings.Services = services =>
         {
             services.AddProductDirectoryReads();

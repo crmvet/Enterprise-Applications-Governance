@@ -139,6 +139,10 @@ public static class EngineKeys
     // The draft reason of the one upgrade draft the engine creates (document 21, section 4.9; document 26, B26-23), and the
     // client app the upgrade-configuration command names as performer.
     public const string UpgradeDraftReason = "upgrade";
+
+    // The engine operation of the daily State Snapshot (O28; wave 8, W8-01-2): the one engine write of a row that no
+    // caller's write plans, and the operation of its Audit Entry's name.
+    public const string StateSnapshotOperation = "state-snapshot";
     public const string UpgradeClientApp = "upgrade-configuration command";
 
     // WORKING DEFAULT (open design question 1): a person runs the refresh now only with the platform admin role

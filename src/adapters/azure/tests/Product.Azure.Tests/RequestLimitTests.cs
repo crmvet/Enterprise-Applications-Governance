@@ -28,12 +28,12 @@ public sealed class RequestLimitTests
 
         for (int i = 0; i < 3; i++)
         {
-            HttpCall ok = await host.Post("/mcp", Personas.Priya, Ping, StreamableAccept);
+            HttpCall ok = await host.Post("/mcp", Personas.Emily, Ping, StreamableAccept);
             Assert.True(ok.Status == 200, transport + " call " + i + ": " + ok);
         }
 
         // The demo clock stands at 09:00:00, so the window ends in 60 seconds.
-        HttpCall refused = await host.Post("/mcp", Personas.Priya, Ping, StreamableAccept);
+        HttpCall refused = await host.Post("/mcp", Personas.Emily, Ping, StreamableAccept);
         Assert.Equal(429, refused.Status);
         Assert.Equal("60", refused.Header("Retry-After"));
         JsonNode body = refused.Json!;
@@ -47,7 +47,7 @@ public sealed class RequestLimitTests
         Assert.Contains("more than 3 requests a minute to the MCP endpoint", envelope["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
 
         // Every path spelling the endpoint answers counts in the same group.
-        Assert.Equal(429, (await host.Post("/MCP/", Personas.Priya, Ping, StreamableAccept)).Status);
+        Assert.Equal(429, (await host.Post("/MCP/", Personas.Emily, Ping, StreamableAccept)).Status);
     }
 
     [Fact]
@@ -58,9 +58,9 @@ public sealed class RequestLimitTests
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
         // The REST API for the web app.
-        Assert.Equal(200, (await host.Get("/api/me", Personas.NadiaWeb)).Status);
-        Assert.Equal(200, (await host.Post("/api/find_applications", Personas.NadiaWeb, "{\"text\":\"crew\"}")).Status);
-        AssertRefused(await host.Get("/api/info", Personas.NadiaWeb), "the REST API", 2);
+        Assert.Equal(200, (await host.Get("/api/me", Personas.SarahWeb)).Status);
+        Assert.Equal(200, (await host.Post("/api/find_applications", Personas.SarahWeb, "{\"text\":\"crew\"}")).Status);
+        AssertRefused(await host.Get("/api/info", Personas.SarahWeb), "the REST API", 2);
 
         // The record endpoint: a refused body still counts, because the request reached the service signed in.
         Assert.Equal(400, (await host.Post("/api/deployments", Personas.Pipeline, "{}")).Status);
@@ -69,11 +69,11 @@ public sealed class RequestLimitTests
 
         // The approval runner's routes and the approval outcome endpoint.
         Assert.Equal(200, (await host.Post("/engine/v1/approval-runner/claims", Personas.Runner, "{}")).Status);
-        Assert.Equal(404, (await host.Post("/engine/v1/approval-records/00000000-0000-4000-9000-0000000000ff/outcome", Personas.Runner, "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.OwenId + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:00:00Z\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\"}")).Status);
+        Assert.Equal(404, (await host.Post("/engine/v1/approval-records/00000000-0000-4000-9000-0000000000ff/outcome", Personas.Runner, "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.MikeId + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:00:00Z\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\"}")).Status);
         AssertRefused(await host.Post("/engine/v1/approval-runner/claims", Personas.Runner, "{}"), "the approval routes", 2);
 
         // The MCP endpoint keeps its own count for the same people.
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Nadia, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Sarah, Ping)).Status);
     }
 
     [Fact]
@@ -81,15 +81,15 @@ public sealed class RequestLimitTests
     {
         await using ProductTestHost host = ProductTestHost.Start(Limits(mcp: 2, api: 2));
 
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
-        Assert.Equal(429, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
+        Assert.Equal(429, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
 
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Nadia, Ping)).Status);
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Owen, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Sarah, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Mike, Ping)).Status);
 
         // The same person on the web app counts in the REST API group.
-        Assert.Equal(200, (await host.Get("/api/me", Personas.PriyaWeb)).Status);
+        Assert.Equal(200, (await host.Get("/api/me", Personas.EmilyWeb)).Status);
     }
 
     [Fact]
@@ -97,15 +97,15 @@ public sealed class RequestLimitTests
     {
         await using ProductTestHost host = ProductTestHost.Start(Limits(mcp: 1));
 
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
         host.Clock.Advance(TimeSpan.FromSeconds(45.2));
-        HttpCall refused = await host.Post("/mcp", Personas.Priya, Ping);
+        HttpCall refused = await host.Post("/mcp", Personas.Emily, Ping);
         Assert.Equal(429, refused.Status);
         Assert.Equal("15", refused.Header("Retry-After"));
 
         host.Clock.Advance(TimeSpan.FromSeconds(14.8));
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
-        Assert.Equal(429, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
+        Assert.Equal(429, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
     }
 
     [Fact]
@@ -117,14 +117,14 @@ public sealed class RequestLimitTests
         {
             Assert.Equal(401, (await host.Post("/mcp", null, Ping)).Status);
             Assert.Equal(401, (await host.Get("/api/me")).Status);
-            Assert.Equal(401, (await host.Post("/mcp", Personas.OtherTenantPriya, Ping)).Status);
-            Assert.Equal(200, (await host.Get("/health/live", Personas.Priya)).Status);
-            Assert.Equal(200, (await host.Get("/.well-known/oauth-protected-resource/mcp", Personas.Priya)).Status);
+            Assert.Equal(401, (await host.Post("/mcp", Personas.OtherTenantEmily, Ping)).Status);
+            Assert.Equal(200, (await host.Get("/health/live", Personas.Emily)).Status);
+            Assert.Equal(200, (await host.Get("/.well-known/oauth-protected-resource/mcp", Personas.Emily)).Status);
         }
 
-        // Priya's own count in each group is untouched by all of that.
-        Assert.Equal(1, host.Get<ICounterStore>().Increment(CallerRequestLimitMiddleware.CounterKey(RequestLimitGroup.Mcp, Personas.PriyaId), Minute(host), CallerRequestLimitMiddleware.Window));
-        Assert.Equal(1, host.Get<ICounterStore>().Increment(CallerRequestLimitMiddleware.CounterKey(RequestLimitGroup.Api, Personas.PriyaId), Minute(host), CallerRequestLimitMiddleware.Window));
+        // Emily's own count in each group is untouched by all of that.
+        Assert.Equal(1, host.Get<ICounterStore>().Increment(CallerRequestLimitMiddleware.CounterKey(RequestLimitGroup.Mcp, Personas.EmilyId), Minute(host), CallerRequestLimitMiddleware.Window));
+        Assert.Equal(1, host.Get<ICounterStore>().Increment(CallerRequestLimitMiddleware.CounterKey(RequestLimitGroup.Api, Personas.EmilyId), Minute(host), CallerRequestLimitMiddleware.Window));
     }
 
     [Fact]
@@ -138,8 +138,8 @@ public sealed class RequestLimitTests
             first.DatabaseFile = file;
             await using (ProductTestHost host = ProductTestHost.Start(first))
             {
-                Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
-                Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+                Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
+                Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
             }
 
             SqliteConnection.ClearAllPools();
@@ -147,7 +147,7 @@ public sealed class RequestLimitTests
             second.DatabaseFile = file;
             await using (ProductTestHost host = ProductTestHost.Start(second))
             {
-                Assert.Equal(429, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+                Assert.Equal(429, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
             }
         }
         finally
@@ -166,7 +166,7 @@ public sealed class RequestLimitTests
         {
             for (int i = 0; i < 4; i++)
             {
-                Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+                Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
             }
         }
 
@@ -174,11 +174,11 @@ public sealed class RequestLimitTests
         {
             for (int i = 0; i < 4; i++)
             {
-                Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
+                Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
             }
 
-            Assert.Equal(200, (await host.Get("/api/me", Personas.PriyaWeb)).Status);
-            Assert.Equal(429, (await host.Get("/api/me", Personas.PriyaWeb)).Status);
+            Assert.Equal(200, (await host.Get("/api/me", Personas.EmilyWeb)).Status);
+            Assert.Equal(429, (await host.Get("/api/me", Personas.EmilyWeb)).Status);
         }
     }
 
@@ -231,11 +231,11 @@ public sealed class RequestLimitTests
     public void TheCounterKeyHoldsNoObjectIdAndDiffersPerGroup()
     {
         string[] keys = new[] { RequestLimitGroup.Mcp, RequestLimitGroup.Api, RequestLimitGroup.Record, RequestLimitGroup.Approval }
-            .Select(g => CallerRequestLimitMiddleware.CounterKey(g, Personas.PriyaId))
+            .Select(g => CallerRequestLimitMiddleware.CounterKey(g, Personas.EmilyId))
             .ToArray();
         Assert.Equal(keys.Length, keys.Distinct(StringComparer.Ordinal).Count());
-        Assert.All(keys, k => Assert.DoesNotContain(Personas.PriyaId, k, StringComparison.OrdinalIgnoreCase));
-        Assert.NotEqual(CallerRequestLimitMiddleware.CounterKey(RequestLimitGroup.Mcp, Personas.NadiaId), keys[0]);
+        Assert.All(keys, k => Assert.DoesNotContain(Personas.EmilyId, k, StringComparison.OrdinalIgnoreCase));
+        Assert.NotEqual(CallerRequestLimitMiddleware.CounterKey(RequestLimitGroup.Mcp, Personas.SarahId), keys[0]);
     }
 
     internal static HostSettings Limits(int mcp = 1000, int api = 1000, int record = 1000, int approval = 1000)

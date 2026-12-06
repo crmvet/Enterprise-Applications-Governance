@@ -18,12 +18,17 @@
 // a fixed number of days before the estate day, so the day it finished tells the day the store reads as on
 // (estateDayFromAnchor). The demo kit's "Estate day" check and the end-to-end suite read the same row.
 //
-// The install day: the fictional install was made INSTALL_DAYS_BEFORE (119) days before the estate day. The estate's
+// The install day: the fictional install was made INSTALL_DAYS_BEFORE (175) days before the estate day. The estate's
 // rows file names it at its top level (installedOn, a date and time that moves with every other date), and the seed
 // command publishes version 1 of the configuration then. History from before it carries no configuration version stamp,
-// because no version judged it. 119 days is the first day of the third 30-day measure window on the estate day, so the
-// measure history fits after the install, and the 180-day configuration review falls 61 days after the estate day.
-//
+// because no version judged it. 175 days (wave 8, W8-03-1, from 119): six 30-day windows reach 179 days back, so every
+// window holds the daily state snapshots of the demo history (seed/demo-history.json), and not 180 or more, because the
+// configuration-not-kept signal fires once version 1 is older than the 180-day configuration review. That review then
+// falls CONFIGURATION_REVIEW_DAYS_AFTER (5) days after the estate day: a store that reads more than 5 days old shows it
+// late (the Admin page) and the signal firing (Measures, the health board), so make the store again for the demo day
+// ("demo local up" or "demo sandbox rebuild" with --demo-day). The kit's "Estate day" check, "demo refresh" and the
+// end-to-end suite's store age say so (configurationReviewLate).
+
 // A store made days ago (wave 7): "demo local up --made-days-ago N" moves the estate to the day N days before today,
 // and runs the server's development clock and the director N days back, so the director's own rows read N days old
 // too. The director's own draft (DIRECTOR_DRAFT) is the witness of their age, as the anchor is of the estate's.
@@ -36,7 +41,31 @@
 export const ESTATE_DAY = '2026-11-28';
 
 // The days from the install day to the estate day (installedOn in seed/demo-estate.json).
-export const INSTALL_DAYS_BEFORE = 119;
+export const INSTALL_DAYS_BEFORE = 175;
+
+// The days between reviews of the whole configuration in the presets the demo uses (Balanced's
+// configuration-review-days), and the day that review falls due, counted from the estate day: version 1 is published
+// on the install day, so the review falls INSTALL_DAYS_BEFORE days short of it.
+export const CONFIGURATION_REVIEW_DAYS = 180;
+export const CONFIGURATION_REVIEW_DAYS_AFTER = CONFIGURATION_REVIEW_DAYS - INSTALL_DAYS_BEFORE;
+
+// True when a store that reads ageDays old (the estate day's age, as estateDayFromAnchor and daysBetween give it) shows
+// the configuration review late: its due day, CONFIGURATION_REVIEW_DAYS_AFTER days after the estate day, is before
+// today, so the Admin page names it late and the configuration-not-kept signal fires. False for an unknown age.
+export function configurationReviewLate(ageDays) {
+  return Number.isInteger(ageDays) && ageDays > CONFIGURATION_REVIEW_DAYS_AFTER;
+}
+
+// One sentence on the configuration review for a store that reads ageDays old, or '' while it is more than a day away
+// or the age is unknown: due in a day or today, or late, with the advice to make the store again.
+export function configurationReviewNote(ageDays) {
+  if (!Number.isInteger(ageDays)) return '';
+  const left = CONFIGURATION_REVIEW_DAYS_AFTER - ageDays;
+  if (left > 1) return '';
+  const when = left === 1 ? 'falls due tomorrow' : left === 0 ? 'falls due today' : 'is ' + -left + (left === -1 ? ' day' : ' days') + ' late';
+  return 'The 180-day configuration review ' + when + ' on this store (version 1 was published ' + (INSTALL_DAYS_BEFORE + ageDays) + ' days ago)'
+    + (left < 0 ? ': the Admin page shows it late and the configuration-not-kept signal fires. Make the store again for the demo day.' : '.');
+}
 
 // The estate's anchor: invoice-matching 1.12.1 deployed to Finance Prod, the record S-01.5 flags, which finished six
 // days before the estate day. A correction of it would carry correctsRecordId, so the anchor is the record without one.
@@ -103,13 +132,13 @@ export function estateDayFromAnchor(finishedOn) {
   }
 }
 
-// The director's own draft: Lena Okoro's "Depot first-aid kit checks", which the director saves and never submits. The
+// The director's own draft: Laura Bennett's "Depot first-aid kit checks", which the director saves and never submits. The
 // intake list counts its "Last saved" age from its stamp (performedBy.stampedOn), and S-20.1 reads that line. On a store
 // made days ago (demo local up --made-days-ago) the server's clock and the director's run days back, so this stamp is
 // the witness that the director's rows read that many days old. The kit's age check and the end-to-end suite read it.
-export const DIRECTOR_DRAFT = Object.freeze({ persona: 'lena', title: 'Depot first-aid kit checks', view: 'mine' });
+export const DIRECTOR_DRAFT = Object.freeze({ persona: 'laura', title: 'Depot first-aid kit checks', view: 'mine' });
 
-// The age of the director's own draft, from the items list_intake_requests returns (view mine, as Lena Okoro): the whole
+// The age of the director's own draft, from the items list_intake_requests returns (view mine, as Laura Bennett): the whole
 // days from the local day of its stamp to today (YYYY-MM-DD). { days, stampedOn, why }: days null, with why, when the
 // draft or its stamp is missing.
 export function directorDraftAgeOf(items, today) {

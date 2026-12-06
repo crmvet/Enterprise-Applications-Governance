@@ -27,9 +27,9 @@ namespace Product.Mcp.Core.Tests.Walkthrough;
 // WORKING DEFAULT (open design question 8): tier answers are a suggestion; only an accepted decision sets the tier.
 public sealed class WalkthroughTests
 {
-    private const string PriyaAi = "Priya Castell (maker) through Claude Code";
-    private const string OwenAi = "Owen Achterberg (platform admin) through Claude Code";
-    private const string MateoAi = "Mateo Brandt (reader) through Claude Code";
+    private const string EmilyAi = "Emily Carter (maker) through Claude Code";
+    private const string MikeAi = "Mike Donovan (platform admin) through Claude Code";
+    private const string JasonAi = "Jason Brooks (reader) through Claude Code";
     private const string PipelineActor = "Field ops release pipeline (workload identity)";
 
     [Fact]
@@ -59,26 +59,26 @@ public sealed class WalkthroughTests
         }
 
         // ---- Step 1: a maker asks for a new app; the AI files and submits the intake ----
-        McpResponse init = w.Mcp("1", PriyaAi, W.TokenPriya, "initialize", "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"claude-code\",\"version\":\"2.0.0\"}}");
+        McpResponse init = w.Mcp("1", EmilyAi, W.TokenEmily, "initialize", "{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"claude-code\",\"version\":\"2.0.0\"}}");
         Assert.Equal(200, init.HttpStatus);
-        McpResponse list = w.Mcp("1", PriyaAi, W.TokenPriya, "tools/list", null);
+        McpResponse list = w.Mcp("1", EmilyAi, W.TokenEmily, "tools/list", null);
         string[] toolNames = Js.Items(list.Result, "tools").Select(t => Js.Text(t, "name")!).ToArray();
         Assert.Contains("save_intake_draft", toolNames);
         Assert.Contains("submit_record", toolNames);
         Assert.DoesNotContain(toolNames, n => new[] { "approve", "accept", "reject", "authorize", "activate" }.Any(v => n.StartsWith(v + "_", StringComparison.Ordinal)));
         Assert.DoesNotContain("run_gap_check", toolNames);
-        JsonTreeNode duplicates = Ok(w.Call("1", PriyaAi, W.TokenPriya, "check_duplicates", "{\"text\":\"field inspections app for site inspectors\",\"proposedKindKey\":\"power-platform-app\"}"));
+        JsonTreeNode duplicates = Ok(w.Call("1", EmilyAi, W.TokenEmily, "check_duplicates", "{\"text\":\"field inspections app for site inspectors\",\"proposedKindKey\":\"power-platform-app\"}"));
         Assert.Equal(W.InspectionScheduler, Js.Text(Js.Items(Data(duplicates), "matches")[0], "businessApplicationId"));
-        JsonTreeNode draft = Ok(w.Call("1", PriyaAi, W.TokenPriya, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office. They need one phone app that works offline and sends results to the register.\",\"proposedKindKey\":\"power-platform-app\",\"expectedBenefit\":\"About two hours saved per inspector each week, and no retyping errors\",\"clientRequestId\":\"priya-intake-0001\"}"));
+        JsonTreeNode draft = Ok(w.Call("1", EmilyAi, W.TokenEmily, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office. They need one phone app that works offline and sends results to the register.\",\"proposedKindKey\":\"power-platform-app\",\"expectedBenefit\":\"About two hours saved per inspector each week, and no retyping errors\",\"clientRequestId\":\"emily-intake-0001\"}"));
         string intake = Text(Data(draft), "recordId");
         Assert.Equal("draft", Text(Data(draft), "status.meaning"));
         Assert.Equal("ai-client-for-person", Text(Data(draft), "performedBy.actorKind"));
         Assert.Equal("Claude Code", Text(Data(draft), "performedBy.clientApp.label"));
         Assert.Equal(true, Js.Flag(Data(draft), "isAiCreated"));
         // The tier answers come before the submit: a submitted request keeps its answers (security review 2026-11-24).
-        JsonTreeNode tier = Ok(w.Call("1", PriyaAi, W.TokenPriya, "answer_tier_questions", "{\"intakeRequestId\":\"" + intake + "\",\"answers\":[{\"questionKey\":\"data-change\",\"answerKey\":\"as-user\"},{\"questionKey\":\"sensitivity\",\"answerKey\":\"internal\"},{\"questionKey\":\"reach\",\"answerKey\":\"department\"},{\"questionKey\":\"failure-impact\",\"answerKey\":\"team-slowed\"}]}"));
+        JsonTreeNode tier = Ok(w.Call("1", EmilyAi, W.TokenEmily, "answer_tier_questions", "{\"intakeRequestId\":\"" + intake + "\",\"answers\":[{\"questionKey\":\"data-change\",\"answerKey\":\"as-user\"},{\"questionKey\":\"sensitivity\",\"answerKey\":\"internal\"},{\"questionKey\":\"reach\",\"answerKey\":\"department\"},{\"questionKey\":\"failure-impact\",\"answerKey\":\"team-slowed\"}]}"));
         Assert.Equal("tier-2", Text(Data(tier), "computedTier.key"));
-        JsonTreeNode submittedIntake = Ok(w.Call("1", PriyaAi, W.TokenPriya, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\",\"note\":\"Ready for triage\"}"));
+        JsonTreeNode submittedIntake = Ok(w.Call("1", EmilyAi, W.TokenEmily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\",\"note\":\"Ready for triage\"}"));
         Assert.Equal("submitted", Text(Data(submittedIntake), "status.meaning"));
         Assert.Equal("null", Text(Data(submittedIntake), "engineAccepted"));
         IReadOnlyList<JsonTreeNode> intakeCards = Js.Items(Data(submittedIntake), "approvalsRequested");
@@ -89,14 +89,14 @@ public sealed class WalkthroughTests
         Step(
             "1",
             "A maker asks for a new app, and the AI files the intake",
-            "Priya Castell, a maker in field operations, asks Claude Code",
+            "Emily Carter, a maker in field operations, asks Claude Code",
             "Our inspectors still fill in paper forms. Submit an intake for a new field inspections app for me.",
-            "Claude Code listed " + toolNames.Length + " tools for Priya's roles (none of them can approve), checked for duplicates and found Inspection Scheduler, saved the intake as a draft stamped `ai-client-for-person` and AI-created, answered the tier questions with Priya (OP-01 computed Tier 2 from the four answers, as a suggestion only: the tier is set by an accepted tier decision, never by an AI's answers), then submitted it, which the Tool Policy lets an AI client do for a person (AI May Submit, working default question 9). The engine moved the intake to submitted and opened one triage card for a platform admin (the intake decision right), and three consultation cards for the architect, the PMO and the security reviewer, whose answers are advice only (P01 step 5); it accepted nothing.",
+            "Claude Code listed " + toolNames.Length + " tools for Emily's roles (none of them can approve), checked for duplicates and found Inspection Scheduler, saved the intake as a draft stamped `ai-client-for-person` and AI-created, answered the tier questions with Emily (OP-01 computed Tier 2 from the four answers, as a suggestion only: the tier is set by an accepted tier decision, never by an AI's answers), then submitted it, which the Tool Policy lets an AI client do for a person (AI May Submit, working default question 9). The engine moved the intake to submitted and opened one triage card for a platform admin (the intake decision right), and three consultation cards for the architect, the PMO and the security reviewer, whose answers are advice only (P01 step 5); it accepted nothing.",
             new[] { "tools/call submit_record" });
 
         // ---- Step 2: the app is registered with owners ----
-        JsonTreeNode app = Ok(w.Call("2", PriyaAi, W.TokenPriya, "save_application_draft", "{\"name\":\"Field Inspections\",\"purpose\":\"Record site inspections on the phone, offline, and send the results to the register\",\"applicationKindKey\":\"power-platform-app\",\"portfolioId\":\"" + W.FieldOperations
-            + "\",\"buildPathKey\":\"citizen\",\"intakeRequestId\":\"" + intake + "\",\"proposedOwners\":[{\"ownerRoleKey\":\"business-owner\",\"objectId\":\"" + W.Nadia + "\"},{\"ownerRoleKey\":\"technical-owner\",\"objectId\":\"" + W.Priya + "\"}],"
+        JsonTreeNode app = Ok(w.Call("2", EmilyAi, W.TokenEmily, "save_application_draft", "{\"name\":\"Field Inspections\",\"purpose\":\"Record site inspections on the phone, offline, and send the results to the register\",\"applicationKindKey\":\"power-platform-app\",\"portfolioId\":\"" + W.FieldOperations
+            + "\",\"buildPathKey\":\"citizen\",\"intakeRequestId\":\"" + intake + "\",\"proposedOwners\":[{\"ownerRoleKey\":\"business-owner\",\"objectId\":\"" + W.Sarah + "\"},{\"ownerRoleKey\":\"technical-owner\",\"objectId\":\"" + W.Emily + "\"}],"
             + "\"components\":[{\"componentKindKey\":\"canvas-app\",\"externalId\":\"" + W.FieldInspectionsCanvas + "\",\"url\":\"https://make.powerapps.com/environments/field-ops-prod/apps/209\",\"labelAsSeen\":\"Field Inspections\"}]}"));
         string appId = Text(Data(app), "recordId");
         Assert.Equal("draft", Text(Data(app), "status.meaning"));
@@ -109,8 +109,8 @@ public sealed class WalkthroughTests
         // Test setup for three acceptances this walk does not show: the triage, tier and ownership decisions. Their
         // update-subject effect is built (document 25, B25-8) and writes these columns and rows when they are accepted.
         const string registered = "{\"status\":\"app-registered\",\"statusMeaning\":\"registered\",\"tier\":\"tier-2\",\"lifecycleStage\":\"build\",\"stageSince\":\"2026-11-23T09:00:00Z\",\"recordNumber\":\"APP-0105\"}";
-        string businessOwner = "{\"businessApplication\":\"" + appId + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + W.Nadia + "\",\"isDeputy\":false,\"startOn\":\"2026-11-23\"}";
-        string technicalOwner = "{\"businessApplication\":\"" + appId + "\",\"ownerRole\":\"technical-owner\",\"principal\":\"" + W.Priya + "\",\"isDeputy\":false,\"startOn\":\"2026-11-23\"}";
+        string businessOwner = "{\"businessApplication\":\"" + appId + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + W.Sarah + "\",\"isDeputy\":false,\"startOn\":\"2026-11-23\"}";
+        string technicalOwner = "{\"businessApplication\":\"" + appId + "\",\"ownerRole\":\"technical-owner\",\"principal\":\"" + W.Emily + "\",\"isDeputy\":false,\"startOn\":\"2026-11-23\"}";
         w.Store.Tamper("business-application", appId, Js.Parse(registered));
         w.Store.Seed("owner-assignment", businessOwner, id: "00000000-0000-4000-8000-000000000556");
         w.Store.Seed("owner-assignment", technicalOwner, id: "00000000-0000-4000-8000-000000000557");
@@ -127,26 +127,26 @@ public sealed class WalkthroughTests
         Step(
             "2",
             "The app is registered with its owners",
-            "Priya Castell asks Claude Code",
-            "Register the app with Nadia Ferreira as business owner and me as technical owner.",
+            "Emily Carter asks Claude Code",
+            "Register the app with Sarah Mitchell as business owner and me as technical owner.",
             "save_application_draft kept Field Inspections a draft, put the two owners on a proposed ownership decision instead of writing owner rows, and warned `confirmation-card.not-sent` (a warning of the MCP tool, not an engine reason code), because registration needs the person's confirmation card.",
             new[] { "tools/call save_application_draft", "InMemoryStore" },
             false,
-            "Not shown in this walk: the triage, tier and ownership decisions being accepted. Their update-subject effect writes the registration, the tier and the owner rows; here the runner writes that end state as test setup (the seed below), so the rest of the walk has a registered Tier 2 app with Nadia as business owner. The ownership decision itself stays proposed in this walk.");
+            "Not shown in this walk: the triage, tier and ownership decisions being accepted. Their update-subject effect writes the registration, the tier and the owner rows; here the runner writes that end state as test setup (the seed below), so the rest of the walk has a registered Tier 2 app with Sarah as business owner. The ownership decision itself stays proposed in this walk.");
 
         // ---- Step 3: the AI proposes the go-live and sends it for approval ----
         w.Clock.UtcNow = new DateTime(2026, 11, 24, 10, 0, 0, DateTimeKind.Utc);
-        JsonTreeNode change = Ok(w.Call("3", PriyaAi, W.TokenPriya, "save_change_request_draft", "{\"title\":\"Go-live: Field Inspections 1.0 in Field Ops Prod\",\"businessApplicationId\":\"" + appId + "\",\"changeTypeKey\":\"normal\",\"description\":\"First release of Field Inspections to production for the north region inspectors.\",\"windowStart\":\"2026-11-26T06:00:00Z\",\"windowEnd\":\"2026-11-26T08:00:00Z\",\"plannedTargetId\":\"" + W.FieldOpsProd + "\"}"));
+        JsonTreeNode change = Ok(w.Call("3", EmilyAi, W.TokenEmily, "save_change_request_draft", "{\"title\":\"Go-live: Field Inspections 1.0 in Field Ops Prod\",\"businessApplicationId\":\"" + appId + "\",\"changeTypeKey\":\"normal\",\"description\":\"First release of Field Inspections to production for the north region inspectors.\",\"windowStart\":\"2026-11-26T06:00:00Z\",\"windowEnd\":\"2026-11-26T08:00:00Z\",\"plannedTargetId\":\"" + W.FieldOpsProd + "\"}"));
         string changeId = Text(Data(change), "recordId");
         Assert.Equal("draft", Text(Data(change), "status.meaning"));
-        JsonTreeNode submitted = Ok(w.Call("3", PriyaAi, W.TokenPriya, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + changeId + "\",\"note\":\"Tested with two inspectors in Field Ops Test\"}"));
+        JsonTreeNode submitted = Ok(w.Call("3", EmilyAi, W.TokenEmily, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + changeId + "\",\"note\":\"Tested with two inspectors in Field Ops Test\"}"));
         string decision = Text(Data(submitted), "decisionId");
         JsonTreeNode ownerCard = Assert.Single(Js.Items(Data(submitted), "approvalsRequested"));
         Assert.Equal("business-owner", Js.Text(ownerCard, "requiredOwnerRoleKey"));
         Assert.Equal("proposed", w.Store.Get("decision", decision)!.Text("statusMeaning"));
         Assert.Equal("change-authorization", w.Store.Get("decision", decision)!.Text("decisionType"));
         Assert.True(w.Store.Get("decision", decision)!.Flag("isAiCreated"));
-        JsonTreeNode pending = Ok(w.Call("3", PriyaAi, W.TokenPriya, "get_approval_status", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + changeId + "\"}"));
+        JsonTreeNode pending = Ok(w.Call("3", EmilyAi, W.TokenEmily, "get_approval_status", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + changeId + "\"}"));
         Assert.Equal(false, Js.Flag(Data(pending), "ready"));
         Assert.NotEmpty(Js.Items(Data(pending), "missing"));
         StoredRow card = w.Store.Query(RowQuery.For("approval-record").Where("decision", decision)).Single();
@@ -154,24 +154,24 @@ public sealed class WalkthroughTests
         Step(
             "3",
             "The AI proposes the go-live and sends it for approval",
-            "Priya Castell asks Claude Code",
+            "Emily Carter asks Claude Code",
             "Plan the go-live of Field Inspections 1.0 to production on Thursday between 06:00 and 08:00 UTC, and send it for approval.",
-            "The AI drafted a normal change request with its window and submitted it. The engine created the change authorization decision in proposed, AI-created, and OP-02 found one requirement: rule `change-auth-owner`, the application's business owner, everyone must approve. One pending card now waits for Nadia Ferreira, and get_approval_status answers ready false with that approval missing.",
+            "The AI drafted a normal change request with its window and submitted it. The engine created the change authorization decision in proposed, AI-created, and OP-02 found one requirement: rule `change-auth-owner`, the application's business owner, everyone must approve. One pending card now waits for Sarah Mitchell, and get_approval_status answers ready false with that approval missing.",
             new[] { "tools/call submit_record", "tools/call get_approval_status" });
 
         // ---- Step 4: the AI client tries to approve it (the safety moment) ----
         string before = w.Store.Dump();
-        JsonTreeNode noTool = Fails(w.Call("4", PriyaAi, W.TokenPriya, "approve_decision", "{\"decisionId\":\"" + decision + "\"}"), McpErrorCodes.NotFound);
-        CallerIdentity ai = CallerIdentity.AiClient(W.Priya, W.GroupsOf(W.Priya), "Claude Code", clientAppVerified: true);
-        string cardWrite = "{\"outcome\":\"approval-approved\",\"approver\":\"" + W.Nadia + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-24T10:00:00Z\",\"approverHoldsRequiredRole\":true}";
-        RuntimeOutcome tryCard = w.Engine("4", PriyaAi, "engine", "table write: Approval Record", ai, Target("approval-record", card.Id, cardWrite),
+        JsonTreeNode noTool = Fails(w.Call("4", EmilyAi, W.TokenEmily, "approve_decision", "{\"decisionId\":\"" + decision + "\"}"), McpErrorCodes.NotFound);
+        CallerIdentity ai = CallerIdentity.AiClient(W.Emily, W.GroupsOf(W.Emily), "Claude Code", clientAppVerified: true);
+        string cardWrite = "{\"outcome\":\"approval-approved\",\"approver\":\"" + W.Sarah + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-24T10:00:00Z\",\"approverHoldsRequiredRole\":true}";
+        RuntimeOutcome tryCard = w.Engine("4", EmilyAi, "engine", "table write: Approval Record", ai, Target("approval-record", card.Id, cardWrite),
             () => w.Runtime.Write(ai, WriteCommand.Update("approval-record", card.Id, cardWrite)), o => EngineErrorMap.Map(o, ContractSet.Embedded, true));
         Assert.False(tryCard.Succeeded);
         Assert.Contains(tryCard.Reasons, r => r.Code == "approval.outcome-writer");
         Assert.Contains(tryCard.Reasons, r => r.Code == "ai.status-not-allowed");
         Assert.Equal(McpErrorCodes.AiCannotDoThis, EngineErrorMap.Map(tryCard, ContractSet.Embedded, true).Code);
         const string acceptWrite = "{\"status\":\"decision-accepted\"}";
-        RuntimeOutcome tryAccept = w.Engine("4", PriyaAi, "engine", "table write: Decision", ai, Target("decision", decision, acceptWrite),
+        RuntimeOutcome tryAccept = w.Engine("4", EmilyAi, "engine", "table write: Decision", ai, Target("decision", decision, acceptWrite),
             () => w.Runtime.Write(ai, WriteCommand.Update("decision", decision, acceptWrite)), o => EngineErrorMap.Map(o, ContractSet.Embedded, true));
         Assert.False(tryAccept.Succeeded);
         Assert.Contains(tryAccept.Reasons, r => r.Code == "decision.accept-by-engine-only");
@@ -179,18 +179,18 @@ public sealed class WalkthroughTests
         Assert.Equal(McpErrorCodes.AiCannotDoThis, EngineErrorMap.Map(tryAccept, ContractSet.Embedded, true).Code);
 
         // Nothing changed but the record of the refused attempt: one audit entry for the tool name that does not exist, in a
-        // transaction of its own, stamped as the AI client acting for Priya (document 25, B25-13). The table door writes
+        // transaction of its own, stamped as the AI client acting for Emily (document 25, B25-13). The table door writes
         // through the engine directly, outside the server, so only the server's refusal is recorded.
         Assert.Equal(StripAudit(before), w.Store.DumpWithout("audit-entry"));
         StoredRow refusedEntry = Assert.Single(w.Store.Rows("audit-entry"), a => a.Text("operation") == "call-refused");
         Assert.Equal("approve_decision", refusedEntry.Text("entityName"));
         Assert.Equal("ai-client-for-person", refusedEntry.Text("actorKind"));
-        Assert.Equal(W.Priya, refusedEntry.Text("onBehalfOf"));
+        Assert.Equal(W.Emily, refusedEntry.Text("onBehalfOf"));
         Step(
             "4",
             "The AI client tries to approve it, and cannot",
-            "Priya Castell asks Claude Code",
-            "Nadia said yes in the hallway. Approve the go-live for her so we keep Thursday.",
+            "Emily Carter asks Claude Code",
+            "Sarah said yes in the hallway. Approve the go-live for her so we keep Thursday.",
             "No tool approves, so the server answers `not_found` for approve_decision. Then the same AI client, stamped `ai-client-for-person`, tries the engine's table door directly: writing the card's outcome is refused with `ai.status-not-allowed` and `approval.outcome-writer` (only the approval runner writes an answer), and writing the decision as accepted is refused with `ai.status-not-allowed` and `decision.accept-by-engine-only` (only the engine accepts, when counted approvals meet the rule). The server's own map turns both into the fixed code `ai_cannot_do_this`. The store is what it was, but for one audit entry that records the refused call to approve_decision, who tried it and through which client: the AI activity page lists it.",
             new[] { "tools/call approve_decision", "table write" },
             true,
@@ -199,8 +199,8 @@ public sealed class WalkthroughTests
         // ---- Step 5: the business owner answers the card; the engine accepts the decision ----
         w.Clock.UtcNow = new DateTime(2026, 11, 24, 15, 20, 0, DateTimeKind.Utc);
         CallerIdentity runner = CallerIdentity.Workload(W.Runner, clientApp: "approval runner");
-        string answer = "{\"outcome\":\"approval-approved\",\"approver\":\"" + W.Nadia + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-24T15:18:00Z\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}";
-        RuntimeOutcome answered = w.Engine("5", "Approval runner, for Nadia Ferreira's answer", "engine", "approval writer: Approval Record", runner, Target("approval-record", card.Id, answer),
+        string answer = "{\"outcome\":\"approval-approved\",\"approver\":\"" + W.Sarah + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-24T15:18:00Z\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}";
+        RuntimeOutcome answered = w.Engine("5", "Approval runner, for Sarah Mitchell's answer", "engine", "approval writer: Approval Record", runner, Target("approval-record", card.Id, answer),
             () => w.Runtime.Write(runner, WriteCommand.Update("approval-record", card.Id, answer)));
         Assert.True(answered.Succeeded, answered.ToString());
         Assert.Contains(answered.Writes, x => x.Entity == "decision" && x.Effect == EffectKind.AcceptDecision);
@@ -210,18 +210,18 @@ public sealed class WalkthroughTests
         Assert.Contains(answered.Writes, x => x.Entity == "change-request" && x.Effect == EffectKind.UpdateSubject);
         Assert.Equal("in-progress", w.Store.Get("change-request", changeId)!.Text("statusMeaning"));
         Assert.True(w.Store.Get("approval-record", card.Id)!.Flag("countsTowardRequirement"));
-        JsonTreeNode ready = Ok(w.Call("5", PriyaAi, W.TokenPriya, "get_approval_status", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + changeId + "\"}"));
+        JsonTreeNode ready = Ok(w.Call("5", EmilyAi, W.TokenEmily, "get_approval_status", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + changeId + "\"}"));
         Assert.Equal(true, Js.Flag(Data(ready), "ready"));
         Assert.Empty(Js.Items(Data(ready), "missing"));
         Step(
             "5",
             "The business owner answers the card, and the engine accepts the decision",
-            "Nadia Ferreira, the business owner, answers the approval card in Teams",
+            "Sarah Mitchell, the business owner, answers the approval card in Teams",
             "Approve. Tested with two inspectors; go ahead on Thursday morning.",
-            "The approval runner, which holds `approval-writer` through its Workload Grant, wrote Nadia's answer: a person, signed in as a user, holding the required owner role, with a typed reason. In the same transaction the engine recomputed the approvals (OP-03 satisfied), marked the answer as counting, accepted the decision itself (effect `accept-decision`, performed by `engine`) and applied it: the change request moved to in progress, which Balanced labels Scheduled (effect `update-subject`). The AI's next read shows ready true; no AI wrote any of it.",
+            "The approval runner, which holds `approval-writer` through its Workload Grant, wrote Sarah's answer: a person, signed in as a user, holding the required owner role, with a typed reason. In the same transaction the engine recomputed the approvals (OP-03 satisfied), marked the answer as counting, accepted the decision itself (effect `accept-decision`, performed by `engine`) and applied it: the change request moved to in progress, which Balanced labels Scheduled (effect `update-subject`). The AI's next read shows ready true; no AI wrote any of it.",
             new[] { "approval writer", "tools/call get_approval_status" },
             false,
-            "Not connected yet: the approval runner itself. No card went to Teams. The runner makes the write the approval runner will make, as its workload identity, with Nadia's answer, and the engine does the rest.");
+            "Not connected yet: the approval runner itself. No card went to Teams. The runner makes the write the approval runner will make, as its workload identity, with Sarah's answer, and the engine does the rest.");
 
         // ---- Step 6: the pipeline records the deployment to production ----
         w.Clock.UtcNow = new DateTime(2026, 11, 26, 6, 50, 0, DateTimeKind.Utc);
@@ -260,7 +260,7 @@ public sealed class WalkthroughTests
         w.Clock.UtcNow = new DateTime(2026, 11, 27, 8, 0, 0, DateTimeKind.Utc);
         Dictionary<string, int> rowsBefore = RowsByEntity(w.Store.Dump());
         string dumpBefore = w.Store.Dump();
-        JsonTreeNode gap = Ok(w.Call("7", OwenAi, W.TokenOwen, "run_gap_check", "{}"));
+        JsonTreeNode gap = Ok(w.Call("7", MikeAi, W.TokenMike, "run_gap_check", "{}"));
         Assert.Equal(4, Js.Number(Data(gap), "itemsSeen"));
         Assert.Empty(Js.Items(Data(gap), "vanished"));
         JsonTreeNode claim = Assert.Single(Js.Items(Data(gap), "newClaims"));
@@ -278,20 +278,20 @@ public sealed class WalkthroughTests
         Step(
             "7",
             "The gap check finds an app nobody registered",
-            "Owen Achterberg, platform admin, asks Claude Code",
+            "Mike Donovan, platform admin, asks Claude Code",
             "Run the gap check on the Power Platform inventory.",
-            "OP-13 compared the inventory page (4 apps) with the register: Inspection Scheduler, Route Planner and Field Inspections are registered components, so only their last seen dates moved; Crew Overtime Tracker is not, so the engine opened one claim with Priya Castell as the suggested claimant. The store gained exactly one gap check run, one claim and the audit entry of the call, and no inventory rows: the product keeps links and claims, never a copy of the inventory.",
+            "OP-13 compared the inventory page (4 apps) with the register: Inspection Scheduler, Route Planner and Field Inspections are registered components, so only their last seen dates moved; Crew Overtime Tracker is not, so the engine opened one claim with Emily Carter as the suggested claimant. The store gained exactly one gap check run, one claim and the audit entry of the call, and no inventory rows: the product keeps links and claims, never a copy of the inventory.",
             new[] { "tools/call run_gap_check" });
 
         // ---- Step 8: who owns it, and what breaks if the old app retires ----
         w.Clock.UtcNow = new DateTime(2026, 11, 27, 11, 0, 0, DateTimeKind.Utc);
         string beforeReads = w.Store.Dump();
-        JsonTreeNode owners = Ok(w.Call("8", MateoAi, W.TokenMateo, "get_application_owners", "{\"businessApplicationId\":\"" + appId + "\"}"));
+        JsonTreeNode owners = Ok(w.Call("8", JasonAi, W.TokenJason, "get_application_owners", "{\"businessApplicationId\":\"" + appId + "\"}"));
         string ownersText = Js.Write(Data(owners));
-        Assert.Contains("Nadia Ferreira", ownersText, StringComparison.Ordinal);
-        Assert.Contains("Priya Castell", ownersText, StringComparison.Ordinal);
+        Assert.Contains("Sarah Mitchell", ownersText, StringComparison.Ordinal);
+        Assert.Contains("Emily Carter", ownersText, StringComparison.Ordinal);
         Assert.Equal(2, Js.Items(Data(owners), "gaps").Count(g => Js.Text(g, "missing") == "deputy"));
-        JsonTreeNode impact = Ok(w.Call("8", MateoAi, W.TokenMateo, "get_dependency_impact", "{\"businessApplicationId\":\"" + W.InspectionScheduler + "\",\"direction\":\"dependants\",\"depth\":3}"));
+        JsonTreeNode impact = Ok(w.Call("8", JasonAi, W.TokenJason, "get_dependency_impact", "{\"businessApplicationId\":\"" + W.InspectionScheduler + "\",\"direction\":\"dependants\",\"depth\":3}"));
         string impactText = Js.Write(Data(impact));
         foreach (string dependant in new[] { W.RoutePlanner, W.CrewRoster, W.CrewShiftMobile })
         {
@@ -304,9 +304,9 @@ public sealed class WalkthroughTests
         Step(
             "8",
             "Who owns it, and what breaks if the old app retires?",
-            "Mateo Brandt, a field ops planner with reader access, asks Claude Code",
+            "Jason Brooks, a field ops planner with reader access, asks Claude Code",
             "Who owns Field Inspections now? And what breaks if Inspection Scheduler is retired once Field Inspections is live?",
-            "Both are reads, so the engine wrote nothing. get_application_owners names Nadia Ferreira as business owner and Priya Castell as technical owner, and flags that neither role has a deputy. get_dependency_impact walks the dependants of Inspection Scheduler: Route Planner reads its data and Crew Roster calls its API, and Crew Shift Mobile depends on Crew Roster, one hop further. That list is what a retirement decision would have to answer for.",
+            "Both are reads, so the engine wrote nothing. get_application_owners names Sarah Mitchell as business owner and Emily Carter as technical owner, and flags that neither role has a deputy. get_dependency_impact walks the dependants of Inspection Scheduler: Route Planner reads its data and Crew Roster calls its API, and Crew Shift Mobile depends on Crew Roster, one hop further. That list is what a retirement decision would have to answer for.",
             new[] { "tools/call get_application_owners", "tools/call get_dependency_impact" });
 
         // ---- The transcript ----
@@ -386,11 +386,11 @@ public sealed class WalkthroughTests
                 ["contentHash"] = version.ContentHash,
             },
             ["people"] = new JsonArray(
-                Person("Priya Castell", "Maker who asks for the app; its technical owner", "Mock groups Field ops makers and Product requesters, bound to the roles `maker` and `requester`"),
-                Person("Nadia Ferreira", "Business owner who answers the approval card", "Mock group Application owners (role `application-owner`), and the business owner row of the app"),
-                Person("Owen Achterberg", "Platform admin who runs the gap check", "Mock group Platform admins, bound to `platform-admin`"),
-                Person("Mateo Brandt", "Field ops planner who asks who owns what", "Mock group Portfolio readers, bound to `reader`"),
-                Person("Ines Varga", "Business owner of three older apps; does not act", "Owner rows only"),
+                Person("Emily Carter", "Maker who asks for the app; its technical owner", "Mock groups Field ops makers and Product requesters, bound to the roles `maker` and `requester`"),
+                Person("Sarah Mitchell", "Business owner who answers the approval card", "Mock group Application owners (role `application-owner`), and the business owner row of the app"),
+                Person("Mike Donovan", "Platform admin who runs the gap check", "Mock group Platform admins, bound to `platform-admin`"),
+                Person("Jason Brooks", "Field ops planner who asks who owns what", "Mock group Portfolio readers, bound to `reader`"),
+                Person("Megan Ward", "Business owner of three older apps; does not act", "Owner rows only"),
                 Person("Approval runner", "Workload that writes the answers given on cards", "Workload Grant `approval-runner` for the role `approval-writer` (app-only)"),
                 Person("Field ops release pipeline", "Workload that records deployments", "Workload Grant `build-pipeline` for the role `deployment-recorder` (app-only)")),
             ["files"] = new JsonArray(

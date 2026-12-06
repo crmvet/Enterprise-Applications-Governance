@@ -33,9 +33,9 @@ architecture reviews a tier asks for.
 
 ## In the demo
 
-Elif Dunmore plays the architect.
+Rachel Foster plays the architect.
 
-- **S-06:** Claims Triage Agent's architecture review is due. Elif approves its design decision and completes the
+- **S-06:** Claims Triage Agent's architecture review is due. Rachel approves its design decision and completes the
   review, and the Design gate turns met. Quote Builder's review was completed before the demo. The exceptions view
   shows Contractor Portal (standing), Travel Requests (its review overdue) and the Invoice Matching 1.12.1 hotfix
   (waiting). S-06.7: Contract Clause Finder's architecture review, which the rules opened when its tier decision was
@@ -45,14 +45,14 @@ Elif Dunmore plays the architect.
 - S-16 mentions the Architects as a committee on the Teams page, with work waiting on them; it is played by the
   platform admin and the change board.
 - **S-22:** she adds a dependency on Visit Report Agent's map: it calls the API of Field Knowledge MCP Server.
-- Marcus Oyelaran, a second architect, answers what Elif proposes: the design decision of S-06.3, so the person who
+- Marcus Reed, a second architect, answers what Rachel proposes: the design decision of S-06.3, so the person who
   asked is not the one who answers. Under Balanced a proposer may answer at tier 2 (S-04.4 shows it).
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Elif Dunmore (`elif`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Rachel Foster (`rachel`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 14 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

@@ -648,7 +648,7 @@ function DataOwners({ card, applicationId, decided, gaps }: { card: ApplicationC
   const domainOwners = (card?.data?.dataOwners ?? []).filter(o => o.principal);
   if (!card) return null;
   if (domainOwners.length) {
-    // Fix round 2: "Decided 1 Jul 2026 by Rosa Tamaki" beside "Decided by the data owner of each domain" read as two
+    // Fix round 2: "Decided 1 Jul 2026 by Karen Webb" beside "Decided by the data owner of each domain" read as two
     // deciders of one decision. The decision above is the record; the line below says who decides from now on.
     return (
       <span className="text-sm text-navy-2">

@@ -6,8 +6,8 @@ import type { SentBack } from './contracts';
 import { isPickableLinkKind } from './meanings';
 import { discardReasonText, rejectedByText, rejectNoteText, rejectSendsBack, revisionRationale, sentBackFirst, sentBackLine, sentBackNext } from './sentBack';
 
-const OWEN = { objectId: '00000000-0000-4000-8000-000000000302', displayLabel: 'Owen Achterberg' };
-const HUGO = { objectId: '00000000-0000-4000-8000-000000000304', displayLabel: 'Hugo Brandvold' };
+const OWEN = { objectId: '00000000-0000-4000-8000-000000000302', displayLabel: 'Mike Donovan' };
+const HUGO = { objectId: '00000000-0000-4000-8000-000000000304', displayLabel: 'Greg Wilson' };
 
 const sentBack = (over: Partial<SentBack> = {}): SentBack => ({
   decisionId: '00000000-0000-4000-8000-000000004001',
@@ -21,9 +21,9 @@ const sentBack = (over: Partial<SentBack> = {}): SentBack => ({
 });
 
 test('who rejected it, and when', () => {
-  assert.match(sentBackLine(sentBack()), /^Owen Achterberg rejected DEC-0230 on .+2026\.$/);
+  assert.match(sentBackLine(sentBack()), /^Mike Donovan rejected DEC-0230 on .+2026\.$/);
   assert.equal(sentBackLine(sentBack({ rejectedBy: [], recordNumber: null, decidedOn: null })), 'An approver rejected the intake decision.');
-  assert.equal(rejectedByText([OWEN, HUGO]), 'Owen Achterberg and Hugo Brandvold');
+  assert.equal(rejectedByText([OWEN, HUGO]), 'Mike Donovan and Greg Wilson');
 });
 
 test('what to do next, by the kind of record', () => {

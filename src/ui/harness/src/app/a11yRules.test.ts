@@ -102,15 +102,15 @@ test('label in name: the visible words are one unbroken run, so an extra word in
   assert.equal(labelInName('Open the 1 row', 'Open the 1 rows behind Owner coverage'), false);
   assert.equal(labelInName('Open the 1 row', 'Open the 1 row behind Owner coverage'), true);
   assert.equal(labelInName('S-03', 'Go to S-03, the change request'), true);
-  assert.equal(labelInName('Demo Acting as Nadia', 'Demo persona switch. Acting as Nadia'), false);
-  assert.equal(labelInName('Demo Acting as Nadia', 'Demo: Acting as Nadia. Persona switch'), true);
+  assert.equal(labelInName('Demo Acting as Sarah', 'Demo persona switch. Acting as Sarah'), false);
+  assert.equal(labelInName('Demo Acting as Sarah', 'Demo: Acting as Sarah. Persona switch'), true);
   // The words in another order are not the run.
   assert.equal(labelInName('rows behind', 'behind the rows'), false);
 });
 
 test('label in name: words in parentheses do not count, and fewer than 2 letters or digits gives no answer', () => {
-  assert.equal(labelInName('NF', 'Signed in as Nadia Ferreira (NF). Account and roles'), false);
-  assert.equal(labelInName('NF', 'NF: Nadia Ferreira, signed in. Account and roles'), true);
+  assert.equal(labelInName('NF', 'Signed in as Sarah Mitchell (NF). Account and roles'), false);
+  assert.equal(labelInName('NF', 'NF: Sarah Mitchell, signed in. Account and roles'), true);
   assert.equal(labelInName('X', 'Close'), null);
   assert.equal(labelInName('', 'Close'), null);
   assert.equal(labelInName('(NF)', 'Account'), null);
@@ -126,25 +126,25 @@ test('visible text: hidden and clipped text is left out, aria-hidden text counts
     h('span', { css: { visibility: 'hidden' } }, 'Store'),
     h('span', { box: box(0, 0, 1, 1) }, ', signed in'),
     h('span', { css: { display: 'none' } }, 'Gone'),
-    ' as Nadia');
+    ' as Sarah');
   const { env } = page(button);
-  assert.equal(visibleText(button, env), 'Demo Acting as Nadia');
+  assert.equal(visibleText(button, env), 'Demo Acting as Sarah');
 });
 
 test('visible text: a phrasing element adds no space, even laid out as a flex item, so the Go there link needs one in its text', () => {
   // The Demo guide's Go there link as wave 7 first had it: the label, then the persona in a span that the link's flex
   // layout makes a block, with no space between them in the source.
-  const name = 'Overview as Mateo: switches to Mateo Brandt, then opens the page';
+  const name = 'Overview as Jason: switches to Jason Brooks, then opens the page';
   const joined = h('a', { href: '/x', 'aria-label': name, css: { display: 'inline-flex' } },
-    'Overview', h('span', { css: { display: 'block' } }, 'as Mateo'), h('svg', { 'aria-hidden': 'true', css: { display: 'block' } }));
+    'Overview', h('span', { css: { display: 'block' } }, 'as Jason'), h('svg', { 'aria-hidden': 'true', css: { display: 'block' } }));
   const spaced = h('a', { href: '/y', 'aria-label': name, css: { display: 'inline-flex' } },
-    'Overview', ' ', h('span', { css: { display: 'block' } }, 'as Mateo'), h('svg', { 'aria-hidden': 'true', css: { display: 'block' } }));
+    'Overview', ' ', h('span', { css: { display: 'block' } }, 'as Jason'), h('svg', { 'aria-hidden': 'true', css: { display: 'block' } }));
   const { root, env } = page(joined, spaced);
-  assert.equal(visibleText(joined, env), 'Overviewas Mateo');
-  assert.equal(visibleText(spaced, env), 'Overview as Mateo');
+  assert.equal(visibleText(joined, env), 'Overviewas Jason');
+  assert.equal(visibleText(spaced, env), 'Overview as Jason');
   const result = checkLabelInName(root, env);
   assert.equal(result.checked, 2);
-  assert.deepEqual(result.issues.map(i => i.detail), [`shows "Overviewas Mateo" but is named "${name}"`]);
+  assert.deepEqual(result.issues.map(i => i.detail), [`shows "Overviewas Jason" but is named "${name}"`]);
 
   // The dependency map's box: its lines are spans in a flex column, so they need spaces between them too.
   const box = (...kids: (FakeNode | string)[]) => h('a', { href: '/m', 'aria-label': 'Asset Register. Data read by. Tier 3, Live. Opens its 360.', css: { display: 'flex' } }, ...kids);

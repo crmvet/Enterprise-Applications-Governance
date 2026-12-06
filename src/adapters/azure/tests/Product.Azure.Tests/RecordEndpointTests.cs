@@ -36,7 +36,7 @@ public sealed class RecordEndpointTests
         HttpCall before = await host.Post("/api/deployments", Personas.Pipeline, Deployment(change, "release-cases-1"));
         Assert.True(before.Status == 201, before.ToString());
         Assert.True(before.Json!["data"]!["flags"]!["missingApproval"]!.GetValue<bool>(), before.Body);
-        Assert.Equal("Not authorized. A recorded number alone never counts.", (await LinkedChanges.Linked(host, Personas.HugoWeb, change))["linked"]!["words"]!.GetValue<string>());
+        Assert.Equal("Not authorized. A recorded number alone never counts.", (await LinkedChanges.Linked(host, Personas.GregWeb, change))["linked"]!["words"]!.GetValue<string>());
 
         // A check first: what the change would read, and nothing written.
         string dump = Dump(host);
@@ -76,7 +76,7 @@ public sealed class RecordEndpointTests
 
         // The change page reads it, and a deployment that arrives later takes its flag from it. The first record keeps
         // its own (class F).
-        JsonNode authorization = await LinkedChanges.Linked(host, Personas.HugoWeb, change);
+        JsonNode authorization = await LinkedChanges.Linked(host, Personas.GregWeb, change);
         Assert.Equal("itsm-step", authorization["linkedSource"]!.GetValue<string>());
         Assert.Equal("Authorized: reported by the change tool.", authorization["linked"]!["words"]!.GetValue<string>());
         HttpCall after = await host.Post("/api/deployments", Personas.Pipeline, Deployment(change, "release-cases-2"));
@@ -112,7 +112,7 @@ public sealed class RecordEndpointTests
 
         Assert.Equal(0, LinkedChanges.Facts(host, change));
         Assert.Equal(StoreDumps.WithoutAudit(dump), StoreDumps.WithoutAudit(host));
-        Assert.Equal("none", (await LinkedChanges.Linked(host, Personas.HugoWeb, change))["linkedSource"]!.GetValue<string>());
+        Assert.Equal("none", (await LinkedChanges.Linked(host, Personas.GregWeb, change))["linkedSource"]!.GetValue<string>());
     }
 
     // People attest on the change page, AI never attests, and no other workload reports here.
@@ -128,7 +128,7 @@ public sealed class RecordEndpointTests
         HttpCall anonymous = await host.Post(Path, null, body);
         Assert.Equal(401, anonymous.Status);
         Assert.Equal("not_signed_in", anonymous.Json!["error"]!["code"]!.GetValue<string>());
-        foreach (Persona persona in new[] { Personas.Priya, Personas.Hugo, Personas.HugoWeb, Personas.Agent, Personas.Pipeline, Personas.Runner })
+        foreach (Persona persona in new[] { Personas.Emily, Personas.Greg, Personas.GregWeb, Personas.Agent, Personas.Pipeline, Personas.Runner })
         {
             HttpCall refused = await host.Post(Path, persona, body);
             Assert.True(refused.Status == 403, persona.Name + ": " + refused);
@@ -185,7 +185,7 @@ public sealed class RecordEndpointTests
         string change = await LinkedChanges.SubmittedChange(host);
 
         // A change to Inspection Scheduler stays built in: Field operations keeps the product's own approvals.
-        HttpCall builtInDraft = await host.Post("/api/save_change_request_draft", Personas.PriyaWeb, LinkedChanges.ChangeArguments(Personas.InspectionScheduler, withNumber: false));
+        HttpCall builtInDraft = await host.Post("/api/save_change_request_draft", Personas.EmilyWeb, LinkedChanges.ChangeArguments(Personas.InspectionScheduler, withNumber: false));
         Assert.True(builtInDraft.Status == 200, builtInDraft.ToString());
         Assert.Equal("built-in", builtInDraft.Json!["data"]!["mode"]!.GetValue<string>());
         string builtIn = builtInDraft.Json["data"]!["recordId"]!.GetValue<string>();
@@ -256,7 +256,7 @@ public sealed class RecordEndpointTests
         IRecordStore records = host.Get<IRecordStore>();
         const string key = "release-400-prod";
 
-        JsonNode taken = await host.Call(Personas.Priya, "record_deployment", Inspection(key, "4.0.0", "2026-11-23T08:30:00Z"));
+        JsonNode taken = await host.Call(Personas.Emily, "record_deployment", Inspection(key, "4.0.0", "2026-11-23T08:30:00Z"));
         Assert.True(taken["ok"]!.GetValue<bool>(), taken.ToJsonString() + "\n" + host.Logs);
         string aiRecord = taken["data"]!["deploymentRecordId"]!.GetValue<string>();
         Assert.Equal("ai-client-for-person", records.Get("deployment-record", aiRecord)!.Text("performedByActorKind"));
@@ -302,7 +302,7 @@ public sealed class RecordEndpointTests
         Assert.DoesNotContain(aiRecord, conflict.Body, StringComparison.OrdinalIgnoreCase);
 
         // The AI client's own retry, with its own body, still returns its own record.
-        JsonNode again = await host.Call(Personas.Priya, "record_deployment", Inspection(key, "4.0.0", "2026-11-23T08:30:00Z"));
+        JsonNode again = await host.Call(Personas.Emily, "record_deployment", Inspection(key, "4.0.0", "2026-11-23T08:30:00Z"));
         Assert.True(again["ok"]!.GetValue<bool>(), again.ToJsonString());
         Assert.False(again["data"]!["created"]!.GetValue<bool>());
         Assert.Equal(aiRecord, again["data"]!["deploymentRecordId"]!.GetValue<string>());

@@ -147,7 +147,7 @@ node run.mjs --base http://127.0.0.1:5085/app/ --read-only --made-days-ago 3
 ```
 
 Before the first step the global setup reads two ages in the reader's days: the estate's, from its anchor, and the
-director's rows', from Lena Okoro's own draft "Depot first-aid kit checks" (`performedBy.stampedOn`, the stamp
+director's rows', from Laura Bennett's own draft "Depot first-aid kit checks" (`performedBy.stampedOn`, the stamp
 S-20.1's "Last saved" line counts from). The rule is the kit's own (`directorDraftAgeOf` in `seed/estate-dates.mjs`).
 Both go to `run.json` and `summary.json` as `estateDays` and `directorDays` on every run, and `run.mjs` prints "Store
 age: the estate reads 3 days old, the director's draft 3 days old (expected 3 days)". `--made-days-ago <n>`
@@ -291,7 +291,7 @@ import { scenario } from '../lib/demo';
 
 scenario('S-01', 'PMO: the portfolio at a glance', step => {
   step('S-01.1 The whole register', async ({ demo }) => {
-    await demo.open('overview', 'mateo');
+    await demo.open('overview', 'jason');
     await demo.see('All portfolios. 48 applications in the register.');
     await demo.count('Owner gaps', 6);
   });
@@ -391,14 +391,14 @@ Recorded in wave 5 (2026-11-27):
     that. The file says what the install adds; the counts the scripts name stay the demo's own.
 17. **The step screenshot scrolls to the top first.** Why: a full-page picture taken while the page was scrolled put
     the sticky top bar part way down 79 of 402 pictures. While a video records the picture is the viewport as it is.
-18. **Work sent back is played on records the story already has.** S-20.6 sends Lena's submitted request back, S-23.32
+18. **Work sent back is played on records the story already has.** S-20.6 sends Laura's submitted request back, S-23.32
     the change S-23.5 submits, and S-23.34 the import S-23.20 submits; the person who submitted each then revises it in
     the next step. Why: a rejection sends back only the submit's own decision, so the step needs a request, a change
     and a configuration draft that were submitted in the story, and the counts of the steps after them stay as they
     were: S-20.7 keeps the business owner, so S-22.11 still cancels 5 waiting approvals.
-19. **The leave that moves approvals is the last step of the suite (S-23.37), and it plays the confirmation.** Mateo
-    Brandt, a co-owner, reports Hugo Brandvold's leave for today, which moves nothing, and the platform admin confirms
-    it. Why: from then on Hugo can no longer answer, and earlier steps need his answers; and a leave counts only once the
+19. **The leave that moves approvals is the last step before S-25 (S-23.37), and it plays the confirmation.** Jason
+    Brooks, a co-owner, reports Greg Wilson's leave for today, which moves nothing, and the platform admin confirms
+    it. Why: from then on Greg can no longer answer, and earlier steps need his answers; and a leave counts only once the
     person or a platform admin records or confirms it, so the step shows both halves with one sheet.
 20. **The change tool of the linked portfolio is the demo kit's `demo local itsm-report` (S-05.8).** It posts through
     the record endpoint as the change tool's workload identity, so the route, the token check and the Workload Grant
@@ -440,7 +440,7 @@ Recorded in wave 6 (2026-11-30):
     wider sweep can follow once a run shows which pages it catches.
 28. **Checks that hold at any store age read the history through the API.** S-13.1 reads `get_measures`: Decisions on
     time and AI work accepted hold values in earlier windows, and each baseline is older than the newest value. S-10.1
-    reads version 1 by its number (`list_configuration_changes`): it is published on the install day, 119 days before
+    reads version 1 by its number (`list_configuration_changes`): it is published on the install day, 175 days before
     the day the store reads as on, and before the oldest approval stamped with a version in the packs that hold the
     seeded approvals. Why: the estate's history moves with the store, so these properties hold on an older store and
     after S-10.4 has put version 2 in force, where the numbers on the page do not.
@@ -462,7 +462,7 @@ Recorded in wave 7 (2026-12-02):
     a chosen day proves the evening case on any machine at any time, and a day that turns during the call must not
     fail the step.
 31. **The global setup reads the store's two ages on every run, and stops a run that expects another age.** The
-    estate's age comes from its anchor and the director's rows' age from Lena Okoro's own draft, by the kit's own rule,
+    estate's age comes from its anchor and the director's rows' age from Laura Bennett's own draft, by the kit's own rule,
     and both go to `run.json` and `summary.json`. `--made-days-ago <n>` names the age a run expects, 0 for a fresh
     store. Why: S-20.1 passes at any age, so "Last saved 3 days ago" would otherwise rest on a number nobody asserts,
     and a run named for a store made 3 days ago must not pass on a fresh one. Without the option the ages are only
@@ -473,3 +473,16 @@ Recorded in wave 7 (2026-12-02):
     moment, with the difference line on Inspection Scheduler's only. Why: `ownerCheckedOn` is a UTC moment, so a check
     by day fails in a US evening, and the server's clock may trail the suite's by milliseconds; the page line is what
     the presenter shows.
+33. **S-24 reads the Reporting page's numbers from get_reporting, and S-25 ends on an accepted fix.** S-24 only reads:
+    each tile, the owner coverage sentence, the approval flow and the AI work sentence are built from get_reporting
+    as Jason reads it, and found on the page; the drill opens the tier and stage cell with the most applications and
+    finds the names get_reporting lists behind it. S-25.4 to S-25.6 name Sarah Mitchell successor to Greg Wilson on
+    Field Knowledge MCP Server, have Jason (the deputy) and Sarah accept it, and read the board again: the Owners
+    leaving count of Shared platforms is one lower than S-25.4 read, and the go-live approval Jason covered waits on
+    Sarah. Why: both pages count the store as it stands after S-23, so a fixed number would fail whenever an earlier
+    step changes; and the successor steps need S-23.37's confirmed leave, so they call `demo.missing()` without it.
+34. **S-02.9 and S-02.10 play the light path with AI on a request of their own.** Claude Code drafts "Depot parking
+    permits" naming Sarah Mitchell, answers its tier questions as a draft (Tier 1) and reads what Tier 1 needs; Emily
+    accepts and submits it, and Sarah answers it on the decision page. Why: the crew overtime tracker is Tier 2 and
+    asks the platform admin, so the light path needs its own request; it registers one more application (tier 1, no
+    portfolio, no AI), which no count of a later step reads.

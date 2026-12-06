@@ -19,7 +19,7 @@ public enum EntityStorage
     // Updatable ledger table with a history table: C46, O08, O09 and O10 of class F.
     UpdatableLedger,
 
-    // Append-only ledger table: class A (C02, O20, O24) and O14 of class F. Rows are inserted once and never changed.
+    // Append-only ledger table: class A (C02, O20, O24, O28) and O14 of class F. Rows are inserted once and never changed.
     AppendOnlyLedger,
 }
 
@@ -361,6 +361,9 @@ public sealed class EntityCatalog
     // The migration that adds the promoted columns of IndexedReadList.
     public const int IndexedReadsMigration = 11;
 
+    // The migration that creates O28 State Snapshot's table with its promoted Snapshot Day (wave 8, W8-01-5).
+    public const int StateSnapshotMigration = 12;
+
     // See IndexedReads. By entity, then column. Found by the read recorder (ReadGrowthTests in the store tests) and the
     // static inventory of the engine's query sites; every column holds a reference to another row or a key.
     private static readonly IndexedRead[] IndexedReadList =
@@ -388,6 +391,7 @@ public sealed class EntityCatalog
         new("principal-reference", "entraObjectId"),
         new("review", "businessApplication", "BusinessApplicationId", 64),
         new("review", "outcomeDecision", "OutcomeDecisionId", 64),
+        new("state-snapshot", "snapshotDay"),
         new("technical-component", "businessApplication", "BusinessApplicationId", 64),
         new("tier-assessment", "businessApplication", "BusinessApplicationId", 64),
         new("tier-assessment", "intakeRequest", "IntakeRequestId", 64),
@@ -592,6 +596,12 @@ public sealed class EntityCatalog
                 break;
             case "gap-check-run":
                 yield return new PromotedColumn("finishedOn", "FinishedOn", PromotedKind.Text, 40);
+                break;
+            case "state-snapshot":
+                // One row per UTC day (wave 8, W8-01-5): the unique index holds the model's key on Snapshot Day, so two daily
+                // checks racing on one day meet it, and the snapshot reads of the measures seek by it. Created with the
+                // table by migration 12, never added to an append-only ledger table after.
+                yield return new PromotedColumn("snapshotDay", "SnapshotDay", PromotedKind.Text, 10, uniqueGroup: "SnapshotDay", migration: StateSnapshotMigration);
                 break;
         }
     }

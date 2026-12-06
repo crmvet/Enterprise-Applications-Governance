@@ -42,10 +42,10 @@ On the local server with the development identity (Development environment, the 
 [install.md](install.md#a-local-run)), a header names a fictional persona instead of a sign-in:
 
 ```
-claude mcp add --transport http product-local http://127.0.0.1:5080/mcp --header "X-Product-Dev-Identity: priya"
+claude mcp add --transport http product-local http://127.0.0.1:5080/mcp --header "X-Product-Dev-Identity: emily"
 ```
 
-`priya` is Priya Castell, a maker. Other personas for the MCP endpoint are `nadia`, `owen`, `mateo` and
+`emily` is Emily Carter, a maker. Other personas for the MCP endpoint are `sarah`, `mike`, `jason` and
 `config-admin`, and `agent` shows that an agent user holds no role
 ([the Azure README](../adapters/azure/README.md#run-the-server) lists every development persona). The command changes
 Claude Code's own settings; `claude mcp remove product-local` takes the entry out. Add a second entry with another
@@ -70,7 +70,7 @@ Known Client list through a configuration change.
 
 On a demo install (the Azure environment named `Demo`, with the demo persona switch on), the operator's Claude Code
 may act for a fictional persona: add the header `X-Product-Demo-Persona: <name>` to the entry above, for example
-`--header "X-Product-Demo-Persona: priya"`. Claude Code then holds that persona's roles, every AI rule still applies,
+`--header "X-Product-Demo-Persona: emily"`. Claude Code then holds that persona's roles, every AI rule still applies,
 and its writes are stamped with the persona and the Client App "<label>, demo operator". Outside the Demo environment
 the header is ignored.
 
@@ -216,7 +216,7 @@ guideline where one applies.
 ## The tools
 
 <!-- generated: tool-list (node tools/docs-gen.mjs) -->
-103 tools: 62 read and 41 write. 9 are served only to a person in the web app: `save_portfolio`, `complete_review`, `answer_approval`, `renew_approval_request`, `complete_change`, `record_change_authorization`, `save_deployment_target`, `retry_approval_card`, `run_due_state_refresh`. `check_change_approval` ships disabled, for a later release.
+105 tools: 64 read and 41 write. 9 are served only to a person in the web app: `save_portfolio`, `complete_review`, `answer_approval`, `renew_approval_request`, `complete_change`, `record_change_authorization`, `save_deployment_target`, `retry_approval_card`, `run_due_state_refresh`. `check_change_approval` ships disabled, for a later release.
 
 "Who may call" is the shipped Tool Policy default, which applies while the configuration holds no Tool Policy rows (Balanced holds none). A configuration that adds Tool Policy rows replaces the whole set, so it lists every tool; its Max AI State can only tighten the states each contract allows. The engine still checks the relation a row names (an owner of the application, the person the request asks).
 
@@ -237,7 +237,7 @@ Who am I, what needs me, who holds a role, find people by name, find a record by
 
 ### Portfolio (`portfolio`)
 
-Portfolio questions: owners, card, impact, summary, requirements, the lists of reviews, portfolios and owner assignments across the portfolio, one review, the AI activity across the estate with its clients view, the measures and slide-back signals, the agents, and a person's portfolio write (the web app only).
+Portfolio questions: owners, card, impact, summary, requirements, the lists of reviews, portfolios and owner assignments across the portfolio, one review, the AI activity across the estate with its clients view, the measures and slide-back signals, the reporting figures with their history, the health board, the agents, and a person's portfolio write (the web app only).
 
 | No. | Tool | Question it answers | Writes, when an AI client calls it | Who may call | Served |
 |---|---|---|---|---|---|
@@ -255,6 +255,8 @@ Portfolio questions: owners, card, impact, summary, requirements, the lists of r
 | 74 | `save_portfolio` | Create or change a portfolio | None: served only to a person in the web app. A person shapes the portfolio tree | platform-admin, pmo (name, description and level only) | Web app only |
 | 91 | `get_measures` | Is AI app development working? The measures, the slide-back signals and the rows behind them | Read only | Any role | Web app and AI clients |
 | 93 | `list_agents` | Which agents exist, and is each one decided, reviewed, owned and ready to go live? | Read only | Any role | Web app and AI clients |
+| 104 | `get_reporting` | Is governance working? The portfolio, coverage, approvals, AI work, flags, reviews and the dependency map, over six windows | Read only | Any role | Web app and AI clients |
+| 105 | `get_health` | Is everything green? Where is it yellow or red, and what do I fix first? | Read only | Any role | Web app and AI clients |
 
 ### Intake (`intake`)
 

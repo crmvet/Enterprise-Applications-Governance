@@ -9,10 +9,10 @@
 //     locally"), on a store seeded with seed/demo-estate.json after the demo director ran. The URL must be on
 //     127.0.0.1, localhost or [::1]. It opens every page of src/app/routes.ts (the list is scripts/a11y-pages.mjs; each
 //     record page on a demo record) role by role: signed in as each development persona of --personas (default a
-//     requester, an application owner and the platform admin: demo-lena, nadia-web, owen-web), plus the development
+//     requester, an application owner and the platform admin: demo-laura, sarah-web, mike-web), plus the development
 //     sign-in once per width with no persona. The records the demo director makes (a claim, a gap check run, a
 //     configuration draft) have new IDs in every store, so the check reads them first through the REST API as
-//     --lookup-persona (default owen-web).
+//     --lookup-persona (default mike-web).
 //     On each page it then opens the main action sheet the persona sees: the first sheet trigger of the page area,
 //     where the page header's actions come first. It checks the open sheet the same way, scoped to the sheet, and also
 //     that focus moves into the sheet, that the Tab key keeps focus inside it, that Escape closes it, and that focus
@@ -40,13 +40,13 @@
 //
 // Usage, from Git Bash in src/ui/harness (Chrome on Windows needs absolute Windows paths, so cygpath converts them):
 //   node scripts/a11y.mjs --chrome "$(cygpath -aw '/c/Program Files/Google/Chrome/Application/chrome.exe')"
-//   node scripts/a11y.mjs --app http://127.0.0.1:5080/app/ --personas demo-lena,nadia-web,owen-web
+//   node scripts/a11y.mjs --app http://127.0.0.1:5080/app/ --personas demo-laura,sarah-web,mike-web
 // Options: --pages <names>  --widths 1280,390  --app-id <application id>  --json
 //   web app only: --personas <names> (--persona <name> for one)  --lookup-persona <name>  --no-sheets
 //     --clock-days <n>: the page's clock (Date) runs n days ahead, 1 to 30, so a sheet that shows only near an expiry
 //     can be checked on a fresh demo store: "Ask again" offers itself in a request's last 48 hours, and the director's
 //     requests last five days, so --clock-days 4 with --pages work-ask-again,decision-ask-again. My work offers it to
-//     the requester (demo-lena) and the decision page to the proposer and the platform admin (owen-web). The server's
+//     the requester (demo-laura) and the decision page to the proposer and the platform admin (mike-web). The server's
 //     clock is not moved, so only the page's own reading of the time changes; nothing is written. "Send again" and
 //     "Close" on Admin (admin-outbox) need a failed approval card: run "demo local fail-card" first.
 //     --api-per-minute <n> (default 240): the pace. The server answers 429 for the rest of a minute once one caller
@@ -116,7 +116,7 @@ if (appUrl) {
 const known = appUrl ? APP_PAGE_NAMES : Object.keys(HARNESS_PAGES);
 if (pageNames.some(p => !known.includes(p))) usage(`unknown page; choose from ${known.join(', ')}.`);
 const PERSONA = /^[a-z][a-z0-9-]{0,63}$/;
-if (appUrl && (!personas.length || !personas.every(p => PERSONA.test(p)) || !PERSONA.test(lookupPersona))) usage('a persona is a development persona name such as nadia-web.');
+if (appUrl && (!personas.length || !personas.every(p => PERSONA.test(p)) || !PERSONA.test(lookupPersona))) usage('a persona is a development persona name such as sarah-web.');
 if (widths.some(w => !Number.isInteger(w) || w < 320)) usage('bad width.');
 if (!Number.isInteger(clockDays) || clockDays < 0 || clockDays > 30 || (clockDays && !appUrl)) usage('--clock-days takes 1 to 30, with --app.');
 if (!Number.isInteger(apiPerMinute) || apiPerMinute < 0) usage('--api-per-minute takes a whole number, 0 for no pace.');

@@ -12,7 +12,13 @@
 // estateDays and directorDays, and, when the run names the age it expects (run.mjs --made-days-ago, E2E_MADE_DAYS_AGO),
 // stops unless both read it (ageProblems). The director's age is read from its own draft by the kit's rule
 // (directorDraftAgeOf), the stamp S-20.1's "Last saved" line counts from.
-import { DIRECTOR_DRAFT, ESTATE_ANCHOR, daysBetween, directorDraftAgeOf, estateDayFromAnchor, isEstateAnchor } from '../../../adapters/azure/seed/estate-dates.mjs';
+//
+// The configuration review (wave 8, W8-03-1): the install is 175 days before the estate day, so the 180-day
+// configuration review falls 5 days after it. On a store that reads more than 5 days old it is late: the Admin page
+// names it and the configuration-not-kept signal fires (Measures, the health board), which the scenarios do not expect.
+// readStoreAges records it (configurationReviewLate) and ageLine names it, by the kit's rule (configurationReviewLate in
+// seed/estate-dates.mjs). A run the kit makes (--made-days-ago up to 3) never reaches it.
+import { DIRECTOR_DRAFT, ESTATE_ANCHOR, configurationReviewLate, configurationReviewNote, daysBetween, directorDraftAgeOf, estateDayFromAnchor, isEstateAnchor } from '../../../adapters/azure/seed/estate-dates.mjs';
 import { MADE_DAYS_AGO_MAX } from '../../../demo/kit/lib/args.mjs';
 
 export { DIRECTOR_DRAFT, ESTATE_ANCHOR };
@@ -69,7 +75,7 @@ export async function readStoreAges(read, today) {
     director = { days: null, stampedOn: null, why: `the director's draft "${DIRECTOR_DRAFT.title}" could not be read (${firstLine(e)})` };
   }
   if (director.days === null) why.push(director.why);
-  return { estateDays: estate.days, estateDay: estate.estateDay, directorDays: director.days, directorStampedOn: director.stampedOn, why };
+  return { estateDays: estate.days, estateDay: estate.estateDay, directorDays: director.days, directorStampedOn: director.stampedOn, configurationReviewLate: configurationReviewLate(estate.days), why };
 }
 
 // What stops a run that expects an age: either age not read, or not the one expected. Empty when the run expects none.
@@ -87,7 +93,8 @@ export function ageProblems(expected, ages) {
 export function ageLine(summary) {
   const words = d => (d === null || d === undefined ? 'unknown' : `${d} ${d === 1 ? 'day' : 'days'}`);
   const expected = summary?.expectedDaysAgo;
-  return `Store age: the estate reads ${words(summary?.estateDays)} old, the director's draft ${words(summary?.directorDays)} old${expected === null || expected === undefined ? '' : ` (expected ${words(expected)})`}`;
+  const review = configurationReviewLate(summary?.estateDays) ? `. ${configurationReviewNote(summary.estateDays)}` : '';
+  return `Store age: the estate reads ${words(summary?.estateDays)} old, the director's draft ${words(summary?.directorDays)} old${expected === null || expected === undefined ? '' : ` (expected ${words(expected)})`}${review}`;
 }
 
 const firstLine = e => String(e?.message ?? e).split('\n')[0];

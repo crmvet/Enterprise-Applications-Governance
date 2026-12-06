@@ -30,7 +30,8 @@
         "clientApp",
         "configurationSet",
         "toolsets",
-        "tools"
+        "tools",
+        "accountablePortfolioIds"
       ],
       "properties": {
         "principal": {
@@ -128,6 +129,15 @@
           },
           "description": "The tool names the person may call, built per request from the Tool Policy rows and the person's roles.",
           "uniqueItems": true
+        },
+        "accountablePortfolioIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/id",
+            "x-entity": "O01 Portfolio"
+          },
+          "uniqueItems": true,
+          "description": "The portfolios whose Accountable Principal the person is, by name (wave 8, W8-05-12). The web app lands such a person on the health board of the first. Empty for most people."
         }
       },
       "additionalProperties": false
@@ -173,7 +183,8 @@
           "get_my_queue",
           "find_applications",
           "save_intake_draft"
-        ]
+        ],
+        "accountablePortfolioIds": []
       },
       "asOf": "2026-11-22T09:00:00Z",
       "configurationSetVersion": 3,

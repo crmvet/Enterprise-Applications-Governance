@@ -4,7 +4,7 @@ import { STATEMENT, waitingFor } from '../lib/story';
 
 scenario('S-08', 'AI lead and security reviewer: agents', step => {
   step('S-08.1 The agent register', async ({ demo }) => {
-    await demo.open('agents', 'dmitri');
+    await demo.open('agents', 'daniel');
     await demo.count('Agents', 6);
     await demo.count('No autonomy level', 3);
     await demo.count('Autonomy decisions', 1);
@@ -18,7 +18,7 @@ scenario('S-08', 'AI lead and security reviewer: agents', step => {
 
   step('S-08.2 Propose an autonomy level', async ({ demo }) => {
     demo.writes('save_decision_proposal@pages/ai-audit/agentSheets#ProposeAutonomySheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
-    await demo.open('agents', 'dmitri');
+    await demo.open('agents', 'daniel');
     await demo.act('The AI lead proposes "assist" for Supplier Price Agent and sends it for approval', async () => {
       await demo.proposeAndSubmit({
         open: { text: 'Propose autonomy level', near: 'Supplier Price Agent', scope: 'main' },
@@ -38,17 +38,17 @@ scenario('S-08', 'AI lead and security reviewer: agents', step => {
   });
 
   step('S-08.3 Flagged agents', async ({ demo }) => {
-    await demo.open('agents?view=flagged', 'dmitri');
+    await demo.open('agents?view=flagged', 'daniel');
     await demo.count('Agents that need attention', 6);
     await demo.see(/Onboarding Buddy Agent.{0,300}A flagged-agent decision waits for people to decide\./, { what: 'Onboarding Buddy Agent: a flagged-agent decision waits' });
     await demo.see('Decisions on flagged agents');
     await demo.see('Keep Onboarding Buddy Agent, shared with the pilot group only until its go-live gate is met.');
-    await demo.see('Proposed by Owen Achterberg');
+    await demo.see('Proposed by Mike Donovan');
     await demo.see(/Keep Onboarding Buddy Agent.{0,300}Answer/, { what: 'the AI lead can answer it' });
   });
 
   step('S-08.4 An AI answer is a recommendation only', async ({ demo }) => {
-    await demo.open('ai-activity?view=answers', 'dmitri');
+    await demo.open('ai-activity?view=answers', 'daniel');
     await demo.count('Approval answers by an AI actor', 1);
     await demo.see('Authorize "Invoice Matching 1.12" in the November 14 window.');
     await demo.see('Finance Approvals Agent answered "Recommendation only"');
@@ -57,8 +57,8 @@ scenario('S-08', 'AI lead and security reviewer: agents', step => {
 
   step('S-08.5 The security reviewer agrees the level', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
-    await demo.as('noor');
-    const card = (await waitingFor('noor')).find(s => s.startsWith(STATEMENT.autonomy));
+    await demo.as('nicole');
+    const card = (await waitingFor('nicole')).find(s => s.startsWith(STATEMENT.autonomy));
     if (!card) {
       demo.missing('no autonomy card waits for the security reviewer on this store (S-08.2)');
       await demo.open('approvals?view=mine');
@@ -74,12 +74,12 @@ scenario('S-08', 'AI lead and security reviewer: agents', step => {
   });
 
   step('S-08.6 A security review before the pilot', async ({ demo }) => {
-    await demo.open('reviews?state=due&type=security-review', 'noor');
+    await demo.open('reviews?state=due&type=security-review', 'nicole');
     await demo.count('Due reviews', 4);
     await demo.see(/Security review.{0,300}Customer Feedback Bot/, { what: "Customer Feedback Bot's security review is due" });
     if (!demo.phone) {
       await demo.see('Asked for by a person');
-      await demo.see(/Security owner:? ?Noor Safadi/, { what: 'its security owner is Noor Safadi' });
+      await demo.see(/Security owner:? ?Nicole Adams/, { what: 'its security owner is Nicole Adams' });
     }
     await demo.see('Yours');
   });

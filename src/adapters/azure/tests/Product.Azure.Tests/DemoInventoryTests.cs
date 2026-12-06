@@ -30,20 +30,20 @@ public sealed class DemoInventoryTests
         await using ProductTestHost host = ProductTestHost.Start(DemoMode(InventoryFile()));
         Assert.IsType<DemoInventoryReader>(host.Services.GetService<IInventoryReader>());
 
-        JsonNode first = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode first = await host.Call(Personas.Mike, "run_gap_check");
         Assert.True(first["ok"]!.GetValue<bool>(), first.ToJsonString());
         JsonNode data = first["data"]!;
         Assert.Equal(DemoInventoryReader.AdminRoleUsedMarker, data["adminRoleUsed"]!.GetValue<string>());
         Assert.False(data["more"]!.GetValue<bool>());
         Assert.Equal("read", data["evidenceLevelKey"]!.GetValue<string>());
         Assert.Equal(new[] { "Expense reminder (copy)" }, data["newClaims"]!.AsArray().Select(c => c!["labelAsSeen"]!.GetValue<string>()).ToArray());
-        Assert.Equal(Personas.PriyaId, data["newClaims"]![0]!["suggestedClaimant"]!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.EmilyId, data["newClaims"]![0]!["suggestedClaimant"]!["objectId"]!.GetValue<string>());
 
         // Every registered component of a covered kind is in the demo's inventory, so nothing vanished.
         Assert.Empty(data["vanished"]!.AsArray());
         Assert.True(data["itemsSeen"]!.GetValue<int>() > 1, data.ToJsonString());
 
-        JsonNode second = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode second = await host.Call(Personas.Mike, "run_gap_check");
         Assert.True(second["ok"]!.GetValue<bool>(), second.ToJsonString());
         Assert.Empty(second["data"]!["newClaims"]!.AsArray());
         Assert.Empty(second["data"]!["vanished"]!.AsArray());
@@ -60,7 +60,7 @@ public sealed class DemoInventoryTests
         settings.Settings["Product:Directory:InventoryPageSize"] = "2";
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        JsonNode first = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode first = await host.Call(Personas.Mike, "run_gap_check");
         Assert.True(first["ok"]!.GetValue<bool>(), first.ToJsonString());
         Assert.True(first["data"]!["more"]!.GetValue<bool>(), first.ToJsonString());
         int seen = first["data"]!["itemsSeen"]!.GetValue<int>();
@@ -69,7 +69,7 @@ public sealed class DemoInventoryTests
         while (page["data"]!["more"]!.GetValue<bool>())
         {
             string next = "{\"gapCheckRunId\":\"" + page["data"]!["gapCheckRunId"]!.GetValue<string>() + "\",\"skipToken\":\"" + page["data"]!["skipToken"]!.GetValue<string>() + "\"}";
-            page = await host.Call(Personas.Owen, "run_gap_check", next);
+            page = await host.Call(Personas.Mike, "run_gap_check", next);
             Assert.True(page["ok"]!.GetValue<bool>(), page.ToJsonString());
             seen += page["data"]!["itemsSeen"]!.GetValue<int>();
             newClaims += page["data"]!["newClaims"]!.AsArray().Count;
@@ -80,7 +80,7 @@ public sealed class DemoInventoryTests
         Assert.True(page["data"]!["vanished"]!.AsArray().Count == 0, page.ToJsonString());
         Assert.True(seen > 2);
 
-        JsonNode filtered = await host.Call(Personas.Owen, "run_gap_check", "{\"environmentIds\":[\"field-ops-prod\"]}");
+        JsonNode filtered = await host.Call(Personas.Mike, "run_gap_check", "{\"environmentIds\":[\"field-ops-prod\"]}");
         Assert.False(filtered["ok"]!.GetValue<bool>());
         Assert.Equal("upstream_unavailable", filtered["error"]!["code"]!.GetValue<string>());
         Assert.Contains("has no environments to choose from", filtered["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -92,7 +92,7 @@ public sealed class DemoInventoryTests
     {
         await using ProductTestHost host = ProductTestHost.Start(DemoMode(Path.Combine(TestPaths.NewScratchFolder(), "missing.json")));
 
-        JsonNode run = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode run = await host.Call(Personas.Mike, "run_gap_check");
 
         Assert.Equal("upstream_unavailable", run["error"]!["code"]!.GetValue<string>());
         Assert.Contains("which is not in this deployment", run["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -103,7 +103,7 @@ public sealed class DemoInventoryTests
     public void TheFileKeepsOnlyHttpsLinksAndFictionalObjectIds()
     {
         (var items, var absent, var listedOwners) = DemoInventoryReader.ReadFile("{\"items\":[{\"externalId\":\"a\",\"labelAsSeen\":\"A\",\"componentKindKey\":\"cloud-flow\",\"url\":\"http://flows.example.org/a\",\"suggestedClaimantObjectId\":\"11111111-2222-3333-4444-555555555555\"}],\"absent\":[\"b\"],"
-            + "\"listedOwners\":{\"a\":\"" + Personas.PriyaId + "\",\"b\":\"11111111-2222-3333-4444-555555555555\",\"c\":\"not-an-object-id\",\"d\":7,\" e \":\" " + Personas.OwenId + " \"}}");
+            + "\"listedOwners\":{\"a\":\"" + Personas.EmilyId + "\",\"b\":\"11111111-2222-3333-4444-555555555555\",\"c\":\"not-an-object-id\",\"d\":7,\" e \":\" " + Personas.MikeId + " \"}}");
 
         InventoryItem item = Assert.Single(items);
         Assert.Equal("cloud-flow", item.SourceType);
@@ -111,7 +111,7 @@ public sealed class DemoInventoryTests
         Assert.Null(item.SuggestedClaimantObjectId);
         Assert.Null(item.ListedOwnerObjectId);
         Assert.Equal(new[] { "b" }, absent);
-        Assert.Equal(new[] { ("a", Personas.PriyaId), ("e", Personas.OwenId) }, listedOwners.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => (o.Key, o.Value)).ToArray());
+        Assert.Equal(new[] { ("a", Personas.EmilyId), ("e", Personas.MikeId) }, listedOwners.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => (o.Key, o.Value)).ToArray());
         Assert.Throws<InvalidOperationException>(() => DemoInventoryReader.ReadFile("{\"items\":[{\"externalId\":\"a\"}]}"));
         Assert.Throws<InvalidOperationException>(() => DemoInventoryReader.ReadFile("{\"items\":[],\"listedOwners\":[\"a\"]}"));
         Assert.Empty(DemoInventoryReader.ReadFile("{\"items\":[]}").ListedOwners);
@@ -127,18 +127,18 @@ public sealed class DemoInventoryTests
         const string modelDriven = "00000000-0000-0000-0000-000000000202";
         string file = Path.Combine(TestPaths.NewScratchFolder(), "demo-inventory.json");
         File.WriteAllText(file, "{\"items\":[{\"externalId\":\"" + NewFlow + "\",\"componentKindKey\":\"cloud-flow\",\"labelAsSeen\":\"Expense reminder (copy)\"}],"
-            + "\"listedOwners\":{\"" + canvas + "\":\"" + Personas.OwenId + "\",\"" + modelDriven + "\":\"" + Personas.OwenId + "\",\"" + NewFlow.ToUpperInvariant() + "\":\"" + Personas.PriyaId + "\"}}");
+            + "\"listedOwners\":{\"" + canvas + "\":\"" + Personas.MikeId + "\",\"" + modelDriven + "\":\"" + Personas.MikeId + "\",\"" + NewFlow.ToUpperInvariant() + "\":\"" + Personas.EmilyId + "\"}}");
         await using ProductTestHost host = ProductTestHost.Start(DemoMode(file));
         var reader = Assert.IsType<DemoInventoryReader>(host.Services.GetService<IInventoryReader>());
 
-        DirectoryAnswer<InventoryPage> page = reader.Query(DirectoryRig.Person(Personas.OwenId), DirectoryOptions.PowerPlatformEstate, null, null);
+        DirectoryAnswer<InventoryPage> page = reader.Query(DirectoryRig.Person(Personas.MikeId), DirectoryOptions.PowerPlatformEstate, null, null);
 
         Assert.True(page.Answered, page.Problem);
         var items = page.Value.Items.ToDictionary(i => i.ExternalId, StringComparer.Ordinal);
-        Assert.Equal(Personas.OwenId, items[canvas].ListedOwnerObjectId);
+        Assert.Equal(Personas.MikeId, items[canvas].ListedOwnerObjectId);
         Assert.Equal("model-driven-app", items[modelDriven].ComponentKindKey);
         Assert.Null(items[modelDriven].ListedOwnerObjectId);
-        Assert.Equal(Personas.PriyaId, items[NewFlow].ListedOwnerObjectId);
+        Assert.Equal(Personas.EmilyId, items[NewFlow].ListedOwnerObjectId);
         Assert.All(items.Values.Where(i => i.ExternalId != canvas && i.ExternalId != NewFlow), i => Assert.Null(i.ListedOwnerObjectId));
     }
 
@@ -172,17 +172,17 @@ public sealed class DemoInventoryTests
         host.Clock.Advance(TimeSpan.FromMinutes(7));
         DateTime start = host.Clock.UtcNow;
 
-        JsonNode page = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode page = await host.Call(Personas.Mike, "run_gap_check");
         Assert.True(page["ok"]!.GetValue<bool>(), page.ToJsonString());
         while (page["data"]!["more"]!.GetValue<bool>())
         {
             string next = "{\"gapCheckRunId\":\"" + page["data"]!["gapCheckRunId"]!.GetValue<string>() + "\",\"skipToken\":\"" + page["data"]!["skipToken"]!.GetValue<string>() + "\"}";
-            page = await host.Call(Personas.Owen, "run_gap_check", next);
+            page = await host.Call(Personas.Mike, "run_gap_check", next);
             Assert.True(page["ok"]!.GetValue<bool>(), page.ToJsonString());
         }
 
-        JsonNode inspection = (await host.Call(Personas.Owen, "get_application_owners", "{\"businessApplicationId\":\"" + inspectionScheduler + "\"}"))["data"]!;
-        JsonNode desk = (await host.Call(Personas.Owen, "get_application_owners", "{\"businessApplicationId\":\"" + deskBooking + "\"}"))["data"]!;
+        JsonNode inspection = (await host.Call(Personas.Mike, "get_application_owners", "{\"businessApplicationId\":\"" + inspectionScheduler + "\"}"))["data"]!;
+        JsonNode desk = (await host.Call(Personas.Mike, "get_application_owners", "{\"businessApplicationId\":\"" + deskBooking + "\"}"))["data"]!;
         Assert.True(inspection["microsoftOwnerDiffers"]!.GetValue<bool>(), inspection.ToJsonString());
         Assert.False(desk["microsoftOwnerDiffers"]!.GetValue<bool>(), desk.ToJsonString());
         Assert.True(Moment(inspection["ownerCheckedOn"]!.GetValue<string>()) >= start, inspection.ToJsonString());
@@ -221,7 +221,7 @@ public sealed class DemoInventoryTests
         await using ProductTestHost host = ProductTestHost.Start(DemoMode(InventoryFile()));
         Assert.IsType<DemoDirectoryReader>(host.Services.GetService<IDirectoryReader>());
 
-        JsonNode check = await host.Call(Personas.Owen, "run_owner_check");
+        JsonNode check = await host.Call(Personas.Mike, "run_owner_check");
         Assert.True(check["ok"]!.GetValue<bool>(), check.ToJsonString());
         string summary = check["summary"]!.GetValue<string>();
         Assert.Contains("checked in the demo's fictional directory", summary, StringComparison.Ordinal);
@@ -248,7 +248,7 @@ public sealed class DemoInventoryTests
     private static string InventoryFile()
     {
         string file = Path.Combine(TestPaths.NewScratchFolder(), "demo-inventory.json");
-        File.WriteAllText(file, "{\"items\":[{\"externalId\":\"" + NewFlow + "\",\"componentKindKey\":\"cloud-flow\",\"labelAsSeen\":\"Expense reminder (copy)\",\"targetAsSeen\":\"Default environment\",\"suggestedClaimantObjectId\":\"" + Personas.PriyaId + "\",\"url\":\"https://flows.example.org/default/" + NewFlow + "\"}]}");
+        File.WriteAllText(file, "{\"items\":[{\"externalId\":\"" + NewFlow + "\",\"componentKindKey\":\"cloud-flow\",\"labelAsSeen\":\"Expense reminder (copy)\",\"targetAsSeen\":\"Default environment\",\"suggestedClaimantObjectId\":\"" + Personas.EmilyId + "\",\"url\":\"https://flows.example.org/default/" + NewFlow + "\"}]}");
         return file;
     }
 }

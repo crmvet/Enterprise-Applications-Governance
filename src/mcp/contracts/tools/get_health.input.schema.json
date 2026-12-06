@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "get_health input",
+  "description": "The health board's one read (wave 8, W8-05; D-51): nine signals for the estate, each portfolio and each support team, every cell green, yellow, red or grey by the health-thresholds setting and the measure targets, never by a number of its own; the five items that most need a person; and, for the side panel, one cell's items with the existing write tool that fixes each. A read for any role, applying the visibility rules every read applies.",
+  "x-tool": "get_health",
+  "type": "object",
+  "properties": {
+    "portfolio": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "description": "Narrow the board to this portfolio, the portfolios below it and the teams that hold an application in it. The estate row stays."
+    },
+    "row": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The side panel: the row whose cell to list, as the board names it: estate, portfolio:<id>, no-portfolio or team:<objectId>. Give signal too."
+    },
+    "signal": {
+      "enum": [
+        "owner-coverage",
+        "deputies",
+        "reviews-overdue",
+        "approvals-expiring",
+        "documents-current",
+        "share-registered",
+        "flags-open",
+        "owners-leaving",
+        "slide-back-signals"
+      ],
+      "description": "The side panel: the signal whose cell to list. Give row too."
+    },
+    "top": {
+      "$ref": "../common.schema.json#/$defs/top"
+    },
+    "skipToken": {
+      "$ref": "../common.schema.json#/$defs/skipToken"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {},
+    {
+      "portfolio": "00000000-0000-4000-8000-000000001202"
+    },
+    {
+      "row": "estate",
+      "signal": "reviews-overdue"
+    }
+  ]
+}

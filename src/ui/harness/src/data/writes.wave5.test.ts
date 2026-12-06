@@ -7,10 +7,10 @@ import type { ApprovalMove, Envelope, WriteToolData } from './contracts';
 import { NEVER_MOVES } from './meanings';
 import { approvalMoveFacts, deputyFact, readEngineAnswer, retryKeyField, returnedWouldText, writeBody } from './writes';
 
-const LENA = { objectId: '00000000-0000-4000-8000-000000000301', displayLabel: 'Lena Okoro' };
-const OWEN = { objectId: '00000000-0000-4000-8000-000000000302', displayLabel: 'Owen Achterberg' };
-const MATEO = { objectId: '00000000-0000-4000-8000-000000000303', displayLabel: 'Mateo Brandt' };
-const HUGO = { objectId: '00000000-0000-4000-8000-000000000304', displayLabel: 'Hugo Brandvold' };
+const LENA = { objectId: '00000000-0000-4000-8000-000000000301', displayLabel: 'Laura Bennett' };
+const OWEN = { objectId: '00000000-0000-4000-8000-000000000302', displayLabel: 'Mike Donovan' };
+const MATEO = { objectId: '00000000-0000-4000-8000-000000000303', displayLabel: 'Jason Brooks' };
+const HUGO = { objectId: '00000000-0000-4000-8000-000000000304', displayLabel: 'Greg Wilson' };
 
 const stamp = (principal: { objectId: string; displayLabel: string }) => ({ actorKind: 'person' as const, principal, onBehalfOf: null, clientApp: { appId: '00000000-0000-4000-8000-0000000000ad', label: 'Web app' } });
 const engine = { engineVersion: '0.1.0', engineCheckedOn: '2026-11-27T09:00:00Z' };
@@ -46,22 +46,22 @@ const returned = {
   label: 'IR-0120: Spare parts returns from field vans',
   status: { label: 'Draft', meaning: 'draft' as const },
   returnedTo: LENA,
-  text: 'The request goes back to Lena Okoro as a draft.',
+  text: 'The request goes back to Laura Bennett as a draft.',
   recordUrl: 'https://product.example.org/app/records/intake-request/00000000-0000-4000-8000-000000005001',
 };
 
 test('a rejection that sends the request back is said once: the summary says it after the write', () => {
-  const summary = 'Your rejection is recorded and counts. The engine rejected the decision, and the request goes back to Lena Okoro as a draft.';
+  const summary = 'Your rejection is recorded and counts. The engine rejected the decision, and the request goes back to Laura Bennett as a draft.';
   const a = readEngineAnswer('answer_approval', ok(answer({ subjectReturned: returned }), summary));
   assert.ok(a.kind === 'ok');
   if (a.kind !== 'ok') return;
   assert.equal(a.summary, summary);
   assert.ok(a.facts.includes('The decision is now rejected.'));
-  assert.ok(!a.facts.some(f => f.includes('goes back to Lena Okoro')), 'not said twice');
+  assert.ok(!a.facts.some(f => f.includes('goes back to Laura Bennett')), 'not said twice');
 });
 
 test('an answer says once whether it counts: the summary says it after the write, the facts say it on a check (fix round 3 of wave 5)', () => {
-  const summary = 'Your rejection is recorded and counts. The engine rejected the decision, and the request goes back to Lena Okoro as a draft.';
+  const summary = 'Your rejection is recorded and counts. The engine rejected the decision, and the request goes back to Laura Bennett as a draft.';
   const a = readEngineAnswer('answer_approval', ok(answer({ subjectReturned: returned }), summary));
   assert.ok(a.kind === 'ok');
   if (a.kind !== 'ok') return;
@@ -77,10 +77,10 @@ test('an answer says once whether it counts: the summary says it after the write
 
 test('a summary without the return sentence gets it as a fact; a check says what would happen', () => {
   const a = readEngineAnswer('answer_approval', ok(answer({ subjectReturned: returned }), 'Your rejection is recorded and counts.'));
-  assert.ok(a.kind === 'ok' && a.facts.includes('The request goes back to Lena Okoro as a draft.'));
+  assert.ok(a.kind === 'ok' && a.facts.includes('The request goes back to Laura Bennett as a draft.'));
   const check = readEngineAnswer('answer_approval', ok(answer({ subjectReturned: returned })), true);
-  assert.ok(check.kind === 'ok' && check.facts.includes('The request would go back to Lena Okoro as a draft.'));
-  assert.equal(returnedWouldText({ returned: true, subjectKind: 'configuration-draft', returnedTo: { displayLabel: 'Yusuf Brennan' } }), 'The configuration draft would be discarded, and Yusuf Brennan could revise it as a new draft.');
+  assert.ok(check.kind === 'ok' && check.facts.includes('The request would go back to Laura Bennett as a draft.'));
+  assert.equal(returnedWouldText({ returned: true, subjectKind: 'configuration-draft', returnedTo: { displayLabel: 'Ryan Sullivan' } }), 'The configuration draft would be discarded, and Ryan Sullivan could revise it as a new draft.');
   assert.equal(returnedWouldText({ returned: false, subjectKind: null, returnedTo: null }), null);
 });
 
@@ -151,7 +151,7 @@ test('the approvals a move judged: each with who is asked now, and never the lea
   assert.deepEqual(facts, [
     '1 open approval moved to someone who can answer it.',
     'Nothing is approved by this: the people asked now still decide.',
-    'DEC-0210: Field Knowledge MCP Server goes live. Asked now of Mateo Brandt.',
+    'DEC-0210: Field Knowledge MCP Server goes live. Asked now of Jason Brooks.',
     '1 approval stays open, because nobody else can answer it now.',
     'Propose a successor: the successor answers once their ownership decision is accepted.',
     'DEC-0211: Visitor log retention. Nobody can answer it now.',
@@ -159,7 +159,7 @@ test('the approvals a move judged: each with who is asked now, and never the lea
   for (const f of facts) assert.ok(!/leave|left|disabled|deleted|20\d\d/i.test(f), f);
   const check = approvalMoveFacts([move({})], [], true);
   assert.equal(check[0], '1 open approval would move to someone who can answer it.');
-  assert.equal(check[2], 'DEC-0210: Field Knowledge MCP Server goes live. It would be asked of Mateo Brandt.');
+  assert.equal(check[2], 'DEC-0210: Field Knowledge MCP Server goes live. It would be asked of Jason Brooks.');
 });
 
 const leave = (over: Partial<WriteToolData['record_owner_leave']>): WriteToolData['record_owner_leave'] => ({
@@ -181,10 +181,10 @@ const leave = (over: Partial<WriteToolData['record_owner_leave']>): WriteToolDat
 
 test('a statement that ends with a full stop keeps one full stop in a moved line', () => {
   const facts = approvalMoveFacts([move({ statement: 'Go live with the read-only tools for the field service desk.' })], [move({ moved: false, askedNow: [], statement: 'Keep the visitor log.' })], false);
-  assert.ok(facts.includes('DEC-0210: Go live with the read-only tools for the field service desk. Asked now of Mateo Brandt.'), facts.join(' | '));
+  assert.ok(facts.includes('DEC-0210: Go live with the read-only tools for the field service desk. Asked now of Jason Brooks.'), facts.join(' | '));
   assert.ok(facts.includes('DEC-0210: Keep the visitor log. Nobody can answer it now.'), facts.join(' | '));
   const check = approvalMoveFacts([move({ statement: 'Go live.' })], [], true);
-  assert.ok(check.includes('DEC-0210: Go live. It would be asked of Mateo Brandt.'), check.join(' | '));
+  assert.ok(check.includes('DEC-0210: Go live. It would be asked of Jason Brooks.'), check.join(' | '));
   for (const f of [...facts, ...check]) assert.ok(!f.includes('..'), f);
 });
 
@@ -204,7 +204,7 @@ test('the deputies fact names the owner roles it counts, so it reads alone after
 
 test('a leave says whether it counts, when its approvals move, and what moved', () => {
   // After the write the engine's summary says the leave is reported, not confirmed, so the page says it only on a check.
-  const reported = readEngineAnswer('record_owner_leave', ok(leave({ leaveConfirmed: false }), 'The leave on 2026-11-27 is recorded, as reported. The leave is reported, not confirmed: nothing moves until Hugo Brandvold or a platform admin confirms it.'));
+  const reported = readEngineAnswer('record_owner_leave', ok(leave({ leaveConfirmed: false }), 'The leave on 2026-11-27 is recorded, as reported. The leave is reported, not confirmed: nothing moves until Greg Wilson or a platform admin confirms it.'));
   assert.ok(reported.kind === 'ok' && !reported.facts.some(f => /not confirmed/.test(f)), reported.kind === 'ok' ? reported.facts.join(' | ') : '');
   const reportedCheck = readEngineAnswer('record_owner_leave', ok(leave({ leaveConfirmed: false })), true);
   assert.ok(reportedCheck.kind === 'ok' && reportedCheck.facts.some(f => f.startsWith('The leave would be reported, not confirmed.')));
@@ -219,7 +219,7 @@ test('a leave says whether it counts, when its approvals move, and what moved', 
   assert.ok(today.kind === 'ok');
   if (today.kind !== 'ok') return;
   assert.ok(!today.facts.includes('1 open approval moved to someone who can answer it.'));
-  assert.ok(today.facts.includes('DEC-0210: Field Knowledge MCP Server goes live. Asked now of Mateo Brandt.'));
+  assert.ok(today.facts.includes('DEC-0210: Field Knowledge MCP Server goes live. Asked now of Jason Brooks.'));
   // With no move listed, the count of requests that name the person stays.
   const none = readEngineAnswer('record_owner_leave', ok(leave({ leaveConfirmed: false })));
   assert.ok(none.kind === 'ok' && none.facts.includes('1 pending approval asks this person by name.'));
@@ -295,7 +295,7 @@ test('the attestation says whether the change counts as authorized now', () => {
     reportedOn: '2026-11-27T09:00:00Z',
     authorization: { authorized: true, basis: 'attestation', decidingFactId: '00000000-0000-4000-8000-000000009101' },
   };
-  const a = readEngineAnswer('record_change_authorization', ok(data, 'The attestation is recorded. Authorized: attested by Hugo Brandvold.'));
+  const a = readEngineAnswer('record_change_authorization', ok(data, 'The attestation is recorded. Authorized: attested by Greg Wilson.'));
   assert.ok(a.kind === 'ok');
   if (a.kind !== 'ok') return;
   assert.equal(a.facts[0], 'The change counts as authorized now.');

@@ -36,22 +36,22 @@ change.
 
 ## In the demo
 
-Yusuf Brennan and Jonah Pereira both play configuration admins, so another person accepts what one proposes.
+Ryan Sullivan and Chris Walker both play configuration admins, so another person accepts what one proposes.
 
-- **S-10:** Yusuf's draft makes the AI use rule of Workplace / Visitor log never. Its page shows the diff, the rules
-  check, the data use it touches (Visitor Sign-In Kiosk) and who accepts it, with the data owner of Workplace, Hugo
-  Brandvold, consulted by name. Jonah accepts it on the decision page, and version 2 is in force. S-10.7: Yusuf checks
+- **S-10:** Ryan's draft makes the AI use rule of Workplace / Visitor log never. Its page shows the diff, the rules
+  check, the data use it touches (Visitor Sign-In Kiosk) and who accepts it, with the data owner of Workplace, Greg
+  Wilson, consulted by name. Chris accepts it on the decision page, and version 2 is in force. S-10.7: Ryan checks
   a fourth tier and saves nothing.
-- **S-23.34 and S-23.35:** Jonah rejects Yusuf's Desk bookings import, and the draft is discarded; Yusuf revises it as
+- **S-23.34 and S-23.35:** Chris rejects Ryan's Desk bookings import, and the draft is discarded; Ryan revises it as
   a new draft.
 
-Jonah is also a member of the Finance Apps Support team.
+Chris is also a member of the Finance Apps Support team.
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Yusuf Brennan (`yusuf`) and Jonah Pereira (`jonah`).
-- **Reads:** 57 of the 61 read tools, among them the ones only some roles get: `export_configuration`, `get_admin_status`.
+- **Demo persona:** Ryan Sullivan (`ryan`) and Chris Walker (`chris`).
+- **Reads:** 59 of the 63 read tools, among them the ones only some roles get: `export_configuration`, `get_admin_status`.
 
 The shipped Tool Policy lets this role call 8 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

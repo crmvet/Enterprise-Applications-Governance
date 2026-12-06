@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Personas | Hana Lindqvist, data governance lead; Kai Ostrowski, data owner; Noor Safadi, security reviewer; Priya Castell, maker; Owen Achterberg, platform admin |
+| Personas | Jennifer Hughes, data governance lead; Kevin Shaw, data owner; Nicole Adams, security reviewer; Emily Carter, maker; Mike Donovan, platform admin |
 | Use cases | P02-DATA, UC-13, P10, A-AI-BUILD-POLICY |
 | Screens | Data (Domains, Uses, Mapping, Locations, Gaps), the Decision page, Application 360 (Data) |
 | Time | 1 minute 30 seconds in the 15-minute run, 6 minutes in full |
@@ -10,17 +10,17 @@
 | Story section | W5 Know the data |
 | Ready check | `demo check --base <url> --scenario S-07` |
 
-**Before it starts.** Act as Hana Lindqvist ("Hana Lindqvist, data governance lead"). Claude Code is connected as
-Priya Castell for S-07.5.
+**Before it starts.** Act as Jennifer Hughes ("Jennifer Hughes, data governance lead"). Claude Code is connected as
+Emily Carter for S-07.5.
 
-**Reset.** A fresh store: Kai's and Noor's answers and Owen's declared use are made here. The refused uses write
+**Reset.** A fresh store: Kevin's and Nicole's answers and Mike's declared use are made here. The refused uses write
 nothing.
 
 ## Steps
 
 ### S-07.1 The domain tree
 
-- **Persona:** Hana Lindqvist, data governance lead.
+- **Persona:** Jennifer Hughes, data governance lead.
 - **Page and clicks:** More, Register, Data (`/app/data`), the Domains tab.
 - **Say:** "Business data in a tree: each domain with its classification, its data owner and deputy, and the rules for
   use, AI use and copies. A rule set higher up is inherited below."
@@ -31,19 +31,19 @@ nothing.
 
 ### S-07.2 The data owner's card
 
-- **Persona:** switch to Kai Ostrowski, data owner.
+- **Persona:** switch to Kevin Shaw, data owner.
 - **Page and clicks:** My work. Answer on "Allow Visit Report Agent to send the open safety findings of a site to the
   approved AI model." Read "The data use it decides".
 - **Say:** "Restricted data going to an AI model needs two answers: the domain's data owner and a security reviewer.
   The data steward is consulted."
 - **Proof on screen:** "Data approvals asked of you" lists the card. On the Decision page: THE USE "DU-0004: Reads at
-  Field Ops Prod", THE RULE "AI use: Decision", STATE "0 of 2 approvals", WHO IS ASKED Kai Ostrowski (Data owner), "Any
-  security reviewer", Lena Okoro (Data steward, Consulted, advice only).
+  Field Ops Prod", THE RULE "AI use: Decision", STATE "0 of 2 approvals", WHO IS ASKED Kevin Shaw (Data owner), "Any
+  security reviewer", Laura Bennett (Data steward, Consulted, advice only).
 - **Reset:** nothing.
 
 ### S-07.3 The data owner approves
 
-- **Persona:** Kai Ostrowski.
+- **Persona:** Kevin Shaw.
 - **Page and clicks:** Approve with the reason "Only open findings of one site go to the approved model, and the
   inspector checks each draft." "Check my answer", Approve, Approve.
 - **Say:** "His answer counts, and the decision still waits for the security reviewer."
@@ -52,7 +52,7 @@ nothing.
 
 ### S-07.4 The security reviewer approves
 
-- **Persona:** switch to Noor Safadi, security reviewer, on the same Decision page.
+- **Persona:** switch to Nicole Adams, security reviewer, on the same Decision page.
 - **Page and clicks:** Approve with a typed reason.
 - **Say:** "The second answer completes the rule. The use is allowed."
 - **Proof on screen:** "The engine accepted the decision. 1 request that is no longer needed was canceled." STATE
@@ -61,7 +61,7 @@ nothing.
 
 ### S-07.5 Claude Code meets the never rule
 
-- **Persona:** Priya Castell, in Claude Code.
+- **Persona:** Emily Carter, in Claude Code.
 - **Page and clicks:** type `Expense Assistant should check the bank account on each claim. Declare its use of the
   bank details with AI.`
 - **Say:** "A never rule is refused when it is saved, for everyone, a person or an AI client. Nobody holds a privilege
@@ -74,7 +74,7 @@ nothing.
 
 ### S-07.6 A person meets the same rule
 
-- **Persona:** switch to Priya Castell, in the browser.
+- **Persona:** switch to Emily Carter, in the browser.
 - **Page and clicks:** Data, the Uses tab, "Declare a use". Search "Expense", choose Expense Assistant. The data
   "People / Payroll / Bank details", Access Reads, Purpose "Checks the bank account on each expense claim.", tick "The
   data reaches an AI model or agent". Read "What the rules say", then "Declare the use".
@@ -86,16 +86,16 @@ nothing.
 
 ### S-07.7 An AI draft waits to be confirmed
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** close the sheet; stay on the Uses tab.
 - **Say:** "Claude Code may draft a data use for the person. It waits until the person confirms it."
-- **Proof on screen:** the row Mileage Claims, "DU-0031, a draft", "Drafted by Claude Code for Priya Castell", People /
+- **Proof on screen:** the row Mileage Claims, "DU-0031, a draft", "Drafted by Claude Code for Emily Carter", People /
   Payroll / Paychecks, "Decision needed", with Confirm.
 - **Reset:** nothing.
 
 ### S-07.8 Copies outside production
 
-- **Persona:** switch to Hana Lindqvist.
+- **Persona:** switch to Jennifer Hughes.
 - **Page and clicks:** Data, the Mapping tab (`/app/data/mapping`). Scroll to "Copies outside production".
 - **Say:** "Where each domain's data sits, by stage. A copy of production data in test is judged by the copy rule."
 - **Proof on screen:** "Copies outside production" with the count 2: Customers / Client accounts and contacts, "Copy
@@ -105,27 +105,27 @@ nothing.
 
 ### S-07.9 Locations
 
-- **Persona:** Hana Lindqvist.
+- **Persona:** Jennifer Hughes.
 - **Page and clicks:** the Locations tab.
 - **Say:** "Every store that holds data, with its technical owner and when it was last seen."
 - **Proof on screen:** PAYR01, "Production. No technical owner", with PAYLIB inside it holding Bank details and
-  Paychecks. TIMESQL01, "Technical owner Felix Arendt", "Not seen for" more than 200 days.
+  Paychecks. TIMESQL01, "Technical owner Frank Miller", "Not seen for" more than 200 days.
 - **Reset:** nothing.
 
 ### S-07.10 Data gaps
 
-- **Persona:** Hana Lindqvist.
+- **Persona:** Jennifer Hughes.
 - **Page and clicks:** the Gaps tab.
 - **Say:** "Every finding names the one act that fixes it."
 - **Proof on screen:** Severity All 31: High 10, Medium 7, Low 14. "DC-01 No owner" 2 (Commercial and Proposals and
-  quotes, "Propose an owner"), "DC-03 No deputy" 2 (Wren Abernathy on Client orders, Greta Lund on Payroll), "DC-04
+  quotes, "Propose an owner"), "DC-03 No deputy" 2 (Paul Jenkins on Client orders, Diane Lewis on Payroll), "DC-04
   Owner or deputy inactive" 3, "DC-05 Decision missing" 4, "DC-08 Copy outside production" 2, "DC-10 Undeclared data"
   13.
 - **Reset:** nothing.
 
 ### S-07.11 Declare what Route Planner reads
 
-- **Persona:** switch to Owen Achterberg, technical owner of Route Planner.
+- **Persona:** switch to Mike Donovan, technical owner of Route Planner.
 - **Page and clicks:** Route Planner's Application 360, Data section
   (`/app/records/business-application/00000000-0000-4000-8000-000000000512?tab=data`). Under "Data it reaches that no
   use declares", "Declare it". The data "Field operations / Inspections", Access Reads, Purpose "Reads the day's
@@ -134,8 +134,8 @@ nothing.
   rules say whether a decision is needed."
 - **Proof on screen:** before: "Route Planner reads or writes data of another application and declares no data use."
   WHAT THE RULES SAY "Not needed", "No decision is needed: the rule allows this use." After: "Data uses" with the count
-  1, "Field operations / Inspections", a new DU number, "Reads", "Not needed"; "Data owners from its uses": Mateo
-  Brandt.
+  1, "Field operations / Inspections", a new DU number, "Reads", "Not needed"; "Data owners from its uses": Jason
+  Brooks.
 - **Reset:** a fresh store.
 
 ## On a demo install

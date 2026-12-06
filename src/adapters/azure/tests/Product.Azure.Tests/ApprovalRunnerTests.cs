@@ -70,7 +70,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(RecordEndpoints.Moment(Records(host).Get("approval-record", approvalId)!.Text("requestedOn")), RecordEndpoints.Moment(item.Json["requestedOn"]!.GetValue<string>()));
         string details = item.Json["detailsMarkdown"]!.GetValue<string>();
         Assert.Contains("An AI client drafted this decision", details, StringComparison.Ordinal);
-        Assert.Contains(new[] { Personas.OwenId, Personas.AllRolesId }, id => FakeApprovalRunner.AskedUsers(item).Contains(id));
+        Assert.Contains(new[] { Personas.MikeId, Personas.AllRolesId }, id => FakeApprovalRunner.AskedUsers(item).Contains(id));
         Assert.DoesNotContain(Personas.AgentUserId, FakeApprovalRunner.AskedUsers(item));
 
         ApprovalOutboxItem claimed = Outbox(host).Get(approvalId)!;
@@ -95,11 +95,11 @@ public sealed class ApprovalRunnerTests
     public async Task AnOwnerRoleCardAsksTheCurrentOwnerAndTheOwnersAnswerCounts()
     {
         await using ProductTestHost host = RunnerHost.Start();
-        JsonNode draft = await host.Call(Personas.Priya, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
+        JsonNode draft = await host.Call(Personas.Emily, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
             + "\"description\":\"Release 3.0 of Inspection Scheduler to production.\",\"plannedTargetId\":\"" + Personas.FieldOpsProd + "\",\"title\":\"Inspection Scheduler 3.0 [see notes](https://notes.example)\","
             + "\"windowStart\":\"2026-11-26T06:00:00Z\",\"windowEnd\":\"2026-11-26T08:00:00Z\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray())!;
         Assert.Equal("business-owner", card["requiredOwnerRoleKey"]!.GetValue<string>());
@@ -108,7 +108,7 @@ public sealed class ApprovalRunnerTests
         RunnerItem item = Assert.Single(await runner.Claim());
         Assert.Equal("owner-role", item.AskKind);
         Assert.Equal("business-owner", item.Json["ask"]!["roleKey"]!.GetValue<string>());
-        Assert.Equal(new[] { Personas.NadiaId }, item.AskedPrincipals);
+        Assert.Equal(new[] { Personas.SarahId }, item.AskedPrincipals);
         Assert.Empty(item.AskedGroups);
         Assert.Equal(card["channelKey"]!.GetValue<string>(), item.Json["channel"]!.GetValue<string>());
         Assert.Equal(card["expiresOn"]!.GetValue<string>(), item.Json["expiresOn"]!.GetValue<string>());
@@ -117,7 +117,7 @@ public sealed class ApprovalRunnerTests
         Assert.DoesNotContain("](https://notes.example)", item.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
 
         Assert.Equal(200, (await runner.Sent(item)).Status);
-        HttpCall answer = await runner.Answer(item, Personas.NadiaId, approve: true, host.Clock.UtcNow.AddHours(1));
+        HttpCall answer = await runner.Answer(item, Personas.SarahId, approve: true, host.Clock.UtcNow.AddHours(1));
         Assert.True(answer.Status == 200, answer + "\n" + host.Logs);
         Assert.True(answer.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), answer.Body);
         Assert.True(Records(host).Get("approval-record", item.ApprovalRecordId)!.Flag("approverHoldsRequiredRole"));
@@ -175,14 +175,14 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(200, (await runner.Sent(item)).Status);
 
         DateTime respondedOn = host.Clock.UtcNow.AddMinutes(30);
-        HttpCall answer = await runner.Answer(item, Personas.OwenId, approve: true, respondedOn);
+        HttpCall answer = await runner.Answer(item, Personas.MikeId, approve: true, respondedOn);
         Assert.True(answer.Status == 200, answer + "\n" + host.Logs);
         Assert.Equal("approved", answer.Json!["data"]!["outcome"]!["meaning"]!.GetValue<string>());
         Assert.True(answer.Json["data"]!["countsTowardRequirement"]!.GetValue<bool>());
         Assert.Equal(decisionId, answer.Json["data"]!["decisionId"]!.GetValue<string>());
 
         StoredRow record = Records(host).Get("approval-record", approvalId)!;
-        Assert.Equal(Personas.OwenId, record.Text("approver"));
+        Assert.Equal(Personas.MikeId, record.Text("approver"));
         Assert.Equal("person", record.Text("approverActorMeaning"));
         Assert.Equal("user", record.Text("approverPrincipalKind"));
         Assert.True(record.Flag("approverHoldsRequiredRole"));
@@ -191,11 +191,11 @@ public sealed class ApprovalRunnerTests
 
         // The Idempotency-Key is the Audit Entry Request Key, so the same answer again returns the first result and
         // writes nothing: no new Audit Entry, no changed row.
-        string key = approvalId + ":" + Personas.OwenId + ":" + respondedOn.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
+        string key = approvalId + ":" + Personas.MikeId + ":" + respondedOn.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
         Assert.Single(Records(host).Query(RowQuery.For("audit-entry").Where("requestKey", key)));
         int audits = Records(host).Query(RowQuery.For("audit-entry")).Count;
         string before = Dump(host);
-        HttpCall replay = await runner.Answer(item, Personas.OwenId, approve: true, respondedOn);
+        HttpCall replay = await runner.Answer(item, Personas.MikeId, approve: true, respondedOn);
         Assert.True(replay.Status == 200, replay.ToString());
         Assert.Contains("recorded before", replay.Json!["summary"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("approved", replay.Json["data"]!["outcome"]!["meaning"]!.GetValue<string>());
@@ -203,7 +203,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(before, Dump(host));
 
         // A key that names another answer than the body carries is refused before anything runs.
-        HttpCall wrongKey = await host.Post(FakeApprovalRunner.OutcomePath(approvalId), Personas.Runner, Answer(Personas.OwenId, respondedOn), r => r.Headers.TryAddWithoutValidation(ApprovalOutcomeEndpoint.IdempotencyHeader, approvalId + ":" + Personas.NadiaId + ":2026-11-23T09:30:00Z"));
+        HttpCall wrongKey = await host.Post(FakeApprovalRunner.OutcomePath(approvalId), Personas.Runner, Answer(Personas.MikeId, respondedOn), r => r.Headers.TryAddWithoutValidation(ApprovalOutcomeEndpoint.IdempotencyHeader, approvalId + ":" + Personas.SarahId + ":2026-11-23T09:30:00Z"));
         Assert.Equal(400, wrongKey.Status);
         Assert.Equal(before, Dump(host));
     }
@@ -216,14 +216,14 @@ public sealed class ApprovalRunnerTests
         var runner = new FakeApprovalRunner(host);
         RunnerItem item = Assert.Single(await runner.Claim());
         DateTime respondedOn = host.Clock.UtcNow.AddMinutes(20);
-        Assert.Equal(200, (await runner.Answer(item, Personas.OwenId, approve: true, respondedOn)).Status);
+        Assert.Equal(200, (await runner.Answer(item, Personas.MikeId, approve: true, respondedOn)).Status);
         string before = Dump(host);
 
         // The same key (record, responder, time) with another body: the engine refuses the reused key.
-        HttpCall reused = await runner.Answer(item, Personas.OwenId, approve: true, respondedOn, typedReason: "Changed my mind about the wording.");
+        HttpCall reused = await runner.Answer(item, Personas.MikeId, approve: true, respondedOn, typedReason: "Changed my mind about the wording.");
         Assert.Equal(409, reused.Status);
         Assert.Equal("conflict", reused.Json!["error"]!["code"]!.GetValue<string>());
-        HttpCall flipped = await runner.Answer(item, Personas.OwenId, approve: false, respondedOn);
+        HttpCall flipped = await runner.Answer(item, Personas.MikeId, approve: false, respondedOn);
         Assert.Equal(409, flipped.Status);
 
         // Another person's different answer to the same request (a card sent again after a release, say): the engine's
@@ -244,7 +244,7 @@ public sealed class ApprovalRunnerTests
         }
 
         Assert.Equal(before, Dump(host));
-        Assert.Equal(Personas.OwenId, Records(host).Get("approval-record", approvalId)!.Text("approver"));
+        Assert.Equal(Personas.MikeId, Records(host).Get("approval-record", approvalId)!.Text("approver"));
     }
 
     // Keys are per caller (fix round 4 of wave 5). The runner's own Audit Entry under its key holds the runner's principal
@@ -262,16 +262,16 @@ public sealed class ApprovalRunnerTests
         var runner = new FakeApprovalRunner(host);
         RunnerItem item = Assert.Single(await runner.Claim());
         DateTime respondedOn = host.Clock.UtcNow.AddMinutes(20);
-        Assert.Equal(200, (await runner.Answer(item, Personas.OwenId, approve: true, respondedOn)).Status);
+        Assert.Equal(200, (await runner.Answer(item, Personas.MikeId, approve: true, respondedOn)).Status);
 
-        string own = approvalId + ":" + Personas.OwenId + ":" + respondedOn.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
+        string own = approvalId + ":" + Personas.MikeId + ":" + respondedOn.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
         StoredRow entry = Assert.Single(Records(host).Query(RowQuery.For("audit-entry").Where("requestKey", own)));
         Assert.Equal(Personas.RunnerId, entry.Text("actor"), ignoreCase: true);
         Assert.Equal("approval-runner", entry.Text("actorKind"));
 
         DateTime second = respondedOn.AddMinutes(6);
         string taken = approvalId + ":" + Personas.AllRolesId + ":" + second.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
-        host.Get<IStoreSeeder>().Seed("audit-entry", CanonicalJson.Parse("{\"operation\":\"request-recorded\",\"requestKey\":\"" + taken + "\",\"actor\":\"" + Personas.PriyaId + "\",\"actorKind\":\"person\"}"));
+        host.Get<IStoreSeeder>().Seed("audit-entry", CanonicalJson.Parse("{\"operation\":\"request-recorded\",\"requestKey\":\"" + taken + "\",\"actor\":\"" + Personas.EmilyId + "\",\"actorKind\":\"person\"}"));
         string before = Dump(host);
 
         HttpCall same = await runner.Answer(item, Personas.AllRolesId, approve: true, second);
@@ -279,7 +279,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal("conflict", same.Json!["error"]!["code"]!.GetValue<string>());
         Assert.Contains("already holds the final outcome approved", same.Json["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(before, Dump(host));
-        Assert.Equal(Personas.OwenId, Records(host).Get("approval-record", approvalId)!.Text("approver"));
+        Assert.Equal(Personas.MikeId, Records(host).Get("approval-record", approvalId)!.Text("approver"));
     }
 
     [Fact]
@@ -300,11 +300,11 @@ public sealed class ApprovalRunnerTests
         // The runner itself reports an agent identity, or an AI client acting for the person: recommendation only.
         (string identityAnswered, string identityDecision) = await SubmitIntake(host, "Depot key register");
         RunnerItem identityItem = (await runner.Claim()).Single(i => i.ApprovalRecordId == identityAnswered);
-        AssertRecommendationOnly(host, await runner.Answer(identityItem, Personas.OwenId, approve: true, respondedOn, principalKind: "agent-identity"), identityAnswered, identityDecision, "agent-identity");
+        AssertRecommendationOnly(host, await runner.Answer(identityItem, Personas.MikeId, approve: true, respondedOn, principalKind: "agent-identity"), identityAnswered, identityDecision, "agent-identity");
 
         (string aiAnswered, string aiDecision) = await SubmitIntake(host, "Toolbox talk sign-in");
         RunnerItem aiItem = (await runner.Claim()).Single(i => i.ApprovalRecordId == aiAnswered);
-        HttpCall byAi = await runner.Answer(aiItem, Personas.OwenId, approve: true, respondedOn, actorKind: "ai-client");
+        HttpCall byAi = await runner.Answer(aiItem, Personas.MikeId, approve: true, respondedOn, actorKind: "ai-client");
         AssertRecommendationOnly(host, byAi, aiAnswered, aiDecision, "user");
         Assert.Contains(byAi.Json!["warnings"]!.AsArray(), w => w!["code"]?.GetValue<string>() == "approval.ai-actor-not-counted");
     }
@@ -324,7 +324,7 @@ public sealed class ApprovalRunnerTests
         // keeps it but does not count it (approval.expired, an information reason, so not a warning), and opens a new
         // request for the same requirement in the same transaction. The decision stays proposed, and the new request gets
         // its own outbox row.
-        HttpCall late = await runner.Answer(item, Personas.OwenId, approve: true, expires.AddMinutes(1));
+        HttpCall late = await runner.Answer(item, Personas.MikeId, approve: true, expires.AddMinutes(1));
         Assert.True(late.Status == 200, late + "\n" + host.Logs);
         Assert.Equal("approved", late.Json!["data"]!["outcome"]!["meaning"]!.GetValue<string>());
         Assert.False(late.Json["data"]!["countsTowardRequirement"]!.GetValue<bool>());
@@ -356,7 +356,7 @@ public sealed class ApprovalRunnerTests
         string before = Dump(host);
         var expiredItem = new RunnerItem(JsonNode.Parse("{\"approvalRecordId\":\"" + second + "\",\"claimId\":\"gone\",\"decisionId\":\"" + secondDecision + "\",\"ask\":{\"kind\":\"role\",\"principals\":[],\"groups\":[\"" + Personas.PlatformAdminGroup + "\"]},"
             + "\"answerHints\":" + item.Json["answerHints"]!.ToJsonString() + "}")!);
-        HttpCall afterExpiry = await runner.Answer(expiredItem, Personas.OwenId, approve: true, host.Clock.UtcNow.AddDays(-1));
+        HttpCall afterExpiry = await runner.Answer(expiredItem, Personas.MikeId, approve: true, host.Clock.UtcNow.AddDays(-1));
         Assert.Equal(409, afterExpiry.Status);
         Assert.Equal("conflict", afterExpiry.Json!["error"]!["code"]!.GetValue<string>());
         Assert.Contains("final outcome expired", afterExpiry.Json["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -436,7 +436,7 @@ public sealed class ApprovalRunnerTests
 
         // A failed request still takes the answer of a card that went out earlier: the engine records it.
         DateTime respondedOn = host.Clock.UtcNow.AddMinutes(5);
-        HttpCall answer = await host.Post(FakeApprovalRunner.OutcomePath(approvalId), Personas.Runner, Answer(Personas.OwenId, respondedOn));
+        HttpCall answer = await host.Post(FakeApprovalRunner.OutcomePath(approvalId), Personas.Runner, Answer(Personas.MikeId, respondedOn));
         Assert.Equal(200, answer.Status);
         Assert.Equal(ApprovalOutboxStates.Answered, Outbox(host).Get(approvalId)!.State);
     }
@@ -460,7 +460,7 @@ public sealed class ApprovalRunnerTests
             Assert.Equal(401, (await host.Post(route, null, "{}")).Status);
 
             // A maker through an AI client, a platform admin, an agent user and a pipeline: refused by the route's policy.
-            foreach (Persona persona in new[] { Personas.Priya, Personas.Owen, Personas.Agent, Personas.Pipeline })
+            foreach (Persona persona in new[] { Personas.Emily, Personas.Mike, Personas.Agent, Personas.Pipeline })
             {
                 HttpCall refused = await host.Post(route, persona, route == FakeApprovalRunner.ClaimsPath ? "{}" : body);
                 Assert.True(refused.Status == 403, persona.Name + " on " + route + ": " + refused);
@@ -478,7 +478,7 @@ public sealed class ApprovalRunnerTests
 
         // A late answer from a workload that is not the runner changes nothing, not even the outbox row.
         SetExpiresOn(host, approvalId, host.Clock.UtcNow.AddDays(1));
-        HttpCall lateByOther = await host.Post(FakeApprovalRunner.OutcomePath(approvalId), Personas.UnknownWorkload, Answer(Personas.OwenId, host.Clock.UtcNow.AddDays(2)));
+        HttpCall lateByOther = await host.Post(FakeApprovalRunner.OutcomePath(approvalId), Personas.UnknownWorkload, Answer(Personas.MikeId, host.Clock.UtcNow.AddDays(2)));
         Assert.Equal(403, lateByOther.Status);
 
         Assert.Equal(before.RowVersion, Outbox(host).Get(approvalId)!.RowVersion);
@@ -501,7 +501,7 @@ public sealed class ApprovalRunnerTests
             HttpCall list = await host.Mcp(Personas.AllRoles, "tools/list");
             string[] tools = list.Json!["result"]!["tools"]!.AsArray().Select(t => t!["name"]!.GetValue<string>()).ToArray();
             Assert.DoesNotContain(tools, n => n.Contains("approve", StringComparison.Ordinal) || n.Contains("outcome", StringComparison.Ordinal) || n.Contains("claim_approval", StringComparison.Ordinal));
-            JsonNode approve = await host.Call(Personas.Owen, "approve_decision", "{\"decisionId\":\"" + decisionId + "\"}");
+            JsonNode approve = await host.Call(Personas.Mike, "approve_decision", "{\"decisionId\":\"" + decisionId + "\"}");
             Assert.Equal("not_found", approve["error"]!["code"]!.GetValue<string>());
         }
     }
@@ -531,7 +531,7 @@ public sealed class ApprovalRunnerTests
                 var runner = new FakeApprovalRunner(second);
                 Assert.Empty(await runner.Claim());
                 Assert.Equal(200, (await runner.Sent(item)).Status);
-                Assert.Equal(200, (await runner.Answer(item, Personas.OwenId, approve: true, second.Clock.UtcNow.AddMinutes(3))).Status);
+                Assert.Equal(200, (await runner.Answer(item, Personas.MikeId, approve: true, second.Clock.UtcNow.AddMinutes(3))).Status);
                 Assert.Equal(ApprovalOutboxStates.Answered, Outbox(second).Get(approvalId)!.State);
             }
         }
@@ -555,7 +555,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(400, (await runner.ClaimCall("{\"max\":0}")).Status);
         Assert.Equal(400, (await runner.ClaimCall("{\"max\":\"ten\"}")).Status);
         Assert.Equal(400, (await runner.ClaimCall("{\"leaseSeconds\":5}")).Status);
-        Assert.Equal(400, (await runner.ClaimCall("{\"approver\":\"" + Personas.OwenId + "\"}")).Status);
+        Assert.Equal(400, (await runner.ClaimCall("{\"approver\":\"" + Personas.MikeId + "\"}")).Status);
         Assert.Equal(400, (await host.Post(FakeApprovalRunner.ClaimsPath, Personas.Runner, "[]")).Status);
 
         // The host's cap wins over a larger max, and the oldest requests come first.
@@ -581,7 +581,7 @@ public sealed class ApprovalRunnerTests
 
     // ---- When the person asked can no longer answer (document 23, P08; document 25, B25-26) ----
 
-    // Nadia's card went out. The platform admin records her leave for today, as a person: the engine cancels her request
+    // Sarah's card went out. The platform admin records her leave for today, as a person: the engine cancels her request
     // and asks it again of the deputy business owner, in one commit. The old request's outbox row is canceled, so the
     // runner never sends it again, and the next claim offers only the new request, whose card asks the deputy and says, in
     // fixed words, why it is asked again. The deputy's answer counts, and the decision is accepted. Nothing is approved by
@@ -594,11 +594,11 @@ public sealed class ApprovalRunnerTests
         var runner = new FakeApprovalRunner(host);
         RunnerItem card = Assert.Single(await runner.Claim());
         Assert.Equal(first, card.ApprovalRecordId);
-        Assert.Equal(new[] { Personas.NadiaId }, card.AskedPrincipals);
+        Assert.Equal(new[] { Personas.SarahId }, card.AskedPrincipals);
         Assert.DoesNotContain("asked again", card.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(200, (await runner.Sent(card)).Status);
 
-        HttpCall leave = await RecordLeave(host, Personas.NadiaId, Day(host.Clock.UtcNow));
+        HttpCall leave = await RecordLeave(host, Personas.SarahId, Day(host.Clock.UtcNow));
         Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
         Assert.True(leave.Json!["data"]!["leaveConfirmed"]!.GetValue<bool>(), leave.Body);
         JsonNode moved = Assert.Single(leave.Json["data"]!["movedApprovals"]!.AsArray())!;
@@ -619,7 +619,7 @@ public sealed class ApprovalRunnerTests
         RunnerItem next = Assert.Single(await runner.Claim());
         Assert.Equal(second, next.ApprovalRecordId);
         Assert.Equal("owner-role", next.AskKind);
-        Assert.Equal(new[] { Personas.MateoId }, next.AskedPrincipals);
+        Assert.Equal(new[] { Personas.JasonId }, next.AskedPrincipals);
         string details = next.Json["detailsMarkdown"]!.GetValue<string>();
         Assert.Contains("This request is asked again, because the person first asked can no longer answer it.", details, StringComparison.Ordinal);
         Assert.DoesNotContain("leave", details, StringComparison.OrdinalIgnoreCase);
@@ -627,7 +627,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(200, (await runner.Sent(next)).Status);
 
         // The deputy answers: it counts, and the engine accepts the decision. The change is scheduled.
-        HttpCall answer = await runner.Answer(next, Personas.MateoId, approve: true, host.Clock.UtcNow.AddMinutes(30));
+        HttpCall answer = await runner.Answer(next, Personas.JasonId, approve: true, host.Clock.UtcNow.AddMinutes(30));
         Assert.True(answer.Status == 200, answer + "\n" + host.Logs);
         Assert.True(answer.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), answer.Body);
         Assert.True(answer.Json["data"]!["decisionAccepted"]!.GetValue<bool>(), answer.Body);
@@ -647,7 +647,7 @@ public sealed class ApprovalRunnerTests
         (_, string decisionId, string first) = await SubmitChangeWithADeputy(host);
         DateTime start = host.Clock.UtcNow;
         string leavesOn = Day(start.AddDays(2));
-        HttpCall leave = await RecordLeave(host, Personas.NadiaId, leavesOn);
+        HttpCall leave = await RecordLeave(host, Personas.SarahId, leavesOn);
         Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
         Assert.True(leave.Json!["data"]!["leaveConfirmed"]!.GetValue<bool>(), leave.Body);
         Assert.Equal(leavesOn, leave.Json["data"]!["approvalsMoveOn"]!.GetValue<string>());
@@ -668,7 +668,7 @@ public sealed class ApprovalRunnerTests
         RunnerItem item = new(Assert.Single(claim.Json["data"]!["items"]!.AsArray())!);
         Assert.NotEqual(first, item.ApprovalRecordId);
         Assert.Equal(decisionId, item.DecisionId);
-        Assert.Equal(new[] { Personas.MateoId }, item.AskedPrincipals);
+        Assert.Equal(new[] { Personas.JasonId }, item.AskedPrincipals);
         Assert.Contains("asked again", item.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(first, Records(host).Get("approval-record", item.ApprovalRecordId)!.Text("movedFrom"));
 
@@ -706,12 +706,12 @@ public sealed class ApprovalRunnerTests
         RunnerItem card = Assert.Single(await runner.Claim());
         Assert.Equal(200, (await runner.Sent(card)).Status);
         string today = Day(host.Clock.UtcNow);
-        HttpCall leave = await RecordLeave(host, Personas.NadiaId, today);
+        HttpCall leave = await RecordLeave(host, Personas.SarahId, today);
         Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
         string second = Assert.Single(Assert.Single(leave.Json!["data"]!["movedApprovals"]!.AsArray())!["newApprovalRecordIds"]!.AsArray())!.GetValue<string>();
 
         string before = Dump(host);
-        HttpCall late = await runner.Answer(card, Personas.NadiaId, approve: true, host.Clock.UtcNow.AddMinutes(5));
+        HttpCall late = await runner.Answer(card, Personas.SarahId, approve: true, host.Clock.UtcNow.AddMinutes(5));
         Assert.Equal(409, late.Status);
         Assert.Equal("conflict", late.Json!["error"]!["code"]!.GetValue<string>());
         string message = late.Json["error"]!["message"]!.GetValue<string>();
@@ -724,7 +724,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(before, Dump(host));
 
         // The same for a rejection posted to the old card, by anyone: the old request holds its final outcome.
-        HttpCall rejected = await runner.Answer(card, Personas.MateoId, approve: false, host.Clock.UtcNow.AddMinutes(6), typedReason: "Not now");
+        HttpCall rejected = await runner.Answer(card, Personas.JasonId, approve: false, host.Clock.UtcNow.AddMinutes(6), typedReason: "Not now");
         Assert.Equal(409, rejected.Status);
         Assert.Contains("approval request " + second, rejected.Json!["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(before, Dump(host));
@@ -732,7 +732,7 @@ public sealed class ApprovalRunnerTests
         Assert.Equal("pending", Records(host).Get("approval-record", second)!.Text("outcomeMeaning"));
     }
 
-    // Nadia's card went out before her leave date, which the platform admin confirmed. On that date, before any claim
+    // Sarah's card went out before her leave date, which the platform admin confirmed. On that date, before any claim
     // brings the approvals up to date, the runner relays her answer to the card. She can no longer act, so the product
     // records her as not holding the role, whatever the runner saw: the answer is kept, never counts, and the engine asks
     // again of the deputy in the same transaction.
@@ -745,19 +745,19 @@ public sealed class ApprovalRunnerTests
         RunnerItem card = Assert.Single(await runner.Claim());
         Assert.Equal(200, (await runner.Sent(card)).Status);
         DateTime start = host.Clock.UtcNow;
-        HttpCall leave = await RecordLeave(host, Personas.NadiaId, Day(start.AddDays(1)));
+        HttpCall leave = await RecordLeave(host, Personas.SarahId, Day(start.AddDays(1)));
         Assert.True(leave.Status == 200, leave + "\n" + host.Logs);
         Assert.Empty(leave.Json!["data"]!["movedApprovals"]!.AsArray());
 
         host.Clock.UtcNow = start.AddDays(1);
-        HttpCall relayed = await runner.Answer(card, Personas.NadiaId, approve: true, host.Clock.UtcNow);
+        HttpCall relayed = await runner.Answer(card, Personas.SarahId, approve: true, host.Clock.UtcNow);
         Assert.True(relayed.Status == 200, relayed + "\n" + host.Logs);
         Assert.False(relayed.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), relayed.Body);
         Assert.False(relayed.Json["data"]!["decisionAccepted"]!.GetValue<bool>());
         Assert.Equal("proposed", relayed.Json["data"]!["decisionStatus"]!.GetValue<string>());
         StoredRow answered = Records(host).Get("approval-record", first)!;
         Assert.Equal("approved", answered.Text("outcomeMeaning"));
-        Assert.Equal(Personas.NadiaId, answered.Text("approver"));
+        Assert.Equal(Personas.SarahId, answered.Text("approver"));
         Assert.False(answered.Flag("approverHoldsRequiredRole"));
         Assert.False(answered.Flag("countsTowardRequirement"));
         Assert.Equal(ApprovalOutboxStates.Answered, Outbox(host).Get(first)!.State);
@@ -767,38 +767,38 @@ public sealed class ApprovalRunnerTests
         Assert.Null(Records(host).Get("approval-record", reask)!.Text("movedFrom"));
         RunnerItem next = Assert.Single(await runner.Claim());
         Assert.Equal(reask, next.ApprovalRecordId);
-        Assert.Equal(new[] { Personas.MateoId }, next.AskedPrincipals);
+        Assert.Equal(new[] { Personas.JasonId }, next.AskedPrincipals);
         Assert.DoesNotContain("asked again", next.Json["detailsMarkdown"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("proposed", Records(host).Get("decision", decisionId)!.Text("statusMeaning"));
     }
 
     // ---- Helpers ----
 
-    // Mateo Brandt, a fictional persona, is Inspection Scheduler's deputy business owner (test setup). Priya, through
-    // Claude Code, drafts and submits a change to it: one request, which asks the business owner, Nadia. Its window is
+    // Jason Brooks, a fictional persona, is Inspection Scheduler's deputy business owner (test setup). Emily, through
+    // Claude Code, drafts and submits a change to it: one request, which asks the business owner, Sarah. Its window is
     // after the rule's timeout, so the decision can still be accepted after a move.
     private static async Task<(string Change, string DecisionId, string ApprovalId)> SubmitChangeWithADeputy(ProductTestHost host)
     {
         host.Get<IStoreSeeder>().Seed("owner-assignment", CanonicalJson.Parse(
-            "{\"businessApplication\":\"" + Personas.InspectionScheduler + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Personas.MateoId + "\",\"isDeputy\":true,\"startOn\":\"2025-01-06\"}"));
-        JsonNode draft = await host.Call(Personas.Priya, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
+            "{\"businessApplication\":\"" + Personas.InspectionScheduler + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Personas.JasonId + "\",\"isDeputy\":true,\"startOn\":\"2025-01-06\"}"));
+        JsonNode draft = await host.Call(Personas.Emily, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
             + "\"description\":\"Release 3.2 of Inspection Scheduler to production.\",\"plannedTargetId\":\"" + Personas.FieldOpsProd + "\",\"title\":\"Inspection Scheduler 3.2\","
             + "\"windowStart\":\"2026-12-10T06:00:00Z\",\"windowEnd\":\"2026-12-10T08:00:00Z\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
         string change = draft["data"]!["recordId"]!.GetValue<string>();
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray())!;
         Assert.Equal("business-owner", card["requiredOwnerRoleKey"]!.GetValue<string>());
         string approval = card["approvalRecordId"]!.GetValue<string>();
-        Assert.Equal("[\"" + Personas.NadiaId + "\"]", CanonicalJson.Write(Records(host).Get("approval-record", approval)!.Column("askedPrincipalsJson")!, CanonicalProfile.Request));
+        Assert.Equal("[\"" + Personas.SarahId + "\"]", CanonicalJson.Write(Records(host).Get("approval-record", approval)!.Column("askedPrincipalsJson")!, CanonicalProfile.Request));
         return (change, submitted["data"]!["decisionId"]!.GetValue<string>(), approval);
     }
 
-    // Owen, the platform admin, records a leave on the web app as a person, so it counts at once.
+    // Mike, the platform admin, records a leave on the web app as a person, so it counts at once.
     private static Task<HttpCall> RecordLeave(ProductTestHost host, string principal, string leavesOn)
     {
-        return host.Post("/api/record_owner_leave", Personas.OwenWeb, "{\"principalObjectId\":\"" + principal + "\",\"leavesOn\":\"" + leavesOn + "\",\"kind\":\"leave\",\"note\":\"Leaves the organization.\"}");
+        return host.Post("/api/record_owner_leave", Personas.MikeWeb, "{\"principalObjectId\":\"" + principal + "\",\"leavesOn\":\"" + leavesOn + "\",\"kind\":\"leave\",\"note\":\"Leaves the organization.\"}");
     }
 
     private static string Day(DateTime utc)
@@ -830,13 +830,13 @@ public sealed class ApprovalRunnerTests
         Assert.Equal(ApprovalOutboxStates.Answered, Outbox(host).Get(approvalId)!.State);
     }
 
-    // Priya, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
+    // Emily, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
     private static async Task<(string ApprovalId, string DecisionId)> SubmitIntake(ProductTestHost host, string title = "Field inspections app")
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"" + title + "\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"" + title + "\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
         string intake = draft["data"]!["recordId"]!.GetValue<string>();
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray())!;
         return (card["approvalRecordId"]!.GetValue<string>(), submitted["data"]!["decisionId"]!.GetValue<string>());

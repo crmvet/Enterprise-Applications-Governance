@@ -1,7 +1,9 @@
 // The top bar's logic with no React in it, tested in shellLogic.test.ts:
 //   myWorkCount      the number on the My work tab: the same items My work lists
 //   parseSearch      what the global search box holds: words, or a record number such as DEC-0123
+//   landingRoute     where an empty /app/ address lands (wave 8): the health board or My work
 import type { QueueItem } from '../data/contracts';
+import type { AppRoute } from './routes';
 import { groupQueue } from '../pages/work-approvals/logic';
 
 // The queue kinds My work lists from get_my_queue. Approvals come from list_approvals (view mine), as on the page.
@@ -60,4 +62,22 @@ export function parseSearch(raw: string): SearchQuery {
     recordNumber = { prefix, entity: RECORD_PREFIXES[prefix], number: `${prefix}-${digits.padStart(4, '0')}` };
   }
   return { text, recordNumber, people: !recordNumber && /\p{L}.*\p{L}/u.test(text) };
+}
+
+// ---------- the landing page (wave 8, W8-05-12) ----------
+
+// Where an empty /app/ address lands, once whoami answered: the health board for a platform admin or a PMO, the health
+// board of their first portfolio for a portfolio's accountable person (Accountable Principal on O01), and My work for
+// everyone else. Only a person whose roles give them get_health lands on the board. /app/work always opens My work.
+export function landingRoute(who: { productRoles: { roleKey: string }[]; tools: string[]; accountablePortfolioIds?: string[] } | null): AppRoute {
+  if (!who || !who.tools.includes('get_health')) return { page: 'work' };
+  if (who.productRoles.some(r => r.roleKey === 'platform-admin' || r.roleKey === 'pmo')) return { page: 'health' };
+  const first = who.accountablePortfolioIds?.[0];
+  return first ? { page: 'health', portfolioId: first.toLowerCase() } : { page: 'work' };
+}
+
+// True for the empty address of the web app (/app or /app/), where the landing rule applies; /app/work is not empty.
+export function isLandingPath(pathname: string, base: string): boolean {
+  const root = base.endsWith('/') ? base : `${base}/`;
+  return pathname === root || pathname === root.slice(0, -1);
 }

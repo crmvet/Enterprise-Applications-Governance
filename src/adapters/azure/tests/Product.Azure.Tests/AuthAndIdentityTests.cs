@@ -75,10 +75,10 @@ public sealed class AuthAndIdentityTests
             Assert.Equal("mcp.access", metadata.Json["scopes_supported"]![0]!.GetValue<string>());
         }
 
-        HttpCall get = await host.Get("/mcp", Personas.Priya);
+        HttpCall get = await host.Get("/mcp", Personas.Emily);
         Assert.Equal(405, get.Status);
         Assert.Equal("POST", get.Header("Allow"));
-        HttpCall delete = await host.Send(HttpMethod.Delete, "/mcp", Personas.Priya);
+        HttpCall delete = await host.Send(HttpMethod.Delete, "/mcp", Personas.Emily);
         Assert.Equal(405, delete.Status);
     }
 
@@ -86,13 +86,13 @@ public sealed class AuthAndIdentityTests
     public async Task ThePersonaHeaderSignsInOnlyWhenTheSwitchIsOn()
     {
         await using ProductTestHost off = ProductTestHost.Start(new HostSettings { DevIdentity = false });
-        HttpCall refused = await off.Mcp(Personas.Priya, "initialize", Initialize);
+        HttpCall refused = await off.Mcp(Personas.Emily, "initialize", Initialize);
         Assert.Equal(401, refused.Status);
-        HttpCall me = await off.Get("/api/me", Personas.Priya);
+        HttpCall me = await off.Get("/api/me", Personas.Emily);
         Assert.Equal(401, me.Status);
 
         await using ProductTestHost on = ProductTestHost.Start();
-        HttpCall accepted = await on.Mcp(Personas.Priya, "initialize", Initialize);
+        HttpCall accepted = await on.Mcp(Personas.Emily, "initialize", Initialize);
         Assert.Equal(200, accepted.Status);
         Assert.Equal("2025-06-18", accepted.Json!["result"]!["protocolVersion"]!.GetValue<string>());
     }
@@ -103,21 +103,21 @@ public sealed class AuthAndIdentityTests
         await using ProductTestHost host = ProductTestHost.Start();
 
         host.RemoteAddress = IPAddress.Parse("203.0.113.7");
-        Assert.Equal(401, (await host.Mcp(Personas.Priya, "initialize", Initialize)).Status);
-        Assert.Equal(401, (await host.Get("/api/me", Personas.Priya)).Status);
+        Assert.Equal(401, (await host.Mcp(Personas.Emily, "initialize", Initialize)).Status);
+        Assert.Equal(401, (await host.Get("/api/me", Personas.Emily)).Status);
 
         host.RemoteAddress = null;
-        Assert.Equal(401, (await host.Mcp(Personas.Priya, "initialize", Initialize)).Status);
+        Assert.Equal(401, (await host.Mcp(Personas.Emily, "initialize", Initialize)).Status);
 
         host.RemoteAddress = IPAddress.Loopback;
-        HttpCall forwarded = await host.Post("/mcp", Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}", r => r.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.7"));
+        HttpCall forwarded = await host.Post("/mcp", Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}", r => r.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.7"));
         Assert.Equal(401, forwarded.Status);
-        HttpCall forwardedStandard = await host.Post("/mcp", Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}", r => r.Headers.TryAddWithoutValidation("Forwarded", "for=203.0.113.7"));
+        HttpCall forwardedStandard = await host.Post("/mcp", Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}", r => r.Headers.TryAddWithoutValidation("Forwarded", "for=203.0.113.7"));
         Assert.Equal(401, forwardedStandard.Status);
-        HttpCall otherHost = await host.Post("/mcp", Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}", r => r.Headers.Host = "product.example.org");
+        HttpCall otherHost = await host.Post("/mcp", Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}", r => r.Headers.Host = "product.example.org");
         Assert.Equal(401, otherHost.Status);
 
-        Assert.Equal(200, (await host.Mcp(Personas.Priya, "initialize", Initialize)).Status);
+        Assert.Equal(200, (await host.Mcp(Personas.Emily, "initialize", Initialize)).Status);
     }
 
     [Fact]
@@ -155,14 +155,14 @@ public sealed class AuthAndIdentityTests
         settings.Settings["Product:Auth:ClientId"] = Personas.Audience;
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        HttpCall mcp = await host.Mcp(Personas.Priya, "initialize", Initialize);
+        HttpCall mcp = await host.Mcp(Personas.Emily, "initialize", Initialize);
         Assert.Equal(401, mcp.Status);
-        HttpCall me = await host.Get("/api/me", Personas.Priya);
+        HttpCall me = await host.Get("/api/me", Personas.Emily);
         Assert.Equal(401, me.Status);
 
         var claims = new ClaimsIdentity(new[]
         {
-            new Claim("oid", Personas.PriyaId), new Claim("tid", Personas.Tenant), new Claim("azp", Personas.ClaudeCode), new Claim("scp", "mcp.access"), new Claim("product_dev_identity", "true"),
+            new Claim("oid", Personas.EmilyId), new Claim("tid", Personas.Tenant), new Claim("azp", Personas.ClaudeCode), new Claim("scp", "mcp.access"), new Claim("product_dev_identity", "true"),
         }, "test");
         Assert.Null(new CallerMapper(new TestEnvironment("Production")).Map(new ClaimsPrincipal(claims)));
         Assert.NotNull(new CallerMapper(new TestEnvironment("Development")).Map(new ClaimsPrincipal(claims)));
@@ -173,10 +173,10 @@ public sealed class AuthAndIdentityTests
     {
         await using ProductTestHost host = ProductTestHost.Start();
 
-        HttpCall otherTenant = await host.Mcp(Personas.OtherTenantPriya, "initialize", Initialize);
+        HttpCall otherTenant = await host.Mcp(Personas.OtherTenantEmily, "initialize", Initialize);
         Assert.Equal(401, otherTenant.Status);
         Assert.Equal(ClaimsTokenValidator.OtherTenantReason, otherTenant.Json!["error"]!["data"]!["error"]!["message"]!.GetValue<string>());
-        Assert.Equal(401, (await host.Get("/api/me", Personas.OtherTenantPriya)).Status);
+        Assert.Equal(401, (await host.Get("/api/me", Personas.OtherTenantEmily)).Status);
 
         HttpCall appOnly = await host.Mcp(Personas.Pipeline, "tools/list");
         Assert.Equal(403, appOnly.Status);
@@ -188,16 +188,16 @@ public sealed class AuthAndIdentityTests
         Assert.False(agent["ok"]!.GetValue<bool>());
         Assert.Equal("not_authorized", agent["error"]!["code"]!.GetValue<string>());
 
-        JsonNode priya = await host.Call(Personas.Priya, "whoami");
-        Assert.True(priya["ok"]!.GetValue<bool>());
-        Assert.Equal("ai-client-for-person", priya["data"]!["actorKind"]!.GetValue<string>());
+        JsonNode emily = await host.Call(Personas.Emily, "whoami");
+        Assert.True(emily["ok"]!.GetValue<bool>());
+        Assert.Equal("ai-client-for-person", emily["data"]!["actorKind"]!.GetValue<string>());
     }
 
     [Fact]
     public void TheClaimsValidatorAppliesTheCoreRulesToTheSignedInCaller()
     {
         Func<string, PrincipalKind> user = _ => PrincipalKind.User;
-        var person = new CallerClaims(Personas.PriyaId, Personas.Tenant, Personas.ClaudeCode, isAppOnly: false, scopes: new[] { "mcp.access" }, groupObjectIds: new[] { Personas.MakerGroup });
+        var person = new CallerClaims(Personas.EmilyId, Personas.Tenant, Personas.ClaudeCode, isAppOnly: false, scopes: new[] { "mcp.access" }, groupObjectIds: new[] { Personas.MakerGroup });
 
         Assert.Equal(TokenValidationStatus.Missing, new ClaimsTokenValidator(null, false, "mcp.access", user, Personas.Tenant).Validate(null, DateTime.UtcNow).Status);
         Assert.Equal(TokenValidationStatus.Invalid, new ClaimsTokenValidator(null, true, "mcp.access", user, Personas.Tenant).Validate(null, DateTime.UtcNow).Status);
@@ -207,10 +207,10 @@ public sealed class AuthAndIdentityTests
         Assert.Equal(TokenValidationStatus.Forbidden, noScope.Status);
         Assert.Equal("The token does not carry the api.access scope.", noScope.Reason);
 
-        var overage = new CallerClaims(Personas.PriyaId, Personas.Tenant, Personas.ClaudeCode, isAppOnly: false, scopes: new[] { "mcp.access" }, groupsOverage: true);
+        var overage = new CallerClaims(Personas.EmilyId, Personas.Tenant, Personas.ClaudeCode, isAppOnly: false, scopes: new[] { "mcp.access" }, groupsOverage: true);
         Assert.Equal(ClaimsTokenValidator.GroupsOverageReason, new ClaimsTokenValidator(overage, true, "mcp.access", user, Personas.Tenant).Validate(null, DateTime.UtcNow).Reason);
 
-        var otherTenant = new CallerClaims(Personas.PriyaId, Personas.OtherTenant, Personas.ClaudeCode, isAppOnly: false, scopes: new[] { "mcp.access" });
+        var otherTenant = new CallerClaims(Personas.EmilyId, Personas.OtherTenant, Personas.ClaudeCode, isAppOnly: false, scopes: new[] { "mcp.access" });
         Assert.Equal(ClaimsTokenValidator.OtherTenantReason, new ClaimsTokenValidator(otherTenant, true, "mcp.access", user, Personas.Tenant).Validate(null, DateTime.UtcNow).Reason);
 
         var workload = new CallerClaims(Personas.PipelineId, Personas.Tenant, Personas.ClaudeCode, isAppOnly: true, appRoles: new[] { "Deployment.Record" });

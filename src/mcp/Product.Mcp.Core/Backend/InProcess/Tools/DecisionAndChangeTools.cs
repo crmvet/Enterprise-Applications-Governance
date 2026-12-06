@@ -1210,6 +1210,25 @@ internal static partial class ToolHandlers
             summary += OpenedReviewWords(s, s.Call.OpenedReviewIds);
         }
 
+        // An accepted ownership decision moves the application's open approvals that waited on the role to whoever holds
+        // it now (W8-06-1). The summary says how many; nothing is approved by the move.
+        int movedToNewOwner = Js.Items(result, "movedToNewOwner").Count();
+        if (movedToNewOwner > 0)
+        {
+            summary += " " + (s.Call.IsDryRun
+                ? Count(movedToNewOwner, "open approval of the application would move", "open approvals of the application would move") + " to the new owner."
+                : Count(movedToNewOwner, "open approval of the application moved", "open approvals of the application moved") + " to the new owner. Nothing is approved by this: the new owner decides.");
+        }
+
+        // A request the new owner may not answer stays with the deputy who covered it (wave 8 security review S8-03, W8-06-7),
+        // and the summary says why, from the engine's reason.
+        List<JsonTreeNode> kept = Js.Items(result, "keptWithDeputy").ToList();
+        if (kept.Count > 0)
+        {
+            summary += " " + Count(kept.Count, "open approval of the application " + (s.Call.IsDryRun ? "would stay" : "stayed"), "open approvals of the application " + (s.Call.IsDryRun ? "would stay" : "stayed"))
+                + " with the deputy, not the new owner: " + string.Join(" ", kept.Select(k => Js.Text(k, "why")).Where(w => w != null).Distinct(StringComparer.Ordinal));
+        }
+
         return s.Answer(data, summary, s.RecordUrl("decision", decisionId),
             ToolScope.Next("get_approval_status", ("subjectKind", JsonTreeNode.FromString("decision")), ("subjectId", JsonTreeNode.FromString(decisionId))));
     }

@@ -84,7 +84,7 @@ public sealed class WalkthroughReplayTests
         ReplayedExchange appOnly = Assert.Single(results, r => r.HttpStatus == 403);
         Assert.Equal(403, appOnly.InProcessStatus);
         List<ReplayedExchange> others = results.Where(r => r != appOnly).ToList();
-        HttpCall get = await host.Send(System.Net.Http.HttpMethod.Get, "/mcp", Personas.Priya, null, r => r.Headers.TryAddWithoutValidation("Accept", "text/event-stream"));
+        HttpCall get = await host.Send(System.Net.Http.HttpMethod.Get, "/mcp", Personas.Emily, null, r => r.Headers.TryAddWithoutValidation("Accept", "text/event-stream"));
         Assert.Equal(405, get.Status);
         Assert.True(others.All(r => r.DigestsMatch), "Outcome digests differ:\n" + string.Join("\n", others.Where(r => !r.DigestsMatch)) + "\n" + host.Logs);
         Assert.True(others.All(r => r.ViewsMatch), "Answers differ between the in-process run and the SDK transport:\n" + string.Join("\n", others.Where(r => !r.ViewsMatch)) + "\n" + host.Logs);

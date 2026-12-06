@@ -6,8 +6,8 @@ import { hasSignInResponse } from './bridge';
 import { createDevAuth, DEV_IDENTITY_HEADER, type PersonaStore } from './devAuth';
 
 const personas = [
-  { name: 'nadia-web', label: 'Nadia Ferreira, business owner' },
-  { name: 'mateo-web', label: 'Mateo Brandt, planner' },
+  { name: 'sarah-web', label: 'Sarah Mitchell, business owner' },
+  { name: 'jason-web', label: 'Jason Brooks, planner' },
 ];
 
 function memoryStore(initial: string | null = null): PersonaStore & { value: string | null } {
@@ -48,23 +48,23 @@ test('a chosen persona is sent in the development header and kept for the tab', 
   const auth = createDevAuth({ personas, hostname: 'localhost', store });
   let changes = 0;
   auth.subscribe(() => { changes += 1; });
-  auth.choose('nadia-web');
-  assert.deepEqual(await auth.headers(), { [DEV_IDENTITY_HEADER]: 'nadia-web' });
-  assert.equal(store.value, 'nadia-web');
+  auth.choose('sarah-web');
+  assert.deepEqual(await auth.headers(), { [DEV_IDENTITY_HEADER]: 'sarah-web' });
+  assert.equal(store.value, 'sarah-web');
   assert.equal(changes, 1);
-  assert.equal(auth.user()?.name, 'Nadia Ferreira, business owner');
+  assert.equal(auth.user()?.name, 'Sarah Mitchell, business owner');
 });
 
 test('only a persona from config.json can be chosen, and a stored unknown name is ignored', () => {
-  const auth = createDevAuth({ personas, hostname: '127.0.0.1', store: memoryStore('owen-web') });
+  const auth = createDevAuth({ personas, hostname: '127.0.0.1', store: memoryStore('mike-web') });
   assert.equal(auth.persona(), null);
-  assert.throws(() => auth.choose('owen-web'), /No development persona/);
+  assert.throws(() => auth.choose('mike-web'), /No development persona/);
 });
 
 test('a 401 from the server drops the persona and says why', () => {
-  const store = memoryStore('mateo-web');
+  const store = memoryStore('jason-web');
   const auth = createDevAuth({ personas, hostname: '127.0.0.1', store });
-  assert.equal(auth.persona()?.name, 'mateo-web');
+  assert.equal(auth.persona()?.name, 'jason-web');
   auth.onUnauthorized();
   assert.equal(auth.persona(), null);
   assert.equal(store.value, null);
@@ -72,7 +72,7 @@ test('a 401 from the server drops the persona and says why', () => {
 });
 
 test('signing out clears the persona', async () => {
-  const store = memoryStore('mateo-web');
+  const store = memoryStore('jason-web');
   const auth = createDevAuth({ personas, hostname: '127.0.0.1', store });
   await auth.signOut();
   assert.equal(auth.persona(), null);

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Owen Achterberg, platform admin |
+| Persona | Mike Donovan, platform admin |
 | Use cases | A-ADMIN, UC-08 |
 | Screens | Admin |
 | Time | 15 seconds in the 15-minute run, 3 minutes in full |
@@ -10,7 +10,7 @@
 | Story section | W9 Run it and measure it |
 | Ready check | `demo check --base <url> --scenario S-14` |
 
-**Before it starts.** Act as Owen Achterberg. The director ran the daily check before the demo, as the timer would.
+**Before it starts.** Act as Mike Donovan. The director ran the daily check before the demo, as the timer would.
 
 **Reset.** Nothing to reset: a second daily check the same day changes and sends nothing.
 
@@ -18,7 +18,7 @@
 
 ### S-14.1 The product at a glance
 
-- **Persona:** Owen Achterberg, platform admin.
+- **Persona:** Mike Donovan, platform admin.
 - **Page and clicks:** More, Govern, Admin (`/app/admin`).
 - **Say:** "Run the product: the rules in force, the clients that call it, what the daily check sent, and the approval
   outbox."
@@ -28,19 +28,19 @@
 
 ### S-14.2 What the daily check did
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** "The daily check", RECENT RUNS and SENT IN THE LAST 7 DAYS.
 - **Say:** "The daily check opens reviews on their due day, marks documents stale, expires old requests and sends the
   reminders, each with who was told and how."
-- **Proof on screen:** a run "run by Owen Achterberg: 1 review opened, N reviews marked overdue" (N is the reviews
+- **Proof on screen:** a run "run by Mike Donovan: 1 review opened, N reviews marked overdue" (N is the reviews
   already past their due day when the director ran, which grows with that day: 11 on a fresh store), "Opened: Access
-  check: Identity Directory Sync". Notices such as "Access check: Identity Directory Sync ... To Elif Dunmore, the
+  check: Identity Directory Sync". Notices such as "Access check: Identity Directory Sync ... To Rachel Foster, the
   business owner, by teams, Overdue" and flag notices on the flagged deployments.
 - **Reset:** nothing.
 
 ### S-14.3 Run it now, twice
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** "Run the daily check now", "Check what it would do", then "Run it now", and "Run it now" again
   on "Run the daily check now?".
 - **Say:** "A second run on the same day changes nothing and sends nothing."
@@ -50,7 +50,7 @@
 
 ### S-14.4 Clients and the approval outbox
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** Clients, then Approval outbox.
 - **Say:** "Which clients wrote or were refused, and the cards the approval runner sends. A person still answers on the
   decision page."
@@ -61,11 +61,11 @@
 
 ### S-14.5 Host, engine and the Tool Policy
 
-- **Persona:** Owen Achterberg.
-- **Page and clicks:** "Host and engine", then "Tool Policy" (103).
+- **Persona:** Mike Donovan.
+- **Page and clicks:** "Host and engine", then "Tool Policy" (105).
 - **Say:** "Only settings that are safe to show. The Tool Policy says who may call each tool, and how far an AI client
   may go."
 - **Proof on screen:** "The product never shows a key, a connection string or a tenant." ENVIRONMENT, DAILY CHECK,
-  STORE, ENGINE VERSION. "Tool Policy" with the count 103, grouped SESSION, PORTFOLIO, INTAKE, DECISIONS, CHANGE,
+  STORE, ENGINE VERSION. "Tool Policy" with the count 105, grouped SESSION, PORTFOLIO, INTAKE, DECISIONS, CHANGE,
   DEPLOYMENT, DOCUMENTATION, GAP CHECK, CONFIGURATION, LINKS and DATA.
 - **Reset:** nothing.

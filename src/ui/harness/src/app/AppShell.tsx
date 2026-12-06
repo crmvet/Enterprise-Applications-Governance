@@ -47,24 +47,28 @@ import { ConfigurationDraftRecord, ConfigurationPage } from '../pages/configurat
 import { DataPage } from '../pages/data';
 import { DataDomainRecord, DataLocationRecord, DataMappingRecord, DataUseRecord } from '../pages/data-records';
 import { ApplicationsList } from '../pages/register-extras';
+import { ReportingPage } from '../pages/reporting/ReportingPage';
+import { HealthPage } from '../pages/health/HealthPage';
 // ---- wave 4: one folder per page group ----
 import { TeamPage, TeamsPage } from '../pages/teams';
 import { StepUpContext } from '../components/actions';
 import { useNarrow } from '../components/blocks';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Avatar, AvatarFallback } from '../components/ui/avatar';
-import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { cn } from '../lib/utils';
 import { NotFound, OtherRecord } from './AppPages';
 import { accountLabel } from './a11yLabels';
 import { DemoPersonaMenu } from './DemoPersonaMenu';
+import { TopBarMarks } from './TopBarMarks';
 import { devPersonaSwitch, type DemoPersonaSwitch } from './demoPersona';
 import { AppDialog, type DialogRequest } from './dialogs';
 import { InstallContext, type Install } from './install';
 import { navigate, useLinkInterception, useLocationKey } from './navigation';
 import { appHref, parseAppPath, routeTitle, type AppRoute } from './routes';
+import { isLandingPath, landingRoute } from './shellLogic';
+import { useWhoAmIState } from '../data/session';
 import { DevSignIn, EntraSignIn } from './SignIn';
 import { MainMenu, SessionScope, TopBarSearch } from './TopBar';
 
@@ -76,8 +80,8 @@ const cardLine = 'text-xs text-navy-3 [overflow-wrap:anywhere]';
 const cardHead = 'm-0 mt-1 text-xs font-semibold tracking-[0.04em] text-navy-3 uppercase';
 
 // Up to two initials for the avatar: the first letters of the first and last words of the name (or of the part of a
-// sign-in name before the @). A name with a note after a comma ("Nadia Ferreira, business owner") uses the part before
-// it; "Ferreira, Nadia" keeps both parts.
+// sign-in name before the @). A name with a note after a comma ("Sarah Mitchell, business owner") uses the part before
+// it; "Mitchell, Sarah" keeps both parts.
 function initialsOf(name: string): string {
   let base = name.includes('@') && !name.trim().includes(' ') ? name.slice(0, name.indexOf('@')) : name;
   const beforeComma = base.split(',')[0].trim();
@@ -132,6 +136,8 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
     const url = new URL(locationKey, window.location.origin);
     return parseAppPath(url.pathname, url.search, base);
   }, [locationKey, base]);
+  // The empty address (/app/) lands by the person's roles once whoami answered (wave 8, W8-05-12); /app/work does not.
+  const landing = useMemo(() => isLandingPath(new URL(locationKey, window.location.origin).pathname, base), [locationKey, base]);
   // generation: the refresh button. Every page mounts again and reads everything again, the session too.
   // dataVersion: a write that succeeded. Every panel reads again in place and keeps its state (an open sheet stays).
   const [generation, setGeneration] = useState(0);
@@ -272,7 +278,7 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
                 <UserCard auth={auth} me={me} narrow={narrow} />
               </div>
               {/* On a phone the marks take a line of their own under the name, so the name shows whole (wave 5).
-                  The persona switch carries the Demo mark there, so the data badge gives it the room. */}
+                  The persona switch shows there; a demo install has no data label (D-51). */}
               {narrow && (demo || auth.mode === 'development' || !!personas) && (
                 <div className="flex basis-full flex-wrap items-center gap-1.5 pl-[38px]">
                   <TopBarMarks demo={demo} development={auth.mode === 'development'} narrow personas={!!personas} />
@@ -285,7 +291,7 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
           <AuthBanner auth={auth} />
           <MeBanner me={me} />
           <main className={cn(frame, 'pt-6 pb-8 outline-none narrow:pt-4 narrow:pb-6')} id="main" ref={mainRef} tabIndex={-1}>
-            <Page route={route} generation={generation} demo={demo} />
+            <Page route={route} generation={generation} demo={demo} landing={landing} base={base} />
           </main>
           <Footer info={info} />
           <AppDialog request={dialog} onClose={closeDialog} />
@@ -298,18 +304,35 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
   );
 }
 
+// The empty address (wave 8, W8-05-12): a platform admin, a PMO and a portfolio's accountable person land on the health
+// board (the accountable person on their first portfolio's), everyone else on My work. Nothing shows until whoami
+// answered, so no page flashes before the landing; a whoami that failed lands on My work.
+function Landing({ base }: { base: string }) {
+  const state = useWhoAmIState();
+  const known = state.status === 'done';
+  const target = known ? landingRoute(state.envelope.ok ? state.envelope.data : null) : null;
+  const href = target && target.page !== 'work' ? appHref(target, base) : null;
+  useEffect(() => { if (href) navigate(href, true); }, [href]);
+  if (!known || href) return null;
+  return <MyWork />;
+}
+
 // The page of a route. Every page mounts again on the refresh button (generation). A list page keeps its state while
 // its view or filters change in the address; a record page mounts again for another record. The Demo guide exists only
 // in a demo install: anywhere else its address is a page not found.
-function Page({ route, generation, demo }: { route: AppRoute; generation: number; demo: boolean }) {
+function Page({ route, generation, demo, landing, base }: { route: AppRoute; generation: number; demo: boolean; landing: boolean; base: string }) {
   const g = generation;
   switch (route.page) {
     case 'work':
-      return <MyWork key={g} />;
+      return landing ? <Landing key={g} base={base} /> : <MyWork key={g} />;
+    case 'health':
+      return <HealthPage key={g} route={route} />;
     case 'search':
       return <SearchPage key={g} route={route} />;
     case 'overview':
       return <Overview key={g} />;
+    case 'reporting':
+      return <ReportingPage key={g} route={route} />;
     case 'app':
       return <Application360 key={`${route.id}-${g}`} applicationId={route.id} />;
     case 'map':
@@ -431,25 +454,8 @@ function ProductName() {
   );
 }
 
-// The marks that say what the install is: demo data, and the development sign-in on a local run. On a phone the persona
-// switch carries the Demo mark, so the data badge is left out where the switch shows.
-function TopBarMarks({ demo, development, narrow, personas }: { demo: boolean; development: boolean; narrow: boolean; personas: boolean }) {
-  return (
-    <>
-      {demo && !(narrow && personas) && (
-        <Badge variant="warning" className="shrink-0 rounded-full px-2 font-medium">
-          {narrow ? 'Demo data' : 'Demo, fictional data'}
-        </Badge>
-      )}
-      {development && (
-        <Badge variant="warning" className="shrink-0 rounded-full px-2 font-medium">
-          {narrow ? 'Development sign-in' : 'Development sign-in, fictional persona'}
-        </Badge>
-      )}
-    </>
-  );
-}
-
+// The mark for the development sign-in on a local run. A demo install shows no data label (D-51, Alex: "Remove it
+// entirely"); the persona switch is what a demo shows in the top bar.
 function actorText(kind: string | null): string | null {
   if (kind === 'person') return 'You act as yourself: the engine stamps your changes as a person.';
   if (kind === 'ai-client-for-person') return 'The server treats this page as an AI client acting for you. Reads are the same.';

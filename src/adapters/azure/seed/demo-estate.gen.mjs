@@ -4,7 +4,7 @@
 // seed/demo-estate.json, a rows file for the local server's seed command, in the shape
 // { "rows": [ { "entity", "id", "columns" } ] } (Product.Azure.Host/Seeding/ProductSeeding.cs, SeedRows).
 // The estate tells one story, seen from the estate day (ESTATE_DAY in seed/estate-dates.mjs) for several weeks, after a
-// fictional install 119 days earlier: 48 business applications in five portfolios, their owners (with six deliberate
+// fictional install 175 days earlier (wave 8, W8-03-1; it was 119): 48 business applications in five portfolios, their owners (with six deliberate
 // gaps), dependencies, deployment targets, deployments of the last 30 days (some flagged), change windows over the next
 // weeks, decisions, reviews, documents, delivery links, components, a few intake requests and the past approval answers
 // of the months since the install. It reuses the story and the fictional names of the design harness fixtures
@@ -97,7 +97,7 @@ const monthDay = moment => MONTHS[Number(moment.slice(5, 7)) - 1] + ' ' + Number
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const CSV = 1; // configurationSetVersion: the seed version is always 1
-// The moment the fictional install was made and version 1 published (section 19): ESTATE_DAY minus 119 days, at 09:00.
+// The moment the fictional install was made and version 1 published (section 19): ESTATE_DAY minus 175 days, at 09:00.
 const INSTALLED_ON = addDays(ESTATE_DAY, -INSTALL_DAYS_BEFORE) + 'T09:00:00Z';
 
 const rows = [];
@@ -186,11 +186,11 @@ const rowById = new Map(rows.map(r => [r.id, r]));
 
 // The walkthrough's people and workloads, by Entra object ID.
 const P = {
-  PRIYA: id(211), // Priya Castell, maker (persona priya-web)
-  NADIA: id(212), // Nadia Ferreira, business owner (persona nadia-web)
-  OWEN: id(213), // Owen Achterberg, platform admin (persona owen-web)
-  MATEO: id(214), // Mateo Brandt, planner (persona mateo-web)
-  INES: id(215), // Ines Varga
+  PRIYA: id(211), // Emily Carter, maker (persona emily-web)
+  NADIA: id(212), // Sarah Mitchell, business owner (persona sarah-web)
+  OWEN: id(213), // Mike Donovan, platform admin (persona mike-web)
+  MATEO: id(214), // Jason Brooks, planner (persona jason-web)
+  INES: id(215), // Megan Ward
   RUNNER: id(301), // Approval runner
   FOPIPE: id(302), // Field ops release pipeline
   CHANGETOOL: id(304), // Customer services change tool (below)
@@ -210,26 +210,26 @@ add('principal-reference', id(724), {
 });
 
 const PEOPLE = [
-  ['JONAH', 'Jonah Pereira', 'user'],
-  ['LENA', 'Lena Okoro', 'user'],
-  ['SANA', 'Sana Kowalczyk', 'user'],
-  ['RAVI', 'Ravi Holm', 'user'],
-  ['ELIF', 'Elif Dunmore', 'user'],
-  ['TOMAS', 'Tomas Rendel', 'user'],
+  ['JONAH', 'Chris Walker', 'user'],
+  ['LENA', 'Laura Bennett', 'user'],
+  ['SANA', 'Lisa Morgan', 'user'],
+  ['RAVI', 'Steve Harris', 'user'],
+  ['ELIF', 'Rachel Foster', 'user'],
+  ['TOMAS', 'Brian Cooper', 'user'],
   ['FAS', 'Field Apps Support', 'group'],
-  ['AMARA', 'Amara Quist', 'user', { directoryState: 'disabled', directoryStateOn: '2026-11-02T06:00:00Z', leavesOn: '2026-10-30' }],
-  ['CLARA', 'Clara Voss', 'user'],
-  ['DMITRI', 'Dmitri Halloran', 'user'],
-  ['GRETA', 'Greta Lund', 'user'],
-  ['YUSUF', 'Yusuf Brennan', 'user'],
-  ['ROSA', 'Rosa Tamaki', 'user'],
-  ['FELIX', 'Felix Arendt', 'user'],
-  ['HANA', 'Hana Lindqvist', 'user'],
-  ['MARCUS', 'Marcus Oyelaran', 'user'],
-  ['IRIS', 'Iris Calloway', 'user'],
-  ['HUGO', 'Hugo Brandvold', 'user'],
-  ['NOOR', 'Noor Safadi', 'user'],
-  ['KAI', 'Kai Ostrowski', 'user'],
+  ['AMARA', 'Natalie Brooks', 'user', { directoryState: 'disabled', directoryStateOn: '2026-11-02T06:00:00Z', leavesOn: '2026-10-30' }],
+  ['CLARA', 'Allison Kelly', 'user'],
+  ['DMITRI', 'Daniel Ross', 'user'],
+  ['GRETA', 'Diane Lewis', 'user'],
+  ['YUSUF', 'Ryan Sullivan', 'user'],
+  ['ROSA', 'Karen Webb', 'user'],
+  ['FELIX', 'Frank Miller', 'user'],
+  ['HANA', 'Jennifer Hughes', 'user'],
+  ['MARCUS', 'Marcus Reed', 'user'],
+  ['IRIS', 'Heather Collins', 'user'],
+  ['HUGO', 'Greg Wilson', 'user'],
+  ['NOOR', 'Nicole Adams', 'user'],
+  ['KAI', 'Kevin Shaw', 'user'],
   ['FINSUP', 'Finance Apps Support', 'group'],
   ['SERVDESK', 'Service Desk', 'group'],
   ['PLATTEAM', 'Platform Team', 'group'],
@@ -237,9 +237,9 @@ const PEOPLE = [
   ['CUSTPIPE', 'Customer release pipeline', 'service-principal'],
   ['INTPIPE', 'Integration release pipeline', 'service-principal'],
   ['PEOPLEPIPE', 'People release pipeline', 'service-principal'],
-  ['THEO', 'Theo Marsh', 'user'],
-  ['BIANCA', 'Bianca Ferro', 'user'],
-  ['WREN', 'Wren Abernathy', 'user'],
+  ['THEO', 'Tyler Grant', 'user'],
+  ['BIANCA', 'Amanda Price', 'user'],
+  ['WREN', 'Paul Jenkins', 'user'],
   // An agent identity that answered an approval card in Teams (section 16): AI never approves, so its answer is a
   // recommendation only. Appended, so every principal above keeps its ID.
   ['FINAGENT', 'Finance Approvals Agent', 'agent-identity'],
@@ -546,13 +546,13 @@ const APP_DECISIONS = [
   ['AR-TIER', { app: 'AR', type: 'tier', outcome: 'confirm', status: 'accepted', by: P.OWEN, on: '2026-01-19T14:00:00Z', statement: 'Keep tier 3: Asset Register holds restricted site security data.', reason: 'Site security data needs the strictest change and access controls.' }],
   ['VRA-DATA', { app: 'VRA', type: 'data-use', outcome: 'allow', status: 'accepted', by: P.MATEO, on: '2026-09-08T10:00:00Z', statement: 'Allow inspector notes and site photos to be sent to the approved AI model.', reason: 'The approved model keeps the data in the region and does not train on it.' }],
   ['VRA-AUTO', { app: 'VRA', type: 'autonomy-level', outcome: 'agree', status: 'accepted', by: P.NOOR, on: '2026-10-14T11:00:00Z', statement: 'Agree the assist level: the agent drafts reports and an inspector sends them.', reason: 'The inspector stays responsible for every report that leaves the team.' }],
-  ['SFT-END', { app: 'SFT', type: 'ownership', outcome: 'end', status: 'accepted', by: P.KAI, on: '2026-09-30T12:00:00Z', statement: 'End Kai Ostrowski\'s business ownership after his move to the projects team.', reason: 'Kai Ostrowski no longer works with the safety team and cannot act for the app.' }],
-  ['SFT-NAME', { app: 'SFT', type: 'ownership', status: 'proposed', on: '2026-11-18T09:30:00Z', statement: 'Name Lena Okoro business owner of Safety Findings Tracker.' }],
+  ['SFT-END', { app: 'SFT', type: 'ownership', outcome: 'end', status: 'accepted', by: P.KAI, on: '2026-09-30T12:00:00Z', statement: 'End Kevin Shaw\'s business ownership after his move to the projects team.', reason: 'Kevin Shaw no longer works with the safety team and cannot act for the app.' }],
+  ['SFT-NAME', { app: 'SFT', type: 'ownership', status: 'proposed', on: '2026-11-18T09:30:00Z', statement: 'Name Laura Bennett business owner of Safety Findings Tracker.' }],
   ['CP-EXC', { app: 'CP', type: 'exception', status: 'proposed', on: '2026-11-20T09:00:00Z', statement: 'Accept the sign-in fix made directly in the live portal on November 19.' }],
   ['IM-TIER', { app: 'IM', type: 'tier', outcome: 'confirm', status: 'accepted', by: P.OWEN, on: '2025-10-20T10:00:00Z', statement: 'Tier 2: Invoice Matching changes shared finance data as the signed-in person.', reason: 'It changes shared finance data, but a person confirms every match before payment.' }],
   ['IM-EXC', { app: 'IM', type: 'exception', status: 'proposed', on: '2026-11-22T13:00:00Z', statement: 'Grant an exception for the 1.12.1 hotfix, whose code was approved only by an AI reviewer.' }],
   ['SO-ACC', { app: 'SO', type: 'acceptance', status: 'proposed', on: '2026-11-21T11:00:00Z', statement: 'Accept Supplier Onboarding once release candidate 2 is fixed and retested.' }],
-  ['DB-END', { app: 'DB', type: 'ownership', outcome: 'end', status: 'accepted', by: P.ROSA, on: '2026-10-31T16:00:00Z', statement: 'End Bianca Ferro\'s deputy technical owner role after her move to another team.', reason: 'Bianca Ferro moved to another team on October 31 and no longer covers the app.' }],
+  ['DB-END', { app: 'DB', type: 'ownership', outcome: 'end', status: 'accepted', by: P.ROSA, on: '2026-10-31T16:00:00Z', statement: 'End Amanda Price\'s deputy technical owner role after her move to another team.', reason: 'Amanda Price moved to another team on October 31 and no longer covers the app.' }],
   ['EA-AUTO', { app: 'EA', type: 'autonomy-level', outcome: 'agree', status: 'accepted', by: P.NOOR, on: '2026-10-30T15:00:00Z', statement: 'Agree the route level: the assistant routes claims and a person approves them.', reason: 'A person still approves every claim, so the assistant cannot pay anything on its own.' }],
   ['CFB-DESIGN', { app: 'CFB', type: 'design', outcome: 'approve', status: 'accepted', by: P.HUGO, on: '2026-10-20T10:00:00Z', statement: 'Build on Copilot Studio and read job data from Customer Self-Service Hub.', reason: 'Copilot Studio is the approved agent platform, and the hub already holds the job data.' }],
   ['OBA-AUTO', { app: 'OBA', type: 'autonomy-level', outcome: 'agree', status: 'accepted', by: P.NOOR, on: '2026-10-16T09:00:00Z', statement: 'Agree the assist level: the agent answers questions and suggests training.', reason: 'The agent only answers and suggests, and a person confirms each training booking.' }],
@@ -680,10 +680,10 @@ const nextOwnerId = () => id(2000 + ownerSeq++);
 //   options.holderEnd / options.deputyEnd / options.holderDecision / options.deputyDecision / options.deputyStart
 // The six deliberate owner gaps (Balanced: a business owner at every tier and a data owner at tiers 2 and 3 must have a
 // holder, and business, data, process, technical and support owners need a deputy):
-//   Inspection Scheduler, business owner Nadia Ferreira has no deputy
-//   Safety Findings Tracker, no business owner since Kai Ostrowski's assignment ended on 2026-09-30
-//   Travel Requests, business owner Amara Quist has no deputy and her account is disabled
-//   Desk Booking, the technical owner's deputy Bianca Ferro left the role on 2026-10-31
+//   Inspection Scheduler, business owner Sarah Mitchell has no deputy
+//   Safety Findings Tracker, no business owner since Kevin Shaw's assignment ended on 2026-09-30
+//   Travel Requests, business owner Natalie Brooks has no deputy and her account is disabled
+//   Desk Booking, the technical owner's deputy Amanda Price left the role on 2026-10-31
 //   Quote Builder and Partner Rebate Calculator, tier 2 applications still before go-live, have no data owner yet
 // Every other tier 2 and 3 application names a data owner with a deputy (document 21, B21-9: Balanced asks for one
 // before go-live). Three applications have a sponsor, so the ownership fallback has a holder to ask: Safety Findings
@@ -739,7 +739,7 @@ const OWNERS = [
   ['FDL', 'support-owner', P.PLATTEAM, P.FAS, '2024-06-03'],
   ['FDL', 'security-owner', P.NOOR, null, '2025-02-03'],
   ['CFB', 'business-owner', P.WREN, P.IRIS, '2026-09-14'],
-  // Noor Safadi holds the security owner role of the bot, as on the other tier 3 agents, so the security review the AI
+  // Nicole Adams holds the security owner role of the bot, as on the other tier 3 agents, so the security review the AI
   // lead requests is due in her Reviews and she completes it (product review, story step 8).
   ['CFB', 'security-owner', P.NOOR, null, '2026-09-14'],
   ['CFB', 'technical-owner', P.MARCUS, P.PRIYA, '2026-09-14'],
@@ -771,7 +771,7 @@ const OWNERS = [
   ['SAB', 'technical-owner', P.SANA, P.JONAH, '2025-08-18'],
   ['PA', 'business-owner', P.GRETA, P.CLARA, '2024-04-15'],
   ['PA', 'technical-owner', P.YUSUF, P.DMITRI, '2024-04-15'],
-  // D-41 (2026-11-24): Nadia Ferreira is the deputy business owner, so a persona answers the story's retirement.
+  // D-41 (2026-11-24): Sarah Mitchell is the deputy business owner, so a persona answers the story's retirement.
   ['LTA', 'business-owner', P.ROSA, P.NADIA, '2022-09-05'],
   ['LTA', 'technical-owner', P.FELIX, P.THEO, '2022-09-05'],
   ['WSC', 'business-owner', P.TOMAS, P.RAVI, '2026-07-06'],
@@ -806,8 +806,8 @@ const OWNERS = [
   ['TCC', 'business-owner', P.TOMAS, P.INES, '2026-10-12'],
   ['MRS', 'business-owner', P.HANA, P.ROSA, '2026-10-26'],
   ['MC', 'business-owner', P.GRETA, P.CLARA, '2026-11-04'],
-  // Priya Castell builds Mileage Claims and is its technical owner, so when she confirms the use Claude Code drafted for
-  // her, its data-use decision opens and the card goes to Greta Lund (data design review; docs/architecture/data-taxonomy.md, In the AI build loop).
+  // Emily Carter builds Mileage Claims and is its technical owner, so when she confirms the use Claude Code drafted for
+  // her, its data-use decision opens and the card goes to Diane Lewis (data design review; docs/architecture/data-taxonomy.md, In the AI build loop).
   ['MC', 'technical-owner', P.PRIYA, P.MARCUS, '2026-11-04'],
   ['VDP', 'business-owner', P.ROSA, P.HANA, '2026-11-12'],
   ['PRC', 'business-owner', P.CLARA, P.GRETA, '2026-11-17'],
@@ -816,14 +816,14 @@ const OWNERS = [
   ['PLF', 'business-owner', P.WREN, P.IRIS, '2026-11-10'],
   ['FPT', 'business-owner', P.RAVI, P.INES, '2026-11-19'],
   // Data owners, appended so the rows above keep their IDs. The data-use rule asks the data owner (Balanced), so these
-  // make DEC-0106 (Mateo Brandt, deputy) and DEC-0124 (Clara Voss) decisions their rules allow, and give the data owner
-  // persona (Kai Ostrowski) an application whose data use the demo director proposes.
+  // make DEC-0106 (Jason Brooks, deputy) and DEC-0124 (Allison Kelly) decisions their rules allow, and give the data owner
+  // persona (Kevin Shaw) an application whose data use the demo director proposes.
   ['VRA', 'data-owner', P.KAI, P.MATEO, '2026-06-01'],
   ['CCF', 'data-owner', P.CLARA, P.GRETA, '2026-08-24'],
   // Data owners of the other tier 2 and 3 applications (Balanced aligned with the process documents, document 21,
   // B21-9: a data owner is named before go-live at tiers 2 and 3), appended so every row above keeps its ID. Quote
-  // Builder and Partner Rebate Calculator stay without one: two deliberate gaps of applications before go-live. Kai
-  // Ostrowski, the data owner persona, owns the data of Field Knowledge MCP Server, a tier 3 application, so the demo's
+  // Builder and Partner Rebate Calculator stay without one: two deliberate gaps of applications before go-live. Kevin
+  // Shaw, the data owner persona, owns the data of Field Knowledge MCP Server, a tier 3 application, so the demo's
   // restricted data use there needs his yes and the security reviewer's.
   ['CR', 'data-owner', P.RAVI, P.INES, '2025-01-13'],
   ['PCA', 'data-owner', P.RAVI, P.MATEO, '2025-02-17'],
@@ -848,7 +848,7 @@ const OWNERS = [
   // Sponsors (no deputy needed): when the business owner role changes hands, Balanced asks the sponsor in place of the
   // business owner, then the portfolio's accountable person (P08).
   ['SFT', 'sponsor', P.INES, null, '2025-04-07'],
-  // D-41 (2026-11-24): Mateo Brandt, who plays the PMO, sponsors the claims agent, so a persona answers its owner change.
+  // D-41 (2026-11-24): Jason Brooks, who plays the PMO, sponsors the claims agent, so a persona answers its owner change.
   ['CTA', 'sponsor', P.MATEO, null, '2026-10-05'],
   ['TRV', 'sponsor', P.ROSA, null, '2024-09-09'],
 ];
@@ -1220,7 +1220,7 @@ PIPELINES.forEach(([linkKind, externalId, url, labelAsSeen, lastSeenOn, stages],
 
 const INTAKE_STATUS = { draft: 'intake-draft', submitted: 'intake-submitted', 'in-progress': 'intake-in-progress', completed: 'intake-completed', rejected: 'intake-rejected' };
 // [status, requester, title, need, proposedKind, app, horizon, sizeBand, usesAi, createdOn, triage]
-//   triage: { proposed } for a triage decision still proposed, or { on, outcome, reason } for one Owen Achterberg accepted
+//   triage: { proposed } for a triage decision still proposed, or { on, outcome, reason } for one Mike Donovan accepted
 const INTAKE = [
   ['draft', P.PRIYA, 'Vehicle damage photos for insurance claims', 'Drivers need to send damage photos and the location to the insurer from the roadside.', 'power-platform-app', null, 'later', 'small', false, '2026-09-14T10:20:00Z'],
   ['draft', P.TOMAS, 'Canteen menu and pre-orders', 'Depot staff want to see the canteen menu and order lunch before the morning shift.', 'saas', null, 'later', 'small', false, '2026-10-08T15:05:00Z'],
@@ -1344,7 +1344,7 @@ decision('TRV-EXC-304', {
 });
 
 // Two answers on the Invoice Matching 1.12 authorization, as the approval runner recorded them from Teams and Outlook:
-// the Finance Approvals Agent's answer is stored as a recommendation only (AI never approves), and Clara Voss's answer,
+// the Finance Approvals Agent's answer is stored as a recommendation only (AI never approves), and Allison Kelly's answer,
 // a person's, is the one that counts. They show on the AI activity page and in the Invoice Matching evidence pack.
 const im112 = authorizationOf['IM-112'];
 const approvalRecord = (n, columns) => add('approval-record', id(5800 + n), clean({
@@ -1377,7 +1377,7 @@ approvalRecord(1, {
 //     Fabric domain match, into the draftOperations of seed/demo-binding.patch.json (the demo configuration patch), so
 //     the seed command compiles it into version 1.
 //     Open work stays live through seed/demo-director.mjs: the proposed data-use decisions (the 9:30 card waiting for
-//     Kai Ostrowski and Noor Safadi among them), the copy decision, the retention decision, Claude Code's draft use and
+//     Kevin Shaw and Nicole Adams among them), the copy decision, the retention decision, Claude Code's draft use and
 //     draft mapping, and its refused never-rule use. The choices follow D-41.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -1493,9 +1493,9 @@ const locationLabel = key => LOCATIONS.find(l => l[0] === key)[1];
 
 // Ownership decisions and owner assignments on domains and locations (docs/architecture/data-taxonomy.md, Owners at any
 // level). Every assignment carries its accepted ownership decision. A top-level domain's appointment is the data
-// governance lead's to accept, a subdomain's the parent domain's data owner's (Balanced; the same page, Appointing owners); Hana Lindqvist leads data governance and owns People, so the
+// governance lead's to accept, a subdomain's the parent domain's data owner's (Balanced; the same page, Appointing owners); Jennifer Hughes leads data governance and owns People, so the
 // platform admin accepted People's. Contracts has no owner above it (Commercial has none), so the data governance lead
-// accepted it. The tree was set up in October 2026, before Amara Quist left. The platform admin accepts a location's
+// accepted it. The tree was set up in October 2026, before Natalie Brooks left. The platform admin accepts a location's
 // technical owner.
 // [domain, owner, deputy, steward, decider, decided on (moment)]
 const DOMAIN_OWNERS = [
@@ -1702,7 +1702,7 @@ const decisionRow = key => rows.find(r => r.id === D[key]);
 // Six accepted decisions on applications that use AI were drafted by Claude Code for the person who proposes that kind
 // of decision for the application (a Balanced decision right: the builder for a tier, the application's business owner
 // for a data use, an architect for a design, the AI lead for an autonomy level), and that person took each forward.
-// Never for Priya Castell: her own AI work is the director's, live. The measure dates a draft by its first AI audit
+// Never for Emily Carter: her own AI work is the director's, live. The measure dates a draft by its first AI audit
 // entry, else Created On, else Engine Checked On (MeasureTools.AiDrafts). The two autonomy decisions, whose approvals
 // are seeded below, were decided in the same minute as Engine Checked On, so each gets a Created On, its drafted day,
 // the day before its first request. [decision key, drafted for, created on]
@@ -1783,7 +1783,7 @@ historyRecord('OWN-warehouse', 'ownership-top-domain-lead', LEAD, ASKED_ON, 10,
 historyRecord('OWN-warehouse', 'ownership-top-domain-lead', LEAD, LATE_ON, 10, yes(P.HANA, decisionRow('OWN-warehouse').columns.decidedOn));
 
 // ---------------------------------------------------------------------------------------------------------------
-// 19. The install: the fictional install was made on INSTALLED_ON (installedOn at the top of the output), 119 days
+// 19. The install: the fictional install was made on INSTALLED_ON (installedOn at the top of the output), 175 days
 //     before the estate day (seed/estate-dates.mjs), and the seed command publishes version 1 then. A final or fact
 //     row of the seven entities the evidence pack shows whose own day is before the install carries no
 //     configurationSetVersion, because no version judged it: the product reads it as "No version stamp (seeded data)",
@@ -1998,7 +1998,7 @@ for (const row of rows) {
     if (c.requestedOn < INSTALLED_ON || (drafted && c.requestedOn < drafted)) fail('approval-record ' + row.id + ' is asked before the install or before its decision was drafted');
     if (d.decidedOn && c.respondedOn > d.decidedOn) fail('approval-record ' + row.id + ' is answered after its decision was decided');
   }
-  if (c.isAiCreated && (c.draftedForPrincipal === P.PRIYA || (c.createdOn ?? c.engineCheckedOn) < INSTALLED_ON)) fail(row.entity + ' ' + row.id + ' is an AI draft for Priya Castell or from before the install');
+  if (c.isAiCreated && (c.draftedForPrincipal === P.PRIYA || (c.createdOn ?? c.engineCheckedOn) < INSTALLED_ON)) fail(row.entity + ' ' + row.id + ' is an AI draft for Emily Carter or from before the install');
   if (row.entity === 'change-request' && c.statusMeaning !== 'draft' && !c.authorizationDecision) fail('change ' + row.id + ' is past draft with no authorization decision');
   if (row.entity === 'intake-request' && c.statusMeaning !== 'draft' && !c.triageDecision) fail('intake ' + row.id + ' is past draft with no triage decision');
   const pair = STATUS_PAIRS[row.entity];

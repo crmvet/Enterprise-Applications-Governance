@@ -239,8 +239,10 @@ public sealed class ReadGrowthTests
         Assert.Equal(EntityCatalog.Embedded.IndexedReads.Count, EntityCatalog.Embedded.IndexedReads.Select(r => r.ToString()).Distinct(StringComparer.Ordinal).Count());
 
         // The counts sql/README.md gives.
-        Assert.Equal(26, EntityCatalog.Embedded.IndexedReads.Count);
-        Assert.Equal(18, EntityCatalog.Embedded.IndexedReads.Select(r => r.Entity).Distinct(StringComparer.Ordinal).Count());
+        // Wave 8 (W8-01-5): State Snapshot by Snapshot Day, the daily check's read of the day's row and the measures' reads
+        // of past days, joins the list (its promoted unique column holds the index on Azure SQL).
+        Assert.Equal(27, EntityCatalog.Embedded.IndexedReads.Count);
+        Assert.Equal(19, EntityCatalog.Embedded.IndexedReads.Select(r => r.Entity).Distinct(StringComparer.Ordinal).Count());
     }
 }
 

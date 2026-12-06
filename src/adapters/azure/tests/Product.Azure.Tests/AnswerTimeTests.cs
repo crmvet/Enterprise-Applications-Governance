@@ -33,7 +33,7 @@ public sealed class AnswerTimeTests
         string before = ((RowStore)host.Get<IProductStore>()).Dump();
 
         // An answer on the restart that says it was given on day one, five days before the restart was requested.
-        HttpCall backdated = await runner.Answer(restart, Personas.NadiaId, approve: true, start.AddDays(1));
+        HttpCall backdated = await runner.Answer(restart, Personas.SarahId, approve: true, start.AddDays(1));
         Assert.True(backdated.Status == 400, backdated + "\n" + host.Logs);
         Assert.Equal("respondedOn", backdated.Json!["error"]!["field"]!.GetValue<string>());
         Assert.Equal(before, ((RowStore)host.Get<IProductStore>()).Dump());
@@ -41,20 +41,20 @@ public sealed class AnswerTimeTests
         Assert.Equal("proposed", records.Get("decision", decisionId)!.Text("statusMeaning"));
 
         // Her answer given after the restart was requested counts.
-        HttpCall answered = await runner.Answer(restart, Personas.NadiaId, approve: true, host.Clock.UtcNow.AddHours(1));
+        HttpCall answered = await runner.Answer(restart, Personas.SarahId, approve: true, host.Clock.UtcNow.AddHours(1));
         Assert.True(answered.Status == 200, answered + "\n" + host.Logs);
         Assert.True(answered.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), answered.Body);
     }
 
-    // Priya, through Claude Code, drafts and submits a change to Inspection Scheduler; the engine asks its business owner,
+    // Emily, through Claude Code, drafts and submits a change to Inspection Scheduler; the engine asks its business owner,
     // with the demo's five days to answer.
     private static async Task<string> SubmitChange(ProductTestHost host)
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
+        JsonNode draft = await host.Call(Personas.Emily, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
             + "\"description\":\"Release 3.1 of Inspection Scheduler to production.\",\"plannedTargetId\":\"" + Personas.FieldOpsProd + "\",\"title\":\"Inspection Scheduler 3.1\","
             + "\"windowStart\":\"2026-12-10T06:00:00Z\",\"windowEnd\":\"2026-12-10T08:00:00Z\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         JsonArray requested = submitted["data"]!["approvalsRequested"]!.AsArray();
         Assert.Single(requested);

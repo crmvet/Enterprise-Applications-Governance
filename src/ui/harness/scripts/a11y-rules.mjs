@@ -177,8 +177,8 @@ export function makeRules() {
   // The text an element shows: every shown text node inside it, aria-hidden text included, but not text in a part that
   // is not displayed, has visibility hidden, or is clipped to 1 px or less (the visually hidden pattern). A part that is
   // not phrasing content (a div, a p, a li) adds a space on each side. A phrasing element (a span, a b, an a) adds
-  // none, even when the page lays it out as a block or a flex item: "Overview<span>as Mateo</span>" reads
-  // "Overviewas Mateo", as a name computed from the source does, so the words need a space in the source.
+  // none, even when the page lays it out as a block or a flex item: "Overview<span>as Jason</span>" reads
+  // "Overviewas Jason", as a name computed from the source does, so the words need a space in the source.
   function visibleText(el, env) {
     const parts = [];
     const walk = node => {

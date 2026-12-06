@@ -20,8 +20,10 @@ namespace Product.Mcp.Core.Backend.InProcess;
 // Choices (document 24, B24-18):
 // - Flow measures (lead time, decisions on time, standard change share, deployments on record, AI work accepted) are
 //   counted per window by the date of the event that ends them. Coverage measures (owner coverage, documents current)
-//   read the records as they are now, because the store keeps no history of a state, so only the newest window holds a
-//   value. Share registered reads each window's latest gap check run.
+//   read the records as they are now for the newest window, with its drill rows, and each earlier window from the daily
+//   State Snapshot (O28; wave 8, W8-01-6) of its last day, else the latest snapshot inside it, else no value (before the
+//   install, or days the daily check did not run). StateFigures counts both the same way. Each trend point names its
+//   source: records, snapshot, or null for none. Share registered reads each window's latest gap check run.
 // - Targets and thresholds are configuration rows (document 24, B24-22): the settings measure-targets and
 //   signal-thresholds (MeasureSettings), changed through a configuration change like any rule. A measure with no target
 //   answers target null and targetSource not-set; a signal whose numbers the setting leaves out keeps the playbook's
@@ -227,9 +229,23 @@ internal static partial class ToolHandlers
         StoredRow? latest = null;
         for (int i = 0; i < c.W.Count; i++)
         {
+            // An earlier window reads the share its daily snapshot kept, when it kept one (wave 8, W8-03): the share as it
+            // stood that day. A run's share read now counts the claims open now, so it rises as old claims are settled.
+            (long Registered, long Seen)? kept = i < c.W.Count - 1 && c.SnapshotOf(i) is StoredRow snapshot ? StateFigures.ShareOf(c, snapshot) : null;
+            if (kept.HasValue)
+            {
+                m.FromSnapshot(i, kept.Value.Registered, kept.Value.Seen);
+            }
+
             StoredRow? run = runs.LastOrDefault(r => c.W.IndexOf(Js.ParseMoment(r.Text("finishedOn"))) == i);
             if (run == null)
             {
+                continue;
+            }
+
+            if (kept.HasValue)
+            {
+                latest = run;
                 continue;
             }
 
@@ -255,7 +271,8 @@ internal static partial class ToolHandlers
     }
 
     // Registered applications where every owner role is held, with its deputy where the role needs one, and no holder's
-    // account is off: the one owner gap count (OwnerGapsOf) read the other way round. Now only.
+    // account is off: the one owner gap count (OwnerGapsOf) read the other way round. The newest window from the records,
+    // the earlier ones from the daily snapshots (StateFigures counts both).
     private static Measure OwnerCoverage(MeasureContext c)
     {
         var m = new Measure("owner-coverage", "Owner coverage", "percent", "coverage", "pmo", "G2", "up",
@@ -263,6 +280,7 @@ internal static partial class ToolHandlers
         var apps = c.Rows("business-application").Where(a => a.Text("statusMeaning") == "registered").ToList();
         var gaps = OwnerGapsOf(c.S, apps).GroupBy(g => g.App.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         m.SetNow(apps.Count - gaps.Count, apps.Count);
+        c.SetPast(m, StateFigures.CoveredOf);
         foreach (StoredRow app in apps.Where(a => gaps.ContainsKey(a.Id)).OrderBy(a => AppName(a), StringComparer.OrdinalIgnoreCase))
         {
             m.Rows.Add(new DrillRow("business-application", app.Id, AppName(app), "business-application", gaps[app.Id].Count, string.Join(", ", gaps[app.Id].Select(g => c.S.Label("owner-role", g.Role) + ": no " + g.Missing))));
@@ -370,13 +388,15 @@ internal static partial class ToolHandlers
         return m;
     }
 
-    // Required documents that are current, out of all required documents of registered applications. Now only.
+    // Required documents that are current, out of all required documents of registered applications. The newest window
+    // from the records, the earlier ones from the daily snapshots.
     private static Measure DocumentsCurrent(MeasureContext c)
     {
         var m = new Measure("documents-current", "Documents current", "percent", "coverage", "platform-admin", "G20", "up",
             "Required documents that are current, out of all required documents for registered applications.");
         (int current, int all, List<DrillRow> rows) = c.Documents();
         m.SetNow(current, all);
+        c.SetPast(m, StateFigures.CurrentOf);
         m.Rows.AddRange(rows);
         return m;
     }
@@ -736,16 +756,26 @@ internal static partial class ToolHandlers
         private (int, int, List<DrillRow>)? _documents;
         private Dictionary<string, DateTime>? _submits;
         private HashSet<string>? _appsWithAiDrafts;
+        private Dictionary<string, StoredRow>? _snapshots;
 
-        public MeasureContext(ToolScope s, MeasureWindows w)
+        public MeasureContext(ToolScope s, MeasureWindows w, HashSet<string>? apps = null)
         {
             S = s;
             W = w;
+            Apps = apps;
         }
 
         public ToolScope S { get; }
 
         public MeasureWindows W { get; }
+
+        // The applications a read narrows to (get_reporting's portfolio, with its child portfolios), or null for the whole
+        // estate. Rows("business-application") holds only these, so every figure counted from the applications narrows too.
+        public HashSet<string>? Apps { get; }
+
+        // The portfolios in that scope (the portfolio and those below it), or null for the whole estate: a snapshot's
+        // byPortfolio is read for these.
+        public HashSet<string>? PortfolioIds { get; set; }
 
         public int HiddenIntakes { get; set; }
 
@@ -755,10 +785,76 @@ internal static partial class ToolHandlers
         {
             if (!_rows.TryGetValue(entity, out IReadOnlyList<StoredRow>? rows))
             {
-                _rows[entity] = rows = S.Rows.Query(RowQuery.For(entity));
+                rows = S.Rows.Query(RowQuery.For(entity));
+                if (Apps != null && entity == "business-application")
+                {
+                    rows = rows.Where(a => Apps.Contains(a.Id)).ToList();
+                }
+
+                _rows[entity] = rows;
             }
 
             return rows;
+        }
+
+        // True when a row's application is in the read's scope (always, for the whole estate).
+        public bool InScope(string? applicationId)
+        {
+            return Apps == null || (applicationId != null && Apps.Contains(applicationId));
+        }
+
+        // The daily State Snapshots of every day from the oldest window's first day to the newest window's last, by day, in
+        // one read (QueryIn on the promoted, indexed Snapshot Day; at most 6 windows of 90 days, 540 days).
+        public IReadOnlyDictionary<string, StoredRow> Snapshots()
+        {
+            if (_snapshots == null)
+            {
+                DateTime first = W.From(0);
+                int days = (int)(W.End - first).TotalDays + 1;
+                IEnumerable<string> keys = Enumerable.Range(0, Math.Max(0, days)).Select(d => Day(first.AddDays(d)));
+                _snapshots = S.Rows.QueryIn("state-snapshot", "snapshotDay", keys)
+                    .Where(r => r.Text("snapshotDay") != null)
+                    .GroupBy(r => r.Text("snapshotDay")!, StringComparer.Ordinal)
+                    .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Id, StringComparer.Ordinal).First(), StringComparer.Ordinal);
+            }
+
+            return _snapshots;
+        }
+
+        // The snapshot an earlier window reads (W8-01-6): the one of its last day, else the latest inside it, else none. A
+        // snapshot keys on its UTC day; the window's days are the reader's, as IndexOf places an event (critique fix 8).
+        public StoredRow? SnapshotOf(int window)
+        {
+            IReadOnlyDictionary<string, StoredRow> all = Snapshots();
+            for (DateTime day = W.To(window); day >= W.From(window); day = day.AddDays(-1))
+            {
+                if (all.TryGetValue(Day(day), out StoredRow? row))
+                {
+                    return row;
+                }
+            }
+
+            return null;
+        }
+
+        // Gives a coverage measure its earlier windows from the snapshots: read reads one snapshot's numerator and
+        // denominator for this read's scope, or null when the snapshot holds none for it.
+        public void SetPast(Measure m, Func<MeasureContext, StoredRow, (long Numerator, long Denominator)?> read)
+        {
+            for (int i = 0; i < W.Count - 1; i++)
+            {
+                StoredRow? snapshot = SnapshotOf(i);
+                (long Numerator, long Denominator)? point = snapshot == null ? null : read(this, snapshot);
+                if (point.HasValue)
+                {
+                    m.SetPast(i, point.Value.Numerator, point.Value.Denominator);
+                }
+            }
+        }
+
+        public static string Day(DateTime day)
+        {
+            return day.ToString("yyyy'-'MM'-'dd", CultureInfo.InvariantCulture);
         }
 
         public bool IsStandard(StoredRow change)
@@ -1013,22 +1109,58 @@ internal static partial class ToolHandlers
             }
         }
 
-        // A coverage measure read now: the newest window only.
+        // A coverage measure read now: the newest window, from the records.
         public void SetNow(long numerator, long denominator)
         {
             NowNumerator = numerator;
             NowDenominator = denominator;
         }
 
+        // An earlier window of a coverage measure, from the daily snapshot it reads (MeasureContext.SnapshotOf).
+        public void SetPast(int index, long numerator, long denominator)
+        {
+            Past[index] = (numerator, denominator);
+        }
+
+        // An earlier window of a flow measure read from its daily snapshot instead of its events (share registered).
+        public void FromSnapshot(int index, long numerator, long denominator)
+        {
+            Numerators[index] = numerator;
+            Denominators[index] = denominator;
+            SnapshotWindows.Add(index);
+        }
+
+        private HashSet<int> SnapshotWindows { get; } = new();
+
+        private Dictionary<int, (long Numerator, long Denominator)> Past { get; } = new();
+
         private long? NowNumerator { get; set; }
 
         private long? NowDenominator { get; set; }
 
-        private (decimal? Value, long? Numerator, long? Denominator) At(int index, int last)
+        // Where a window's value comes from (W8-01-6): records for the newest window and for every window of a flow measure,
+        // snapshot for an earlier window of a coverage measure read from a daily snapshot (and of share registered, when its
+        // snapshot kept the share), null when nothing holds one.
+        public string? SourceAt(int index, int last)
         {
             if (Now.HasValue || NowDenominator.HasValue)
             {
-                return index == last ? (Now ?? Share(NowNumerator ?? 0, NowDenominator ?? 0), NowNumerator, NowDenominator) : (null, null, null);
+                return index == last ? "records" : Past.ContainsKey(index) ? "snapshot" : null;
+            }
+
+            return SnapshotWindows.Contains(index) ? "snapshot" : "records";
+        }
+
+        public (decimal? Value, long? Numerator, long? Denominator) At(int index, int last)
+        {
+            if (Now.HasValue || NowDenominator.HasValue)
+            {
+                if (index == last)
+                {
+                    return (Now ?? Share(NowNumerator ?? 0, NowDenominator ?? 0), NowNumerator, NowDenominator);
+                }
+
+                return Past.TryGetValue(index, out (long Numerator, long Denominator) past) ? (Share(past.Numerator, past.Denominator), past.Numerator, past.Denominator) : (null, null, null);
             }
 
             if (Unit == "days")
@@ -1064,7 +1196,8 @@ internal static partial class ToolHandlers
                     ("index", JsonTreeNode.FromInt64(t.Index)),
                     ("value", Num(t.Point.Value)),
                     ("numerator", t.Point.Numerator.HasValue ? JsonTreeNode.FromInt64(t.Point.Numerator.Value) : JsonTreeNode.Null),
-                    ("denominator", t.Point.Denominator.HasValue ? JsonTreeNode.FromInt64(t.Point.Denominator.Value) : JsonTreeNode.Null))))),
+                    ("denominator", t.Point.Denominator.HasValue ? JsonTreeNode.FromInt64(t.Point.Denominator.Value) : JsonTreeNode.Null),
+                    ("source", Js.Str(SourceAt(t.Index, last))))))),
                 ("baseline", baseline.Point.Value.HasValue ? Js.Obj(("index", JsonTreeNode.FromInt64(baseline.Index)), ("value", Num(baseline.Point.Value))) : JsonTreeNode.Null),
                 ("target", Num(target)),
                 ("targetSource", JsonTreeNode.FromString(target.HasValue ? "configuration" : "not-set")),

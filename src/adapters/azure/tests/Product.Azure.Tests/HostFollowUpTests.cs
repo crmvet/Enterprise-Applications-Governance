@@ -74,15 +74,15 @@ public sealed class HostFollowUpTests
         settings.Services = services => services.Replace(ServiceDescriptor.Singleton<ITelemetrySink>(new Recorder(events)));
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Ping)).Status);
-        Assert.Equal(200, (await host.Post("/api/find_applications", Personas.PriyaWeb, "{\"text\":\"crew\"}")).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Ping)).Status);
+        Assert.Equal(200, (await host.Post("/api/find_applications", Personas.EmilyWeb, "{\"text\":\"crew\"}")).Status);
 
         TelemetryEvent[] seen = events.ToArray();
         Assert.True(seen.Length >= 3);
         Assert.All(seen, e => Assert.False(string.IsNullOrEmpty(e.CallerHash)));
         Assert.Single(seen.Select(e => e.CallerHash).Distinct());
-        Assert.DoesNotContain(seen, e => e.CallerHash!.Contains(Personas.PriyaId, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(seen, e => e.CallerHash!.Contains(Personas.EmilyId, StringComparison.OrdinalIgnoreCase));
         Assert.Contains(host.Logs.Entries, l => l.Contains("No Product:TelemetrySalt is set", StringComparison.Ordinal));
     }
 
@@ -153,12 +153,12 @@ public sealed class HostFollowUpTests
         HostSettings settings = new();
         await using ProductTestHost host = ProductTestHost.Start(settings);
         string day = host.Clock.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        HttpCall recorded = await host.Post("/api/record_document_link", Personas.NadiaWeb, "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"documentTypeKey\":\"wiki-page\","
+        HttpCall recorded = await host.Post("/api/record_document_link", Personas.SarahWeb, "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"documentTypeKey\":\"wiki-page\","
             + "\"url\":\"https://devops.example.org/field-ops/wiki/inspection-scheduler\",\"clientRequestId\":\"local-day-link-1\"}");
         Assert.True(recorded.Status == 200, recorded + "\n" + host.Logs);
         string link = recorded.Json!["data"]!["documentLinkId"]!.GetValue<string>();
 
-        HttpCall checkedToday = await host.Post("/api/confirm_document_checked", Personas.NadiaWeb, "{\"documentLinkId\":\"" + link + "\",\"stillTrue\":true}", request => request.Headers.TryAddWithoutValidation("X-Product-Local-Day", day));
+        HttpCall checkedToday = await host.Post("/api/confirm_document_checked", Personas.SarahWeb, "{\"documentLinkId\":\"" + link + "\",\"stillTrue\":true}", request => request.Headers.TryAddWithoutValidation("X-Product-Local-Day", day));
         Assert.True(checkedToday.Status == 200, checkedToday + "\n" + host.Logs);
         Assert.Equal(day, checkedToday.Json!["data"]!["lastCheckedOn"]!.GetValue<string>());
     }
@@ -182,20 +182,20 @@ public sealed class HostFollowUpTests
         Action<HttpRequestMessage> withDay = request => request.Headers.TryAddWithoutValidation("X-Product-Local-Day", Evening);
 
         // The web app with the person's day: the windows end on it.
-        HttpCall web = await host.Post("/api/get_measures", Personas.MateoWeb, "{}", withDay);
+        HttpCall web = await host.Post("/api/get_measures", Personas.JasonWeb, "{}", withDay);
         AssertWindows(web, "caller", Evening, "your calendar day", "REST, web app, with the day");
 
         // The web app without the header: the UTC day, named as one.
-        HttpCall webNoDay = await host.Post("/api/get_measures", Personas.MateoWeb, "{}");
+        HttpCall webNoDay = await host.Post("/api/get_measures", Personas.JasonWeb, "{}");
         AssertWindows(webNoDay, "utc", UtcDay, "a UTC day", "REST, web app, no day");
 
         // A client that is not the web app on the REST API sends the header: the host drops it.
-        HttpCall otherClient = await host.Post("/api/get_measures", Personas.Mateo, "{}", withDay);
+        HttpCall otherClient = await host.Post("/api/get_measures", Personas.Jason, "{}", withDay);
         AssertWindows(otherClient, "utc", UtcDay, "a UTC day", "REST, other client, with the day");
 
         // An AI client on /mcp sends the header: the host drops it on this transport too.
         string body = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_measures\",\"arguments\":{}}}";
-        HttpCall mcp = await host.Post("/mcp", Personas.Mateo, body, request =>
+        HttpCall mcp = await host.Post("/mcp", Personas.Jason, body, request =>
         {
             request.Headers.TryAddWithoutValidation("Accept", "application/json, text/event-stream");
             withDay(request);
@@ -244,7 +244,7 @@ public sealed class HostFollowUpTests
         string stuck = seeder.Seed("review", CanonicalJson.Parse(DoneReview(Personas.InspectionScheduler, today, "REV-0901")));
         string other = seeder.Seed("review", CanonicalJson.Parse(DoneReview(Personas.RoutePlanner, today, "REV-0902")));
         string taken = EngineRuntime.DueStateKeyPrefix + "open-review|" + stuck + "|" + today;
-        seeder.Seed("audit-entry", CanonicalJson.Parse("{\"entityName\":\"Intake Request\",\"rowId\":\"fixture-intake-old\",\"operation\":\"create\",\"actor\":\"" + Personas.PriyaId + "\",\"actorKind\":\"person\","
+        seeder.Seed("audit-entry", CanonicalJson.Parse("{\"entityName\":\"Intake Request\",\"rowId\":\"fixture-intake-old\",\"operation\":\"create\",\"actor\":\"" + Personas.EmilyId + "\",\"actorKind\":\"person\","
             + "\"clientApp\":\"Product page\",\"occurredOn\":\"2026-11-01T09:00:00Z\",\"correlationId\":\"call-older\",\"requestKey\":\"" + taken + "\"}"));
 
         RuntimeOutcome run = DueStateRefreshRunner.RunOnce(host.Get<EngineRuntime>(), DueStateRefreshRequest.TimerTrigger, dryRun: false, DueStateRefreshRequest.DefaultMaxItems, null);
@@ -291,7 +291,7 @@ public sealed class HostFollowUpTests
     private static string DoneReview(string application, string nextDueOn, string number)
     {
         return "{\"businessApplication\":\"" + application + "\",\"reviewType\":\"owner-check\",\"status\":\"review-done\",\"statusMeaning\":\"done\",\"trigger\":\"cadence\","
-            + "\"dueOn\":\"2025-11-20\",\"doneOn\":\"2025-11-22\",\"reviewer\":\"" + Personas.NadiaId + "\",\"nextDueOn\":\"" + nextDueOn + "\",\"recordNumber\":\"" + number + "\"}";
+            + "\"dueOn\":\"2025-11-20\",\"doneOn\":\"2025-11-22\",\"reviewer\":\"" + Personas.SarahId + "\",\"nextDueOn\":\"" + nextDueOn + "\",\"recordNumber\":\"" + number + "\"}";
     }
 
     // A failed item of the refresh's report as an item conflict: the review, the code and the fixed words, which name no

@@ -131,9 +131,9 @@ Against a local run (no token: the development identity names the persona):
 
 ```
 curl -s http://127.0.0.1:5080/api/find_applications \
-  -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: demo-nadia' \
+  -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: demo-sarah' \
   -d '{"text":"Inspection"}'
 ```
 
-`demo-nadia` is Nadia Ferreira signed in to the web app, so the call runs on the person entry. The answer is the
+`demo-sarah` is Sarah Mitchell signed in to the web app, so the call runs on the person entry. The answer is the
 envelope with the matching applications in `data.items`.

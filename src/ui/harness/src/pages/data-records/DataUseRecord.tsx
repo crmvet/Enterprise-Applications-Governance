@@ -2,7 +2,7 @@
 // Shows the application, the domain path and classification, the location, the access, the purpose, the AI flag and
 // service, de-identified or not, the state with "1 of 2 approvals", the governing rule and where it is set (the engine's
 // own words from check_data_use), who is or would be asked, the decisions about the use with their approvals, and the
-// AI mark "Drafted by Claude Code for Priya Castell".
+// AI mark "Drafted by Claude Code for Emily Carter".
 // Reads: get_data_domain (uses, decisions; the use is found in its domain, see reads.ts useRowInDomain), check_data_use
 // (the rule, the approvers, the engine's explanation, whether a save is refused), get_decision (the open decision's
 // approvals). Writes, each in the shared side sheet: confirm an AI draft, change or end the use (DataUseSheet,

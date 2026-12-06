@@ -8,6 +8,11 @@ most write tools.
 
 ## What a platform admin does
 
+- **Starts on the health board.** **Health** (`/app/health`) is where a platform admin lands: the estate, each
+  portfolio and each support team green, yellow or red on nine signals ([admin.md](../admin.md#reporting-and-the-health-board)).
+  A cell opens its items, each with the write that fixes it, such as naming a successor or asking an approval again.
+  Only a platform admin sees confirmed leaves among the owners leaving. An item a fix took off the list stays in the
+  open side panel, marked "No longer on this list: the board read the store again after the change." S-25 plays it.
 - **Triages intake.** **Intake**, Triage (`/app/intake?view=triage`) lists the requests sent for approval. Under
   Balanced the platform admin is accountable for intake and confirms tiers; each request opens on the decision page,
   beside the consultations of the architect, the PMO and the security reviewer, which are advice. Reject sends the
@@ -29,7 +34,8 @@ most write tools.
   deleted, the open approvals that ask only that person, by name or through an owner role, are asked again of the deputy
   or another holder who can act; a consent and a product role request never move. "Check first" says what would move,
   and a leave still ahead says the day they move, when the daily check moves them. A request nobody else can answer
-  stays, and its decision page asks for a successor. Each move is an "Approval moved" entry on the audit trail, and no
+  stays, and its decision page asks for a successor. Once the successor's owner change is accepted, the approvals the
+  deputy covered move to the successor; until then the deputy answers them. Each move is an "Approval moved" entry on the audit trail, and no
   decision page, card or audit entry shows the leave date or its cause: they say "can no longer answer". The Owners page
   and the person page show the date only to the person and to platform admins.
 - **Sets linked change mode for a portfolio** that keeps its own change tool, with a configuration change, and grants
@@ -47,7 +53,7 @@ most write tools.
 
 ## In the demo
 
-Owen Achterberg plays the platform admin. He is also a member of the Platform Team.
+Mike Donovan plays the platform admin. He is also a member of the Platform Team.
 
 - **S-03:** triage of "Weather alerts for outdoor jobs"; the gap check's open, claimed, dismissed and vanished items;
   Places with People Test; the leavers on Owners.
@@ -58,20 +64,20 @@ Owen Achterberg plays the platform admin. He is also a member of the Platform Te
 - **S-14:** Admin, and the daily check run before the demo.
 - **S-16:** the Teams page.
 - **S-21:** the AI activity of Claude Code's refused calls, and Admin's clients view.
-- **S-20.6:** he rejects Lena Okoro's request "Spare parts returns from field vans" with a reason, and it goes back to
+- **S-20.6:** he rejects Laura Bennett's request "Spare parts returns from field vans" with a reason, and it goes back to
   her as a draft.
 - **S-22:** the everyday records: he records a leave, compares a list from his own tool, registers a target and maps a
   pipeline, and creates a portfolio inside Field operations.
-- **S-23.37:** the last step of the suite. Mateo Brandt, as deputy business owner, reports Hugo Brandvold's leave for
-  today, and it waits; Owen confirms it from Owners, Leavers ("Confirm the leave"). The open approvals that wait only
-  on Hugo move to someone who can answer them, and Hugo can no longer answer them. A consent and a product role request
+- **S-23.37:** the last step of S-23 (only S-25, the health board, plays after it). Jason Brooks, as deputy business owner, reports Greg Wilson's leave for
+  today, and it waits; Mike confirms it from Owners, Leavers ("Confirm the leave"). The open approvals that wait only
+  on Greg move to someone who can answer them, and Greg can no longer answer them. A consent and a product role request
   never move.
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Owen Achterberg (`owen`).
-- **Reads:** 61 of the 61 read tools, among them the ones only some roles get: `list_claims`, `export_configuration`, `check_role_bindings`, `get_audit_trail`, `list_gap_check_runs`, `get_admin_status`.
+- **Demo persona:** Mike Donovan (`mike`).
+- **Reads:** 63 of the 63 read tools, among them the ones only some roles get: `list_claims`, `export_configuration`, `check_role_bindings`, `get_audit_trail`, `list_gap_check_runs`, `get_admin_status`.
 
 The shipped Tool Policy lets this role call 34 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

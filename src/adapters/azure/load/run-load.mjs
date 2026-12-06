@@ -13,7 +13,7 @@
 //   --base <url>          the local server (default http://127.0.0.1:5080)
 //   --requests <n>        how many calls in all (default 1000)
 //   --concurrency <n>     how many calls at once (default 16)
-//   --writes              also save intake drafts as priya through the MCP endpoint (one call in ten)
+//   --writes              also save intake drafts as emily through the MCP endpoint (one call in ten)
 //   --json                print the summary as JSON
 // Exit code: 0 when no call failed with a server failure (5xx) or a network error, 1 otherwise, 2 for bad usage.
 // A 429 answer is the request limit per caller at work: it is counted and reported, not a failure. The limits count per
@@ -45,8 +45,8 @@ if (!Number.isInteger(requests) || requests < 1 || !Number.isInteger(concurrency
 }
 
 const DEV_HEADER = 'X-Product-Dev-Identity';
-const WEB = ['nadia-web', 'priya-web', 'owen-web', 'mateo-web', 'config-admin-web'];
-const MCP = ['priya', 'nadia', 'owen', 'mateo', 'config-admin'];
+const WEB = ['sarah-web', 'emily-web', 'mike-web', 'jason-web', 'config-admin-web'];
+const MCP = ['emily', 'sarah', 'mike', 'jason', 'config-admin'];
 
 function today(offsetDays) {
   const d = new Date(Date.now() + offsetDays * 86400000);
@@ -71,7 +71,7 @@ function pick(n) {
     intakeNumber++;
     return {
       name: 'mcp save_intake_draft',
-      persona: 'priya',
+      persona: 'emily',
       mcp: 'save_intake_draft',
       args: { title: `Load run intake ${intakeNumber}`, need: 'Crews retype site forms at the office; a load run draft.', proposedKindKey: 'power-platform-app' },
     };

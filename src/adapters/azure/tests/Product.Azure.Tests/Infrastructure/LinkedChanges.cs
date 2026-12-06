@@ -35,8 +35,8 @@ internal static class LinkedChanges
         return new HostSettings { BindingOperations = BindingOperations, AddedDraftOperations = DraftOperations };
     }
 
-    // The linked portfolio's rows: the portfolio, the case desk application (Nadia its business owner, Priya its
-    // technical owner), and the Principal References that name Hugo and the change tool's step.
+    // The linked portfolio's rows: the portfolio, the case desk application (Sarah its business owner, Emily its
+    // technical owner), and the Principal References that name Greg and the change tool's step.
     public static void Seed(ProductTestHost host)
     {
         IStoreSeeder seeder = host.Get<IStoreSeeder>();
@@ -44,13 +44,13 @@ internal static class LinkedChanges
         seeder.Seed("business-application", CanonicalJson.Parse("{\"name\":\"Case Desk\",\"recordNumber\":\"APP-0119\",\"purpose\":\"Track customer cases\",\"applicationKind\":\"power-platform-app\","
             + "\"portfolio\":\"" + CustomerServices + "\",\"status\":\"app-registered\",\"statusMeaning\":\"registered\",\"tier\":\"tier-1\",\"lifecycleStage\":\"operate\","
             + "\"stageSince\":\"2026-03-01T00:00:00Z\",\"configurationSetVersion\":1}"), id: CaseDesk);
-        seeder.Seed("owner-assignment", CanonicalJson.Parse("{\"businessApplication\":\"" + CaseDesk + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Personas.NadiaId + "\",\"isDeputy\":false,\"startOn\":\"2026-03-01\"}"));
-        seeder.Seed("owner-assignment", CanonicalJson.Parse("{\"businessApplication\":\"" + CaseDesk + "\",\"ownerRole\":\"technical-owner\",\"principal\":\"" + Personas.PriyaId + "\",\"isDeputy\":false,\"startOn\":\"2026-03-01\"}"));
-        seeder.Seed("principal-reference", CanonicalJson.Parse("{\"principalKind\":\"user\",\"entraObjectId\":\"" + Personas.HugoId + "\",\"displayLabel\":\"Hugo Brandvold\",\"isErased\":false}"), id: "00000000-0000-4000-8000-000000000723");
+        seeder.Seed("owner-assignment", CanonicalJson.Parse("{\"businessApplication\":\"" + CaseDesk + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + Personas.SarahId + "\",\"isDeputy\":false,\"startOn\":\"2026-03-01\"}"));
+        seeder.Seed("owner-assignment", CanonicalJson.Parse("{\"businessApplication\":\"" + CaseDesk + "\",\"ownerRole\":\"technical-owner\",\"principal\":\"" + Personas.EmilyId + "\",\"isDeputy\":false,\"startOn\":\"2026-03-01\"}"));
+        seeder.Seed("principal-reference", CanonicalJson.Parse("{\"principalKind\":\"user\",\"entraObjectId\":\"" + Personas.GregId + "\",\"displayLabel\":\"Greg Wilson\",\"isErased\":false}"), id: "00000000-0000-4000-8000-000000000723");
         seeder.Seed("principal-reference", CanonicalJson.Parse("{\"principalKind\":\"service-principal\",\"entraObjectId\":\"" + Personas.ChangeToolId + "\",\"displayLabel\":\"Change tool step\",\"isErased\":false}"), id: "00000000-0000-4000-8000-000000000724");
     }
 
-    // A normal change to the case desk with the change tool's number and link, as Priya drafts it on the change page.
+    // A normal change to the case desk with the change tool's number and link, as Emily drafts it on the change page.
     public static string ChangeArguments(string application = CaseDesk, bool withNumber = true)
     {
         return "{\"title\":\"Route urgent cases first\",\"businessApplicationId\":\"" + application + "\",\"changeTypeKey\":\"normal\",\"description\":\"Adds a priority queue for urgent cases.\","
@@ -58,15 +58,15 @@ internal static class LinkedChanges
             + (withNumber ? ",\"externalChangeNumber\":\"" + ChangeNumber + "\",\"externalChangeUrl\":\"" + ChangeUrl + "\"" : string.Empty) + "}";
     }
 
-    // Priya drafts the linked change on the web app and submits it: nobody is asked, because the change tool authorizes
+    // Emily drafts the linked change on the web app and submits it: nobody is asked, because the change tool authorizes
     // it. Returns the change's ID.
     public static async Task<string> SubmittedChange(ProductTestHost host)
     {
-        HttpCall draft = await host.Post("/api/save_change_request_draft", Personas.PriyaWeb, ChangeArguments());
+        HttpCall draft = await host.Post("/api/save_change_request_draft", Personas.EmilyWeb, ChangeArguments());
         Assert.True(draft.Status == 200 && draft.Json!["ok"]!.GetValue<bool>(), draft.ToString());
         Assert.Equal("linked", draft.Json!["data"]!["mode"]!.GetValue<string>());
         string change = draft.Json["data"]!["recordId"]!.GetValue<string>();
-        HttpCall submitted = await host.Post("/api/submit_record", Personas.PriyaWeb, "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}");
+        HttpCall submitted = await host.Post("/api/submit_record", Personas.EmilyWeb, "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}");
         Assert.True(submitted.Status == 200 && submitted.Json!["ok"]!.GetValue<bool>(), submitted.ToString());
         Assert.Equal("Submitted. Nobody is asked here: the change tool authorizes this change.", submitted.Json!["summary"]!.GetValue<string>());
         Assert.Empty(host.Get<IRecordStore>().Query(RowQuery.For("decision").Where("subjectChangeRequest", change)));

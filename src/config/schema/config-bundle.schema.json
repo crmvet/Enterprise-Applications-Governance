@@ -735,6 +735,16 @@
             "$comment": "Document 24, B24-22: the threshold numbers per signal key; V38 checks the keys and the numbers each signal takes (MeasureSettings)."
           }
         },
+        {
+          "if": { "required": ["key"], "properties": { "key": { "const": "health-thresholds" } } },
+          "then": {
+            "properties": {
+              "valueType": { "const": "json" },
+              "value": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "number" } } }
+            },
+            "$comment": "Wave 8, W8-05-7: the health board's green and red bounds per health signal key; V38 checks the keys, the bound names, numbers of zero or more, percents at most 100 and red on the unhealthy side of green (MeasureSettings)."
+          }
+        },
         { "dependentRequired": { "narrowsSettingKey": ["portfolioId"], "portfolioId": ["narrowsSettingKey"] } }
       ]
     },

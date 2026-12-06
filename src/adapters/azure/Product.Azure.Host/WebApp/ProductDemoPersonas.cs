@@ -178,11 +178,11 @@ public static class ProductDemo
         }
 
         // The environment name alone is a setting anyone can get wrong. The switch also needs the install to say it is a
-        // demo install (Product:WebApp:Demo, the badge every page shows), so a real install that names the Demo
+        // demo install (Product:WebApp:Demo, the flag of an install holding the fictional demo estate), so a real install that names the Demo
         // environment by mistake never serves the switch against real data.
         if (!options.Demo)
         {
-            yield return "Demo personas work only on a demo install: set Product:WebApp:Demo to true (the install holds the fictional demo estate and every page shows the demo badge), or remove the demo personas.";
+            yield return "Demo personas work only on a demo install: set Product:WebApp:Demo to true (the install holds the fictional demo estate), or remove the demo personas.";
         }
 
         if (inline && file)
@@ -225,7 +225,7 @@ public static class ProductDemo
 
             if (string.IsNullOrWhiteSpace(persona.Label) || persona.Label.Length > 120)
             {
-                yield return shown + " needs a label of at most 120 characters, such as \"Ravi Holm, data owner\".";
+                yield return shown + " needs a label of at most 120 characters, such as \"Steve Harris, data owner\".";
             }
 
             if (!IsFictionalId(persona.ObjectId))
@@ -255,7 +255,7 @@ public sealed class ProductDemoPersona
     /// <summary>The name the header sends, such as <c>ravi</c>.</summary>
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>What the page shows, such as <c>Ravi Holm, data owner</c>.</summary>
+    /// <summary>What the page shows, such as <c>Steve Harris, data owner</c>.</summary>
     public string Label { get; set; } = string.Empty;
 
     /// <summary>The persona's fictional Entra object ID, the one its Principal Reference row names.</summary>

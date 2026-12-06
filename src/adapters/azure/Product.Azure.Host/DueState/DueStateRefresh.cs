@@ -11,6 +11,7 @@ using Product.Engine.Core.Canonical;
 using Product.Engine.Core.Contract;
 using Product.Engine.Runtime;
 using Product.Engine.Runtime.Callers;
+using Product.Mcp.Core.Backend.InProcess;
 using Product.Mcp.Core.Json;
 
 namespace Product.Azure.Host;
@@ -61,20 +62,23 @@ public sealed class ProductDueStateRefreshOptionsValidator : IValidateOptions<Pr
 /// timer trigger calls <see cref="RunIfDue"/> every hour, and the local server's <c>refresh-due-states</c> command calls
 /// <see cref="Run"/>. The store's call context names the engine, so the Azure SQL session context carries the actor kind
 /// engine for every row the refresh writes. Every change the refresh makes is the engine's own nested write with an
-/// Audit Entry; the host only starts it and logs the counts.
+/// Audit Entry; the host only starts it and logs the counts. Once a refresh has run (not a dry run), the day's State
+/// Snapshot is taken too (wave 8, W8-01-3), when the host has the in-process backend that counts it.
 /// </summary>
 public sealed class DueStateRefreshRunner
 {
     private readonly EngineRuntime _runtime;
     private readonly ProductDueStateRefreshOptions _options;
     private readonly ILogger _logger;
+    private readonly InProcessBackend? _backend;
 
     /// <summary>Creates the runner.</summary>
-    public DueStateRefreshRunner(EngineRuntime runtime, IOptions<ProductDueStateRefreshOptions> options, ILogger<DueStateRefreshRunner> logger)
+    public DueStateRefreshRunner(EngineRuntime runtime, IOptions<ProductDueStateRefreshOptions> options, ILogger<DueStateRefreshRunner> logger, InProcessBackend? backend = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _backend = backend;
     }
 
     /// <summary>True when the schedule is on and <paramref name="utcNow"/> falls in its hour.</summary>
@@ -97,11 +101,14 @@ public sealed class DueStateRefreshRunner
     /// <summary>Runs the refresh now as the engine, whatever the schedule.</summary>
     public RuntimeOutcome Run(string trigger, bool dryRun = false)
     {
-        return RunOnce(_runtime, trigger, dryRun, _options.MaxItems, _logger);
+        return RunOnce(_runtime, trigger, dryRun, _options.MaxItems, _logger, _backend);
     }
 
-    /// <summary>Runs the refresh once as the engine, inside a store call context that names it.</summary>
-    public static RuntimeOutcome RunOnce(EngineRuntime runtime, string trigger, bool dryRun, int maxItems, ILogger? logger)
+    /// <summary>
+    /// Runs the refresh once as the engine, inside a store call context that names it, then takes the day's State
+    /// Snapshot in the same context when a backend is given and the refresh ran for real.
+    /// </summary>
+    public static RuntimeOutcome RunOnce(EngineRuntime runtime, string trigger, bool dryRun, int maxItems, ILogger? logger, InProcessBackend? backend = null)
     {
         if (runtime == null)
         {
@@ -110,9 +117,26 @@ public sealed class DueStateRefreshRunner
 
         string correlationId = "due-state-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
         RuntimeOutcome outcome;
+        RuntimeOutcome? snapshot = null;
         using (StoreCallContext.Enter(new StoreCallContext(EngineKeys.EnginePrincipalId, CallerEntry.Engine, ActorKindMeaning.Engine, correlationId, clientApp: EngineKeys.EngineClientApp, clientAppVerified: true)))
         {
             outcome = runtime.RefreshDueStates(CallerIdentity.Engine(), new DueStateRefreshRequest(trigger, dryRun, maxItems) { CorrelationId = correlationId });
+            if (backend != null && !dryRun && outcome.Succeeded)
+            {
+                snapshot = backend.TakeStateSnapshot(trigger, correlationId);
+            }
+        }
+
+        if (logger != null && snapshot != null)
+        {
+            if (snapshot.Succeeded)
+            {
+                logger.LogInformation("The state snapshot ({Trigger}, {CorrelationId}): {Snapshot}.", trigger, correlationId, Js.Write(snapshot.Payload ?? Js.EmptyObject));
+            }
+            else
+            {
+                logger.LogWarning("The state snapshot ({Trigger}, {CorrelationId}) was not taken ({Outcome}, {Reason}).", trigger, correlationId, snapshot.Outcome, snapshot.Reasons.Count == 0 ? "no reason" : snapshot.Reasons[0].Code);
+            }
         }
 
         if (logger != null)

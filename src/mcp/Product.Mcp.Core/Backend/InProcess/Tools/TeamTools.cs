@@ -251,7 +251,7 @@ internal static partial class ToolHandlers
 
             // A role that shares its key with an owner role held on data (the data owner): its people answer the
             // decisions an approval rule asks of that owner role on their own domains, as named holders (fix round 1,
-            // product review: "Data owners" said it answers no decision while Kai Ostrowski had a data-use card waiting).
+            // product review: "Data owners" said it answers no decision while Kevin Shaw had a data-use card waiting).
             foreach (SnapshotRow rule in s.ActiveRows("approval-rule").Where(a => Js.Text(a.Columns, "approverOwnerRoleKey") == roleKey && DataOwnerSubjects.Contains(Js.Text(a.Columns, "ownerSubject") ?? string.Empty, StringComparer.Ordinal)))
             {
                 TypeAnswer entry = AnswerFor(Js.Text(rule.Columns, "decisionTypeKey") ?? "unknown");

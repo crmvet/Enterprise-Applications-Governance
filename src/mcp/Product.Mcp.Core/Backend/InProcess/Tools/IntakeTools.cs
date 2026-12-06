@@ -953,11 +953,11 @@ internal static partial class ToolHandlers
     }
 
     // The statement of an owner change in plain words (product review 2026-11-24): one change names who takes or leaves
-    // which role ("Make Kai Ostrowski deputy business owner of Inspection Scheduler."); several say how many.
+    // which role ("Make Kevin Shaw deputy business owner of Inspection Scheduler."); several say how many.
     private static string OwnerChangeStatement(ToolScope s, string appName, IReadOnlyList<JsonTreeNode> changes, IReadOnlyList<StoredRow> owners)
     {
-        // The change in words, one clause per change, never a count (QA9): "Make Nadia Ferreira business owner and end
-        // Wren Abernathy as business owner of Claims Triage Agent."
+        // The change in words, one clause per change, never a count (QA9): "Make Sarah Mitchell business owner and end
+        // Paul Jenkins as business owner of Claims Triage Agent."
         var clauses = new List<string>();
         foreach (JsonTreeNode change in changes)
         {

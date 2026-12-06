@@ -120,8 +120,8 @@ public sealed class DirectoryOptionsTests
         var settings = new HostSettings { Inventory = false, Services = services => services.AddProductDirectoryReads().AddProductDirectoryReads() };
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        JsonNode holders = await host.Call(Personas.Owen, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
-        JsonNode gapCheck = await host.Call(Personas.Owen, "run_gap_check");
+        JsonNode holders = await host.Call(Personas.Mike, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode gapCheck = await host.Call(Personas.Mike, "run_gap_check");
 
         Assert.Equal("upstream_unavailable", holders["error"]!["code"]!.GetValue<string>());
         Assert.Contains("this install has no connection to the directory", holders["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -139,8 +139,8 @@ public sealed class DirectoryOptionsTests
         settings.Settings["Product:Directory:RecordedPath"] = RecordedHttpHandler.Folder;
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        JsonNode holders = await host.Call(Personas.Owen, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
-        JsonNode owners = await host.Call(Personas.Owen, "run_owner_check");
+        JsonNode holders = await host.Call(Personas.Mike, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode owners = await host.Call(Personas.Mike, "run_owner_check");
 
         Assert.True(holders["ok"]!.GetValue<bool>(), holders.ToJsonString());
         Assert.Equal(4, holders["data"]!["members"]!.AsArray().Count);

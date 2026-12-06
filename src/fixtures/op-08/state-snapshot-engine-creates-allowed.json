@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "state-snapshot-engine-creates-allowed",
+  "description": "The engine takes the day's State Snapshot after the daily check, as its own nested write of the state-snapshot operation (wave 8, W8-01-2). Allowed.",
+  "tags": [
+    "state-snapshot"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-12-05T06:05:00Z",
+    "actor": {
+      "principalId": "00000000-0000-0000-0000-00000000e000",
+      "principalKind": "managed-identity",
+      "actorKind": "engine",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "state-snapshot",
+    "operation": "create",
+    "after": {
+      "key": "state-snapshot:2026-12-05",
+      "snapshotDay": "2026-12-05",
+      "takenOn": "2026-12-05T06:05:00Z",
+      "trigger": "timer",
+      "configurationVersion": 4,
+      "figuresVersion": 1,
+      "registeredApplications": 30,
+      "ownerCoverage": {
+        "covered": 24,
+        "all": 30
+      },
+      "documentsCurrent": {
+        "current": 40,
+        "all": 52
+      },
+      "shareRegistered": null,
+      "reviewsOpen": 6,
+      "reviewsOverdue": 2,
+      "approvalsOpen": 5,
+      "approvalsOverdue": 1,
+      "aiDraftsWaiting": 3,
+      "byTierStage": [
+        {
+          "tier": "tier-2",
+          "stage": "production",
+          "count": 12
+        }
+      ],
+      "byPortfolio": [
+        {
+          "portfolio": "fixture-portfolio-1",
+          "count": 30,
+          "ownerGaps": 7
+        }
+      ]
+    },
+    "engineOperation": "state-snapshot"
+  },
+  "expected": {
+    "outcome": "allowed",
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

@@ -52,8 +52,8 @@ import {
 
 const APP = '00000000-0000-4000-8000-000000000511';
 const APP2 = '00000000-0000-4000-8000-000000000512';
-const HANA = { objectId: '00000000-0000-4000-8000-000000000901', displayLabel: 'Hana Lindqvist' };
-const GRETA = { objectId: '00000000-0000-4000-8000-000000000902', displayLabel: 'Greta Lund' };
+const HANA = { objectId: '00000000-0000-4000-8000-000000000901', displayLabel: 'Jennifer Hughes' };
+const GRETA = { objectId: '00000000-0000-4000-8000-000000000902', displayLabel: 'Diane Lewis' };
 const LOC_PROD = '00000000-0000-4000-8000-000000000701';
 const LOC_DB = '00000000-0000-4000-8000-000000000702';
 const LOC_TEST = '00000000-0000-4000-8000-000000000703';
@@ -236,7 +236,7 @@ test('a filter shows the matching domains with the domains above them for contex
   assert.deepEqual(rows.map(r => [r.key, r.matched]), [['people', false], ['payroll', false], ['bank', true], ['customers', true]]);
   const classed = domainRows(tree, { classificationKey: 'internal' });
   assert.deepEqual(classed.rows.map(r => r.key), ['customers']);
-  const text = domainRows(tree, { text: 'greta' });
+  const text = domainRows(tree, { text: 'diane' });
   assert.deepEqual(text.rows.filter(r => r.matched).map(r => r.key), ['payroll', 'bank']);
 });
 
@@ -359,7 +359,7 @@ test('each finding has the one act that fixes it', () => {
 
 test('a finding reads as a sentence with no key or row ID in it', () => {
   const names = { location: (id: string | null) => (id === LOC_TEST ? 'CRM test' : null), ownerRole: (k: string | null) => (k === 'data-owner' ? 'Data owner' : null) };
-  assert.equal(findingText(finding('DC-03', { message: 'The data-owner of People / Payroll has no deputy, and the owner role needs one.', principal: GRETA }), names), 'The data owner of People / Payroll, Greta Lund, has no deputy.');
+  assert.equal(findingText(finding('DC-03', { message: 'The data-owner of People / Payroll has no deputy, and the owner role needs one.', principal: GRETA }), names), 'The data owner of People / Payroll, Diane Lewis, has no deputy.');
   assert.equal(findingText(finding('DC-08', { subjectKind: 'data-mapping', subjectId: 'm1', dataLocationId: LOC_TEST }), names), 'CRM test holds a copy of People / Payroll outside production.');
   assert.equal(findingText(finding('DC-12', { code: 'data.location-stale', subjectKind: 'data-location', subjectId: LOC_TEST, domain: null }), names), 'CRM test has not been confirmed seen recently.');
   assert.equal(
@@ -464,9 +464,9 @@ test('a mapping input carries its origin and containers, and a copy its source',
 });
 
 test('an owner change names one subject and one change', () => {
-  const form = { ownerRoleKey: 'data-owner', isDeputy: true, person: GRETA, endAssignmentId: '', startOn: '', reason: ' Greta covers payroll. ' };
-  assert.deepEqual(buildOwnerInput(form, { kind: 'data-domain', domainKey: 'payroll' }), { dataDomainKey: 'payroll', changes: [{ ownerRoleKey: 'data-owner', addObjectId: GRETA.objectId, isDeputy: true }], reason: 'Greta covers payroll.' });
-  assert.deepEqual(buildOwnerInput({ ...form, isDeputy: false, person: null, endAssignmentId: 'a2' }, { kind: 'data-location', dataLocationId: LOC_PROD }), { dataLocationId: LOC_PROD, changes: [{ ownerRoleKey: 'data-owner', endAssignmentId: 'a2' }], reason: 'Greta covers payroll.' });
+  const form = { ownerRoleKey: 'data-owner', isDeputy: true, person: GRETA, endAssignmentId: '', startOn: '', reason: ' Diane covers payroll. ' };
+  assert.deepEqual(buildOwnerInput(form, { kind: 'data-domain', domainKey: 'payroll' }), { dataDomainKey: 'payroll', changes: [{ ownerRoleKey: 'data-owner', addObjectId: GRETA.objectId, isDeputy: true }], reason: 'Diane covers payroll.' });
+  assert.deepEqual(buildOwnerInput({ ...form, isDeputy: false, person: null, endAssignmentId: 'a2' }, { kind: 'data-location', dataLocationId: LOC_PROD }), { dataLocationId: LOC_PROD, changes: [{ ownerRoleKey: 'data-owner', endAssignmentId: 'a2' }], reason: 'Diane covers payroll.' });
   assert.ok(isProblem(buildOwnerInput({ ...form, person: null }, { kind: 'data-domain', domainKey: 'payroll' })));
   assert.ok(isProblem(buildOwnerInput({ ...form, reason: ' ' }, { kind: 'data-domain', domainKey: 'payroll' })));
 });

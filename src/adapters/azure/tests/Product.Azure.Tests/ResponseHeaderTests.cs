@@ -19,21 +19,21 @@ public sealed class ResponseHeaderTests
 
         var calls = new List<(string Name, HttpCall Call)>
         {
-            ("me", await host.Get("/api/me", Personas.Priya)),
+            ("me", await host.Get("/api/me", Personas.Emily)),
             ("me anonymous", await host.Get("/api/me")),
-            ("tool", await host.Post("/api/find_applications", Personas.NadiaWeb, "{\"text\":\"crew\"}")),
-            ("mcp", await host.Mcp(Personas.Priya, "tools/list")),
+            ("tool", await host.Post("/api/find_applications", Personas.SarahWeb, "{\"text\":\"crew\"}")),
+            ("mcp", await host.Mcp(Personas.Emily, "tools/list")),
             ("mcp anonymous", await host.Mcp(null, "tools/list")),
             ("live", await host.Get("/health/live")),
             ("ready", await host.Get("/health/ready")),
             ("metadata", await host.Get("/.well-known/oauth-protected-resource/mcp")),
             ("unknown path", await host.Get("/no-such-route")),
-            ("mcp get", await host.Send(HttpMethod.Get, "/mcp", Personas.Priya)),
-            ("record refused", await host.Post("/api/deployments", Personas.Priya, "{}")),
+            ("mcp get", await host.Send(HttpMethod.Get, "/mcp", Personas.Emily)),
+            ("record refused", await host.Post("/api/deployments", Personas.Emily, "{}")),
         };
-        await host.Mcp(Personas.Priya, "ping");
-        await host.Mcp(Personas.Priya, "ping");
-        calls.Add(("over the limit", await host.Mcp(Personas.Priya, "ping")));
+        await host.Mcp(Personas.Emily, "ping");
+        await host.Mcp(Personas.Emily, "ping");
+        calls.Add(("over the limit", await host.Mcp(Personas.Emily, "ping")));
         Assert.Equal(429, calls[^1].Call.Status);
 
         foreach ((string name, HttpCall call) in calls)

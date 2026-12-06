@@ -361,7 +361,8 @@ public sealed class OwnerLeaveApprovalTests
     }
 
     // P08 step 4: the business owner leaves with nobody else to answer, so the request stays. Once the ownership
-    // decision that makes person 3 the business owner is accepted, the next move asks the successor, who answers it.
+    // decision that makes person 3 the business owner is accepted, the request moves to the successor in the same call
+    // (W8-06-1), who answers it; a later move finds nothing left to move.
     [Fact]
     public void TheSuccessorAnswersOnceTheOwnershipDecisionIsAccepted()
     {
@@ -381,15 +382,143 @@ public sealed class OwnerLeaveApprovalTests
         string ownerCard = cards.Single(c => c != successorCard);
         Assert.Equal(Harness.Person2, h.Row("approval-record", ownerCard).Text("askedPrincipal"));
         Harness.Ok(h.Answer(ownerCard, "approval-approved", Harness.Person2));
-        Harness.Ok(h.Answer(successorCard, "approval-approved", Harness.Person3));
+        RuntimeOutcome accepted = Harness.Ok(h.Answer(successorCard, "approval-approved", Harness.Person3));
         Assert.Equal("accepted", Harness.Text(h.Row("decision", handOver), "statusMeaning"));
+        Assert.True(accepted.HasReason(ReasonCodes.ApprovalMoved), accepted.ToString());
+        Assert.Equal("cancelled", Harness.Text(h.Row("approval-record", old), "outcomeMeaning"));
 
-        RuntimeOutcome moved = Move(h, Harness.PersonTwo, null);
-        Assert.True(moved.HasReason(ReasonCodes.ApprovalMoved), moved.ToString());
+        RuntimeOutcome again = Move(h, Harness.PersonTwo, null);
+        Assert.False(again.HasReason(ReasonCodes.ApprovalMoved), again.ToString());
         StoredRow asked = h.Store.Rows("approval-record").Single(r => Harness.Text(r, "movedFrom") == old);
         Assert.Equal(new[] { Harness.Person3 }, Asked(asked));
         Harness.Ok(h.Answer(asked.Id, "approval-approved", Harness.Person3));
         Assert.Equal("accepted", Harness.Text(h.Row("decision", decision), "statusMeaning"));
+    }
+
+    // W8-06-1: the deputy covers for a business owner who left, and once the ownership decision that names the successor
+    // is accepted, the request the deputy covered moves to the successor in the same call. The deputy's request is
+    // canceled, the new one asks the successor, names no Moved From (the deputy can still act: it is asked again from the
+    // start, not as a request nobody can answer), and the decision stays proposed until the successor answers.
+    [Fact]
+    public void TheDeputysRequestMovesToTheSuccessorOnceTheOwnershipDecisionIsAccepted()
+    {
+        Harness h = Harness.Create();
+        SeedDeputy(h, Harness.Person3);
+        (string decision, string old) = Retirement(h);
+        RecordLeave(h, Harness.PersonTwo, Harness.Person1, Today);
+        StoredRow covered = h.Store.Rows("approval-record").Single(r => Harness.Text(r, "movedFrom") == old);
+        Assert.Equal(new[] { Harness.Person3 }, Asked(covered));
+
+        // The hand-over names person 2 as the business owner: the deputy answers for the owner who left, person 2 consents.
+        string assignment = h.Store.Rows("owner-assignment").Single(o => Harness.Text(o, "businessApplication") == h.ApplicationId && !o.Flag("isDeputy")).Id;
+        string handOver = Harness.Ok(h.Runtime.Write(Harness.PersonTwo, WriteCommand.Create("decision",
+            "{\"decisionType\":\"ownership\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Hand the business owner role to person 2\","
+            + "\"outcome\":\"assign\",\"status\":\"decision-proposed\",\"proposedChangesJson\":{\"owners\":[{\"ownerRoleKey\":\"business-owner\",\"addObjectId\":\"" + Harness.Person2 + "\",\"endAssignmentId\":\"" + assignment + "\"}]}}"))).RowId!;
+        string[] cards = RuntimeJsonTestHelpers.Strings(Harness.Ok(h.Runtime.RequestApprovals(Harness.PersonTwo, handOver)).Payload, "approvalRecordIds");
+        string successorCard = cards.Single(c => h.Row("approval-record", c).Text("approvalRule") == "ownership-proposed-owners");
+        string ownerCard = cards.Single(c => c != successorCard);
+        Assert.Equal(new[] { Harness.Person3 }, Asked(h.Row("approval-record", ownerCard)));
+        Harness.Ok(h.Answer(ownerCard, "approval-approved", Harness.Person3));
+        Assert.Equal("pending", Harness.Text(h.Row("approval-record", covered.Id), "outcomeMeaning"));
+
+        RuntimeOutcome accepted = Harness.Ok(h.Answer(successorCard, "approval-approved", Harness.Person2));
+
+        Assert.Equal("accepted", Harness.Text(h.Row("decision", handOver), "statusMeaning"));
+        Assert.True(accepted.HasReason(ReasonCodes.ApprovalMoved), accepted.ToString());
+        Assert.Equal("cancelled", Harness.Text(h.Row("approval-record", covered.Id), "outcomeMeaning"));
+        StoredRow successor = h.Store.Rows("approval-record").Single(r => Harness.Text(r, "decision") == decision && Harness.Text(r, "outcomeMeaning") == "pending");
+        Assert.Equal(new[] { Harness.Person2 }, Asked(successor));
+        Assert.Null(successor.Text("movedFrom"));
+        Assert.Equal("business-owner", successor.Text("requiredOwnerRole"));
+        Assert.Equal("proposed", Harness.Text(h.Row("decision", decision), "statusMeaning"));
+        StoredRow audit = h.Store.Rows("audit-entry").Single(a => Harness.Text(a, "operation") == EngineRuntime.ApprovalMovedOperation && Harness.Text(a, "requestKey") == "approval-moved|" + covered.Id);
+        Assert.Equal(new[] { successor.Id }, RuntimeJsonTestHelpers.Strings(audit.Column("changedValuesJson"), "newRecordIds"));
+        Assert.Empty(RuntimeJsonTestHelpers.Strings(audit.Column("changedValuesJson"), "cannotAct"));
+
+        // The deputy no longer answers it; the successor does, and the decision is accepted.
+        Harness.Ok(h.Answer(successor.Id, "approval-approved", Harness.Person2));
+        Assert.Equal("accepted", Harness.Text(h.Row("decision", decision), "statusMeaning"));
+    }
+
+    // Wave 8 security review S8-03 (W8-06-7): on a tier 3 application the successor is the person who proposed the decision the
+    // deputy covers. no-self-approval-tier-3 would refuse the successor's answer, so the request is not moved to them: it
+    // stays pending with the deputy, the call says why, nothing is canceled or audited as a move, and the deputy's answer
+    // still counts.
+    [Fact]
+    public void TheDeputysRequestStaysWhenTheSuccessorProposedTheDecisionAtTierThree()
+    {
+        Harness h = Harness.Create();
+        StoredRow app = h.Row("business-application", h.ApplicationId);
+        h.Store.Tamper("business-application", h.ApplicationId, CanonicalJson.Parse(
+            "{\"recordNumber\":\"APP-0001\",\"purpose\":\"Fixture expense approvals\",\"applicationKind\":\"power-platform-app\",\"portfolio\":\"" + h.PortfolioId
+            + "\",\"status\":\"app-registered\",\"statusMeaning\":\"registered\",\"tier\":\"tier-3\",\"lifecycleStage\":\"operate\",\"stageSince\":\"2026-01-05T00:00:00Z\",\"configurationSetVersion\":1}"));
+        Assert.NotNull(app);
+        SeedDeputy(h, Harness.Person3);
+
+        // Person 2 proposes the retirement; its business owner request asks person 1 through the owner role.
+        string decision = Harness.Ok(h.Runtime.Write(Harness.PersonTwo, WriteCommand.Create("decision",
+            "{\"decisionType\":\"retirement\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Retire the expense app\",\"outcome\":\"complete\",\"status\":\"decision-proposed\"}"))).RowId!;
+        string[] opened = RuntimeJsonTestHelpers.Strings(Harness.Ok(h.Runtime.RequestApprovals(Harness.PersonTwo, decision)).Payload, "approvalRecordIds");
+        string old = opened.Single(r => h.Row("approval-record", r).Text("requiredOwnerRole") == "business-owner");
+        RecordLeave(h, Harness.PersonTwo, Harness.Person1, Today);
+        StoredRow covered = h.Store.Rows("approval-record").Single(r => Harness.Text(r, "movedFrom") == old);
+        Assert.Equal(new[] { Harness.Person3 }, Asked(covered));
+
+        // The hand-over makes person 2, the retirement's proposer, the business owner.
+        string assignment = h.Store.Rows("owner-assignment").Single(o => Harness.Text(o, "businessApplication") == h.ApplicationId && !o.Flag("isDeputy")).Id;
+        string handOver = Harness.Ok(h.Runtime.Write(Harness.PersonTwo, WriteCommand.Create("decision",
+            "{\"decisionType\":\"ownership\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Hand the business owner role to person 2\","
+            + "\"outcome\":\"assign\",\"status\":\"decision-proposed\",\"proposedChangesJson\":{\"owners\":[{\"ownerRoleKey\":\"business-owner\",\"addObjectId\":\"" + Harness.Person2 + "\",\"endAssignmentId\":\"" + assignment + "\"}]}}"))).RowId!;
+        string[] cards = RuntimeJsonTestHelpers.Strings(Harness.Ok(h.Runtime.RequestApprovals(Harness.PersonTwo, handOver)).Payload, "approvalRecordIds");
+        string successorCard = cards.Single(c => h.Row("approval-record", c).Text("approvalRule") == "ownership-proposed-owners");
+        foreach (string card in cards.Where(c => c != successorCard))
+        {
+            StoredRow row = h.Row("approval-record", card);
+            Harness.Ok(h.Answer(card, "approval-approved", row.Text("askedPrincipal") ?? Asked(row).First()));
+        }
+
+        RuntimeOutcome accepted = Harness.Ok(h.Runtime.AnswerApproval(CallerIdentity.Person(Harness.Person2, null, "Product page"), new ApprovalAnswerCommand(successorCard, approve: true, reason: "I take it on")));
+        Assert.Equal("accepted", Harness.Text(h.Row("decision", handOver), "statusMeaning"));
+
+        // Not moved: the deputy's request stays pending, nothing names it as moved, and the reason names the rule.
+        Assert.False(accepted.HasReason(ReasonCodes.ApprovalMoved), accepted.ToString());
+        Assert.True(accepted.HasReason(ReasonCodes.ApprovalKeptWithDeputy), accepted.ToString());
+        Product.Engine.Core.Reason why = accepted.Reasons.First(r => r.Code == ReasonCodes.ApprovalKeptWithDeputy);
+        Assert.Equal(covered.Id, why.Ref);
+        Assert.Contains("separation rule", why.Message, StringComparison.Ordinal);
+        Assert.Equal("pending", Harness.Text(h.Row("approval-record", covered.Id), "outcomeMeaning"));
+        Assert.Equal(new[] { Harness.Person3 }, Asked(h.Row("approval-record", covered.Id)));
+        Assert.DoesNotContain(h.Store.Rows("audit-entry"), a => Harness.Text(a, "requestKey") == "approval-moved|" + covered.Id);
+        JsonTreeNode kept = Assert.Single(RuntimeJsonTestHelpers.Member(accepted.Payload, "keptWithDeputy")!.Items);
+        Assert.Equal(covered.Id, RuntimeJsonTestHelpers.Text(kept, "approvalRecordId"));
+        Assert.Contains("separation rule", RuntimeJsonTestHelpers.Text(kept, "why"), StringComparison.Ordinal);
+
+        // The successor's own answer would be refused; the deputy's counts.
+        RuntimeOutcome own = h.Runtime.AnswerApproval(CallerIdentity.Person(Harness.Person2, null, "Product page"), new ApprovalAnswerCommand(covered.Id, approve: true, reason: "Mine"));
+        Assert.False(own.Succeeded);
+        Assert.True(own.HasReason(ReasonCodes.ApprovalAnswerSeparation), own.ToString());
+        Harness.Ok(h.Answer(covered.Id, "approval-approved", Harness.Person3));
+        Assert.True(h.Row("approval-record", covered.Id).Flag("countsTowardRequirement"));
+    }
+
+    // W8-06-1: an ownership decision that only names a deputy moves nothing: the main holder who was asked can still act.
+    [Fact]
+    public void NamingADeputyMovesNoRequest()
+    {
+        Harness h = Harness.Create();
+        (string decision, string old) = Retirement(h);
+        string handOver = Harness.Ok(h.Runtime.Write(Harness.PersonTwo, WriteCommand.Create("decision",
+            "{\"decisionType\":\"ownership\",\"subjectKind\":\"business-application\",\"subjectApplication\":\"" + h.ApplicationId + "\",\"statement\":\"Name person 3 deputy business owner\","
+            + "\"outcome\":\"assign\",\"status\":\"decision-proposed\",\"proposedChangesJson\":{\"owners\":[{\"ownerRoleKey\":\"business-owner\",\"addObjectId\":\"" + Harness.Person3 + "\",\"isDeputy\":true}]}}"))).RowId!;
+        foreach (string card in RuntimeJsonTestHelpers.Strings(Harness.Ok(h.Runtime.RequestApprovals(Harness.PersonTwo, handOver)).Payload, "approvalRecordIds"))
+        {
+            StoredRow row = h.Row("approval-record", card);
+            Harness.Ok(h.Answer(card, "approval-approved", row.Text("approvalRule") == "ownership-proposed-owners" ? Harness.Person3 : Asked(row).FirstOrDefault() ?? row.Text("askedPrincipal") ?? Harness.Person1));
+        }
+
+        Assert.Equal("pending", Harness.Text(h.Row("approval-record", old), "outcomeMeaning"));
+        Assert.DoesNotContain(h.Store.Rows("audit-entry"), a => Harness.Text(a, "operation") == EngineRuntime.ApprovalMovedOperation);
+        Assert.Equal("proposed", Harness.Text(h.Row("decision", decision), "statusMeaning"));
     }
 
     // The deputy acts for a data owner who cannot (P08 step 3): a data use request asks the domain's data owner by name,

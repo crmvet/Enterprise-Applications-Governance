@@ -1,8 +1,8 @@
 {
   "$schema": "./logical-model.schema.json",
   "title": "Product logical data model",
-  "modelVersion": "0.1.0",
-  "date": "2026-11-24",
+  "modelVersion": "0.2.0",
+  "date": "2026-12-05",
   "sources": [
     "document 22, logical data model (attributes, keys, relationships, history, delete policy)",
     "document 20, glossary and entities (names, purposes, engine contract, C40, reserved IDs)",
@@ -10,7 +10,8 @@
     "document 24, MCP surface (C41 Tool Policy, proposal)",
     "document 26, security model (C43 to C45, proposals)",
     "document 28, working defaults",
-    "data taxonomy design (docs/architecture/data-taxonomy.md, D-37, settled by D-41): C47 to C50, O25 to O27, subjects on O06 and O09; L01 Data Area withdrawn"
+    "data taxonomy design (docs/architecture/data-taxonomy.md, D-37, settled by D-41): C47 to C50, O25 to O27, subjects on O06 and O09; L01 Data Area withdrawn",
+    "wave 8, state history (W8-01): O28 State Snapshot, one row of counts per UTC day, written only by the engine"
   ],
   "conventions": [
     "Names are the logical names of document 20: singular Title Case English with no prefix. A generator turns them into physical names, for example <prefix>_BusinessApplication on Dataverse and ops.BusinessApplication on Azure SQL.",
@@ -22,11 +23,11 @@
     "Relationship ids follow the catalog of document 22, section 6. A catalog row that covers several columns gets a letter per column. RX ids are relationships the catalog does not list."
   ],
   "counts": {
-    "entities": 81,
+    "entities": 82,
     "document22FirstRelease": 72,
     "document22Configuration": 45,
     "document22Operational": 27,
-    "adoptedOutsideDocument22": 1,
+    "adoptedOutsideDocument22": 2,
     "proposals": 4,
     "later": 4
   },
@@ -149,7 +150,7 @@
       "id": "A",
       "name": "Append-only",
       "rule": "Inserted once. Never updated, never deleted. C02 is inserted only by the activation operation",
-      "entities": "C02, O20, O24",
+      "entities": "C02, O20, O24, O28",
       "dataverse": "A synchronous plug-in refuses Update and Delete. Auditing on",
       "azureSql": "Append-only ledger table: \"only INSERT operations\" [S18]"
     },
@@ -11066,6 +11067,144 @@
           "delete": "Restrict"
         }
       ]
+    },
+    {
+      "id": "O28",
+      "name": "State Snapshot",
+      "kind": "operational",
+      "status": "adopted",
+      "release": "R1",
+      "historyClass": "A",
+      "deletePolicy": "never",
+      "purpose": "The state figures of one UTC day, counted by the daily check, so a measure can read a past window",
+      "source": "wave 8, state history (W8-01)",
+      "notes": [
+        "One row per UTC day, counts only: no names, no people and no record IDs other than the gap check run, so every role may read it and it needs no visibility rule.",
+        "Class A. Written once by the engine right after the daily due-state refresh (timer, a platform admin's run, or the local server's command), or by the seed of a Demo or Development store, and never changed or deleted. A second run on the same UTC day writes nothing.",
+        "The figures are counted by the same code the live measures use (StateFigures in the MCP core), so a stored figure and a live one never differ in how they count."
+      ],
+      "columnSets": [
+        "common",
+        "operational"
+      ],
+      "attributes": [
+        {
+          "name": "Key",
+          "type": "text",
+          "length": 64,
+          "required": "Y",
+          "description": "state-snapshot:<yyyy-mm-dd>, the day the row belongs to. The store also keeps it as the row's key"
+        },
+        {
+          "name": "Snapshot Day",
+          "type": "text",
+          "length": 10,
+          "required": "Y",
+          "description": "The UTC day, yyyy-mm-dd. Unique: one row per day"
+        },
+        {
+          "name": "Taken On",
+          "type": "datetime",
+          "required": "Y",
+          "description": "The moment it was taken"
+        },
+        {
+          "name": "Trigger",
+          "type": "text",
+          "length": 16,
+          "required": "Y",
+          "description": "What started it: timer, person, command or seed"
+        },
+        {
+          "name": "Configuration Version",
+          "type": "int",
+          "required": "Y",
+          "description": "The configuration version in force when it was taken"
+        },
+        {
+          "name": "Figures Version",
+          "type": "int",
+          "required": "Y",
+          "description": "The version of the figures it holds, 1 today. A later build that adds a figure raises it; a reader treats a missing figure as no value"
+        },
+        {
+          "name": "Registered Applications",
+          "type": "int",
+          "required": "Y",
+          "description": "How many applications were registered"
+        },
+        {
+          "name": "Owner Coverage",
+          "type": "json",
+          "required": "Y",
+          "description": "{ covered, all }: registered applications with every owner role held, as the owner coverage measure counts them"
+        },
+        {
+          "name": "Documents Current",
+          "type": "json",
+          "required": "Y",
+          "description": "{ current, all }: required documents of registered applications that are current, as the documents current measure counts them"
+        },
+        {
+          "name": "Share Registered",
+          "type": "json",
+          "required": "N",
+          "description": "{ registered, seen, gapCheckRun } from the latest finished gap check run, or empty when none has finished"
+        },
+        {
+          "name": "Reviews Open",
+          "type": "int",
+          "required": "Y",
+          "description": "Reviews due and not done on that day"
+        },
+        {
+          "name": "Reviews Overdue",
+          "type": "int",
+          "required": "Y",
+          "description": "Of those, the reviews past their Due On"
+        },
+        {
+          "name": "Approvals Open",
+          "type": "int",
+          "required": "Y",
+          "description": "Pending approval records"
+        },
+        {
+          "name": "Approvals Overdue",
+          "type": "int",
+          "required": "Y",
+          "description": "Of those, the records past their Expires On"
+        },
+        {
+          "name": "AI Drafts Waiting",
+          "type": "int",
+          "required": "Y",
+          "description": "Rows AI clients drafted that nobody has taken forward"
+        },
+        {
+          "name": "By Tier Stage",
+          "type": "json",
+          "required": "Y",
+          "description": "[{ tier, stage, count }] of registered applications, by tier key and lifecycle stage key"
+        },
+        {
+          "name": "By Portfolio",
+          "type": "json",
+          "required": "Y",
+          "description": "[{ portfolio, count, ownerGaps }] of registered applications, by portfolio ID: how many it holds, and how many of those have an owner gap (so an earlier window of owner coverage reads for a portfolio too)"
+        }
+      ],
+      "keys": [
+        {
+          "kind": "alternate",
+          "columns": [
+            "Snapshot Day"
+          ],
+          "enforcement": "store",
+          "note": "One row per UTC day. Azure SQL holds it as a unique index on the promoted Snapshot Day column; two daily checks racing on one day meet it, and the second reads it as already taken"
+        }
+      ],
+      "relationships": []
     },
     {
       "id": "L02",

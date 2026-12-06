@@ -28,10 +28,10 @@ A security reviewer who proposed a decision at tier 3 cannot answer its request.
 
 ## In the demo
 
-Noor Safadi plays the security reviewer. She is also a deputy business owner, and security owner of Customer
+Nicole Adams plays the security reviewer. She is also a deputy business owner, and security owner of Customer
 Feedback Bot.
 
-- **S-07:** after Kai Ostrowski approves Visit Report Agent's use of safety findings with AI (1 of 2), Noor approves
+- **S-07:** after Kevin Shaw approves Visit Report Agent's use of safety findings with AI (1 of 2), Nicole approves
   as security reviewer, and the use is allowed.
 - **S-08:** she decides Supplier Price Agent's autonomy level on its decision page, and Customer Feedback Bot's security review
   is due in her Reviews.
@@ -40,8 +40,8 @@ Feedback Bot.
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Noor Safadi (`noor`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Nicole Adams (`nicole`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 11 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

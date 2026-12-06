@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Priya Castell, maker |
+| Persona | Emily Carter, maker |
 | Use cases | UC-11, A-AI-BUILD-POLICY |
 | Screens | AI activity (Refused), Guidelines and playbook |
 | Time | 15 seconds in the 15-minute run, 2 minutes in full |
@@ -10,7 +10,7 @@
 | Story section | W1 Governance inside the AI build loop |
 | Ready check | `demo check --base <url> --scenario S-12` |
 
-**Before it starts.** Act as Priya Castell. AI activity holds at least one refused call: on a local run the
+**Before it starts.** Act as Emily Carter. AI activity holds at least one refused call: on a local run the
 director's `answer_approval` attempt carries G17. On a demo install without Claude Code's seeded work, use the G16
 chip of the refusal from S-07.5, or open `/app/guidelines?g=G17` directly.
 
@@ -20,7 +20,7 @@ chip of the refusal from S-07.5, or open `/app/guidelines?g=G17` directly.
 
 ### S-12.1 From a refusal to its guideline
 
-- **Persona:** Priya Castell, maker.
+- **Persona:** Emily Carter, maker.
 - **Page and clicks:** AI activity, the Refused view (`/app/ai-activity?view=refused`). Choose the chip "G17 Let AI
   draft and recommend; people approve" on a refused `answer_approval` call.
 - **Say:** "A refusal that applies a guideline names it, beside the rule, so the maker learns why, not only no."
@@ -30,7 +30,7 @@ chip of the refusal from S-07.5, or open `/app/guidelines?g=G17` directly.
 
 ### S-12.2 What G17 says and where it applies
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** read G17 on the opened page.
 - **Say:** "The guideline is applied by approval rules and gate requirements in the configuration in force."
 - **Proof on screen:** "G17 Let AI draft and recommend; people approve. No AI agent or tool approves work, including
@@ -41,7 +41,7 @@ chip of the refusal from S-07.5, or open `/app/guidelines?g=G17` directly.
 
 ### S-12.3 Owners and data, G2
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** scroll to G2, or open `/app/guidelines?g=G2`. Then "Playbook chapters".
 - **Say:** "The playbook is in the product. Each chapter names the guidelines it applies."
 - **Proof on screen:** "G2 Name the owners of every app, each with a deputy. Every application names a business owner

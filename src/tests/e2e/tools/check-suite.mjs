@@ -310,6 +310,8 @@ for (const [text, days, bad] of [['', null, false], [undefined, null, false], ['
 const wantAgeLine = "Store age: the estate reads 3 days old, the director's draft 3 days old (expected 3 days)";
 if (ageLine({ estateDays: 3, directorDays: 3, expectedDaysAgo: 3 }) !== wantAgeLine) ageProblem(`ageLine gives "${ageLine({ estateDays: 3, directorDays: 3, expectedDaysAgo: 3 })}"`);
 if (ageLine({ estateDays: 0, directorDays: null, expectedDaysAgo: null }) !== "Store age: the estate reads 0 days old, the director's draft unknown old") ageProblem(`ageLine with no expected age gives "${ageLine({ estateDays: 0, directorDays: null, expectedDaysAgo: null })}"`);
+// Wave 8 (W8-03-1): on a store more than 5 days old the 180-day configuration review is late, and the line says so.
+if (!/Store age: the estate reads 6 days old, .*The 180-day configuration review is 1 day late on this store/.test(ageLine({ estateDays: 6, directorDays: 6, expectedDaysAgo: null }))) ageProblem(`ageLine on a store 6 days old does not name the late configuration review: "${ageLine({ estateDays: 6, directorDays: 6, expectedDaysAgo: null })}"`);
 const setupTs = readLib('lib/global-setup.ts');
 if (!/ages = await readAges\(\);/.test(setupTs) || !/problems\.push\(\.\.\.ageProblems\(env\.expectedDaysAgo, ages\)\);/.test(setupTs) || !/\.\.\.agesRecord,/.test(setupTs)) {
   problems.push('lib/global-setup.ts: the setup must read both ages (readAges), stop on ageProblems(env.expectedDaysAgo, ages) and record them in run.json');

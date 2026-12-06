@@ -18,26 +18,26 @@ public sealed class DataLocationKeyHostTests
     public async Task AWithdrawnDraftLocationFreesItsExternalIdForANewLocation()
     {
         await using ProductTestHost host = ProductTestHost.Start(new HostSettings());
-        JsonNode drafted = await host.Call(Personas.Owen, "save_data_location", Add + "}");
+        JsonNode drafted = await host.Call(Personas.Mike, "save_data_location", Add + "}");
         Assert.True(drafted["ok"]!.GetValue<bool>(), drafted.ToJsonString());
         Assert.Equal("draft", drafted["data"]!["items"]![0]!["status"]!["meaning"]!.GetValue<string>());
         string draft = drafted["data"]!["items"]![0]!["dataLocationId"]!.GetValue<string>();
 
-        HttpCall withdrawn = await host.Post("/api/withdraw_record", Personas.OwenWeb, "{\"subjectKind\":\"data-location\",\"subjectId\":\"" + draft + "\",\"reason\":\"Drafted by mistake.\"}");
+        HttpCall withdrawn = await host.Post("/api/withdraw_record", Personas.MikeWeb, "{\"subjectKind\":\"data-location\",\"subjectId\":\"" + draft + "\",\"reason\":\"Drafted by mistake.\"}");
         Assert.True(withdrawn.Status == 200, withdrawn.ToString());
 
-        HttpCall check = await host.Post("/api/save_data_location", Personas.OwenWeb, Add + ",\"validateOnly\":true}");
+        HttpCall check = await host.Post("/api/save_data_location", Personas.MikeWeb, Add + ",\"validateOnly\":true}");
         Assert.True(check.Status == 200, check.ToString());
         Assert.False(check.Json!["data"]!["items"]![0]!["matchedExisting"]!.GetValue<bool>());
 
-        HttpCall added = await host.Post("/api/save_data_location", Personas.OwenWeb, Add + "}");
+        HttpCall added = await host.Post("/api/save_data_location", Personas.MikeWeb, Add + "}");
         Assert.True(added.Status == 200, added.ToString());
         JsonNode item = added.Json!["data"]!["items"]![0]!;
         Assert.True(item["created"]!.GetValue<bool>());
         Assert.NotEqual(draft, item["dataLocationId"]!.GetValue<string>());
         Assert.Equal("registered", item["status"]!["meaning"]!.GetValue<string>());
 
-        HttpCall old = await host.Post("/api/find_data_locations", Personas.OwenWeb, "{\"locationId\":\"" + draft + "\"}");
+        HttpCall old = await host.Post("/api/find_data_locations", Personas.MikeWeb, "{\"locationId\":\"" + draft + "\"}");
         Assert.True(old.Status == 200, old.ToString());
         JsonNode oldItem = old.Json!["data"]!["items"]![0]!;
         Assert.Equal("archived", oldItem["status"]!["meaning"]!.GetValue<string>());
@@ -50,13 +50,13 @@ public sealed class DataLocationKeyHostTests
     public async Task ALocationInServiceKeepsItsExternalIdAndIsMatchedAgain()
     {
         await using ProductTestHost host = ProductTestHost.Start(new HostSettings());
-        HttpCall first = await host.Post("/api/save_data_location", Personas.OwenWeb, Add + "}");
+        HttpCall first = await host.Post("/api/save_data_location", Personas.MikeWeb, Add + "}");
         Assert.True(first.Status == 200, first.ToString());
         string id = first.Json!["data"]!["items"]![0]!["dataLocationId"]!.GetValue<string>();
 
         foreach (string input in new[] { Add + ",\"validateOnly\":true}", Add + "}" })
         {
-            HttpCall again = await host.Post("/api/save_data_location", Personas.OwenWeb, input);
+            HttpCall again = await host.Post("/api/save_data_location", Personas.MikeWeb, input);
             Assert.True(again.Status == 200, again.ToString());
             JsonNode item = again.Json!["data"]!["items"]![0]!;
             Assert.True(item["matchedExisting"]!.GetValue<bool>());

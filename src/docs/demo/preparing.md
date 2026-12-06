@@ -31,14 +31,14 @@ command that passes a Linux path, such as `--folder /root/eag-demo-local`.
 | `demo local down [--folder <dir>]` | Stops the server it started, by the PID it recorded, never by name |
 
 Open `http://127.0.0.1:5080/app/`, choose a persona on the development sign-in page and choose "Continue as this
-persona". The page lists the seventeen demo personas by the names and roles of the persona file, such as "Mateo Brandt,
+persona". The page lists the seventeen demo personas by the names and roles of the persona file, such as "Jason Brooks,
 PMO"; the test harness logins show only with `?all=1` in the address. The account menu (the name at the top right) switches persona later; the Demo guide (`/app/demo-guide`)
 names the persona each scenario acts as and links to the pages it uses.
 
 ## A demo install
 
-A demo install runs on Azure in the environment named `Demo`, with the "Demo, fictional data" badge and the "Acting
-as" persona switch. The operator signs in as themselves and acts as any persona.
+A demo install runs on Azure in the environment named `Demo`, with the fictional demo estate and the "Acting as"
+persona switch. The web app shows no data label (D-51). The operator signs in as themselves and acts as any persona.
 
 ```
 node src/demo/kit/demo.mjs sandbox rebuild --dry-run
@@ -60,7 +60,7 @@ Azure CLI.
 
 The kit's director step runs the director in dev mode through a local server on loopback whose store is the install's
 database, with the development identity on. So after `demo sandbox rebuild`, Claude Code's seeded work is there: the
-director does Claude Code's part as `priya` over MCP, and its rows say "Claude Code". The seeded rows of the personas
+director does Claude Code's part as `emily` over MCP, and its rows say "Claude Code". The seeded rows of the personas
 say "Web app"; only live persona switches on the install stamp "Web app, demo operator". A director run against the
 install itself (`--mode demo`, or `demo refresh` against the install's URL) does Claude Code's part only with the
 operator's Claude Code token (`PRODUCT_DEMO_MCP_TOKEN`).
@@ -114,7 +114,7 @@ node src/demo/kit/demo.mjs check --base http://127.0.0.1:5080 --track run-15
 that no story request has expired, and every scenario's preconditions (`src/demo/kit/scenarios.json`). Each story
 request that expired or expires within 48 hours is named on its own line, and a scenario whose precondition stands on
 an expired request says NO GO with the request ("its request DEC-0206 expired: run demo refresh"); one about to expire
-says GO, WARN. It ends with "GO: every check passed, and all 23 scenarios are ready." (or "GO, with a warning: ...")
+says GO, WARN. It ends with "GO: every check passed, and all 25 scenarios are ready." (or "GO, with a warning: ...")
 or names what is missing; the exit code is 1 when any scenario is not ready. On a demo install the preconditions about Claude Code's seeded work are checked only when the
 operator's Claude Code token is set.
 
@@ -145,7 +145,7 @@ end-to-end suite is installed, the command says so and exits 2; play the scenari
    requests again and reruns the director, so a store made for an earlier day still reads that many days older on the
    demo day. Make the store again with `--demo-day` when the counts the scenarios name must hold.
 2. `demo check`: every scenario GO.
-3. Connect Claude Code as Priya Castell and type `Call whoami.` ([claude-code.md](claude-code.md)).
+3. Connect Claude Code as Emily Carter and type `Call whoami.` ([claude-code.md](claude-code.md)).
 4. Walk the chosen run once with its scripts, or `demo play run-15` with captions. The run writes approvals,
    proposals and claims the next audience should not see, so finish with a fresh store (`demo local reset`).
 
@@ -154,11 +154,11 @@ end-to-end suite is installed, the command says so and exits 2; play the scenari
 1. `demo local status`, or open the install's `/health/ready`: the server answers.
 2. `demo check --base <url>`: GO. If it names expired or soon-expiring requests, run `demo refresh`, then check again.
 3. Open the Demo guide: "Fresh: every story approval request has more than 48 hours left."
-4. The top bar shows "Demo, fictional data".
-5. Claude Code answers `whoami` for Priya Castell, and its tool list is there (`/mcp` in Claude Code).
+4. The top bar shows the "Acting as" persona switch, and no data label (D-51).
+5. Claude Code answers `whoami` for Emily Carter, and its tool list is there (`/mcp` in Claude Code).
 6. The browser zoom is 100 percent, notifications are off, and only the demo's windows are open.
 7. The [cheat sheet](cheat-sheet.html) is printed or open on a phone.
-8. No crew overtime tracker exists yet (Intake, Drafts, as Priya): S-02 starts clean.
+8. No crew overtime tracker exists yet (Intake, Drafts, as Emily): S-02 starts clean.
 
 ## After the demo
 

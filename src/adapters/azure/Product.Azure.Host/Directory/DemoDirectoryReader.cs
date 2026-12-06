@@ -28,7 +28,7 @@ namespace Product.Azure.Host;
 // as the gap check reads the demo's fictional inventory (DemoInventoryReader). Before, it answered that the directory
 // was not connected, so the web app offered an action no demo could perform.
 // Fix round 1 of wave 4 (product review, D-41): the persona file's "members" are the estate's other fictional people (the
-// Change board's Ines Varga, Marcus Oyelaran and Felix Arendt, the data owners Greta Lund and Wren Abernathy, and so on),
+// Change board's Megan Ward, Marcus Reed and Frank Miller, the data owners Diane Lewis and Paul Jenkins, and so on),
 // whom nobody signs in as. They join their groups and teams here, in both environments, so a committee shows its
 // members and the owners of the estate show in the teams they work in. They never give a request a role: roles come
 // from a request's own groups.
@@ -83,7 +83,7 @@ public sealed class DemoDirectoryReader : IDirectoryReader, IDemoDirectory
                 }
 
                 // A harness login (a11y.mjs, screenshots.mjs) is not one of the story's people, so its groups never make
-                // a persona a member of a team it is not in (mateo-web carries the reader group).
+                // a persona a member of a team it is not in (jason-web carries the reader group).
                 if (web.DevelopmentPersonas.Any(p => p.Harness && string.Equals(p.Name, persona.Key, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
@@ -107,13 +107,13 @@ public sealed class DemoDirectoryReader : IDirectoryReader, IDemoDirectory
             }
         }
 
-        // One entry per person: a persona listed twice (nadia and nadia-web) keeps the label with a role in it, and every
-        // login of that person adds its groups and teams. Only the story's named personas count ("Yusuf Brennan,
+        // One entry per person: a persona listed twice (sarah and sarah-web) keeps the label with a role in it, and every
+        // login of that person adds its groups and teams. Only the story's named personas count ("Ryan Sullivan,
         // configuration admin"): a person none of whose logins has a name of its own, such as "A configuration admin", is
         // a harness login, not one of the people the demo story tells (wave 3 verification: it showed as a third
         // configuration admin where the story has two). A login with no name of its own beside a named one, such as
-        // demo-priya beside priya-web, is the same person, so its teams count (wave 4 demo kit: on a local run Field
-        // Apps Support and Platform Team showed no members, because demo-priya and demo-owen carry the teams).
+        // demo-emily beside emily-web, is the same person, so its teams count (wave 4 demo kit: on a local run Field
+        // Apps Support and Platform Team showed no members, because demo-emily and demo-mike carry the teams).
         List<Person> distinct = people
             .GroupBy(p => p.ObjectId, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Any(p => p.IsNamed))
@@ -209,7 +209,7 @@ public sealed class DemoDirectoryReader : IDirectoryReader, IDemoDirectory
         // A story person: a persona with a role in its label, or an estate member.
         public bool IsNamed => IsMember || Label.Contains(',');
 
-        // "Yusuf Brennan" from "Yusuf Brennan, configuration admin".
+        // "Ryan Sullivan" from "Ryan Sullivan, configuration admin".
         public string Name => Label.Split(',')[0].Trim();
     }
 }

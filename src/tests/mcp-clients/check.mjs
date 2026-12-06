@@ -5,7 +5,7 @@
 //
 // The check starts the server itself: the Release build of Product.Azure.Server in Development, a fresh SQLite store in
 // a temporary folder, the demo seed through the server's own seed command, a free loopback port, and the development
-// identity header "priya" (Claude Code acting for Priya Castell, a fictional demo persona). No sign-in, no tenant, no
+// identity header "emily" (Claude Code acting for Emily Carter, a fictional demo persona). No sign-in, no tenant, no
 // network beyond 127.0.0.1. The store and the folder are deleted at the end.
 //
 // It runs twice: once with the protocol version the SDK asks for by default, and once asking for 2025-06-18. Each run:
@@ -41,8 +41,8 @@ const CONFIGURATION = process.env.MCP_CLIENTS_CONFIGURATION || 'Release';
 const SERVER_DLL = process.env.MCP_CLIENTS_SERVER || join(SERVER_PROJECT, 'bin', CONFIGURATION, 'net10.0', 'Product.Azure.Server.dll');
 const SEED = join(AZURE, 'seed');
 
-// The development identity of Claude Code acting for Priya Castell (appsettings.Development.json, DevIdentity).
-const IDENTITY = { 'X-Product-Dev-Identity': 'priya' };
+// The development identity of Claude Code acting for Emily Carter (appsettings.Development.json, DevIdentity).
+const IDENTITY = { 'X-Product-Dev-Identity': 'emily' };
 const PINNED = '2025-06-18';
 const READY_SECONDS = 180;
 
@@ -172,12 +172,12 @@ for (const version of [null, PINNED]) {
       const tools = await listAllTools(client);
       const names = tools.map(t => t.name);
       const byName = new Map(tools.map(t => [t.name, t]));
-      for (const name of ['whoami', 'find_applications', 'save_intake_draft']) assert.ok(names.includes(name), name + ' is listed');
+      for (const name of ['whoami', 'find_applications', 'save_intake_draft', 'get_health']) assert.ok(names.includes(name), name + ' is listed');
       for (const name of ['answer_approval', 'record_change_authorization']) assert.ok(!names.includes(name), name + ' is not listed for an AI client');
       assert.deepEqual(names.filter(n => /^(approve|accept|reject|authorize|activate)_/.test(n)), [], 'no listed tool approves, accepts, rejects, authorizes or activates');
       for (const t of tools) assert.ok(t.inputSchema && t.outputSchema, t.name + ' carries its input and output schemas');
 
-      // whoami: Claude Code acting for Priya Castell.
+      // whoami: Claude Code acting for Emily Carter.
       const who = await client.callTool({ name: 'whoami', arguments: {} });
       assert.notEqual(who.isError, true, JSON.stringify(who.structuredContent));
       assert.equal(who.structuredContent?.ok, true);
@@ -189,6 +189,12 @@ for (const version of [null, PINNED]) {
       assert.equal(found.structuredContent?.ok, true, JSON.stringify(found.structuredContent?.error ?? null));
       assert.ok(found.structuredContent.data.items.some(a => a.name === 'Inspection Scheduler'), 'Inspection Scheduler is found');
       validates(byName.get('find_applications'), found.structuredContent);
+
+      // get_health (wave 8, W8-05): the health board's read, which an AI client may make too.
+      const health = await client.callTool({ name: 'get_health', arguments: {} });
+      assert.equal(health.structuredContent?.ok, true, JSON.stringify(health.structuredContent?.error ?? null));
+      assert.equal(health.structuredContent.data.rows[0].kind, 'estate');
+      validates(byName.get('get_health'), health.structuredContent);
 
       // save_intake_draft: a write an AI client may make, stamped as its draft for the person.
       const saved = await client.callTool({

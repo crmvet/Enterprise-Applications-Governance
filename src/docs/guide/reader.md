@@ -22,7 +22,7 @@ trail or the fields marked restricted.
 
 ## In the demo
 
-Theo Marsh plays the reader. He is technical owner of Desk Booking and Visitor Sign-In Kiosk and a deputy technical
+Tyler Grant plays the reader. He is technical owner of Desk Booking and Visitor Sign-In Kiosk and a deputy technical
 owner of four more; My work shows one owner gap (Desk Booking has no deputy technical owner). He is a member of the
 Service Desk team.
 
@@ -32,8 +32,8 @@ Service Desk team.
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Theo Marsh (`theo`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Tyler Grant (`tyler`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 4 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

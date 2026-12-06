@@ -81,6 +81,17 @@ internal sealed class RuntimeCall
     // new record names the one it was asked again from (Moved From; document 25, B25-26).
     public Dictionary<string, Queue<string>> MovedFrom { get; } = new(StringComparer.Ordinal);
 
+    // True while an accepted ownership decision brings the application's open approvals up to date (W8-06-1), so an
+    // acceptance inside that step does not start it again.
+    public bool MovingForNewOwners { get; set; }
+
+    // The requests that moved because an ownership decision was accepted in this call (W8-06-1), for the answer's words.
+    public List<ApprovalMove> NewOwnerMoves { get; } = new();
+
+    // The requests the role's deputy covered that stayed where they were when the role got a new holder, because the
+    // approval answer check would refuse the new holder's answer (wave 8 security review S8-03, W8-06-7).
+    public List<JsonTreeNode> NewOwnerKept { get; } = new();
+
     // The person's own calendar day (yyyy-MM-dd) when the caller's entry knows it (the product's web app sends it; a
     // composed call passes it on through ComposedCall.UsePersonDay), for the due date of a review the configured trigger
     // opens (document 25, B25-26). Null: the UTC day of the call.
@@ -228,6 +239,10 @@ internal sealed class WriteSpec
 
     // For the engine's own create of a Configuration Draft: the draft reason OP-08 reads ("upgrade", document 21, section 4.9).
     public string? DraftReason { get; set; }
+
+    // For the engine's own create of a row no caller's write plans: the engine operation OP-08 reads ("state-snapshot",
+    // the daily State Snapshot; wave 8, W8-01-2). Passed only on a nested write.
+    public string? EngineOperation { get; set; }
 
     // For a deployment record: who approved the code merge, as the record step reports it (evidence only).
     public CodeApprovalKind CodeApprovalKind { get; set; } = CodeApprovalKind.Unknown;

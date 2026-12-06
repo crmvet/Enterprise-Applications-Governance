@@ -37,19 +37,19 @@ A data owner who proposed a tier 3 use cannot answer its request: the separation
 
 ## In the demo
 
-Kai Ostrowski plays the data owner. He owns Safety findings.
+Kevin Shaw plays the data owner. He owns Safety findings.
 
-- **S-07:** Visit Report Agent's use of safety findings with AI waits for two answers. Kai approves on the decision
-  page (1 of 2), then Noor Safadi approves as security reviewer, and the use is allowed.
+- **S-07:** Visit Report Agent's use of safety findings with AI waits for two answers. Kevin approves on the decision
+  page (1 of 2), then Nicole Adams approves as security reviewer, and the use is allowed.
 
-Other data owners in the demo are people of the estate, not personas, such as Clara Voss for the masked copy of
-supplier contracts; Nadia Ferreira and Hana Lindqvist also hold data owner roles.
+Other data owners in the demo are people of the estate, not personas, such as Allison Kelly for the masked copy of
+supplier contracts; Sarah Mitchell and Jennifer Hughes also hold data owner roles.
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Kai Ostrowski (`kai`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Kevin Shaw (`kevin`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 10 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

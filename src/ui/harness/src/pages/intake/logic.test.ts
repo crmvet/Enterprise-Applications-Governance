@@ -32,12 +32,12 @@ const PRIYA = '00000000-0000-4000-8000-000000000301';
 const NADIA = '00000000-0000-4000-8000-000000000212';
 
 test('the business owner is kept as the last line of the need, and read back from there', () => {
-  const need = composeNeed('Track crew overtime per shift.  ', ' Nadia   Ferreira ');
-  assert.equal(need, 'Track crew overtime per shift.\n\nBusiness owner: Nadia Ferreira');
-  assert.deepEqual(splitNeed(need), { purpose: 'Track crew overtime per shift.', owner: 'Nadia Ferreira' });
+  const need = composeNeed('Track crew overtime per shift.  ', ' Sarah   Mitchell ');
+  assert.equal(need, 'Track crew overtime per shift.\n\nBusiness owner: Sarah Mitchell');
+  assert.deepEqual(splitNeed(need), { purpose: 'Track crew overtime per shift.', owner: 'Sarah Mitchell' });
   assert.equal(composeNeed('Only the need.', '   '), 'Only the need.');
   assert.deepEqual(splitNeed('Only the need.'), { purpose: 'Only the need.', owner: '' });
-  assert.deepEqual(splitNeed('Business owner: Hana Lindqvist\n'), { purpose: '', owner: 'Hana Lindqvist' });
+  assert.deepEqual(splitNeed('Business owner: Jennifer Hughes\n'), { purpose: '', owner: 'Jennifer Hughes' });
   // A line in the middle of the text is part of the need, not the owner.
   assert.deepEqual(splitNeed('Business owner: someone\nThen more text.'), { purpose: 'Business owner: someone\nThen more text.', owner: '' });
 });
@@ -47,11 +47,11 @@ const fields = (more: Partial<WizardFields> = {}): WizardFields => ({ ...EMPTY_F
 test('the draft input leaves out empty optional fields and sends the ones set', () => {
   assert.deepEqual(draftInput(fields(), null), { title: 'Crew overtime tracker', need: 'Track overtime.' });
   assert.deepEqual(
-    draftInput(fields({ owner: 'Nadia', proposedKindKey: 'power-platform-app', usesAi: 'no', horizonKey: 'now', expectedBenefit: ' Saves time ' }), 'id-1'),
+    draftInput(fields({ owner: 'Sarah', proposedKindKey: 'power-platform-app', usesAi: 'no', horizonKey: 'now', expectedBenefit: ' Saves time ' }), 'id-1'),
     {
       intakeRequestId: 'id-1',
       title: 'Crew overtime tracker',
-      need: 'Track overtime.\n\nBusiness owner: Nadia',
+      need: 'Track overtime.\n\nBusiness owner: Sarah',
       proposedKindKey: 'power-platform-app',
       usesAi: false,
       expectedBenefit: 'Saves time',
@@ -65,7 +65,7 @@ test('the wizard checks the title, the need and the lengths, and names the field
   assert.deepEqual(checkFields(fields({ title: '  ' }))?.field, 'title');
   assert.deepEqual(checkFields(fields({ title: 'x'.repeat(201) }))?.field, 'title');
   assert.deepEqual(checkFields(fields({ purpose: '' }))?.field, 'need');
-  assert.deepEqual(checkFields(fields({ purpose: 'x'.repeat(3990), owner: 'Nadia Ferreira' }))?.field, 'need');
+  assert.deepEqual(checkFields(fields({ purpose: 'x'.repeat(3990), owner: 'Sarah Mitchell' }))?.field, 'need');
   assert.deepEqual(checkFields(fields({ expectedBenefit: 'x'.repeat(2001) }))?.field, 'expectedBenefit');
   assert.equal(checkFields(fields()), null);
 });
@@ -127,7 +127,7 @@ test('the tier answers sent are only valid answers to the questions that apply, 
 });
 
 test('the requester, or the person an AI client drafted for, counts as the requester', () => {
-  const base = { requester: { objectId: PRIYA, displayLabel: 'Priya Castell' }, performedBy: null };
+  const base = { requester: { objectId: PRIYA, displayLabel: 'Emily Carter' }, performedBy: null };
   assert.equal(isRequesterOf(base, PRIYA.toUpperCase()), true);
   assert.equal(isRequesterOf(base, NADIA), false);
   assert.equal(isRequesterOf(base, null), false);
@@ -135,8 +135,8 @@ test('the requester, or the person an AI client drafted for, counts as the reque
     requester: null,
     performedBy: {
       actorKind: 'ai-client-for-person' as const,
-      principal: { objectId: PRIYA, displayLabel: 'Priya Castell' },
-      onBehalfOf: { objectId: PRIYA, displayLabel: 'Priya Castell' },
+      principal: { objectId: PRIYA, displayLabel: 'Emily Carter' },
+      onBehalfOf: { objectId: PRIYA, displayLabel: 'Emily Carter' },
       clientAppLabel: 'Claude Code',
       stampedOn: '2026-11-24T09:00:00Z',
     },
@@ -153,7 +153,7 @@ test('the first view is triage for a platform admin, demand for the PMO, else my
 });
 
 test('days since the last save come from the stamp, and seeded rows have none', () => {
-  const stamp = { actorKind: 'person' as const, principal: { objectId: PRIYA, displayLabel: 'Priya' }, onBehalfOf: null, clientAppLabel: null, stampedOn: '2026-11-10T09:00:00Z' };
+  const stamp = { actorKind: 'person' as const, principal: { objectId: PRIYA, displayLabel: 'Emily' }, onBehalfOf: null, clientAppLabel: null, stampedOn: '2026-11-10T09:00:00Z' };
   assert.equal(daysSinceSaved(stamp, '2026-11-24'), 14);
   assert.equal(daysSinceSaved(null, '2026-11-24'), null);
   assert.equal(daysSinceSaved({ ...stamp, stampedOn: null }, '2026-11-24'), null);
@@ -198,7 +198,7 @@ test('the progress of a request reads in words: current, done, stopped', () => {
 });
 
 test('the AI mark takes only the stamp of an AI client, never a later edit by a person', () => {
-  const person = { actorKind: 'person' as const, principal: { objectId: PRIYA, displayLabel: 'Priya' }, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: null };
+  const person = { actorKind: 'person' as const, principal: { objectId: PRIYA, displayLabel: 'Emily' }, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: null };
   const ai = { ...person, actorKind: 'ai-client-for-person' as const, clientAppLabel: 'Claude Code' };
   assert.equal(aiStampOf(person), null);
   assert.equal(aiStampOf(ai), ai);
@@ -206,14 +206,14 @@ test('the AI mark takes only the stamp of an AI client, never a later edit by a 
 });
 
 test('a stamp with the drafted by pair keeps the AI mark naming the client after a later write', () => {
-  const engine = { actorKind: 'engine' as const, principal: { objectId: PRIYA, displayLabel: 'Priya' }, onBehalfOf: { objectId: PRIYA, displayLabel: 'Priya Castell' }, clientAppLabel: null, stampedOn: null,
-    draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: { objectId: PRIYA, displayLabel: 'Priya Castell' } } };
+  const engine = { actorKind: 'engine' as const, principal: { objectId: PRIYA, displayLabel: 'Emily' }, onBehalfOf: { objectId: PRIYA, displayLabel: 'Emily Carter' }, clientAppLabel: null, stampedOn: null,
+    draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: { objectId: PRIYA, displayLabel: 'Emily Carter' } } };
   assert.equal(aiStampOf(engine), engine);
-  assert.equal(aiMarkText(true, aiStampOf(engine)), 'Drafted by Claude Code for Priya Castell');
+  assert.equal(aiMarkText(true, aiStampOf(engine)), 'Drafted by Claude Code for Emily Carter');
 });
 
 test('the named business owner goes as its object ID, and a saved one stays when the field is emptied', () => {
-  const owner = { objectId: '00000000-0000-4000-8000-000000000206', displayLabel: 'Hana Lindqvist', principalKind: 'user' as const };
+  const owner = { objectId: '00000000-0000-4000-8000-000000000206', displayLabel: 'Jennifer Hughes', principalKind: 'user' as const };
   assert.equal(draftInput(fields({ businessOwner: owner }), null).businessOwnerObjectId, owner.objectId);
   assert.equal(draftInput(fields(), null).businessOwnerObjectId, undefined);
   assert.deepEqual(savedValueStays(fields(), fields({ businessOwner: owner })), ['businessOwner']);

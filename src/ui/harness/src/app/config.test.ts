@@ -21,7 +21,7 @@ const development = {
   schemaVersion: 1,
   apiBase: '/api',
   auth: { mode: 'development' },
-  development: { personas: [{ name: 'nadia-web', label: 'Nadia Ferreira, business owner' }] },
+  development: { personas: [{ name: 'sarah-web', label: 'Sarah Mitchell, business owner' }] },
 };
 
 const problemsOf = (raw: unknown, page: PageLocation) => {
@@ -86,7 +86,7 @@ test('the development sign-in is accepted on a loopback host', () => {
   if (r.ok) {
     assert.equal(r.config.auth.mode, 'development');
     assert.equal(r.config.apiBase, 'http://127.0.0.1:4319/api');
-    assert.equal(r.config.development.personas[0].name, 'nadia-web');
+    assert.equal(r.config.development.personas[0].name, 'sarah-web');
   }
 });
 
@@ -130,26 +130,26 @@ test('demo personas are empty when missing, and read by name and label when the 
     ...entra,
     demo: true,
     demoPersonas: [
-      { name: 'lena', label: 'Lena Okoro, requester' },
-      { name: 'nadia', label: 'Nadia Ferreira, application owner', objectId: 'ignored' },
+      { name: 'laura', label: 'Laura Bennett, requester' },
+      { name: 'sarah', label: 'Sarah Mitchell, application owner', objectId: 'ignored' },
     ],
   }, deployed);
   assert.equal(listed.ok, true);
   if (listed.ok) {
     assert.deepEqual(listed.config.demoPersonas, [
-      { name: 'lena', label: 'Lena Okoro, requester' },
-      { name: 'nadia', label: 'Nadia Ferreira, application owner' },
+      { name: 'laura', label: 'Laura Bennett, requester' },
+      { name: 'sarah', label: 'Sarah Mitchell, application owner' },
     ]);
   }
 });
 
 test('demo personas that are not a list, have a bad name, no label or a duplicate name are refused', () => {
-  assert.deepEqual(problemsOf({ ...entra, demoPersonas: 'nadia' }, deployed), ['demoPersonas must be a list.']);
+  assert.deepEqual(problemsOf({ ...entra, demoPersonas: 'sarah' }, deployed), ['demoPersonas must be a list.']);
   for (const demoPersonas of [
     [{ name: 'bad name<>', label: 'x' }],
-    [{ name: 'nadia', label: '' }],
-    [{ name: 'nadia', label: 'Nadia' }, { name: 'NADIA', label: 'Nadia again' }],
-    ['nadia'],
+    [{ name: 'sarah', label: '' }],
+    [{ name: 'sarah', label: 'Sarah' }, { name: 'SARAH', label: 'Sarah again' }],
+    ['sarah'],
   ]) {
     assert.ok(problemsOf({ ...entra, demoPersonas }, deployed).some(x => x.includes('demo persona')), JSON.stringify(demoPersonas));
   }
@@ -159,12 +159,12 @@ test('demo personas that are not a list, have a bad name, no label or a duplicat
 // one signed in now stays in the account menu.
 test('the development sign-in offers the demo personas, and harness logins only with ?all=1', () => {
   const personas = [
-    { name: 'demo-lena', label: 'Lena Okoro, requester' },
-    { name: 'nadia-web', label: 'Nadia Ferreira, business owner (harness login)', harness: true },
+    { name: 'demo-laura', label: 'Laura Bennett, requester' },
+    { name: 'sarah-web', label: 'Sarah Mitchell, business owner (harness login)', harness: true },
   ];
-  assert.deepEqual(offeredPersonas(personas, '').map(p => p.name), ['demo-lena']);
-  assert.deepEqual(offeredPersonas(personas, '?all=1').map(p => p.name), ['demo-lena', 'nadia-web']);
-  assert.deepEqual(offeredPersonas(personas, '', 'nadia-web').map(p => p.name), ['demo-lena', 'nadia-web']);
+  assert.deepEqual(offeredPersonas(personas, '').map(p => p.name), ['demo-laura']);
+  assert.deepEqual(offeredPersonas(personas, '?all=1').map(p => p.name), ['demo-laura', 'sarah-web']);
+  assert.deepEqual(offeredPersonas(personas, '', 'sarah-web').map(p => p.name), ['demo-laura', 'sarah-web']);
   const parsed = validateConfig({ schemaVersion: 1, apiBase: '/api', auth: { mode: 'development' }, development: { personas } }, local);
   assert.equal(parsed.ok, true);
   if (parsed.ok) assert.equal(parsed.config.development.personas[1].harness, true);

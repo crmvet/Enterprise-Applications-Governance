@@ -43,7 +43,11 @@ internal static partial class ToolHandlers
                 ("version", JsonTreeNode.FromInt64(session.ConfigurationSetVersion)),
                 ("publishedOn", Js.Utc(s.InForcePublishedOn)))),
             ("toolsets", Js.Strs(s.Invocation.VisibleToolsets)),
-            ("tools", Js.Strs(s.Invocation.VisibleTools)));
+            ("tools", Js.Strs(s.Invocation.VisibleTools)),
+            // The portfolios the person is the accountable person of (O01 Accountable Principal), in one read, so the web app
+            // lands them on the health board of their first portfolio without a second read (wave 8, W8-05-12).
+            ("accountablePortfolioIds", Js.Strs(s.Query("portfolio", ("accountablePrincipal", s.PersonId))
+                .OrderBy(p => p.Text("name") ?? p.Id, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Id))));
         string summary = session.Roles.Count == 0
             ? "You are signed in but hold no product role. Ask for a role through its Entra group."
             : "You hold " + string.Join(", ", session.RoleKeys) + " and may use " + s.Invocation.VisibleTools.Count + " tools.";

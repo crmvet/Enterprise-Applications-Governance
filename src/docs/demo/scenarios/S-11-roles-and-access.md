@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Owen Achterberg, platform admin |
+| Persona | Mike Donovan, platform admin |
 | Use cases | A-ROLES, UC-07 |
 | Screens | Roles and access, one role's page, the binding check |
 | Time | 30 seconds in the 15-minute run, 3 minutes in full |
@@ -10,7 +10,7 @@
 | Story section | W8 Rules that change safely |
 | Ready check | `demo check --base <url> --scenario S-11` |
 
-**Before it starts.** Act as Owen Achterberg ("Owen Achterberg, platform admin").
+**Before it starts.** Act as Mike Donovan ("Mike Donovan, platform admin").
 
 **Reset.** Nothing to reset: the binding check writes nothing.
 
@@ -18,7 +18,7 @@
 
 ### S-11.1 Every product role
 
-- **Persona:** Owen Achterberg, platform admin.
+- **Persona:** Mike Donovan, platform admin.
 - **Page and clicks:** More, Govern, Roles and access (`/app/roles`).
 - **Say:** "People hold a product role only through its Entra group. What each role may do comes from the configuration
   in force."
@@ -29,31 +29,31 @@
 
 ### S-11.2 The data governance lead
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** open Data governance lead (`/app/roles?role=data-governance-lead`).
 - **Say:** "Each role lists the tools it may call and how far an AI client acting for a holder may go with each."
 - **Proof on screen:** "Appoints the owners of top-level data domains, keeps data locations and mappings current, and
-  sees every data gap." "Tools it may call" with the count 67, each tool marked such as "AI clients may read it for the
+  sees every data gap." "Tools it may call" with the count 69, each tool marked such as "AI clients may read it for the
   person" or "An AI client goes as far as a proposed decision, which a person submits." Further down: "Groups and
   holders", "Decision rights" and "Approvals it gives".
 - **Reset:** nothing.
 
 ### S-11.3 Two configuration admins
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** All roles, then Configuration admin (`/app/roles?role=configuration-admin`). Scroll to "Groups
   and holders".
 - **Say:** "Two people hold it, so a change can be accepted by a second person. The Regulated preset makes that a
   rule; Balanced also lets the admin who instructed it answer."
 - **Proof on screen:** "On this install the members are the demo's fictional people in each group (the personas and
   the estate's other people), not people read from Entra."
-  HOLDERS NOW: Jonah Pereira and Yusuf Brennan. "Decision rights" 2 (Configuration change, Gate policy change) and
+  HOLDERS NOW: Chris Walker and Ryan Sullivan. "Decision rights" 2 (Configuration change, Gate policy change) and
   "Approvals it gives" 4.
 - **Reset:** nothing.
 
 ### S-11.4 The binding check
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** All roles, then "Run the binding check". Scroll to "Binding check".
 - **Say:** "Is every human role bound to a group that exists? On the demo, the groups and holders are the fictional
   personas, and the page says so."

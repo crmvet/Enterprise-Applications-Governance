@@ -41,6 +41,8 @@ public sealed class ToolContractTests
         ["list_owner_assignments"] = (Reader, h => "{\"state\":\"all\"}"),
         ["get_ai_activity"] = (Owner, h => { Scenarios.Intake(h); return "{}"; }),
         ["get_measures"] = (Reader, h => { Scenarios.Deployment(h); Scenarios.SubmittedRetirement(h); return "{\"measureKey\":\"owner-coverage\"}"; }),
+        ["get_reporting"] = (Reader, h => { Scenarios.Deployment(h); Scenarios.SubmittedRetirement(h); return "{\"figure\":\"coverage\",\"bucket\":\"owner-coverage\"}"; }),
+        ["get_health"] = (Reader, h => { Scenarios.ExpiringRetirementApproval(h, -1); Scenarios.ArchitectureReview(h); return "{\"row\":\"estate\",\"signal\":\"approvals-expiring\"}"; }),
         ["list_agents"] = (Reader, h => "{}"),
         ["save_portfolio"] = (McpHarness.TokenAdminWeb, h => "{\"name\":\"Fixture operations\",\"levelKey\":\"portfolio\",\"parentPortfolioId\":\"" + McpHarness.Portfolio + "\"}"),
         ["check_duplicates"] = (Owner, h => "{\"text\":\"expense approvals for the finance team\"}"),
@@ -146,7 +148,8 @@ public sealed class ToolContractTests
     public void EveryR1ToolHasACaseAndAHandler()
     {
         var r1 = ContractSet.Embedded.Tools.Where(t => t.IsR1).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        Assert.Equal(102, r1.Count);
+        // Wave 8 adds tool 104, get_reporting, and tool 105, get_health.
+        Assert.Equal(104, r1.Count);
         Assert.Equal(new[] { "answer_approval", "complete_change", "complete_review", "record_change_authorization", "renew_approval_request", "retry_approval_card", "run_due_state_refresh", "save_deployment_target", "save_portfolio" }, ContractSet.Embedded.Tools.Where(t => t.IsPersonOnly).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(r1, Cases.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
         Assert.Equal(r1, ToolHandlers.All.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());

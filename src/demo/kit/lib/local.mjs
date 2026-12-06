@@ -30,7 +30,7 @@ import { UsageError, madeDaysAgo, port as portOption } from './args.mjs';
 import { ANCHOR_PERSONA } from './check.mjs';
 import { createClient, plain, readPersonas } from './client.mjs';
 import { AZURE, DIRECTOR, HARNESS, PERSONA_FILE, SEED, SERVER_DLL, SERVER_PROJECT, SRC, WEB_APP, fileTime, newestTime, toWslPath } from './paths.mjs';
-import { estateMove, estateMoveText, madeMove, writeMovedSeed } from './estate.mjs';
+import { estateMove, estateMoveText, historyOf, historyText, madeMove, writeMovedSeed } from './estate.mjs';
 import { rehearse } from './rehearse.mjs';
 import { DIRECTOR_DRAFT, daysBetween, directorDraftAgeOf, estateDayFromAnchor, isEstateAnchor, localDayOf } from '../../../adapters/azure/seed/estate-dates.mjs';
 
@@ -407,8 +407,10 @@ async function upNative(args, out) {
     if (existsSync(stale)) out.log('Snapshot: removing the one an earlier run saved (' + stale + ').');
     for (const f of [stale, stale + '-shm', stale + '-wal']) rmSync(f, { force: true });
     out.log('Store: a fresh SQLite file, ' + db + '.');
-    const files = writeMovedSeed(folder, move, { rows: join(SEED, 'demo-estate.json'), binding: join(SEED, 'demo-binding.patch.json') });
+    const history = historyOf(args, SEED);
+    const files = writeMovedSeed(folder, move, { rows: join(SEED, 'demo-estate.json'), binding: join(SEED, 'demo-binding.patch.json'), history });
     out.log(estateMoveText(move));
+    out.log(historyText(history));
     const seedLog = join(folder, 'seed.log');
     const seed = spawnSync('dotnet', seedArgs({ db, binding: files.binding, rows: files.rows, validatedOn: made ? move.day : null }), { cwd: SERVER_PROJECT, env: quiet, encoding: 'utf8' });
     writeFileSync(seedLog, (seed.stdout ?? '') + (seed.stderr ?? ''));
@@ -646,12 +648,12 @@ function printUp(out, { base, pid, folder, db, directorExit }) {
   out.log('');
   out.log('The demo is up.');
   out.log('  Web app:   ' + base + '/app/');
-  out.log('  MCP:       ' + base + '/mcp  (Claude Code: claude mcp add --transport http demo-local ' + base + '/mcp --header "X-Product-Dev-Identity: priya")');
+  out.log('  MCP:       ' + base + '/mcp  (Claude Code: claude mcp add --transport http demo-local ' + base + '/mcp --header "X-Product-Dev-Identity: emily")');
   out.log('  Server:    PID ' + pid + ', log ' + join(folder, 'server.log'));
   out.log('  Store:     ' + db);
   out.log('  Director:  ' + directorExit);
   out.log('');
-  out.log('Personas (the sign-in page offers each by its name and role, such as "Lena Okoro, requester"; the API and the kit use demo-<name>):');
+  out.log('Personas (the sign-in page offers each by its name and role, such as "Laura Bennett, requester"; the API and the kit use demo-<name>):');
   for (const p of personas) out.log('  ' + p.name.padEnd(8) + p.label);
   out.log('');
   out.log('Next: demo check --base ' + base + '    Stop: demo local down --folder ' + folder);

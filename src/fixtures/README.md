@@ -387,7 +387,9 @@ Fictional presets that only fixtures use. Never shipped.
 | `bootstrap` | 2 new | The client binding patch binds the roles in version 1 (document 21, B21-5 and B21-12), and a binding to a user fails V35 with nothing created |
 | `upgrade` | 4, a new folder and operation | The upgrade planner (document 21, section 4.9; B21-12): the release adds the two link kinds and their tool values; one case per row of the section's table; the fallback by Origin when no seed was kept; and the same seed, which proposes nothing |
 | `op-08` | 4 new | The upgrade draft (document 26, B26-23): the engine creates it with the draft reason `upgrade`; a person with that reason, the engine without it, and the engine submitting with it are refused (G-16, `config.upgrade-engine-only`) |
+| `op-08` | 9 new, wave 8 | The daily State Snapshot (O28, W8-01-2, tag `state-snapshot`): the engine's own nested write of the `state-snapshot` operation (`input.engineOperation`) is allowed; a person, an AI client, an engine write of another effect or of no operation, and a nested write acting for a person are refused (`snapshot.engine-only`); an update and a delete are refused as class A (`record.append-only`, `record.delete-not-allowed`); the operation named outside a nested write is invalid input |
 | `replay` | 12 refreshed | The new Balanced hash, and the hash of Balanced with the linked overlay, after the two link kinds and two tool values (document 21, B21-12). Each record's `snapshotHash` was replaced with the hash the replay reports; nothing else changed |
+| `replay`, `bootstrap` | 12 refreshed, 1 changed, wave 8 | The new Balanced hash, and the hash of Balanced with the linked overlay, after the setting `health-thresholds` (W8-05-7, shipped as `{}`): each record's `snapshotHash` was replaced with the hash the replay reports, and `client-binding-binds-roles-bootstrapped` writes one row more (659) |
 
 ### fixtures/upgrade
 

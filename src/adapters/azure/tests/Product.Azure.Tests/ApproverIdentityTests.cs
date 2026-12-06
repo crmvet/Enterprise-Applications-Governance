@@ -70,7 +70,7 @@ public sealed class ApproverIdentityTests
     public async Task ASelfApprovalIsRefusedHoweverTheProposersIdIsSpelled()
     {
         // Balanced refuses a proposer's own approval at tier 3, and Inspection Scheduler becomes a tier 3 application, so
-        // a change to it asks a change manager. Priya proposes the change through Claude Code, and the runner reports that
+        // a change to it asks a change manager. Emily proposes the change through Claude Code, and the runner reports that
         // she answered the card and holds the role.
         await using ProductTestHost host = ProductTestHost.Start();
         StoredRow application = host.Get<IRecordStore>().Get("business-application", Personas.InspectionScheduler)!;
@@ -81,13 +81,13 @@ public sealed class ApproverIdentityTests
         string before = Dump(host);
 
         // Her ID without hyphens is refused before anything is written.
-        HttpCall spelled = await host.Post(OutcomePath(approvalId), Personas.Runner, Answer(Personas.PriyaId.Replace("-", string.Empty, StringComparison.Ordinal), Moment(host, 1), Reason));
+        HttpCall spelled = await host.Post(OutcomePath(approvalId), Personas.Runner, Answer(Personas.EmilyId.Replace("-", string.Empty, StringComparison.Ordinal), Moment(host, 1), Reason));
         Assert.True(spelled.Status == 400, spelled + "\n" + host.Logs);
         Assert.Equal("approver", spelled.Json!["error"]!["field"]!.GetValue<string>());
         Assert.Equal(before, Dump(host));
 
         // In the usual form the separation rule refuses it: recorded, never counted, and the decision waits.
-        HttpCall call = await host.Post(OutcomePath(approvalId), Personas.Runner, Answer(Personas.PriyaId, Moment(host, 2), Reason));
+        HttpCall call = await host.Post(OutcomePath(approvalId), Personas.Runner, Answer(Personas.EmilyId, Moment(host, 2), Reason));
         Assert.True(call.Status == 200, call + "\n" + host.Logs);
         Assert.False(call.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), call.Body);
         Assert.False(call.Json["data"]!["decisionAccepted"]!.GetValue<bool>(), call.Body);
@@ -118,7 +118,7 @@ public sealed class ApproverIdentityTests
     [Fact]
     public async Task ASecondPersonsSameAnswerThatRacesTheFirstIsAConflict()
     {
-        // The route reads the record before the engine runs. Here that read sees the record still pending, and Owen's
+        // The route reads the record before the engine runs. Here that read sees the record still pending, and Mike's
         // answer commits before the engine's own read, as when two cards of one record are answered at the same moment.
         await using ProductTestHost host = ProductTestHost.Start(new HostSettings
         {
@@ -128,8 +128,8 @@ public sealed class ApproverIdentityTests
         (string approvalId, string decisionId) = await SubmitIntake(host);
         StoredRow pending = records.Get("approval-record", approvalId)!;
 
-        HttpCall owen = await host.Post(OutcomePath(approvalId), Personas.Runner, Answer(Personas.OwenId, Moment(host, 1)));
-        Assert.True(owen.Status == 200, owen + "\n" + host.Logs);
+        HttpCall mike = await host.Post(OutcomePath(approvalId), Personas.Runner, Answer(Personas.MikeId, Moment(host, 1)));
+        Assert.True(mike.Status == 200, mike + "\n" + host.Logs);
         string before = Dump(host);
 
         records.Stale = pending;
@@ -139,7 +139,7 @@ public sealed class ApproverIdentityTests
         Assert.Equal("conflict", second.Json!["error"]!["code"]!.GetValue<string>());
         Assert.Null(records.Stale);
         Assert.Equal(before, Dump(host));
-        Assert.Equal(Personas.OwenId, records.Get("approval-record", approvalId)!.Text("approver"));
+        Assert.Equal(Personas.MikeId, records.Get("approval-record", approvalId)!.Text("approver"));
         Assert.Equal(decisionId, records.Get("approval-record", approvalId)!.Text("decision"));
     }
 
@@ -170,12 +170,12 @@ public sealed class ApproverIdentityTests
             + respondedOn + "\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\"" + (typedReason == null ? string.Empty : ",\"typedReason\":\"" + typedReason + "\"") + "}";
     }
 
-    // Priya, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
+    // Emily, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
     private static async Task<(string ApprovalId, string DecisionId)> SubmitIntake(ProductTestHost host)
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         // The triage card; Balanced also opens three consultation cards on an intake (document 21, B21-9).
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray(), c => !c!["isConsultation"]!.GetValue<bool>())!;
@@ -183,15 +183,15 @@ public sealed class ApproverIdentityTests
         return (card["approvalRecordId"]!.GetValue<string>(), submitted["data"]!["decisionId"]!.GetValue<string>());
     }
 
-    // Priya, through Claude Code, drafts and submits a change to Inspection Scheduler, a tier 3 application here; the
+    // Emily, through Claude Code, drafts and submits a change to Inspection Scheduler, a tier 3 application here; the
     // engine asks a change manager.
     private static async Task<(string ApprovalId, string DecisionId)> SubmitChangeRequest(ProductTestHost host)
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
+        JsonNode draft = await host.Call(Personas.Emily, "save_change_request_draft", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\",\"changeTypeKey\":\"normal\","
             + "\"description\":\"Release 3.0 of Inspection Scheduler to production.\",\"plannedTargetId\":\"" + Personas.FieldOpsProd + "\",\"title\":\"Inspection Scheduler 3.0\","
             + "\"windowStart\":\"2026-11-26T06:00:00Z\",\"windowEnd\":\"2026-11-26T08:00:00Z\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray())!;
         Assert.True(card["requiredRoleKey"]?.GetValue<string>() == "change-manager", submitted.ToJsonString());

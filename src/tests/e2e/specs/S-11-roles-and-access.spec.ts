@@ -5,7 +5,7 @@ import { installOwn, isInstallOwn } from '../lib/install-own';
 
 scenario('S-11', 'Platform admin: roles and access', step => {
   step('S-11.1 Every product role', async ({ demo }) => {
-    await demo.open('roles', 'owen');
+    await demo.open('roles', 'mike');
     await demo.count('Product roles', 15);
     await demo.count('No group bound', 0);
     await demo.count('Workload grants', 3);
@@ -19,9 +19,9 @@ scenario('S-11', 'Platform admin: roles and access', step => {
   });
 
   step('S-11.2 The data governance lead', async ({ demo }) => {
-    await demo.open('roles?role=data-governance-lead', 'owen');
+    await demo.open('roles?role=data-governance-lead', 'mike');
     await demo.see('Appoints the owners of top-level data domains, keeps data locations and mappings current, and sees every data gap.');
-    await demo.count('Tools it may call', 67);
+    await demo.count('Tools it may call', 69);
     await demo.see('AI clients may read it for the person');
     await demo.see('An AI client goes as far as a proposed decision, which a person submits.');
     await demo.see('Groups and holders');
@@ -30,10 +30,10 @@ scenario('S-11', 'Platform admin: roles and access', step => {
   });
 
   step('S-11.3 Two configuration admins', async ({ demo }) => {
-    await demo.open('roles?role=configuration-admin', 'owen');
+    await demo.open('roles?role=configuration-admin', 'mike');
     await demo.see("On this install the members are the demo's fictional people in each group (the personas and the estate's other people), not people read from Entra.");
-    await demo.see(/HOLDERS NOW.{0,300}Jonah Pereira/i, { what: 'Jonah Pereira holds it now' });
-    await demo.see(/HOLDERS NOW.{0,300}Yusuf Brennan/i, { what: 'Yusuf Brennan holds it now' });
+    await demo.see(/HOLDERS NOW.{0,300}Chris Walker/i, { what: 'Chris Walker holds it now' });
+    await demo.see(/HOLDERS NOW.{0,300}Ryan Sullivan/i, { what: 'Ryan Sullivan holds it now' });
     await demo.count('Decision rights', 2);
     await demo.see('Configuration change');
     await demo.see('Gate policy change');
@@ -41,8 +41,8 @@ scenario('S-11', 'Platform admin: roles and access', step => {
   });
 
   step('S-11.4 The binding check', async ({ demo }) => {
-    await demo.open('roles', 'owen');
-    await demo.act('Owen runs the binding check', async () => {
+    await demo.open('roles', 'mike');
+    await demo.act('Mike runs the binding check', async () => {
       await demo.click({ text: 'Run the binding check', scope: 'main' });
       await demo.see(/Checked.{0,80}against the demo personas/, { what: 'the check ran against the demo personas', timeout: 20000 });
       if (installOwn.groups.size) {
@@ -50,7 +50,7 @@ scenario('S-11', 'Platform admin: roles and access', step => {
         // names them; every group of the demo exists.
         demo.note(`The install's own groups (${installOwn.groups.size}) are not in the demo directory, so the binding check names them.`);
         await demo.see(/The group bound to .{1,80} does not exist in the directory\./, { what: "the binding check names the install's own groups" });
-        const checked = await apiData<any>('owen', 'check_role_bindings', {});
+        const checked = await apiData<any>('mike', 'check_role_bindings', {});
         const gone = (checked.bindings ?? []).filter((b: any) => !b.groupExists && !isInstallOwn(b.group?.objectId)).map((b: any) => b.roleKey);
         demo.check(gone.length === 0, 'every human role is bound to a group of the demo that exists', JSON.stringify(gone));
       } else {

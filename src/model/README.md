@@ -35,7 +35,7 @@ Exit code: 0 clean, 1 problems, 2 setup error (ajv missing, a file does not pars
 
 ## What is in the model
 
-- 81 entities. 72 come from document 22 for the first release: 45 configuration and 27 operational.
+- 82 entities. 72 come from document 22 for the first release: 45 configuration and 27 operational.
 - C40 Separation Rule is adopted as a working default. Its columns come from documents 20 and 21. With C40, the first
   release has 73: 46 configuration and 27 operational.
 - The data taxonomy (D-37, settled by D-41; document 22, B22-14) adds C47 Data Classification, C48 Data Domain Level,
@@ -51,6 +51,9 @@ Exit code: 0 clean, 1 problems, 2 setup error (ajv missing, a file does not pars
   `authorization-state`. A linked change's authorization fact is an Evidence Link with these three columns, written once
   by the engine's change authorization step and never edited (class A). O11 Mode is the most specific
   change-management-mode row on the portfolio path when the change is created, and never changes.
+- O28 State Snapshot (wave 8, W8-01, model 0.2.0) holds the state figures of one UTC day: counts only, class A, written
+  once by the engine after the daily check (or by the seed of a Demo or Development store), so a measure reads a past
+  window from what the engine counted on that day.
 - C41 Tool Policy (document 24) and C43 Column Protection Rule, C44 Portfolio Access and C45 Known Client (document 26) are proposals, marked `"status": "proposal"`.
 - L02 to L05 are later entities, marked `"status": "later"`. L01 Data Area was withdrawn by the data taxonomy (D-37).
 - C03 Preset has no table. It is stored as a C01 row (`"storedIn": "C01"`).

@@ -35,11 +35,11 @@ import {
 } from './logic';
 
 const NOW = Date.parse('2026-11-24T12:00:00Z');
-const priya = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Priya Castell' };
-const nadia = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' };
+const emily = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Emily Carter' };
+const sarah = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' };
 const claude = { objectId: '00000000-0000-4000-8000-0000000000c1', displayLabel: 'Claude Code' };
-const byAi: StampedBy = { actorKind: 'ai-client-for-person', principal: claude, onBehalfOf: priya, clientAppLabel: 'Claude Code', stampedOn: '2026-11-24T11:00:00Z' };
-const byPerson: StampedBy = { actorKind: 'person', principal: priya, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: '2026-11-24T10:00:00Z' };
+const byAi: StampedBy = { actorKind: 'ai-client-for-person', principal: claude, onBehalfOf: emily, clientAppLabel: 'Claude Code', stampedOn: '2026-11-24T11:00:00Z' };
+const byPerson: StampedBy = { actorKind: 'person', principal: emily, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: '2026-11-24T10:00:00Z' };
 
 const labels: RuleLabels & { decisionType(key: string): string } = {
   role: k => ({ 'change-manager': 'Change manager' })[k] ?? k,
@@ -78,7 +78,7 @@ function approvalItem(over: Partial<ApprovalItem>): ApprovalItem {
       decisionType: { key: 'change-authorization', label: 'Change authorization' },
       statement: 'Authorize the export flow change',
       status: { label: 'Proposed', meaning: 'proposed' },
-      proposedBy: priya,
+      proposedBy: emily,
       isAiCreated: false,
     },
     subject: { subjectKind: 'change-request', subjectId: '40000000-0000-4000-8000-000000000001', label: 'Retire the old export flow', businessApplicationId: null, applicationName: 'Inspection Scheduler' },
@@ -124,7 +124,7 @@ function record(over: Partial<DecisionApprovalRecord>): DecisionApprovalRecord {
   };
 }
 
-function detail(over: { records?: DecisionApprovalRecord[]; status?: DecisionDetail['decision']['status']; decidedOn?: string | null; proposedBy?: typeof priya | null; performedBy?: StampedBy | null; isAiCreated?: boolean }): DecisionDetail {
+function detail(over: { records?: DecisionApprovalRecord[]; status?: DecisionDetail['decision']['status']; decidedOn?: string | null; proposedBy?: typeof emily | null; performedBy?: StampedBy | null; isAiCreated?: boolean }): DecisionDetail {
   return {
     decision: {
       decisionId: '30000000-0000-4000-8000-000000000001',
@@ -144,7 +144,7 @@ function detail(over: { records?: DecisionApprovalRecord[]; status?: DecisionDet
       amends: null,
       amendedBy: [],
       configurationSetVersion: 7,
-      proposedBy: over.proposedBy === undefined ? priya : over.proposedBy,
+      proposedBy: over.proposedBy === undefined ? emily : over.proposedBy,
       isAiCreated: over.isAiCreated ?? false,
       performedBy: over.performedBy ?? null,
       recordUrl: 'https://example.invalid/app/records/decision/30000000-0000-4000-8000-000000000001',
@@ -170,7 +170,7 @@ test('ages and expiries read in plain words, and an unreadable time gives nothin
 });
 
 test('the queue splits AI drafts from the person\'s own drafts by who created the row, wave 5', () => {
-  const draftedBy = { clientAppLabel: 'Claude Code', forPrincipal: priya };
+  const draftedBy = { clientAppLabel: 'Claude Code', forPrincipal: emily };
   const groups = groupQueue([
     queueItem({ isAiCreated: true, performedBy: byAi }),
     // The drafted by pair stands for the engine's flag, even after a person edited the draft.
@@ -199,7 +199,7 @@ test('only an intake, change or decision draft whose next tool is submit_record 
 test('who a request asks: a named person, a role, or an owner role of the application', () => {
   assert.equal(askedOfText({ askedRole: null, askedOwnerRole: { key: 'business-owner', label: 'Business owner' }, askedPrincipal: null }), 'Business owner of the application');
   assert.equal(askedOfText({ askedRole: { key: 'change-manager', label: 'Change manager' }, askedOwnerRole: null, askedPrincipal: null }), 'Change manager');
-  assert.equal(askedOfText({ askedRole: { key: 'change-manager', label: 'Change manager' }, askedOwnerRole: null, askedPrincipal: nadia }), 'Nadia Ferreira');
+  assert.equal(askedOfText({ askedRole: { key: 'change-manager', label: 'Change manager' }, askedOwnerRole: null, askedPrincipal: sarah }), 'Sarah Mitchell');
   assert.equal(askedOfText({ askedRole: null, askedOwnerRole: null, askedPrincipal: null }), 'The accountable holder');
 });
 
@@ -321,7 +321,7 @@ test("the leaver's group note and the Waiting for me subtitle promise no answer 
 });
 
 test('the count waiting for the person is answerableCount; a server without it gives the total (V1)', () => {
-  // Nadia in S-22.13: four requests ask her, and the separation rule keeps her from one.
+  // Sarah in S-22.13: four requests ask her, and the separation rule keeps her from one.
   assert.equal(answerableTotal({ totalCount: 4, answerableCount: 3 }), 3);
   assert.equal(keptFromAnswering({ totalCount: 4, answerableCount: 3 }), 1);
   assert.equal(answerableTotal({ totalCount: 4, answerableCount: 0 }), 0);
@@ -347,7 +347,7 @@ test('a request no longer pending reads as answered, canceled or expired, never 
   assert.match(recordOutcomeText(base), /canceled by the engine before anyone answered\.$/);
   assert.match(recordOutcomeText(base, 'the decision was withdrawn'), /canceled by the engine before anyone answered: the decision was withdrawn\.$/);
   assert.match(recordOutcomeText({ ...base, outcome: { meaning: 'expired', label: 'Expired' } } as typeof base), /expired without an answer/);
-  assert.match(recordOutcomeText({ ...base, outcome: { meaning: 'approved', label: 'Approved' }, approver: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' } } as typeof base), /^Nadia Ferreira answered\.$/);
+  assert.match(recordOutcomeText({ ...base, outcome: { meaning: 'approved', label: 'Approved' }, approver: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' } } as typeof base), /^Sarah Mitchell answered\.$/);
   assert.doesNotMatch(recordOutcomeText({ ...base, outcome: { meaning: 'approved', label: 'Approved' } } as typeof base), /Someone/);
 });
 
@@ -355,15 +355,28 @@ test('a request no longer pending reads as answered, canceled or expired, never 
 // asked the new one, and the page said "the decision moved on or was withdrawn". The reason now says what happened.
 test('a canceled request says why: the data owner changed, the decision was withdrawn or settled', () => {
   const dataOwner = { key: 'data-owner', label: 'Data owner' };
-  const old = { approvalRecordId: 'r1', askedOwnerRole: dataOwner, askedPrincipal: priya, requestedOn: '2026-11-20T09:00:00Z', isConsultation: false } as unknown as DecisionApprovalRecord;
-  const now = { approvalRecordId: 'r2', askedOwnerRole: dataOwner, askedPrincipal: nadia, requestedOn: '2026-11-25T09:00:00Z', isConsultation: false } as unknown as DecisionApprovalRecord;
-  assert.equal(cancelReasonText(old, 'proposed', [old, now]), 'the data owner changed, so the decision now asks Nadia Ferreira');
+  const old = { approvalRecordId: 'r1', askedOwnerRole: dataOwner, askedPrincipal: emily, requestedOn: '2026-11-20T09:00:00Z', isConsultation: false } as unknown as DecisionApprovalRecord;
+  const now = { approvalRecordId: 'r2', askedOwnerRole: dataOwner, askedPrincipal: sarah, requestedOn: '2026-11-25T09:00:00Z', isConsultation: false } as unknown as DecisionApprovalRecord;
+  assert.equal(cancelReasonText(old, 'proposed', [old, now]), 'the data owner changed, so the decision now asks Sarah Mitchell');
   assert.equal(cancelReasonText(old, 'withdrawn', [old, now]), 'the decision was withdrawn');
   assert.equal(cancelReasonText(old, 'accepted', [old]), 'the decision was accepted, so this request was no longer needed');
   assert.equal(cancelReasonText(old, 'proposed', [old]), 'the decision moved on before anyone answered');
   const explained = countExplained({ outcome: { meaning: 'cancelled', label: 'Canceled' }, isConsultation: false, countsTowardRequirement: false }, undefined, cancelReasonText(old, 'proposed', [old, now]));
-  assert.equal(explained.text, 'Canceled: the data owner changed, so the decision now asks Nadia Ferreira.');
+  assert.equal(explained.text, 'Canceled: the data owner changed, so the decision now asks Sarah Mitchell.');
   assert.doesNotMatch(explained.text, /cancelled/);
+});
+
+// W8-06-1: an accepted ownership decision moved the request the deputy covered to the role's new holder. The deputy's
+// canceled request says the role has a new holder and names who is asked now; a request that names its person keeps the
+// words above.
+test('a request the deputy covered says the owner role has a new holder', () => {
+  const businessOwner = { key: 'business-owner', label: 'Business owner' };
+  const jason = { objectId: '00000000-0000-4000-8000-000000000219', displayLabel: 'Jason Brooks' };
+  const covered = { approvalRecordId: 'r1', askedOwnerRole: businessOwner, askedPrincipal: null, askedPeople: [jason], requestedOn: '2026-12-06T09:00:00Z', isConsultation: false } as unknown as DecisionApprovalRecord;
+  const now = { approvalRecordId: 'r2', askedOwnerRole: businessOwner, askedPrincipal: null, askedPeople: [sarah], requestedOn: '2026-12-06T10:00:00Z', isConsultation: false } as unknown as DecisionApprovalRecord;
+  assert.equal(cancelReasonText(covered, 'proposed', [covered, now]), 'the business owner role has a new holder, so the decision now asks Sarah Mitchell');
+  const same = { ...now, askedPeople: [jason] } as unknown as DecisionApprovalRecord;
+  assert.equal(cancelReasonText(covered, 'proposed', [covered, same]), 'the decision was asked again from the start');
 });
 
 test('an approval rule and a separation rule read in plain words', () => {
@@ -393,25 +406,25 @@ test('the history of a decision lists requests, answers and the settlement oldes
     decidedOn: '2026-11-23T15:00:00Z',
     performedBy: byPerson,
     records: [
-      record({ outcome: { label: 'Approved', meaning: 'approved' }, approver: nadia, respondedOn: '2026-11-23T14:00:00Z', typedReason: 'Low risk.', countsTowardRequirement: true }),
+      record({ outcome: { label: 'Approved', meaning: 'approved' }, approver: sarah, respondedOn: '2026-11-23T14:00:00Z', typedReason: 'Low risk.', countsTowardRequirement: true }),
       record({ approvalRecordId: '20000000-0000-4000-8000-000000000002', requestedOn: null, expiresOn: null, isConsultation: true, askedOwnerRole: null, askedRole: { key: 'change-manager', label: 'Change manager' } }),
     ],
   });
   const events = decisionHistory(d);
   assert.deepEqual(events.map(e => e.title), [
     'Asked: Business owner of the application',
-    'Nadia Ferreira: Approved',
+    'Sarah Mitchell: Approved',
     'Decision accepted',
-    'Last change by Priya Castell',
+    'Last change by Emily Carter',
   ]);
   assert.equal(events[1].detail, 'Low risk.');
 });
 
 test('the proposer, or the person an AI client proposed for, may submit a decision nobody was asked about', () => {
-  assert.ok(proposedByMe(detail({}), priya.objectId.toUpperCase()));
-  assert.ok(!proposedByMe(detail({}), nadia.objectId));
+  assert.ok(proposedByMe(detail({}), emily.objectId.toUpperCase()));
+  assert.ok(!proposedByMe(detail({}), sarah.objectId));
   assert.ok(!proposedByMe(detail({}), null));
-  assert.ok(proposedByMe(detail({ proposedBy: claude, isAiCreated: true, performedBy: byAi }), priya.objectId));
+  assert.ok(proposedByMe(detail({ proposedBy: claude, isAiCreated: true, performedBy: byAi }), emily.objectId));
   assert.ok(notSubmitted(detail({})));
   assert.ok(!notSubmitted(detail({ records: [record({})] })));
   assert.ok(!notSubmitted(detail({ status: { label: 'Accepted', meaning: 'accepted' } })));

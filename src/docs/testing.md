@@ -148,7 +148,7 @@ node run.mjs --base http://127.0.0.1:5080/app/ --reset "node ../../demo/kit/demo
   issues at M step ends" per width. Before the first step the setup runs the rules on a small page with one hit of each
   kind and stops the run unless both come back, so a broken check cannot pass. It is on by default; `E2E_A11Y=0` turns
   it off for one run.
-- **Claude Code's steps** call the MCP endpoint with the development identity (`priya`, and `config-admin` for S-10.6)
+- **Claude Code's steps** call the MCP endpoint with the development identity (`emily`, and `config-admin` for S-10.6)
   on a local server. On a Demo install they are skipped and named in the summary.
 - **Pace:** the server counts a person's REST calls, the page's and the suite's alike, against its request limit
   (`Product:Limits:ApiPerMinute`, 300 a minute by default). The suite keeps each persona under 200 a minute and waits

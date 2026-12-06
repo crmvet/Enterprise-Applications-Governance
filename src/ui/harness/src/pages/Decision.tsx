@@ -302,7 +302,7 @@ function YourAnswer(props: {
                       {' '}{answered.decisionStatus.meaning === 'proposed'
                         ? `The decision stays ${answered.decisionStatus.label.toLowerCase()}.`
                         : `The decision is now ${answered.decisionStatus.label.toLowerCase()}.`}
-                      {/* What the rejection did to its subject ("The request goes back to Lena Okoro as a draft.") is said
+                      {/* What the rejection did to its subject ("The request goes back to Laura Bennett as a draft.") is said
                           once, in the alert at the top of the page, which the page shows as soon as it reads the
                           rejected decision again (fix round 3 of wave 5). */}
                     </p>

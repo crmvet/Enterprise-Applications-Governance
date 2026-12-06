@@ -74,7 +74,7 @@ internal sealed class FakeApprovalRunner
     public const string ClaimsPath = "/engine/v1/approval-runner/claims";
 
     // The fictional directory: who is in each role group (src/adapters/azure/tests/Product.Azure.Tests/Infrastructure/Personas.cs).
-    private static readonly Persona[] People = { Personas.Priya, Personas.Nadia, Personas.Owen, Personas.Mateo, Personas.AllRoles, Personas.Agent };
+    private static readonly Persona[] People = { Personas.Emily, Personas.Sarah, Personas.Mike, Personas.Jason, Personas.AllRoles, Personas.Agent };
 
     private readonly ProductTestHost _host;
     private int _cards;

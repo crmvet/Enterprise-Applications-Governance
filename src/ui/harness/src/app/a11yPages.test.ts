@@ -9,6 +9,8 @@ import { parseAppPath, type AppPage } from './routes';
 // until scripts/a11y-pages.mjs opens it.
 const EVERY_PAGE: Record<AppPage, true> = {
   overview: true,
+  reporting: true,
+  health: true,
   app: true,
   map: true,
   timeline: true,
@@ -99,4 +101,21 @@ test('each checked page has a name of its own, and a record the check could not 
   // Ask again on the decision page needs a decision with a request still pending, which the director makes.
   assert.equal(appPages(IDS).find(p => p.name === 'decision-ask-again')?.path, `records/decision/${IDS.pendingDecision}`);
   assert.equal(appPages({ ...IDS, pendingDecision: null }).find(p => p.name === 'decision-ask-again')?.path, null);
+});
+
+test('the health board is checked at both widths, for the estate, one portfolio and its side panel, and the empty address as the landing page', () => {
+  const pages = appPages(IDS);
+  const byName = (n: string) => pages.find(p => p.name === n);
+  assert.equal(byName('health')?.path, 'health');
+  assert.equal(byName('health-portfolio')?.path, `health?portfolio=${DEMO_IDS.portfolio}`);
+  const panel = byName('health-panel');
+  assert.equal(panel?.sheetOnly, true);
+  // The panel's trigger is a cell button, whose name starts with its visible value and status word (WCAG 2.5.3).
+  const re = new RegExp(String(panel?.sheet), 'i');
+  assert.ok(re.test('2, Red: Overdue reviews, Customer services'));
+  assert.ok(re.test('88%, Yellow: Owner coverage, Estate, up 7 points since the window before'));
+  assert.ok(re.test('Estate only: Unregistered apps, Field operations'));
+  assert.equal(re.test('Name the successor: Travel Requests'), false);
+  assert.deepEqual(routeOf(byName('landing')?.path ?? 'x'), { page: 'work' });
+  assert.deepEqual(routeOf(byName('work')?.path ?? 'x'), { page: 'work' });
 });

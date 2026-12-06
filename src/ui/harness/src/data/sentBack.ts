@@ -6,7 +6,7 @@
 import type { PrincipalRef, SentBack } from './contracts';
 import { fmtDate } from './format';
 
-// "Owen Achterberg", "Owen Achterberg and Hugo Brandvold", or "An approver" when the read names nobody.
+// "Mike Donovan", "Mike Donovan and Greg Wilson", or "An approver" when the read names nobody.
 export function rejectedByText(people: readonly PrincipalRef[]): string {
   const names = people.map(p => p.displayLabel || p.objectId).filter(Boolean);
   if (!names.length) return 'An approver';
@@ -14,7 +14,7 @@ export function rejectedByText(people: readonly PrincipalRef[]): string {
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
-// "Owen Achterberg rejected DEC-0123 on 27 Nov 2026."
+// "Mike Donovan rejected DEC-0123 on 27 Nov 2026."
 export function sentBackLine(sb: SentBack): string {
   const what = sb.recordNumber ?? `the ${sb.decisionType.label.toLowerCase()} decision`;
   const on = sb.decidedOn ? ` on ${fmtDate(sb.decidedOn, sb.decidedOn)}` : '';

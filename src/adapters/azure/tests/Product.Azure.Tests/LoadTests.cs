@@ -22,7 +22,7 @@ public sealed class LoadTests
     {
         await using ProductTestHost host = ProductTestHost.Start(RequestLimitTests.Limits(mcp: 25));
 
-        HttpCall[] answers = await Task.WhenAll(Enumerable.Range(0, 60).Select(_ => host.Post("/mcp", Personas.Priya, Ping)));
+        HttpCall[] answers = await Task.WhenAll(Enumerable.Range(0, 60).Select(_ => host.Post("/mcp", Personas.Emily, Ping)));
 
         Assert.Equal(25, answers.Count(a => a.Status == 200));
         Assert.Equal(35, answers.Count(a => a.Status == 429));
@@ -39,13 +39,13 @@ public sealed class LoadTests
         for (int i = 0; i < 12; i++)
         {
             string n = i.ToString("D2", CultureInfo.InvariantCulture);
-            work.Add(() => Tool(host, Personas.Priya, "save_intake_draft", "{\"title\":\"Load intake " + n + "\",\"need\":\"Crews retype site forms at the office; this draft " + n + " checks writes at once.\",\"proposedKindKey\":\"power-platform-app\"}"));
-            work.Add(() => Tool(host, Personas.Priya, "find_applications", "{\"text\":\"crew\"}"));
-            work.Add(() => Tool(host, Personas.Nadia, "get_application_card", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\"}"));
-            work.Add(() => Tool(host, Personas.Mateo, "get_portfolio_summary", "{}"));
-            work.Add(() => Rest(host, Personas.NadiaWeb, "get_portfolio_summary", "{\"includeOwnerGaps\":true}"));
-            work.Add(() => Rest(host, Personas.PriyaWeb, "find_applications", "{\"text\":\"inspection\"}"));
-            work.Add(async () => ("me", await host.Get("/api/me", Personas.OwenWeb)));
+            work.Add(() => Tool(host, Personas.Emily, "save_intake_draft", "{\"title\":\"Load intake " + n + "\",\"need\":\"Crews retype site forms at the office; this draft " + n + " checks writes at once.\",\"proposedKindKey\":\"power-platform-app\"}"));
+            work.Add(() => Tool(host, Personas.Emily, "find_applications", "{\"text\":\"crew\"}"));
+            work.Add(() => Tool(host, Personas.Sarah, "get_application_card", "{\"businessApplicationId\":\"" + Personas.InspectionScheduler + "\"}"));
+            work.Add(() => Tool(host, Personas.Jason, "get_portfolio_summary", "{}"));
+            work.Add(() => Rest(host, Personas.SarahWeb, "get_portfolio_summary", "{\"includeOwnerGaps\":true}"));
+            work.Add(() => Rest(host, Personas.EmilyWeb, "find_applications", "{\"text\":\"inspection\"}"));
+            work.Add(async () => ("me", await host.Get("/api/me", Personas.MikeWeb)));
         }
 
         var clock = Stopwatch.StartNew();

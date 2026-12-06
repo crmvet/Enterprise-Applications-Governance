@@ -155,15 +155,58 @@ and records each reminder, escalation and flag notice with who is told and how. 
 run the same day changes and sends nothing. The notices are recorded as audit entries; no flow sends them as
 messages yet.
 
+After the refresh, the daily check takes the day's **state snapshot** (wave 8): one row per UTC day with the estate's
+counts, such as owner coverage, documents current, share registered, open and overdue reviews and approvals, and
+applications by tier, stage and portfolio. A snapshot holds counts only, no names. Only the engine writes it, as its
+own write; a person or an AI client is refused (`snapshot.engine-only`), and nobody changes or deletes it afterward. A
+second run the same UTC day writes nothing, and a dry run never takes one. The Reporting page and Measures read earlier
+windows from these snapshots, so an install has trends from its first daily check on. On the Reporting page a window
+with no snapshot shows as empty, never as 0.
+
 It runs three ways:
 
 - **The Functions timer** `due-state-refresh` fires at five past every hour and runs the refresh in the hour the host
   setting `Product:DueStateRefresh:HourUtc` names (0 to 23, UTC). Unset, the timer does nothing. The Azure template
-  does not set it yet.
+  sets it when `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC` names an hour, and leaves it unset otherwise
+  ([the infra README](../adapters/azure/infra/README.md)); the demo kit's sandbox rebuild sets 6.
 - **On the Admin page,** a platform admin runs it now (`run_due_state_refresh`, web app only). "Check what it would
   do" runs every item and writes nothing.
 - **On the local server,** `dotnet run --project Product.Azure.Server -- refresh-due-states --environment Development`
   (from `src/adapters/azure`) runs it once, now, as the engine, over the local store; `--dry-run` writes nothing.
+
+## Reporting and the health board
+
+Two read-only pages in the Home group give the estate's picture at one moment. Every role that holds their read tool
+under the Tool Policy may open them, and an AI client reads the same figures over MCP and the REST API
+([mcp.md](mcp.md)).
+
+**Reporting** (`/app/reporting`, tool 104 `get_reporting`) draws the portfolio by risk tier and lifecycle stage,
+owner coverage, documents current and share registered over six windows against their target band, the approval flow,
+AI drafts against person decisions with the count of AI approvals (counted from each answer's stored actor kind, and 0
+because the engine refuses an approval answered by an AI), flagged deployments by flag type, overdue reviews and the
+dependency network. The window is 7, 30 or 90 days, and a portfolio filter narrows every figure. Each chart has its
+numbers as a table, and each bucket links to the list behind it. An intake the reader may not read is counted, never
+shown.
+
+**Health** (`/app/health`, tool 105 `get_health`) shows the estate, each portfolio and each support team against nine
+signals: owner coverage, deputies, overdue reviews, approvals expiring, documents current, unregistered apps, flags not
+followed up, owners leaving and slide-back signals. Each cell is green, yellow or red against its thresholds, and grey
+when none is configured. A cell opens a side panel with its items, each with the existing write that fixes it, offered
+only to a person whose roles allow that write, or naming who can act. "Fix these first" lists the five items that most
+need a person. A platform admin, a PMO and a portfolio's accountable person land on Health when they open the web app;
+everyone else lands on My work.
+
+**The `health-thresholds` setting.** A Setting row of value type json, beside `measure-targets` and
+`signal-thresholds`: `{ "<signal key>": { "green": <number>, "red": <number> } }`, with one key per signal
+(`owner-coverage`, `deputies`, `reviews-overdue`, `approvals-expiring`, `documents-current`, `share-registered`,
+`flags-open`, `owners-leaving`, `slide-back-signals`). The rules check (V38) refuses an unknown key or bound, a
+negative number, a percent above 100, and the wrong order: for a signal where higher is healthier, red is at or below
+green; where lower is healthier, red is above green. Where a signal has no green bound, the board takes the measure's
+target from `measure-targets` for the four signals that are measures. A cell with only a green bound is green or
+yellow, never red; with neither, it is grey and says "no threshold is configured". On the estate row a count signal is
+judged against the portfolio threshold times the number of top-level rows. Every preset ships the setting as `{}`, so
+a new install's board is grey until thresholds are agreed and changed as configuration, like any other setting. The
+demo binding sets thresholds for the demo.
 
 ## The Admin page
 
@@ -184,8 +227,9 @@ It runs three ways:
 
 ## The demo install
 
-A demo install runs on fictional data with the "Demo, fictional data" badge on every page ("Demo data" on a phone), and its operator acts as
-the fictional demo personas through the **Acting as** menu in the top bar ([install.md](install.md#a-demo-install)).
+A demo install runs the fictional demo estate with the persona switch: its operator acts as the fictional demo
+personas through the **Acting as** menu in the top bar ([install.md](install.md#a-demo-install)). The web app shows no data label on a demo
+install (D-51).
 
 - **The Demo guide** (`/app/demo-guide`, demo installs and local demo runs only) walks the story step by step, names
   each step's persona and switches to it. Its **Is the demo fresh?** panel reads `get_demo_freshness`: the story's

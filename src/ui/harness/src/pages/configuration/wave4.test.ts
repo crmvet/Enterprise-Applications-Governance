@@ -40,12 +40,12 @@ test('the versions and drafts are found by number, person, decision and change',
     ...over,
   } as Version);
   const versions = [
-    version(2, { instructedBy: { objectId: 'a', displayLabel: 'Yusuf Brennan' }, changeSummary: ['Visitor log: the AI use rule becomes never'] }),
-    version(3, { acceptedBy: [{ principal: { objectId: 'b', displayLabel: 'Jonah Pereira' }, answeredOn: null, askedAs: null }] }),
+    version(2, { instructedBy: { objectId: 'a', displayLabel: 'Ryan Sullivan' }, changeSummary: ['Visitor log: the AI use rule becomes never'] }),
+    version(3, { acceptedBy: [{ principal: { objectId: 'b', displayLabel: 'Chris Walker' }, answeredOn: null, askedAs: null }] }),
   ];
   const found = (q: string) => filterByText(versions, q, versionSearchFields).map(v => v.version);
   assert.deepEqual(found('visitor never'), [2]);
-  assert.deepEqual(found('jonah'), [3]);
+  assert.deepEqual(found('chris'), [3]);
   assert.deepEqual(found('version 3'), [3]);
 
   const draft = (over: Partial<Draft>): Draft => ({
@@ -69,10 +69,10 @@ test('the versions and drafts are found by number, person, decision and change',
   } as Draft);
   const drafts = [
     draft({ configurationDraftId: 'a', recordNumber: 'CFG-0004', changeSummary: ['Adds the data domain Payroll'] }),
-    draft({ configurationDraftId: 'b', state: { key: 'submitted', label: 'Submitted' }, instructedBy: { objectId: 'a', displayLabel: 'Yusuf Brennan' } }),
+    draft({ configurationDraftId: 'b', state: { key: 'submitted', label: 'Submitted' }, instructedBy: { objectId: 'a', displayLabel: 'Ryan Sullivan' } }),
   ];
   const ids = (q: string) => filterByText(drafts, q, draftSearchFields).map(d => d.configurationDraftId);
   assert.deepEqual(ids('cfg0004'), ['a']);
   assert.deepEqual(ids('payroll'), ['a']);
-  assert.deepEqual(ids('submitted yusuf'), ['b']);
+  assert.deepEqual(ids('submitted ryan'), ['b']);
 });

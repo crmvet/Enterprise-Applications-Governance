@@ -101,4 +101,4 @@ Part 3). Each script's header gives its time in full; together they come to abou
 
 Play the parts in this order on one fresh store; the dependencies between scenarios are listed in
 [scenarios.md](scenarios.md#order-between-scenarios). S-20 runs before S-03 here. Its request
-leaves triage when Nadia accepts it in S-20.5, so S-03.1 still lists three.
+leaves triage when Sarah accepts it in S-20.5, so S-03.1 still lists three.

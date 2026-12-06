@@ -6,7 +6,7 @@ here is fictional.
 | File | For |
 |---|---|
 | [scenarios.md](scenarios.md) | The catalog: every scenario, its personas, use cases, screens, end-to-end spec and story section |
-| [scenarios/](scenarios/) | One presenter script per scenario, S-01 to S-23, with numbered steps |
+| [scenarios/](scenarios/) | One presenter script per scenario, S-01 to S-25, with numbered steps |
 | [run-5-minutes.md](run-5-minutes.md) | An executive: the AI build loop, one approval, the dependency map, the audit answer |
 | [run-15-minutes.md](run-15-minutes.md) | The guided story |
 | [run-45-minutes.md](run-45-minutes.md) | The deep dive: every scenario and every screen group |

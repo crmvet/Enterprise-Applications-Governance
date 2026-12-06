@@ -36,43 +36,43 @@ const OWNER_DIFFERS = "The owner Microsoft lists for a component differs from th
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayMonthYear = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
 
-// The deployment Hugo recorded by hand in S-22.5 (Inspection Scheduler 3.4.3 to Field Ops Prod), or its correction
+// The deployment Greg recorded by hand in S-22.5 (Inspection Scheduler 3.4.3 to Field Ops Prod), or its correction
 // when corrected is true: the record of that version that corrects nothing, or the one that corrects it.
 async function handDeployment(corrected = false) {
-  const items = await apiAll<any>('hugo', 'get_deployments', { businessApplicationId: await appId('Inspection Scheduler') });
+  const items = await apiAll<any>('greg', 'get_deployments', { businessApplicationId: await appId('Inspection Scheduler') });
   const of = items.filter(d => d.artifactVersion === '3.4.3' && d.targetLabel === 'Field Ops Prod');
   return (corrected ? of.find(d => d.correctsRecordId) : of.find(d => !d.correctsRecordId)) ?? null;
 }
 
 // A change by its title, in the weeks around today.
 async function changeByTitle(title: string) {
-  return (await apiAll<any>('hugo', 'get_change_schedule', { from: day(-60), to: day(60) })).find(c => c.title === title) ?? null;
+  return (await apiAll<any>('greg', 'get_change_schedule', { from: day(-60), to: day(60) })).find(c => c.title === title) ?? null;
 }
 
 // A deployment target by its name.
 async function targetByName(name: string) {
-  return (await apiAll<any>('owen', 'list_deployment_targets', {})).find(t => t.labelAsSeen === name || t.label === name) ?? null;
+  return (await apiAll<any>('mike', 'list_deployment_targets', {})).find(t => t.labelAsSeen === name || t.label === name) ?? null;
 }
 
-// True when a leave of Ines Varga is on record (S-22.4).
-async function inesLeaves() {
-  return (await apiAll<any>('owen', 'list_owner_assignments', { leaversOnly: true })).some(a => a.principal?.displayLabel === 'Ines Varga');
+// True when a leave of Megan Ward is on record (S-22.4).
+async function meganLeaves() {
+  return (await apiAll<any>('mike', 'list_owner_assignments', { leaversOnly: true })).some(a => a.principal?.displayLabel === 'Megan Ward');
 }
 
 // True when Visit Report Agent depends on the application directly (S-22.2 records the Field Knowledge MCP Server link).
 async function visitAgentNeeds(name: string) {
-  const walk = await apiData<any>('elif', 'get_dependency_impact', { businessApplicationId: await appId('Visit Report Agent'), direction: 'dependencies' });
+  const walk = await apiData<any>('rachel', 'get_dependency_impact', { businessApplicationId: await appId('Visit Report Agent'), direction: 'dependencies' });
   return (walk.nodes ?? []).some((n: any) => n.name === name && n.depth === 1);
 }
 
 // True when the pipeline map has a pipeline of this name (S-22.9 maps "Inspection Scheduler to training").
 async function pipelineNamed(name: string) {
-  return ((await apiData<any>('owen', 'get_pipeline_map', {})).pipelines ?? []).some((p: any) => p.label === name);
+  return ((await apiData<any>('mike', 'get_pipeline_map', {})).pipelines ?? []).some((p: any) => p.label === name);
 }
 
 // A data location by its name.
 async function locationByName(name: string) {
-  return (await apiAll<any>('hana', 'find_data_locations', { text: name })).find(l => l.label === name) ?? null;
+  return (await apiAll<any>('jennifer', 'find_data_locations', { text: name })).find(l => l.label === name) ?? null;
 }
 
 // A moment some minutes into the window of the standard change ROTATE, as the store holds it. The kit moves the
@@ -120,9 +120,9 @@ async function answerEveryQuestion(demo: Demo) {
 scenario('S-22', 'Everyday records: the work between the decisions', step => {
   step('S-22.1 Register an app already built', async ({ demo }) => {
     demo.writes('save_application_draft@pages/register-extras/RegisterSheet#RegisterBuiltAppSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
-    await demo.open('applications', 'priya');
+    await demo.open('applications', 'emily');
     await demo.see('Register an app already built');
-    await demo.act(`Priya registers ${REGISTERED}, an app built before the product came, and sends its ownership for confirmation`, async () => {
+    await demo.act(`Emily registers ${REGISTERED}, an app built before the product came, and sends its ownership for confirmation`, async () => {
       await demo.proposeAndSubmit({
         open: { text: 'Register an app already built', scope: 'main' },
         fill: async () => {
@@ -140,9 +140,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.2 Add a dependency', async ({ demo }) => {
     demo.writes('save_dependency@pages/app360/sheets#NewDependencySheet');
-    await demo.open(`records/business-application/${await appId('Visit Report Agent')}/map`, 'elif');
+    await demo.open(`records/business-application/${await appId('Visit Report Agent')}/map`, 'rachel');
     await demo.see('Add a dependency');
-    await demo.act('Elif records that Visit Report Agent calls the API of Field Knowledge MCP Server', async () => {
+    await demo.act('Rachel records that Visit Report Agent calls the API of Field Knowledge MCP Server', async () => {
       await demo.sheet({
         open: { text: 'Add a dependency', scope: 'main' },
         fill: async () => {
@@ -164,9 +164,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.3 Request an architecture review', async ({ demo }) => {
     demo.writes('request_architecture_review@pages/app360/sheets#ArchitectureReviewSheet');
-    await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=work`, 'nadia');
+    await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=work`, 'sarah');
     await demo.see('Request an architecture review');
-    await demo.act('Nadia asks the architect to review the sign-in page design of Contractor Portal', async () => {
+    await demo.act('Sarah asks the architect to review the sign-in page design of Contractor Portal', async () => {
       await demo.sheet({
         open: { text: 'Request an architecture review', scope: 'main' },
         fill: async () => {
@@ -183,23 +183,23 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.4 Record a leave', async ({ demo }) => {
     demo.writes('record_owner_leave@pages/owners-reviews/OwnerSheets#RecordLeaveSheet');
-    await demo.open('owners', 'owen');
+    await demo.open('owners', 'mike');
     await demo.see('Record a leave');
     // The leave date as the page writes it ("28 Dec 2026", three-letter months): the check and the answer name it in one
     // wording (fix round 3 of wave 5).
     const [y, m, d] = day(30).split('-').map(Number);
     const leaveDay = `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
-    await demo.act('Owen records that Ines Varga leaves in 30 days', async () => {
+    await demo.act('Mike records that Megan Ward leaves in 30 days', async () => {
       await demo.sheet({
         open: { text: 'Record a leave', scope: 'main' },
         fill: async () => {
           await demo.click({ text: 'Choose the person', role: 'combobox', prefix: true, scope: 'dialog' });
-          await demo.click({ text: 'Ines Varga', role: 'option', prefix: true });
+          await demo.click({ text: 'Megan Ward', role: 'option', prefix: true });
           await demo.setValue('Leave date', day(30), 'dialog');
-          await demo.fill('Note', 'Ines moves to the head office. Her teams know.', 'dialog');
+          await demo.fill('Note', 'Megan moves to the head office. Her teams know.', 'dialog');
         },
         preview: 'Check first',
-        previewShows: [`Open approvals that wait only on Ines Varga would move on ${leaveDay}, through the daily check.`],
+        previewShows: [`Open approvals that wait only on Megan Ward would move on ${leaveDay}, through the daily check.`],
         submit: 'Record the leave',
         confirm: 'Record the leave',
         what: 'Record the leave',
@@ -209,7 +209,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
           // Wave 5 (P08): a leave the platform admin records counts, and a leave still ahead moves, on its day, the
           // open approvals that wait only on the person. The check and the answer say it in one wording, pinned here
           // (fix round 3 of wave 5).
-          `Open approvals that wait only on Ines Varga move on ${leaveDay}, through the daily check.`,
+          `Open approvals that wait only on Megan Ward move on ${leaveDay}, through the daily check.`,
         ],
       });
     });
@@ -217,9 +217,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.5 Record a deployment by hand', async ({ demo }) => {
     demo.writes('record_deployment@pages/deployments-places/sheets#RecordDeploymentSheet');
-    await demo.open(`deployments/new?app=${await appId('Inspection Scheduler')}&change=${ROTATE_ID}`, 'hugo');
+    await demo.open(`deployments/new?app=${await appId('Inspection Scheduler')}&change=${ROTATE_ID}`, 'greg');
     await demo.see('Record a deployment');
-    await demo.act(`Hugo records the deployment of the standard change "${ROTATE}"`, async () => {
+    await demo.act(`Greg records the deployment of the standard change "${ROTATE}"`, async () => {
       await demo.sheet({
         open: { text: 'Record the deployment', scope: 'main' },
         fill: async () => {
@@ -240,10 +240,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.6 Record the result and close the change', async ({ demo }) => {
     demo.writes('complete_change@pages/changes-records/ChangeActions#CompleteChangeSheet', 'record_change_result@pages/changes-records/ChangeActions#RecordResultSheet');
-    await demo.open(`records/change-request/${ROTATE_ID}`, 'hugo');
+    await demo.open(`records/change-request/${ROTATE_ID}`, 'greg');
     await demo.see(ROTATE);
     await demo.see('Record the result');
-    await demo.act(`Hugo records how "${ROTATE}" ended and closes it`, async () => {
+    await demo.act(`Greg records how "${ROTATE}" ended and closes it`, async () => {
       await demo.sheet({
         open: { text: 'Record the result', scope: 'main' },
         fill: async () => {
@@ -268,8 +268,8 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   step('S-22.7 Link a document', async ({ demo }) => {
     demo.writes('record_document_link@pages/guide-log-docs/DocumentSheets#LinkDocumentSheet');
     // Supplier Onboarding's runbook is missing on a fresh store, and its requirement applies (tier 2, Change and release),
-    // so a second link for it is refused. Dmitri Halloran is its deputy technical owner (wave 4b verify round).
-    await demo.open('documents', 'dmitri');
+    // so a second link for it is refused. Daniel Ross is its deputy technical owner (wave 4b verify round).
+    await demo.open('documents', 'daniel');
     await demo.see('Link a document');
     const link = async (what: string, expect: 'done' | 'refused', answerShows: (string | RegExp)[]) => demo.sheet({
       open: { text: 'Link a document', scope: 'main' },
@@ -286,7 +286,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       expect,
       answerShows,
     });
-    await demo.act('Dmitri links the runbook of Supplier Onboarding and confirms it current, then tries to link it a second time', async () => {
+    await demo.act('Daniel links the runbook of Supplier Onboarding and confirms it current, then tries to link it a second time', async () => {
       await link('Link the document', 'done', ['The document link is recorded with status current, as reported. The product never writes the document.']);
       await link('Link the same runbook again', 'refused', ['Supplier Onboarding already has its runbook linked. Update that link instead: one link meets the requirement, and its history stays on one record.', 'Open that record']);
     });
@@ -294,9 +294,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.8 Compare a list from your own tool', async ({ demo }) => {
     demo.writes('compare_inventory_list@pages/deployments-places/sheets#CompareListSheet');
-    await demo.open('gap-check', 'owen');
+    await demo.open('gap-check', 'mike');
     await demo.see('Compare a list');
-    await demo.act("Owen compares two items from the CoE kit's export with the register", async () => {
+    await demo.act("Mike compares two items from the CoE kit's export with the register", async () => {
       await demo.sheet({
         open: { text: 'Compare a list', scope: 'main' },
         fill: async () => {
@@ -314,10 +314,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.9 Register a target and map a pipeline', async ({ demo }) => {
     demo.writes('map_pipeline@pages/deployments-places/sheets#MapPipelineSheet', 'save_deployment_target@pages/deployments-places/sheets#TargetSheet');
-    await demo.open('places', 'owen');
+    await demo.open('places', 'mike');
     await demo.see('Register a target');
     await demo.see('Map a pipeline');
-    await demo.act(`Owen registers ${TARGET} and maps a pipeline to it`, async () => {
+    await demo.act(`Mike registers ${TARGET} and maps a pipeline to it`, async () => {
       await demo.sheet({
         open: { text: 'Register a target', scope: 'main' },
         fill: async () => {
@@ -354,9 +354,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.10 Add a data location and map data to it', async ({ demo }) => {
     demo.writes('save_data_location@pages/data/sheets#DataLocationSheet', 'save_data_mapping@pages/data/sheets#DataMappingSheet');
-    await demo.open('data/locations', 'hana');
+    await demo.open('data/locations', 'jennifer');
     await demo.see('Add a location');
-    await demo.act(`Hana adds ${LOCATION} and maps the safety findings there`, async () => {
+    await demo.act(`Jennifer adds ${LOCATION} and maps the safety findings there`, async () => {
       await demo.sheet({
         open: { text: 'Add a location', scope: 'main' },
         fill: async () => {
@@ -369,7 +369,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
         what: 'Add the location',
         answerShows: ['1 location is registered.'],
       });
-      const found = (await apiAll<any>('hana', 'find_data_locations', { text: LOCATION })).find(l => l.label === LOCATION);
+      const found = (await apiAll<any>('jennifer', 'find_data_locations', { text: LOCATION })).find(l => l.label === LOCATION);
       if (!found) throw new Error(`no location ${LOCATION} after the save`);
       await demo.open(`records/data-location/${String(found.dataLocationId).toLowerCase()}`);
       await demo.sheet({
@@ -388,12 +388,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.11 Withdraw a request', async ({ demo }) => {
     demo.writes('withdraw_record@pages/intake/sheets#WithdrawSheet');
-    const request = await intakeByTitle('lena', SPARE_PARTS, 'mine');
-    if (!request) throw new Error(`no "${SPARE_PARTS}" request for Lena Okoro`);
-    await demo.open(`records/intake-request/${String(request.intakeRequestId).toLowerCase()}`, 'lena');
+    const request = await intakeByTitle('laura', SPARE_PARTS, 'mine');
+    if (!request) throw new Error(`no "${SPARE_PARTS}" request for Laura Bennett`);
+    await demo.open(`records/intake-request/${String(request.intakeRequestId).toLowerCase()}`, 'laura');
     await demo.see(SPARE_PARTS);
     await demo.see('Withdraw');
-    await demo.act(`Lena withdraws "${SPARE_PARTS}"`, async () => {
+    await demo.act(`Laura withdraws "${SPARE_PARTS}"`, async () => {
       await demo.sheet({
         open: { text: 'Withdraw', scope: 'main' },
         fill: async () => {
@@ -409,9 +409,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.12 A new portfolio', async ({ demo }) => {
     demo.writes('save_portfolio@pages/pmo-portfolio/sheets#PortfolioSheet');
-    await demo.open(`portfolios/${await portfolioId('Field operations')}`, 'owen');
+    await demo.open(`portfolios/${await portfolioId('Field operations')}`, 'mike');
     await demo.see('New portfolio inside');
-    await demo.act(`Owen creates ${PORTFOLIO} inside Field operations`, async () => {
+    await demo.act(`Mike creates ${PORTFOLIO} inside Field operations`, async () => {
       await demo.sheet({
         open: { text: 'New portfolio inside', scope: 'main' },
         fill: async () => {
@@ -428,7 +428,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       await demo.at(/\/portfolios\/[0-9a-f-]{36}$/, 'the new portfolio opens');
       await demo.see(PORTFOLIO);
       await demo.api(`${PORTFOLIO} sits inside Field operations`, async () => {
-        const all = await apiAll<any>('owen', 'list_portfolios', {});
+        const all = await apiAll<any>('mike', 'list_portfolios', {});
         const made = all.find(p => p.name === PORTFOLIO);
         demo.check(!!made && String(made.parentPortfolioId ?? '').toLowerCase() === await portfolioId('Field operations'), `${PORTFOLIO} is inside Field operations`, JSON.stringify(made ?? null));
       });
@@ -437,9 +437,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
 
   step('S-22.13 A separation rule refuses a self-approval at tier 3', async ({ demo }) => {
     demo.writes('save_decision_proposal@pages/app360/sheets#ProposeDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
-    await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=decisions`, 'nadia');
+    await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=decisions`, 'sarah');
     await demo.see('Propose a decision');
-    await demo.act('Nadia proposes a risk acceptance on Contractor Portal, a tier 3 application, and sends it', async () => {
+    await demo.act('Sarah proposes a risk acceptance on Contractor Portal, a tier 3 application, and sends it', async () => {
       await demo.proposeAndSubmit({
         open: { text: 'Propose a decision', scope: 'main' },
         fill: async () => {
@@ -462,19 +462,19 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       await demo.see('The separation rule No self-approval at tier 3 keeps you from answering.');
       await demo.see(/1 more asks? you, but a separation rule keeps you from answering\./, { what: 'the header says one more asks her, but a separation rule keeps her from answering' });
       // Nobody else of the demo is a business owner of Contractor Portal, so the decision stays proposed.
-      const risk = (await apiAll<any>('nadia', 'get_decision_log', {})).find(d => d.statement === RISK);
+      const risk = (await apiAll<any>('sarah', 'get_decision_log', {})).find(d => d.statement === RISK);
       demo.check(risk?.status?.meaning === 'proposed', 'the risk acceptance stays proposed', JSON.stringify(risk?.status ?? null));
     });
   });
 
   step("S-22.14 Move a domain's rows", async ({ demo }) => {
-    await demo.open('records/data-domain/client-cases', 'hana');
+    await demo.open('records/data-domain/client-cases', 'jennifer');
     await demo.see('Move its rows');
     if (!demo.readOnly) {
       await demo.count('Where its data sits', 2);
       await demo.count('Applications using it', 2);
     }
-    await demo.act('Hana moves the mappings and the uses of Customers / Client cases and feedback to Customers / Client accounts and contacts', async () => {
+    await demo.act('Jennifer moves the mappings and the uses of Customers / Client cases and feedback to Customers / Client accounts and contacts', async () => {
       demo.writes('move_data_references@pages/data/sheets#MoveDataReferencesSheet');
       await demo.sheet({
         open: { text: 'Move its rows', scope: 'main' },
@@ -499,9 +499,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     // The step's start moment, to the whole second below it: ownerCheckedOn is the run's UTC moment, compared as a
     // moment and never by day, and the server's clock (WSL on a Windows run) may trail the suite's by milliseconds.
     const started = Math.floor(Date.now() / 1000) * 1000;
-    await demo.open('gap-check', 'owen');
+    await demo.open('gap-check', 'mike');
     await demo.see('Run the gap check');
-    await demo.act("Owen runs the gap check over the demo's fictional inventory and continues the run to its last page", async () => {
+    await demo.act("Mike runs the gap check over the demo's fictional inventory and continues the run to its last page", async () => {
       demo.writes('run_gap_check@pages/deployments-places/sheets#RunGapCheckSheet');
       await demo.sheet({
         open: { text: 'Run the gap check', scope: 'main' },
@@ -532,7 +532,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       // flow lists a person who holds no owner role there, so it differs; Desk Booking's calendar connector lists its
       // business owner, so it agrees. Each application's comparison is dated by this run, never by the seed.
       const owners = await demo.api("the owner comparison, through get_application_owners", async () => {
-        const of = async (name: string) => apiData<any>('owen', 'get_application_owners', { businessApplicationId: await appId(name) });
+        const of = async (name: string) => apiData<any>('mike', 'get_application_owners', { businessApplicationId: await appId(name) });
         return { inspection: await of(INSPECTION), desk: await of(DESK_BOOKING) };
       });
       if (owners) {
@@ -556,8 +556,8 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.16 Resolve the vanished items', async ({ demo }) => {
-    await demo.open('gap-check?view=vanished', 'owen');
-    await demo.act(`Owen links the new place of ${NOTICES_FLOW} and says ${PURCHASE_FLOW} is still there`, async () => {
+    await demo.open('gap-check?view=vanished', 'mike');
+    await demo.act(`Mike links the new place of ${NOTICES_FLOW} and says ${PURCHASE_FLOW} is still there`, async () => {
       demo.writes('dismiss_claim@pages/Records#DismissSheet', 'link_component@pages/deployments-places/sheets#ResolveVanishedSheet');
       await demo.sheet({
         open: { text: 'Resolve', near: NOTICES_FLOW, scope: 'main' },
@@ -589,14 +589,14 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.17 Reopen a claim and claim an item for a new application', async ({ demo }) => {
-    await demo.open('gap-check?view=dismissed', 'owen');
-    const dismissed = (await apiAll<any>('owen', 'list_claims', { statusMeanings: ['dismissed'] })).some(c => c.labelAsSeen === TEST_FLOW);
+    await demo.open('gap-check?view=dismissed', 'mike');
+    const dismissed = (await apiAll<any>('mike', 'list_claims', { statusMeanings: ['dismissed'] })).some(c => c.labelAsSeen === TEST_FLOW);
     if (!dismissed) {
       demo.missing(`"${TEST_FLOW}" is not dismissed on this store (S-03.7)`);
       return;
     }
     await demo.see(TEST_FLOW);
-    await demo.act(`Owen reopens "${TEST_FLOW}" and claims "${CANTEEN}" into a new draft application`, async () => {
+    await demo.act(`Mike reopens "${TEST_FLOW}" and claims "${CANTEEN}" into a new draft application`, async () => {
       demo.writes('claim_resource@pages/Records#ClaimSheet', 'dismiss_claim@pages/Records#DismissSheet');
       await demo.sheet({
         open: { text: 'Reopen', near: TEST_FLOW, scope: 'main' },
@@ -625,9 +625,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.18 Check the owners', async ({ demo }) => {
-    await demo.open('gap-check', 'owen');
+    await demo.open('gap-check', 'mike');
     await demo.see('Check the owners');
-    await demo.act('Owen checks every owner in the demo directory', async () => {
+    await demo.act('Mike checks every owner in the demo directory', async () => {
       demo.writes('run_owner_check@pages/deployments-places/sheets#OwnerCheckSheet');
       await demo.sheet({
         open: { text: 'Check the owners', scope: 'main' },
@@ -639,15 +639,15 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.19 Withdraw the draft application', async ({ demo }) => {
-    const draft = (await apiAll<any>('priya', 'find_applications', { text: REGISTERED, registrationMeanings: ['draft'] })).find(a => a.name === REGISTERED);
+    const draft = (await apiAll<any>('emily', 'find_applications', { text: REGISTERED, registrationMeanings: ['draft'] })).find(a => a.name === REGISTERED);
     if (!draft) {
       demo.missing(`no draft application ${REGISTERED} on this store (S-22.1)`);
-      await demo.open('work', 'priya');
+      await demo.open('work', 'emily');
       return;
     }
-    await demo.open(`records/business-application/${String(draft.businessApplicationId).toLowerCase()}`, 'priya');
+    await demo.open(`records/business-application/${String(draft.businessApplicationId).toLowerCase()}`, 'emily');
     await demo.see('A draft application');
-    await demo.act(`Priya withdraws the draft ${REGISTERED}`, async () => {
+    await demo.act(`Emily withdraws the draft ${REGISTERED}`, async () => {
       demo.writes('withdraw_record@pages/work-approvals/parts#WithdrawSheet');
       await demo.sheet({
         open: { text: 'Withdraw', scope: 'main', near: 'A draft application' },
@@ -662,20 +662,20 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.20 Change a leave date', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Crew Roster')}`, 'owen');
-    if (!(await inesLeaves())) {
-      demo.missing('no leave of Ines Varga is on record on this store (S-22.4)');
+    await demo.open(`records/business-application/${await appId('Crew Roster')}`, 'mike');
+    if (!(await meganLeaves())) {
+      demo.missing('no leave of Megan Ward is on record on this store (S-22.4)');
       return;
     }
     // She has a leave on record since S-22.4, so her owner row offers to change it, never a second leave (QA walk).
-    demo.check(await demo.has({ text: 'Change the leave date of Ines Varga', scope: 'main' }), 'the owner row of Ines Varga on Crew Roster offers "Change the leave date"');
-    demo.check(!(await demo.has({ text: 'Record a leave for Ines Varga', scope: 'main' })), 'the owner row of Ines Varga on Crew Roster no longer offers "Record a leave"');
+    demo.check(await demo.has({ text: 'Change the leave date of Megan Ward', scope: 'main' }), 'the owner row of Megan Ward on Crew Roster offers "Change the leave date"');
+    demo.check(!(await demo.has({ text: 'Record a leave for Megan Ward', scope: 'main' })), 'the owner row of Megan Ward on Crew Roster no longer offers "Record a leave"');
     await demo.open('owners?view=leavers');
-    await demo.see('Ines Varga');
-    await demo.act('Owen moves the leave date of Ines Varga to 45 days from today', async () => {
+    await demo.see('Megan Ward');
+    await demo.act('Mike moves the leave date of Megan Ward to 45 days from today', async () => {
       demo.writes('record_owner_leave@pages/owners-reviews/OwnerSheets#RecordLeaveSheet');
       await demo.sheet({
-        open: { text: 'Change the leave date of Ines Varga', scope: 'main' },
+        open: { text: 'Change the leave date of Megan Ward', scope: 'main' },
         fill: async () => {
           await demo.see(/A leave on .{0,40} is recorded now\. A new date replaces it\./, { scope: 'dialog' });
           await demo.setValue('Leave date', day(45), 'dialog');
@@ -690,51 +690,51 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.21 Propose a successor for a leaver', async ({ demo }) => {
-    await demo.open('owners?view=leavers', 'owen');
-    if (!(await inesLeaves())) {
-      demo.missing('no leave of Ines Varga is on record on this store (S-22.4)');
+    await demo.open('owners?view=leavers', 'mike');
+    if (!(await meganLeaves())) {
+      demo.missing('no leave of Megan Ward is on record on this store (S-22.4)');
       return;
     }
-    await demo.see('Ines Varga');
-    await demo.act('Owen proposes a successor to Ines Varga as business owner of Crew Roster and sends it for approval', async () => {
+    await demo.see('Megan Ward');
+    await demo.act('Mike proposes a successor to Megan Ward as business owner of Crew Roster and sends it for approval', async () => {
       demo.writes('propose_owner_change@pages/owners-reviews/OwnerSheets#ProposeOwnerChangeSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose a successor for Business owner of Crew Roster', scope: 'main' },
         fill: async () => {
-          await pickIn(demo, 'Successor', 'Ravi Holm');
-          await demo.fill('Reason', 'Ines moves to the head office; Ravi, her deputy, runs the crew roster day to day.', 'dialog');
+          await pickIn(demo, 'Successor', 'Steve Harris');
+          await demo.fill('Reason', 'Megan moves to the head office; Steve, her deputy, runs the crew roster day to day.', 'dialog');
         },
         preview: 'Check first',
         submit: 'Propose',
         what: 'Propose the successor',
-        sendShows: ['Submitted. 2 approvals are asked.', /Ravi Holm, asked by name about the business owner role/],
+        sendShows: ['Submitted. 2 approvals are asked.', /Steve Harris, asked by name about the business owner role/],
       });
     });
   });
 
   step('S-22.22 End an owner assignment', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Asset Register')}`, 'owen');
-    demo.check(await demo.has({ text: "End Ines Varga's assignment", prefix: true, scope: 'main' }), 'the owner rows of Ines Varga on Asset Register offer "End"');
-    await demo.act('Owen proposes to end Ines Varga as deputy data owner of Asset Register and sends it', async () => {
+    await demo.open(`records/business-application/${await appId('Asset Register')}`, 'mike');
+    demo.check(await demo.has({ text: "End Megan Ward's assignment", prefix: true, scope: 'main' }), 'the owner rows of Megan Ward on Asset Register offer "End"');
+    await demo.act('Mike proposes to end Megan Ward as deputy data owner of Asset Register and sends it', async () => {
       demo.writes('propose_owner_change@pages/owners-reviews/OwnerSheets#ProposeOwnerChangeSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
-        // Each End names the role it ends (QA walk): Ines is deputy business owner and deputy data owner here.
-        open: { text: "End Ines Varga's assignment as data owner deputy", scope: 'main' },
-        fill: () => demo.fill('Reason', 'Ines leaves the field operations team; the data owner keeps the asset data alone until a new deputy is named.', 'dialog'),
+        // Each End names the role it ends (QA walk): Megan is deputy business owner and deputy data owner here.
+        open: { text: "End Megan Ward's assignment as data owner deputy", scope: 'main' },
+        fill: () => demo.fill('Reason', 'Megan leaves the field operations team; the data owner keeps the asset data alone until a new deputy is named.', 'dialog'),
         preview: 'Check first',
         submit: 'Propose',
         what: 'Propose to end the assignment',
         sendShows: ['Submitted. 1 approval is asked.'],
       });
       await demo.open(`records/business-application/${await appId('Asset Register')}`);
-      await demo.see('End Ines Varga as deputy data owner of Asset Register.');
+      await demo.see('End Megan Ward as deputy data owner of Asset Register.');
     });
   });
 
   step('S-22.23 Add a data link on Application 360', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Visit Report Agent')}?tab=data`, 'elif');
+    await demo.open(`records/business-application/${await appId('Visit Report Agent')}?tab=data`, 'rachel');
     await demo.see('Add a data link');
-    await demo.act('Elif records that Visit Report Agent reads data from Field Data Lake', async () => {
+    await demo.act('Rachel records that Visit Report Agent reads data from Field Data Lake', async () => {
       demo.writes('save_dependency@pages/app360/sheets#NewDependencySheet');
       await demo.sheet({
         open: { text: 'Add a data link', scope: 'main' },
@@ -752,14 +752,14 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.24 Change and end a dependency', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Visit Report Agent')}/map`, 'elif');
+    await demo.open(`records/business-application/${await appId('Visit Report Agent')}/map`, 'rachel');
     if (!(await visitAgentNeeds('Field Knowledge MCP Server'))) {
       demo.missing('Visit Report Agent has no link with Field Knowledge MCP Server on this store (S-22.2)');
       return;
     }
     await demo.see('Field Knowledge MCP Server');
     if (!demo.phone) await demo.click({ text: 'List', role: 'tab', scope: 'main' });
-    await demo.act('Elif raises the criticality of the Field Knowledge MCP Server link, then ends the Field Data Lake link', async () => {
+    await demo.act('Rachel raises the criticality of the Field Knowledge MCP Server link, then ends the Field Data Lake link', async () => {
       demo.writes('save_dependency@pages/app360/sheets#DependencyChangeSheet');
       await demo.sheet({
         open: { text: 'Change the link: Field Knowledge MCP Server', prefix: true, scope: 'main' },
@@ -786,13 +786,13 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const record = await handDeployment();
     if (!record) {
       demo.missing('no hand deployment of Inspection Scheduler 3.4.3 on this store (S-22.5)');
-      await demo.open(`records/change-request/${ROTATE_ID}`, 'hugo');
+      await demo.open(`records/change-request/${ROTATE_ID}`, 'greg');
       return;
     }
-    await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'hugo');
+    await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'greg');
     await demo.see('Record a correction');
     await demo.see('Not this change?');
-    await demo.act('Hugo corrects the finish time of the hand deployment', async () => {
+    await demo.act('Greg corrects the finish time of the hand deployment', async () => {
       demo.writes('record_deployment_correction@pages/deployments-places/sheets#CorrectionSheet');
       await demo.sheet({
         open: { text: 'Record a correction', scope: 'main' },
@@ -813,12 +813,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const record = (await handDeployment(true)) ?? (await handDeployment());
     if (!record) {
       demo.missing('no hand deployment of Inspection Scheduler 3.4.3 on this store (S-22.5)');
-      await demo.open(`records/change-request/${ROTATE_ID}`, 'elif');
+      await demo.open(`records/change-request/${ROTATE_ID}`, 'rachel');
       return;
     }
-    await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'elif');
+    await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'rachel');
     await demo.see('Came another way');
-    await demo.act('Elif proposes an exception for the hand deployment and sends it for approval', async () => {
+    await demo.act('Rachel proposes an exception for the hand deployment and sends it for approval', async () => {
       demo.writes('save_decision_proposal@pages/Records#ProposeExceptionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose an exception', scope: 'main' },
@@ -840,12 +840,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const record = (await handDeployment(true)) ?? (await handDeployment());
     if (!record) {
       demo.missing('no hand deployment of Inspection Scheduler 3.4.3 on this store (S-22.5)');
-      await demo.open(`records/change-request/${ROTATE_ID}`, 'hugo');
+      await demo.open(`records/change-request/${ROTATE_ID}`, 'greg');
       return;
     }
-    await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'hugo');
+    await demo.open(`records/deployment-record/${String(record.deploymentRecordId).toLowerCase()}`, 'greg');
     await demo.see('Add evidence');
-    await demo.act('Hugo links the deployment log as evidence', async () => {
+    await demo.act('Greg links the deployment log as evidence', async () => {
       demo.writes('save_link@pages/changes-records/parts#SaveLinkSheet');
       await demo.sheet({
         open: { text: 'Add evidence', scope: 'main' },
@@ -864,9 +864,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   step('S-22.28 Change the result of an authorized change', async ({ demo }) => {
     const change = await changeByTitle(EXPORT_CHANGE);
     if (!change) throw new Error(`no change "${EXPORT_CHANGE}"`);
-    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'hugo');
+    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'greg');
     await demo.see('Record the result');
-    await demo.act(`Hugo records how "${EXPORT_CHANGE}" ended, then changes the result`, async () => {
+    await demo.act(`Greg records how "${EXPORT_CHANGE}" ended, then changes the result`, async () => {
       demo.writes('record_change_result@pages/changes-records/ChangeActions#RecordResultSheet');
       await demo.sheet({
         open: { text: 'Record the result', scope: 'main' },
@@ -895,9 +895,9 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.29 Edit a change draft and link its work item', async ({ demo }) => {
-    await demo.open(`changes/new?app=${await appId('Inspection Scheduler')}`, 'hugo');
+    await demo.open(`changes/new?app=${await appId('Inspection Scheduler')}`, 'greg');
     await demo.see('Plan the change');
-    await demo.act('Hugo plans a change, edits the draft twice, and links its work item and evidence', async () => {
+    await demo.act('Greg plans a change, edits the draft twice, and links its work item and evidence', async () => {
       demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'save_link@pages/changes-records/parts#SaveLinkSheet');
       const start = day(7);
       await demo.sheet({
@@ -963,12 +963,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const change = await changeByTitle(CREW_CHANGE);
     if (!change) {
       demo.missing(`no change "${CREW_CHANGE}" on this store (S-05.3)`);
-      await demo.open('changes', 'hugo');
+      await demo.open('changes', 'greg');
       return;
     }
-    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'hugo');
+    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'greg');
     await demo.see('Withdraw');
-    await demo.act(`Hugo withdraws "${CREW_CHANGE}" and the draft of S-22.29`, async () => {
+    await demo.act(`Greg withdraws "${CREW_CHANGE}" and the draft of S-22.29`, async () => {
       demo.writes('withdraw_record@pages/changes-records/ChangeActions#WithdrawChangeSheet');
       await demo.sheet({
         open: { text: 'Withdraw', scope: 'main' },
@@ -999,12 +999,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const people = await targetByName(PEOPLE_TEST);
     if (!training || !people) {
       demo.missing(`no target ${!training ? `${TARGET} (S-22.9)` : PEOPLE_TEST} on this store`);
-      await demo.open('places', 'owen');
+      await demo.open('places', 'mike');
       return;
     }
-    await demo.open(`places/${String(training.deploymentTargetId).toLowerCase()}`, 'owen');
+    await demo.open(`places/${String(training.deploymentTargetId).toLowerCase()}`, 'mike');
     await demo.see('Change the target');
-    await demo.act(`Owen changes the change path of ${TARGET}, then retires ${PEOPLE_TEST} and returns it to service`, async () => {
+    await demo.act(`Mike changes the change path of ${TARGET}, then retires ${PEOPLE_TEST} and returns it to service`, async () => {
       demo.writes('save_deployment_target@pages/deployments-places/sheets#RetireTargetSheet', 'save_deployment_target@pages/deployments-places/sheets#TargetSheet');
       await demo.sheet({
         open: { text: 'Change the target', scope: 'main' },
@@ -1035,13 +1035,13 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.32 Change a pipeline map', async ({ demo }) => {
-    await demo.open('places?view=pipelines', 'owen');
+    await demo.open('places?view=pipelines', 'mike');
     if (!(await pipelineNamed('Inspection Scheduler to training'))) {
       demo.missing('no pipeline "Inspection Scheduler to training" on this store (S-22.9)');
       return;
     }
     await demo.see('Inspection Scheduler to training');
-    await demo.act('Owen adds Route Planner to the training pipeline', async () => {
+    await demo.act('Mike adds Route Planner to the training pipeline', async () => {
       demo.writes('map_pipeline@pages/deployments-places/sheets#MapPipelineSheet');
       await demo.sheet({
         open: { text: 'Change the map', near: 'Inspection Scheduler to training', scope: 'main' },
@@ -1065,12 +1065,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const location = await locationByName(LOCATION);
     if (!location) {
       demo.missing(`no location ${LOCATION} on this store (S-22.10)`);
-      await demo.open('data/locations', 'hana');
+      await demo.open('data/locations', 'jennifer');
       return;
     }
-    await demo.open(`records/data-location/${String(location.dataLocationId).toLowerCase()}`, 'hana');
+    await demo.open(`records/data-location/${String(location.dataLocationId).toLowerCase()}`, 'jennifer');
     await demo.see('Confirm it is still there');
-    await demo.act(`Hana confirms ${LOCATION} is still there, changes its link and adds a list inside it`, async () => {
+    await demo.act(`Jennifer confirms ${LOCATION} is still there, changes its link and adds a list inside it`, async () => {
       demo.writes('save_data_location@pages/data/sheets#DataLocationSheet');
       await demo.sheet({
         open: { text: 'Confirm it is still there', scope: 'main' },
@@ -1103,19 +1103,19 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.34 Propose a technical owner for a location', async ({ demo }) => {
-    await demo.open('data/locations', 'hana');
+    await demo.open('data/locations', 'jennifer');
     await demo.see('PAYR01');
-    await demo.act('Hana proposes Felix Arendt as technical owner of PAYR01 and sends it for approval', async () => {
+    await demo.act('Jennifer proposes Frank Miller as technical owner of PAYR01 and sends it for approval', async () => {
       demo.writes('propose_owner_change@pages/data/sheets#ProposeDataOwnerSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose an owner', near: 'PAYR01', scope: 'main' },
         fill: async () => {
-          await demo.person('New holder', 'Felix Arendt', 'dialog');
-          await demo.fill('Reason', 'Felix runs the payroll database servers for the platform team.', 'dialog');
+          await demo.person('New holder', 'Frank Miller', 'dialog');
+          await demo.fill('Reason', 'Frank runs the payroll database servers for the platform team.', 'dialog');
         },
         submit: 'Propose',
         what: 'Propose the technical owner',
-        sendShows: ['Submitted. 2 approvals are asked.', /Felix Arendt, asked by name about the technical owner role/],
+        sendShows: ['Submitted. 2 approvals are asked.', /Frank Miller, asked by name about the technical owner role/],
       });
     });
   });
@@ -1124,12 +1124,12 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     const location = await locationByName(LOCATION);
     if (!location) {
       demo.missing(`no location ${LOCATION} on this store (S-22.10)`);
-      await demo.open('data/locations', 'hana');
+      await demo.open('data/locations', 'jennifer');
       return;
     }
-    await demo.open(`records/data-location/${String(location.dataLocationId).toLowerCase()}`, 'hana');
+    await demo.open(`records/data-location/${String(location.dataLocationId).toLowerCase()}`, 'jennifer');
     await demo.see('Field operations / Safety findings');
-    await demo.act(`Hana changes the mapping at ${LOCATION}, ends it, and retires ${CHECKLISTS}`, async () => {
+    await demo.act(`Jennifer changes the mapping at ${LOCATION}, ends it, and retires ${CHECKLISTS}`, async () => {
       demo.writes('save_data_location@pages/data/sheets#DataLocationSheet', 'save_data_mapping@pages/data/sheets#DataMappingSheet');
       await demo.click({ text: 'The mapping', role: 'link', scope: 'main', near: 'Safety findings' });
       await demo.at(/\/records\/data-mapping\//, 'the mapping record opens');
@@ -1150,7 +1150,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
         closes: true,
       });
       await demo.api('the ended mapping keeps the Replica origin', async () => {
-        const ended = mappingId ? (await apiAll<any>('hana', 'list_data_mappings', { dataMappingIds: [mappingId] }))[0] ?? null : null;
+        const ended = mappingId ? (await apiAll<any>('jennifer', 'list_data_mappings', { dataMappingIds: [mappingId] }))[0] ?? null : null;
         demo.check(ended?.origin === 'replica' && !!ended?.endedOn, 'the ended mapping keeps the origin saved a moment before', JSON.stringify({ origin: ended?.origin, endedOn: ended?.endedOn }));
       });
       // The record lists open mappings only, so once the mapping ends the page says so in place of it.
@@ -1173,15 +1173,15 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.36 Withdraw the risk acceptance', async ({ demo }) => {
-    const risk = await decisionByStatement('nadia', RISK);
+    const risk = await decisionByStatement('sarah', RISK);
     if (!risk) {
       demo.missing('no risk acceptance on Contractor Portal on this store (S-22.13)');
-      await demo.open('decisions', 'nadia');
+      await demo.open('decisions', 'sarah');
       return;
     }
-    await demo.open(`records/decision/${String(risk.decision.decisionId).toLowerCase()}`, 'nadia');
+    await demo.open(`records/decision/${String(risk.decision.decisionId).toLowerCase()}`, 'sarah');
     await demo.see('Withdraw');
-    await demo.act('Nadia withdraws her risk acceptance on Contractor Portal', async () => {
+    await demo.act('Sarah withdraws her risk acceptance on Contractor Portal', async () => {
       demo.writes('withdraw_record@pages/work-approvals/parts#WithdrawSheet');
       await demo.sheet({
         open: { text: 'Withdraw', scope: 'main' },
@@ -1196,17 +1196,17 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.37 Edit, retire and bring back the new portfolio', async ({ demo }) => {
-    const all = await apiAll<any>('owen', 'list_portfolios', {});
+    const all = await apiAll<any>('mike', 'list_portfolios', {});
     const depot = all.find(p => p.name === PORTFOLIO);
     if (!depot) {
       demo.missing(`no portfolio ${PORTFOLIO} on this store (S-22.12)`);
-      await demo.open('overview', 'mateo');
+      await demo.open('overview', 'jason');
       return;
     }
     const id = String(depot.portfolioId).toLowerCase();
-    await demo.open(`portfolios/${id}`, 'mateo');
+    await demo.open(`portfolios/${id}`, 'jason');
     await demo.see(PORTFOLIO);
-    await demo.act(`Mateo edits ${PORTFOLIO}; Owen retires it and brings it back`, async () => {
+    await demo.act(`Jason edits ${PORTFOLIO}; Mike retires it and brings it back`, async () => {
       demo.writes('save_portfolio@pages/pmo-portfolio/sheets#PortfolioActiveSheet', 'save_portfolio@pages/pmo-portfolio/sheets#PortfolioSheet');
       await demo.sheet({
         open: { text: 'Edit', scope: 'main' },
@@ -1216,7 +1216,7 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
         what: 'Edit the portfolio',
         answerShows: [`The portfolio ${PORTFOLIO} is saved.`],
       });
-      await demo.open(`portfolios/${id}`, 'owen');
+      await demo.open(`portfolios/${id}`, 'mike');
       await demo.sheet({
         open: { text: 'Retire', scope: 'main' },
         submit: 'Retire',
@@ -1235,15 +1235,15 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
   });
 
   step('S-22.38 Answer the tier questions on the new request', async ({ demo }) => {
-    const request = await intakeByTitle('owen', CANTEEN);
+    const request = await intakeByTitle('mike', CANTEEN);
     if (!request) {
       demo.missing(`no request "${CANTEEN}" on this store (S-22.17)`);
-      await demo.open('intake', 'owen');
+      await demo.open('intake', 'mike');
       return;
     }
-    await demo.open(`records/intake-request/${String(request.intakeRequestId).toLowerCase()}`, 'owen');
+    await demo.open(`records/intake-request/${String(request.intakeRequestId).toLowerCase()}`, 'mike');
     await demo.see('Answer the tier questions', { scope: 'main', what: 'the draft request offers "Answer the tier questions"' });
-    await demo.act(`Owen answers the tier questions of "${CANTEEN}"`, async () => {
+    await demo.act(`Mike answers the tier questions of "${CANTEEN}"`, async () => {
       demo.writes('answer_tier_questions@pages/intake/sheets#RecordTierSheet');
       const answer = await demo.sheet({
         open: { text: 'Answer the tier questions', scope: 'main' },

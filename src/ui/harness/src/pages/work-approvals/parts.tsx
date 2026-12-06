@@ -122,7 +122,7 @@ export function Quote({ children }: { children: ReactNode }) {
 
 // ---------- one approval request in a list ----------
 
-// why: a line of the person's queue that says why the request is theirs, such as "Hugo Brandvold can no longer answer,
+// why: a line of the person's queue that says why the request is theirs, such as "Greg Wilson can no longer answer,
 // and you are the deputy business owner." for a request that moved to them (wave 5, get_my_queue).
 export function ApprovalRow({ item, now, view, why }: { item: ApprovalItem; now: number; view: 'mine' | 'asked-by-me' | 'open' | 'answered'; why?: string | null }) {
   const decisionHref = hrefTo({ page: 'decision', id: item.decision.decisionId });

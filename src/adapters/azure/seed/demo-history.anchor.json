@@ -1,0 +1,224 @@
+{
+  "description": "The live figures of the demo estate (seed/demo-estate.json) and the demo director on the estate day, read once through get_reporting from a local store with no history; seed/demo-history.gen.mjs pins the last snapshots of the demo history to them (W8-03-4, critique fix 5), and the per-window counts tell it what the estate already holds in the earlier windows. Counts only: no names, no people.",
+  "estateDay": "2026-11-28",
+  "live": {
+    "registeredApplications": 48,
+    "ownerCoverage": {
+      "covered": 42,
+      "all": 48
+    },
+    "documentsCurrent": {
+      "current": 56,
+      "all": 65
+    },
+    "shareRegistered": {
+      "registered": 30,
+      "seen": 33
+    },
+    "reviewsOpen": 30,
+    "reviewsOverdue": 4,
+    "approvalsOpen": 51,
+    "approvalsOverdue": 0,
+    "byTierStage": [
+      {
+        "tier": null,
+        "stage": "idea",
+        "count": 3
+      },
+      {
+        "tier": null,
+        "stage": "intake-and-triage",
+        "count": 1
+      },
+      {
+        "tier": "tier-1",
+        "stage": "intake-and-triage",
+        "count": 2
+      },
+      {
+        "tier": "tier-1",
+        "stage": "prioritize-and-fund",
+        "count": 2
+      },
+      {
+        "tier": "tier-1",
+        "stage": "design-and-review",
+        "count": 1
+      },
+      {
+        "tier": "tier-1",
+        "stage": "risk-and-tier",
+        "count": 1
+      },
+      {
+        "tier": "tier-1",
+        "stage": "build",
+        "count": 1
+      },
+      {
+        "tier": "tier-1",
+        "stage": "operate",
+        "count": 8
+      },
+      {
+        "tier": "tier-1",
+        "stage": "review",
+        "count": 2
+      },
+      {
+        "tier": "tier-2",
+        "stage": "intake-and-triage",
+        "count": 1
+      },
+      {
+        "tier": "tier-2",
+        "stage": "design-and-review",
+        "count": 2
+      },
+      {
+        "tier": "tier-2",
+        "stage": "build",
+        "count": 4
+      },
+      {
+        "tier": "tier-2",
+        "stage": "test",
+        "count": 1
+      },
+      {
+        "tier": "tier-2",
+        "stage": "change-and-release",
+        "count": 2
+      },
+      {
+        "tier": "tier-2",
+        "stage": "operate",
+        "count": 7
+      },
+      {
+        "tier": "tier-2",
+        "stage": "review",
+        "count": 1
+      },
+      {
+        "tier": "tier-3",
+        "stage": "risk-and-tier",
+        "count": 1
+      },
+      {
+        "tier": "tier-3",
+        "stage": "test",
+        "count": 2
+      },
+      {
+        "tier": "tier-3",
+        "stage": "operate",
+        "count": 6
+      }
+    ],
+    "byPortfolio": [
+      {
+        "portfolio": "00000000-0000-4000-8000-000000000501",
+        "name": "Field operations",
+        "count": 15,
+        "ownerGaps": 2
+      },
+      {
+        "portfolio": "00000000-0000-4000-8000-000000001200",
+        "name": "Finance",
+        "count": 5,
+        "ownerGaps": 0
+      },
+      {
+        "portfolio": "00000000-0000-4000-8000-000000001201",
+        "name": "Accounts payable",
+        "count": 5,
+        "ownerGaps": 1
+      },
+      {
+        "portfolio": "00000000-0000-4000-8000-000000001202",
+        "name": "People and workplace",
+        "count": 9,
+        "ownerGaps": 2
+      },
+      {
+        "portfolio": "00000000-0000-4000-8000-000000001203",
+        "name": "Customer services",
+        "count": 9,
+        "ownerGaps": 1
+      },
+      {
+        "portfolio": "00000000-0000-4000-8000-000000001204",
+        "name": "Shared platforms",
+        "count": 5,
+        "ownerGaps": 0
+      }
+    ]
+  },
+  "estateWindows": {
+    "approvalsAsked": [
+      0,
+      0,
+      0,
+      0,
+      6,
+      43
+    ],
+    "approvalsAnswered": [
+      0,
+      0,
+      0,
+      0,
+      6,
+      3
+    ],
+    "approvalsOnTime": [
+      0,
+      0,
+      0,
+      0,
+      5,
+      3
+    ],
+    "aiDrafts": [
+      0,
+      0,
+      1,
+      1,
+      4,
+      7
+    ],
+    "aiTakenForward": [
+      0,
+      0,
+      1,
+      1,
+      4,
+      2
+    ],
+    "flagged": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      6
+    ],
+    "reviewsOpened": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      12
+    ],
+    "reviewsDone": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      2
+    ]
+  }
+}

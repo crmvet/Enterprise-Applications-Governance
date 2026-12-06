@@ -3,7 +3,7 @@
 // Run from src/: node --test demo/kit/test/kit.test.mjs (tools/ci.mjs runs it as its "kit" check).
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,8 +17,8 @@ import { play, playPlan } from '../lib/play.mjs';
 import { refresh, stateServes } from '../lib/refresh.mjs';
 import { AUTHORIZATION_STATES, CHANGE_AUTHORIZATION_PATH, CHANGE_TOOL_IDENTITY, changeNumber, decisionNumber, engineTime } from '../lib/rehearse.mjs';
 import { STEPS, buildFiles, commandLine, parseEnvValues, plan, redact, sandbox, shownLines, shownPath } from '../lib/sandbox.mjs';
-import { estateMove, estateMoveText, madeMove, writeMovedSeed } from '../lib/estate.mjs';
-import { DIRECTOR_DRAFT, ESTATE_ANCHOR, ESTATE_DAY, INSTALL_DAYS_BEFORE, daysBetween, directorDraftAgeOf, estateDayFromAnchor, estateShiftDays, isEstateAnchor, localDayOf, moveDate, moveDates, shiftedNow } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { estateMove, estateMoveText, historyOf, madeMove, rekeySnapshots, seedWorld, writeMovedSeed } from '../lib/estate.mjs';
+import { CONFIGURATION_REVIEW_DAYS_AFTER, DIRECTOR_DRAFT, ESTATE_ANCHOR, ESTATE_DAY, INSTALL_DAYS_BEFORE, configurationReviewLate, configurationReviewNote, daysBetween, directorDraftAgeOf, estateDayFromAnchor, estateShiftDays, isEstateAnchor, localDayOf, moveDate, moveDates, shiftedNow } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 function capture() {
   const lines = [];
@@ -132,15 +132,15 @@ test('a precondition counts matching items, reads one value, or reads a pending 
     all: async () => [{ name: 'A', n: 1 }, { name: 'B', n: 2 }],
     call: async () => ({ ok: true, data: { ownerGaps: 2, items: [{ portfolioId: 'p1', name: 'Field operations' }] } }),
   };
-  const pending = [{ persona: 'kai', approvalsAskedOfThem: 1 }];
-  assert.equal((await evaluate({ label: 'x', as: 'owen', tool: 't', where: { n: { min: 2 } } }, { read, pending })).ok, true);
-  assert.equal((await evaluate({ label: 'x', as: 'owen', tool: 't', where: { name: 'C' } }, { read, pending })).ok, false);
-  assert.equal((await evaluate({ label: 'x', as: 'owen', tool: 't', count: { equals: 2 } }, { read, pending })).ok, true);
-  assert.equal((await evaluate({ label: 'x', as: 'owen', tool: 't', value: 'data.ownerGaps', expect: 2 }, { read, pending })).ok, true);
-  assert.equal((await evaluate({ label: 'x', pending: 'kai', field: 'approvalsAskedOfThem' }, { read, pending })).ok, true);
-  assert.equal((await evaluate({ label: 'x', pending: 'kai', field: 'approvalsAskedOfThem', expect: { min: 2 } }, { read, pending })).ok, false);
+  const pending = [{ persona: 'kevin', approvalsAskedOfThem: 1 }];
+  assert.equal((await evaluate({ label: 'x', as: 'mike', tool: 't', where: { n: { min: 2 } } }, { read, pending })).ok, true);
+  assert.equal((await evaluate({ label: 'x', as: 'mike', tool: 't', where: { name: 'C' } }, { read, pending })).ok, false);
+  assert.equal((await evaluate({ label: 'x', as: 'mike', tool: 't', count: { equals: 2 } }, { read, pending })).ok, true);
+  assert.equal((await evaluate({ label: 'x', as: 'mike', tool: 't', value: 'data.ownerGaps', expect: 2 }, { read, pending })).ok, true);
+  assert.equal((await evaluate({ label: 'x', pending: 'kevin', field: 'approvalsAskedOfThem' }, { read, pending })).ok, true);
+  assert.equal((await evaluate({ label: 'x', pending: 'kevin', field: 'approvalsAskedOfThem', expect: { min: 2 } }, { read, pending })).ok, false);
   const looked = await evaluate({
-    label: 'x', as: 'owen', tool: 't', value: 'data.ownerGaps', expect: 2,
+    label: 'x', as: 'mike', tool: 't', value: 'data.ownerGaps', expect: 2,
     input: { portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'name' } } },
   }, { read, pending });
   assert.equal(looked.ok, true);
@@ -155,12 +155,12 @@ test('a {"$day": n} input is the day n days from today (UTC), inside lists and l
   assert.throws(() => dayFrom('7', now), UsageError);
   const seen = [];
   const read = { all: async (persona, tool, input) => { seen.push(input); return [{ portfolioId: 'p1', name: 'B' }]; } };
-  const input = await resolveInput(read, 'mateo', { from: { $day: 0 }, to: { $day: 13 }, keys: [{ $day: -1 }], portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'portfolioId' } } }, now);
+  const input = await resolveInput(read, 'jason', { from: { $day: 0 }, to: { $day: 13 }, keys: [{ $day: -1 }], portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'portfolioId' } } }, now);
   assert.deepEqual(input, { from: '2026-11-29', to: '2026-12-12', keys: ['2026-11-28'], portfolioId: 'p1' });
   // Inside a $lookup's own input: its $day values, and a $lookup inside it, are resolved before its read is sent
   // (fix round 3 of wave 5).
   seen.length = 0;
-  const nested = await resolveInput(read, 'mateo', {
+  const nested = await resolveInput(read, 'jason', {
     portfolioId: { $lookup: { tool: 'get_change_schedule', input: { from: { $day: -2 }, to: { $day: 5 }, portfolioId: { $lookup: { tool: 'list_portfolios', where: { name: 'B' }, pick: 'portfolioId' } } }, where: { name: 'B' }, pick: 'portfolioId' } },
   }, now);
   assert.deepEqual(nested, { portfolioId: 'p1' });
@@ -222,17 +222,17 @@ test('demo check: GO when every check passes, NO GO with what is missing', async
   writeFileSync(scenarioFile, JSON.stringify({
     description: 'test', personaCount: PERSONAS.length,
     scenarios: [
-      { id: 'S-01', title: 'Kai answers', personas: ['kai'], useCases: [], screens: [], preconditions: [{ label: 'Kai has the card', as: 'kai', tool: 'list_approvals', input: { view: 'mine' }, where: { 'decision.statement': { contains: 'safety findings' } } }] },
-      { id: 'S-02', title: 'Teams', personas: ['owen'], useCases: [], screens: [], preconditions: [{ label: 'the Change board waits', as: 'owen', tool: 'list_teams', where: { name: 'Change board', waitingCount: { min: 1 } } }] },
+      { id: 'S-01', title: 'Kevin answers', personas: ['kevin'], useCases: [], screens: [], preconditions: [{ label: 'Kevin has the card', as: 'kevin', tool: 'list_approvals', input: { view: 'mine' }, where: { 'decision.statement': { contains: 'safety findings' } } }] },
+      { id: 'S-02', title: 'Teams', personas: ['mike'], useCases: [], screens: [], preconditions: [{ label: 'the Change board waits', as: 'mike', tool: 'list_teams', where: { name: 'Change board', waitingCount: { min: 1 } } }] },
     ],
     runs: {
-      'kai-track': { title: 'Track: Kai', doc: 'tracks.md', steps: ['S-01.1', 'S-01.2'] },
+      'kevin-track': { title: 'Track: Kevin', doc: 'tracks.md', steps: ['S-01.1', 'S-01.2'] },
       'board-track': { title: 'Track: the board', doc: 'tracks.md', before: ['S-02.1'], steps: ['S-01.1'] },
     },
   }));
   const { server, base } = await fakeServer({
     get_demo_freshness: () => fresh,
-    list_approvals: (input, who) => ({ ok: true, data: { items: who === 'kai' && input.view === 'mine' ? [{ decision: { statement: 'Allow Visit Report Agent to send the open safety findings' } }] : [], totalCount: 0 } }),
+    list_approvals: (input, who) => ({ ok: true, data: { items: who === 'kevin' && input.view === 'mine' ? [{ decision: { statement: 'Allow Visit Report Agent to send the open safety findings' } }] : [], totalCount: 0 } }),
     list_teams: () => ({ ok: true, data: { items: [{ name: 'Change board', waitingCount: 0 }], totalCount: 1 } }),
   });
   try {
@@ -247,7 +247,7 @@ test('demo check: GO when every check passes, NO GO with what is missing', async
     assert.match(ok.text(), /GO: every check passed/);
     // --track checks only the scenarios the track plays (product review, fix round 2).
     const tracked = capture();
-    assert.equal(await check(parseArgs(['check', '--base', base, '--track', 'kai-track']), tracked.out, { scenarioFile }), 0, tracked.text());
+    assert.equal(await check(parseArgs(['check', '--base', base, '--track', 'kevin-track']), tracked.out, { scenarioFile }), 0, tracked.text());
     assert.match(tracked.text(), /the scenario is ready/);
     assert.doesNotMatch(tracked.text(), /S-02/);
     // The scenarios of a track's "before" steps are checked too (wave 4b verify round): here S-02, which is not ready.
@@ -277,7 +277,7 @@ test('demo check --track pmo checks S-03, for its "before" step, as well as S-01
 test('demo check: an expired story request is NO GO and names demo refresh', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kit-check-'));
   const scenarioFile = join(dir, 'scenarios.json');
-  writeFileSync(scenarioFile, JSON.stringify({ description: 'test', personaCount: PERSONAS.length, scenarios: [{ id: 'S-01', title: 'x', personas: ['kai'], useCases: [], screens: [], preconditions: [{ label: 'always', pending: 'kai', field: 'queue', expect: { min: 0 } }] }] }));
+  writeFileSync(scenarioFile, JSON.stringify({ description: 'test', personaCount: PERSONAS.length, scenarios: [{ id: 'S-01', title: 'x', personas: ['kevin'], useCases: [], screens: [], preconditions: [{ label: 'always', pending: 'kevin', field: 'queue', expect: { min: 0 } }] }] }));
   const { server, base } = await fakeServer({
     get_demo_freshness: () => ({ ok: true, data: { ...fresh.data, counts: { expired: 1, expiresSoon: 0 }, needsRefresh: true, items: [{ approvalRecordId: 'r1', state: 'expired', hoursLeft: -3, decision: { recordNumber: 'DEC-0201', statement: 'Old one' }, application: null, request: {} }] } }),
   });
@@ -295,7 +295,7 @@ test('demo check: an expired story request is NO GO and names demo refresh', asy
 // QA, fix round 1: the scenario whose approval precondition names the expired request's decision is NO GO, with the
 // request; one that expires soon leaves its scenario GO, with a warning.
 test('demo check: a scenario that stands on an expired story request is NO GO, and one on a request about to expire warns', () => {
-  const pre = { label: 'asked', as: 'nadia', tool: 'list_approvals', input: { view: 'mine' }, where: { 'decision.statement': { contains: 'retire the old export' } } };
+  const pre = { label: 'asked', as: 'sarah', tool: 'list_approvals', input: { view: 'mine' }, where: { 'decision.statement': { contains: 'retire the old export' } } };
   const items = [
     { state: 'expires-soon', hoursLeft: 20, decision: { recordNumber: 'DEC-0300', statement: 'Something else' } },
     { state: 'expired', hoursLeft: -3, decision: { recordNumber: 'DEC-0206', statement: 'Authorize the change: Retire the old export flow' } },
@@ -311,7 +311,7 @@ test('demo check: a scenario that stands on an expired story request is NO GO, a
 test('demo check: Estate day is ok on a store made today, WARN with the rebuild hint on an older one, WARN when the anchor cannot be read', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'kit-check-'));
   const scenarioFile = join(dir, 'scenarios.json');
-  writeFileSync(scenarioFile, JSON.stringify({ description: 'test', personaCount: PERSONAS.length, scenarios: [{ id: 'S-01', title: 'x', personas: ['kai'], useCases: [], screens: [], preconditions: [{ label: 'always', pending: 'kai', field: 'queue', expect: { min: 0 } }] }] }));
+  writeFileSync(scenarioFile, JSON.stringify({ description: 'test', personaCount: PERSONAS.length, scenarios: [{ id: 'S-01', title: 'x', personas: ['kevin'], useCases: [], screens: [], preconditions: [{ label: 'always', pending: 'kevin', field: 'queue', expect: { min: 0 } }] }] }));
   const now = new Date(2026, 11, 3, 23, 30); // 23:30 on 3 Dec 2026, on the machine's own calendar
   const today = '2026-12-03';
   let answer = () => anchorReply(today);
@@ -339,6 +339,17 @@ test('demo check: Estate day is ok on a store made today, WARN with the rebuild 
     assert.match(r.text, /GO, with a warning: every check passed \(see WARN above\)/);
     const older = (await run(true)).result.checks.estateDay;
     assert.deepEqual([older.ok, older.warn, older.estateDay, older.days, older.today], [true, true, '2026-11-30', 3, today]);
+    assert.equal(older.configurationReviewLate, false, 'three days old: the configuration review is still two days ahead');
+
+    // A store a week old (wave 8, W8-03-1): the 180-day configuration review fell due 5 days after the estate day, so it
+    // is late; still GO, with the rebuild named.
+    answer = () => anchorReply(moveDate(today, -7));
+    r = await run();
+    assert.equal(r.code, 0, r.text);
+    assert.match(r.text, /Estate day\s+WARN\s+the store reads as on 2026-11-26, 7 days before today: S-01's overdue and stale counts differ from the script, and the configuration revi/);
+    assert.match(r.text, /Estate day: The 180-day configuration review is 2 days late on this store \(version 1 was published 182 days ago\): the Admin page shows it late and the configuration-not-kept signal fires\./);
+    assert.match(r.text, /Estate day: Make the store again for the demo/);
+    assert.equal((await run(true)).result.checks.estateDay.configurationReviewLate, true);
 
     // A store made for a later demo day reads ahead of today.
     answer = () => anchorReply(moveDate(today, 2));
@@ -405,8 +416,8 @@ test('demo check --extra-binding: the binding check names the install\'s own gro
   writeFileSync(scenarioFile, JSON.stringify({
     description: 'test', personaCount: PERSONAS.length,
     scenarios: [{
-      id: 'S-11', title: 'Roles', personas: ['owen'], useCases: [], screens: [],
-      preconditions: [{ label: 'Every human role is bound to a group that exists', as: 'owen', tool: 'check_role_bindings', input: {}, list: 'data.bindings', page: false, where: { groupExists: false }, count: { equals: 0 }, installOwnGroup: 'group.objectId' }],
+      id: 'S-11', title: 'Roles', personas: ['mike'], useCases: [], screens: [],
+      preconditions: [{ label: 'Every human role is bound to a group that exists', as: 'mike', tool: 'check_role_bindings', input: {}, list: 'data.bindings', page: false, where: { groupExists: false }, count: { equals: 0 }, installOwnGroup: 'group.objectId' }],
     }],
   }));
   const row = (roleKey, objectId, groupExists) => ({ roleKey, group: { objectId, displayLabel: 'Group ' + roleKey }, bindingMethod: 'entra-app-role-assignment', groupExists, lastVerifiedOn: null });
@@ -606,9 +617,11 @@ const windowOf = (moment, end, utcToday = end) => {
   return age < 0 ? 5 : 5 - Math.floor(age / 30);
 };
 
-test('installedOn is 119 days before the estate day and moves with it, and the configuration review falls after the estate day', () => {
-  assert.equal(INSTALL_DAYS_BEFORE, 119);
-  assert.equal(estateFile().installedOn, '2026-08-01T09:00:00Z', 'as written, and so with --fixed-dates');
+// Wave 8 (W8-03-1): the install moved from 119 to 175 days before the estate day, so six 30-day windows of demo history
+// fit after it, and the 180-day configuration review now falls 5 days after the estate day instead of 61.
+test('installedOn is 175 days before the estate day and moves with it, and the configuration review falls 5 days after the estate day', () => {
+  assert.equal(INSTALL_DAYS_BEFORE, 175);
+  assert.equal(estateFile().installedOn, '2026-06-06T09:00:00Z', 'as written, and so with --fixed-dates');
   const reviewDays = presetRows('setting').find(s => s.key === 'configuration-review-days').value;
   for (const day of DEMO_DAYS) {
     const { installedOn } = estateOn(day);
@@ -616,17 +629,27 @@ test('installedOn is 119 days before the estate day and moves with it, and the c
     assert.equal(daysBetween(installedOn.slice(0, 10), day), INSTALL_DAYS_BEFORE, day + ': the install day');
     // Version 1 is published at installedOn, so the next configuration review is installedOn plus Balanced's days.
     const review = moveDate(installedOn.slice(0, 10), reviewDays);
-    assert.ok(daysBetween(day, review) > 30, day + ': the configuration review on ' + review + ' is more than 30 days ahead');
+    assert.equal(daysBetween(day, review), CONFIGURATION_REVIEW_DAYS_AFTER, day + ': the configuration review on ' + review + ' is 5 days after the demo day');
   }
-  // local up's moved copy and the sandbox's files step keep it 119 days before the demo day.
+  assert.equal(CONFIGURATION_REVIEW_DAYS_AFTER, 5);
+  assert.equal(reviewDays, INSTALL_DAYS_BEFORE + CONFIGURATION_REVIEW_DAYS_AFTER, 'the constant of the kit is the configuration-review-days of Balanced');
+  // Late once the store reads more than 5 days old: the Admin page compares the due day with today, and signal 5 fires
+  // at an age above 180 days.
+  assert.deepEqual([0, 3, 4, 5, 6, 30].map(configurationReviewLate), [false, false, false, false, true, true]);
+  assert.equal(configurationReviewLate(null), false);
+  assert.equal(configurationReviewNote(3), '');
+  assert.match(configurationReviewNote(4), /falls due tomorrow/);
+  assert.match(configurationReviewNote(5), /falls due today/);
+  assert.match(configurationReviewNote(6), /is 1 day late on this store \(version 1 was published 181 days ago\)/);
+  // local up's moved copy and the sandbox's files step keep it 175 days before the demo day.
   const dir = mkdtempSync(join(tmpdir(), 'kit-install-'));
   try {
     const files = { rows: join(SEED_DIR, 'demo-estate.json'), binding: join(SEED_DIR, 'demo-binding.patch.json') };
     const out = writeMovedSeed(dir, { day: '2026-12-05', days: 7, fixed: false }, files);
-    assert.equal(JSON.parse(readFileSync(out.rows, 'utf8')).installedOn, '2026-08-08T09:00:00Z');
+    assert.equal(JSON.parse(readFileSync(out.rows, 'utf8')).installedOn, '2026-06-13T09:00:00Z');
     const write = { binding: join(dir, 'b.json'), rows: join(dir, 'r.json') };
     buildFiles({ ...files, extraBinding: null, extraRows: null, days: 7 }, write);
-    assert.equal(JSON.parse(readFileSync(write.rows, 'utf8')).installedOn, '2026-08-08T09:00:00Z');
+    assert.equal(JSON.parse(readFileSync(write.rows, 'utf8')).installedOn, '2026-06-13T09:00:00Z');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -646,11 +669,15 @@ test('every final or fact row the evidence pack shows is stamped from installedO
         assert.equal(r.columns.configurationSetVersion, 1, day + ': ' + r.entity + ' ' + r.id + ' is open or undated and keeps version 1');
       }
     }
-    assert.ok(unstamped >= 30, day + ': about forty rows are history from before the install: ' + unstamped);
+    // Wave 8 (W8-03-1): the install moved 56 days earlier, so rows dated from June to July 2026 are after it now and
+    // carry version 1; 21 rows stay from before it (was about forty).
+    assert.ok(unstamped >= 15, day + ': about twenty rows are history from before the install: ' + unstamped);
     const decision = n => rows.find(r => r.entity === 'decision' && r.columns.recordNumber === n);
     // The accepted data-use decisions before the install are judged under version 1 by the engine, and read unstamped.
     const dataUses = rows.filter(r => r.entity === 'decision' && r.columns.decisionType === 'data-use' && r.columns.statusMeaning === 'accepted' && !r.columns.configurationSetVersion);
-    assert.equal(dataUses.length, 13, day + ': DEC-0160, DEC-0191 to DEC-0193 and DEC-0195 to DEC-0203');
+    // Wave 8 (W8-03-1): DEC-0160, decided on 2026-07-01, is after the install on 2026-06-06 now, so it is stamped (was 13).
+    assert.equal(dataUses.length, 12, day + ': DEC-0191 to DEC-0193 and DEC-0195 to DEC-0203');
+    assert.equal(decision('DEC-0160').columns.configurationSetVersion, 1, day + ': decided after the install');
     assert.equal(decision('DEC-0194').columns.configurationSetVersion, 1, day + ': decided after the install');
     // S-15.3: Invoice Matching's deployments of 14 and 22 November, DEC-0129 and its two answers, and CHG-0203 keep
     // their stamp; its 2025 decisions read "No version stamp (seeded data)".
@@ -681,7 +708,7 @@ test('the measure history: AI drafts a person took forward and answered approval
       assert.equal(c.draftedByClientApp, 'Claude Code', c.recordNumber);
       assert.equal(c.performedByActorKind, 'person', c.recordNumber + ' is taken forward by a person');
       assert.equal(c.performedByPrincipal, c.draftedForPrincipal, c.recordNumber + ' is taken forward by the person it was drafted for');
-      assert.notEqual(c.draftedForPrincipal, PRIYA_ID, c.recordNumber + ' is not drafted for Priya Castell');
+      assert.notEqual(c.draftedForPrincipal, PRIYA_ID, c.recordNumber + ' is not drafted for Emily Carter');
       assert.equal(byId.get(c.subjectApplication)?.columns.usesAi, true, c.recordNumber + ' is on an application that uses AI');
       assert.ok(draftedDay(c) >= installedOn && draftedDay(c) <= c.decidedOn, c.recordNumber + ' is drafted after the install and before it was decided');
     }
@@ -865,7 +892,7 @@ test('the demo inventory\'s listed owners: one differs from Inspection Scheduler
   assert.ok(!ownersOf(reminders.columns.businessApplication).some(o => o.columns.principal.toLowerCase() === listed['flow-2b91d0'].toLowerCase()), 'the listed owner of Send inspection reminders is none of Inspection Scheduler\'s owners');
   const deskOwner = ownersOf(desk.columns.businessApplication).find(o => o.columns.principal.toLowerCase() === listed['flow-6d02b8'].toLowerCase());
   assert.ok(deskOwner, 'the listed owner of the calendar connector is one of Desk Booking\'s owners');
-  assert.deepEqual([deskOwner.columns.ownerRole, deskOwner.columns.isDeputy, personOf(listed['flow-6d02b8']).columns.displayLabel], ['business-owner', false, 'Rosa Tamaki']);
+  assert.deepEqual([deskOwner.columns.ownerRole, deskOwner.columns.isDeputy, personOf(listed['flow-6d02b8']).columns.displayLabel], ['business-owner', false, 'Karen Webb']);
 
   // No step's owner write names the outsider on Inspection Scheduler or touches Desk Booking at all.
   const specs = join(SRC, 'tests', 'e2e', 'specs');
@@ -925,7 +952,7 @@ test('demo refresh: asks each expired or soon-expiring request again as the plat
     assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--dry-run']), dry.out), 0, dry.text());
     assert.match(dry.text(), /would ask again\s+DEC-0101 "Statement 101" on Crew Roster: asks the change board until 2026-12-05/);
     assert.deepEqual(renewedIds, []);
-    assert.ok(calls.filter(c => c.tool === 'renew_approval_request').every(c => c.input.validateOnly === true && c.who === 'owen'));
+    assert.ok(calls.filter(c => c.tool === 'renew_approval_request').every(c => c.input.validateOnly === true && c.who === 'mike'));
 
     const c = capture();
     assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--no-director']), c.out, { localState: () => null }), 0, c.text());
@@ -972,6 +999,8 @@ test('sandbox rebuild --dry-run prints every step and command, with $NAME for ea
     for (const [i, step] of STEPS.entries()) assert.match(text, new RegExp('\\n' + (i + 1) + '\\. ' + step + ': '), step);
     assert.match(text, /\$ az sql db delete --resource-group "\$AZURE_RESOURCE_GROUP" --server "\$AZURE_SQL_SERVER_NAME" --name "\$AZURE_SQL_DATABASE_NAME" --yes/);
     assert.match(text, /\$ azd env set PRODUCT_DEMO_PERSONAS true/);
+    // Wave 8 (W8-01-4): the sandbox runs its daily check, and so takes its State Snapshot, at 06:00 UTC.
+    assert.match(text, /\$ azd env set PRODUCT_DUE_STATE_REFRESH_HOUR_UTC 6/);
     assert.match(text, /\$ azd provision --no-prompt --no-state/);
     assert.match(text, /\$ azd deploy --no-prompt/);
     assert.match(text, /seed --environment Demo --preset balanced/);
@@ -1423,7 +1452,7 @@ function configServer(config) {
 }
 
 const LOCAL_RUN = { schemaVersion: 1, auth: { mode: 'development' }, demo: true, development: { personas: [] }, demoPersonas: [] };
-const DEMO_INSTALL = { schemaVersion: 1, auth: { mode: 'entra' }, demo: true, development: { personas: [] }, demoPersonas: [{ name: 'owen', label: 'Owen Achterberg, platform admin' }] };
+const DEMO_INSTALL = { schemaVersion: 1, auth: { mode: 'entra' }, demo: true, development: { personas: [] }, demoPersonas: [{ name: 'mike', label: 'Mike Donovan, platform admin' }] };
 
 function readStore(file) {
   const db = new sqlite.DatabaseSync(file, { readOnly: true });
@@ -1747,7 +1776,7 @@ test('the age check passes only when the estate\'s anchor and the director\'s ow
   const good = await madeAgeCheck(ok, 3, now);
   assert.deepEqual({ ok: good.ok, estateDays: good.estateDays, directorDays: good.directorDays }, { ok: true, estateDays: 3, directorDays: 3 });
   assert.match(good.lines[0], /the estate reads 3 days old, the director's draft "Depot first-aid kit checks" 3 days old; both should read 3 days/);
-  assert.deepEqual(ok.calls.map(c => [c.persona, c.tool]), [[ANCHOR_PERSONA, 'get_deployments'], ['lena', 'list_intake_requests']]);
+  assert.deepEqual(ok.calls.map(c => [c.persona, c.tool]), [[ANCHOR_PERSONA, 'get_deployments'], ['laura', 'list_intake_requests']]);
   assert.deepEqual(ok.calls[1].input, { view: 'mine' });
 
   for (const [what, client, estateDays, directorDays] of [
@@ -1900,4 +1929,338 @@ test('reset keeps a store made days ago as made and refuses an incomplete make; 
 test('the kit holds no package manifest: the non-browser commands need no packages', () => {
   const kit = join(SRC, 'demo', 'kit');
   assert.ok(!readdirSync(kit).some(f => f === 'package.json' || f === 'node_modules'));
+});
+
+// ---- the demo history (wave 8, W8-03): seed/demo-history.json ----
+
+const spawnSyncNode = args => spawnSync(process.execPath, args, { encoding: 'utf8' });
+const historyFile = () => JSON.parse(readFileSync(join(SEED_DIR, 'demo-history.json'), 'utf8'));
+const HISTORY_FLOOR = 36;
+// The newest window's band (wave 8 review R1-01): the answers and done reviews that carry the flows on into the newest
+// window fall 26 to 10 days before the estate day (NEWEST_FROM_DAYS, NEWEST_TO_DAYS of seed/demo-history.gen.mjs).
+const NEWEST_BAND = { from: 26, to: 10 };
+
+test('the history: 174 daily snapshots from the day after the install to the day before the estate day, every event at least 36 days old or in the newest window band, and after the install', () => {
+  const { rows } = historyFile();
+  const snapshots = rows.filter(r => r.entity === 'state-snapshot');
+  assert.equal(snapshots.length, 174);
+  assert.equal(snapshots[0].columns.snapshotDay, moveDate(ESTATE_DAY, -INSTALL_DAYS_BEFORE + 1));
+  assert.equal(snapshots.at(-1).columns.snapshotDay, moveDate(ESTATE_DAY, -1));
+  assert.equal(new Set(snapshots.map(s => s.columns.snapshotDay)).size, 174, 'one a day');
+  for (const { key, columns: c } of snapshots) {
+    assert.equal(key, 'state-snapshot:' + c.snapshotDay);
+    assert.equal(c.key, key);
+    assert.deepEqual([c.trigger, c.configurationVersion, c.figuresVersion], ['seed', 1, 1], c.snapshotDay);
+    assert.ok(c.ownerCoverage.covered <= c.ownerCoverage.all && c.documentsCurrent.current <= c.documentsCurrent.all && c.shareRegistered.registered <= c.shareRegistered.seen, c.snapshotDay);
+    assert.equal(c.byPortfolio.reduce((a, p) => a + p.count, 0), c.ownerCoverage.all, c.snapshotDay + ': byPortfolio covers every application');
+    assert.equal(c.byPortfolio.reduce((a, p) => a + p.ownerGaps, 0), c.ownerCoverage.all - c.ownerCoverage.covered, c.snapshotDay + ': its owner gaps are the estate\'s');
+    assert.ok(c.reviewsOverdue <= c.reviewsOpen && c.approvalsOverdue <= c.approvalsOpen, c.snapshotDay);
+  }
+  const moments = { decision: c => [c.createdOn, c.decidedOn, c.engineCheckedOn], 'approval-record': c => [c.requestedOn, c.respondedOn], 'deployment-record': c => [c.startedOn, c.finishedOn], review: c => [c.createdOn, c.doneOn] };
+  const installDay = moveDate(ESTATE_DAY, -INSTALL_DAYS_BEFORE);
+  for (const { entity, id, columns: c } of rows.filter(r => moments[r.entity])) {
+    for (const m of moments[entity](c).filter(Boolean)) {
+      const age = daysBetween(m.slice(0, 10), ESTATE_DAY);
+      // Changed in the wave 8 review (R1-01): an answer or a done review may fall in the newest window's band, so the
+      // newest window continues each flow chart's line; everything else stays at least 36 days old.
+      const banded = age >= NEWEST_BAND.to && age <= NEWEST_BAND.from && (entity === 'decision' || entity === 'approval-record' || (entity === 'review' && m === c.doneOn));
+      assert.ok(age >= HISTORY_FLOOR || banded, entity + ' ' + id + ': ' + m + ' is ' + age + ' days before the estate day');
+      assert.ok(m.slice(0, 10) > installDay, entity + ' ' + id + ': ' + m + ' is after the install');
+    }
+    assert.equal(c.configurationSetVersion, 1, entity + ' ' + id + ' is stamped: every history row falls after the install');
+  }
+});
+
+test('the history adds nothing open to the live picture: every review is done, every request answered or expired and asked again, every decision decided or withdrawn, no AI answer', () => {
+  const { rows } = historyFile();
+  const of = e => rows.filter(r => r.entity === e).map(r => ({ id: r.id, ...r.columns }));
+  for (const r of of('review')) assert.equal(r.statusMeaning, 'done', r.id);
+  const records = of('approval-record');
+  for (const r of records) {
+    assert.ok(['approved', 'rejected', 'expired'].includes(r.outcomeMeaning), r.id + ' ' + r.outcomeMeaning);
+    if (r.outcomeMeaning === 'expired') {
+      assert.ok(records.some(n => n.decision === r.decision && n.requestedOn > r.requestedOn && n.outcomeMeaning === 'approved'), r.id + ' was asked again and answered');
+    } else {
+      assert.deepEqual([r.approverActorMeaning, r.approverPrincipalKind], ['person', 'user'], r.id + ' is a person\'s answer');
+    }
+  }
+  for (const d of of('decision')) assert.ok(['accepted', 'rejected', 'withdrawn'].includes(d.statusMeaning), d.id);
+  for (const d of of('deployment-record')) assert.equal(d.isAiOnlyCodeApproval, false, d.id);
+  // Record numbers below the estate's DEC-0101, so the engine's next number after the highest stays DEC-0204.
+  const numbers = of('decision').map(d => d.recordNumber).sort();
+  assert.equal(new Set(numbers).size, numbers.length);
+  assert.ok(numbers.at(-1) < 'DEC-0101', numbers.at(-1));
+  const estateIds = new Set(estateRows().map(r => r.id));
+  assert.ok(rows.every(r => !estateIds.has(r.id)), 'no history row reuses an estate ID');
+  // Its people answer as business owners of the applications, none of them a demo persona.
+  const personaIds = new Set(PERSONAS.map(p => p.objectId));
+  assert.ok(records.every(r => !personaIds.has(r.approver ?? '') && !personaIds.has(r.askedPrincipal)), 'no persona answers a history request');
+});
+
+test('the history tells the story: owner coverage, documents current and share registered climb, overdue reviews and approvals fall, AI drafts rise', () => {
+  const { rows } = historyFile();
+  const anchor = JSON.parse(readFileSync(join(SEED_DIR, 'demo-history.anchor.json'), 'utf8')).live;
+  const at = i => rows.find(r => r.entity === 'state-snapshot' && r.columns.snapshotDay === moveDate(ESTATE_DAY, -30 * (5 - i))).columns;
+  const series = f => [0, 1, 2, 3, 4].map(i => f(at(i)));
+  const up = list => list.every((v, i) => i === 0 || v >= list[i - 1]);
+  const down = list => list.every((v, i) => i === 0 || v <= list[i - 1]);
+  const owner = series(c => c.ownerCoverage.covered / c.ownerCoverage.all);
+  assert.ok(up([...owner, anchor.ownerCoverage.covered / anchor.ownerCoverage.all]), 'owner coverage climbs: ' + owner);
+  assert.ok(up([...series(c => c.documentsCurrent.current), anchor.documentsCurrent.current]), 'documents current climbs');
+  assert.ok(up([...series(c => c.shareRegistered.registered), anchor.shareRegistered.registered]), 'share registered climbs');
+  assert.ok(down([...series(c => c.reviewsOverdue), anchor.reviewsOverdue]), 'overdue reviews fall');
+  assert.ok(down([...series(c => c.approvalsOverdue), anchor.approvalsOverdue]), 'overdue approvals fall');
+  // The seam: the last earlier window sits within 6 points of the live value.
+  const pct = (a, b) => (100 * a) / b;
+  assert.ok(pct(anchor.ownerCoverage.covered, anchor.ownerCoverage.all) - 100 * owner[4] <= 6, 'owner coverage meets the live window');
+  const drafts = [0, 1, 2, 3, 4].map(i => rows.filter(r => r.entity === 'decision' && r.columns.isAiCreated && daysBetween(r.columns.createdOn.slice(0, 10), ESTATE_DAY) >= 30 * (5 - i) && daysBetween(r.columns.createdOn.slice(0, 10), ESTATE_DAY) < 30 * (6 - i)).length);
+  assert.ok(drafts.every(n => n >= 1), 'AI drafts in every earlier window: ' + drafts);
+});
+
+test('local up and the sandbox\'s files step seed the history after the estate, moved by the same days, its snapshot keys naming the moved day; --no-history leaves it out', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-history-'));
+  try {
+    const files = { rows: join(SEED_DIR, 'demo-estate.json'), binding: join(SEED_DIR, 'demo-binding.patch.json'), history: join(SEED_DIR, 'demo-history.json') };
+    assert.equal(historyOf(parseArgs(['local', 'up']), SEED_DIR), files.history);
+    assert.equal(historyOf(parseArgs(['local', 'up', '--no-history']), SEED_DIR), null);
+    const estate = estateRows();
+    const history = historyFile().rows;
+    // With no move the history still needs a file of its own: the estate and the history in one rows file.
+    const same = writeMovedSeed(dir, { day: ESTATE_DAY, days: 0, fixed: false }, files);
+    assert.deepEqual(JSON.parse(readFileSync(same.rows, 'utf8')).rows.map(r => r.id), [...estate, ...history].map(r => r.id));
+    const out = writeMovedSeed(dir, { day: '2026-12-05', days: 7, fixed: false }, files);
+    const world = JSON.parse(readFileSync(out.rows, 'utf8'));
+    assert.equal(world.installedOn, '2026-06-13T09:00:00Z');
+    assert.equal(world.rows.length, estate.length + history.length);
+    const snapshots = world.rows.filter(r => r.entity === 'state-snapshot');
+    assert.equal(snapshots.at(-1).columns.snapshotDay, '2026-12-04', 'the last snapshot is the day before the demo day');
+    assert.ok(snapshots.every(s => s.key === 'state-snapshot:' + s.columns.snapshotDay && s.columns.key === s.key), 'every key names its moved day');
+    const write = { binding: join(dir, 'b.json'), rows: join(dir, 'r.json') };
+    buildFiles({ ...files, extraBinding: null, extraRows: null, days: 7 }, write);
+    assert.deepEqual(JSON.parse(readFileSync(write.rows, 'utf8')).rows, world.rows, 'the sandbox seeds what local up seeds');
+    assert.equal(buildFiles({ ...files, history: null, extraBinding: null, extraRows: null, days: 7 }, null).rows, estate.length, '--no-history');
+    assert.deepEqual(seedWorld({ rows: files.rows }, 0).rows.map(r => r.id), estate.map(r => r.id));
+    assert.deepEqual(rekeySnapshots([{ entity: 'review', id: 'x', columns: {} }]), [{ entity: 'review', id: 'x', columns: {} }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the history generator writes the same file on every run', () => {
+  const file = join(SEED_DIR, 'demo-history.json');
+  const before = readFileSync(file, 'utf8');
+  const run = spawnSyncNode([join(SEED_DIR, 'demo-history.gen.mjs')]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(readFileSync(file, 'utf8'), before);
+});
+
+// Wave 8 review R1-01: the newest window continues each flow chart's line. With the estate's own rows (the anchor's
+// estateWindows), answered approvals and decisions by a person go on at the trend's pace instead of falling to 3, and
+// reviews done go on as well; the history's newest rows are answers by business owners who are no persona, on
+// applications outside every scenario's story (never Supplier Onboarding, which S-05 and S-22 read), and nothing in them
+// is open.
+test('the history continues the flows into the newest window: answered approvals and reviews done at the trend\'s pace, on no scenario\'s applications', () => {
+  const { rows } = historyFile();
+  const E = JSON.parse(readFileSync(join(SEED_DIR, 'demo-history.anchor.json'), 'utf8')).estateWindows;
+  const windowAt = m => { const age = daysBetween(m.slice(0, 10), ESTATE_DAY); return age < 0 || age >= 180 ? -1 : 5 - Math.floor(age / 30); };
+  const per = (entity, moment, keep) => {
+    const n = Array(6).fill(0);
+    for (const { columns: c } of rows.filter(r => r.entity === entity && keep(r.columns))) { const w = windowAt(moment(c)); if (w >= 0) n[w]++; }
+    return n;
+  };
+  const answered = per('approval-record', c => c.respondedOn, c => ['approved', 'rejected'].includes(c.outcomeMeaning)).map((v, i) => v + (E.approvalsAnswered[i] ?? 0));
+  const done = per('review', c => c.doneOn, c => c.statusMeaning === 'done').map((v, i) => v + (E.reviewsDone[i] ?? 0));
+  assert.ok(answered[5] >= answered[4], 'answered approvals continue at the newest window: ' + answered);
+  assert.ok(answered.every((v, i) => i === 0 || v >= answered[i - 1]), 'answered approvals rise window by window: ' + answered);
+  assert.ok(done[5] >= 4, 'reviews done continue at the newest window: ' + done);
+  const supplier = estateRows().find(r => r.entity === 'business-application' && r.columns.name === 'Supplier Onboarding').id;
+  const newest = rows.filter(r => r.entity === 'decision' && windowAt(r.columns.createdOn) === 5);
+  assert.ok(newest.length >= 15, newest.length + ' decisions in the newest window');
+  for (const { id, columns: d } of newest) {
+    assert.notEqual(d.subjectApplication, supplier, id + ' is not on Supplier Onboarding');
+    assert.ok(!d.isAiCreated, id + ' is no AI draft: the newest AI drafts stay the estate\'s own');
+    const age = daysBetween(d.createdOn.slice(0, 10), ESTATE_DAY);
+    assert.ok(age >= NEWEST_BAND.to && age <= NEWEST_BAND.from, id + ' falls ' + age + ' days before the estate day');
+  }
+});
+
+// ---- the health board on the demo estate (wave 8, W8-05-15 and W8-05-16) ----
+
+// The board's signals the kit can count from the estate's rows, moved to each demo day, by the rules HealthTools.cs counts
+// them with: owner coverage and deputies (OwnerGapsOf over the Balanced owner roles and owner-assigned gate
+// requirements), overdue reviews (due before the reader's day), approvals expiring (pending, Expires On within the
+// engine's 48 hours or past), open flags (production deployments of the newest 30 days with a flag, not corrected, and no
+// accepted decision about them) and owners leaving (a holder Entra reports disabled or deleted). Documents current is the
+// engine's documentation evaluation (EvaluateDocumentationCompleteness), which the kit does not repeat: its status per row
+// is pinned here as HealthDemoTests prints it. Every row is counted as the platform admin reads it, on the estate alone
+// (no history: W8-05-16 proves the history adds nothing to the board), as HealthDemoTests reads it.
+const HEALTH_GRID = {
+  'Customer services': { 'owner-coverage': 88.9, deputies: 0, 'reviews-overdue': 2, 'approvals-expiring': 0, 'flags-open': 0, 'owners-leaving': 0, documents: 'yellow' },
+  'Field operations': { 'owner-coverage': 86.7, deputies: 1, 'reviews-overdue': 1, 'approvals-expiring': 0, 'flags-open': 2, 'owners-leaving': 0, documents: 'yellow' },
+  Finance: { 'owner-coverage': 90, deputies: 0, 'reviews-overdue': 0, 'approvals-expiring': 0, 'flags-open': 2, 'owners-leaving': 0, documents: 'yellow' },
+  'Accounts payable': { 'owner-coverage': 80, deputies: 0, 'reviews-overdue': 0, 'approvals-expiring': 0, 'flags-open': 2, 'owners-leaving': 0, documents: 'red' },
+  'People and workplace': { 'owner-coverage': 77.8, deputies: 2, 'reviews-overdue': 1, 'approvals-expiring': 0, 'flags-open': 0, 'owners-leaving': 1, documents: 'yellow' },
+  'Shared platforms': { 'owner-coverage': 100, deputies: 0, 'reviews-overdue': 0, 'approvals-expiring': 0, 'flags-open': 0, 'owners-leaving': 0, documents: 'green' },
+  'Field Apps Support': { 'owner-coverage': 50, deputies: 1, 'reviews-overdue': 0, 'approvals-expiring': 0, 'flags-open': 1, 'owners-leaving': 0, documents: 'yellow' },
+  'Finance Apps Support': { 'owner-coverage': 100, deputies: 0, 'reviews-overdue': 0, 'approvals-expiring': 0, 'flags-open': 0, 'owners-leaving': 0, documents: 'green' },
+  'Platform Team': { 'owner-coverage': 100, deputies: 0, 'reviews-overdue': 0, 'approvals-expiring': 0, 'flags-open': 0, 'owners-leaving': 0, documents: 'yellow' },
+  'Service Desk': { 'owner-coverage': 100, deputies: 0, 'reviews-overdue': 1, 'approvals-expiring': 0, 'flags-open': 0, 'owners-leaving': 0, documents: 'yellow' },
+};
+const HEALTH_TEAMS = ['Field Apps Support', 'Finance Apps Support', 'Platform Team', 'Service Desk'];
+
+function healthBoardOn(day) {
+  const { rows } = estateOn(day);
+  const of = e => rows.filter(r => r.entity === e);
+  const apps = of('business-application').filter(a => a.columns.statusMeaning === 'registered');
+  const portfolios = of('portfolio').filter(p => p.columns.isActive !== false);
+  const principal = new Map(of('principal-reference').map(p => [p.columns.entraObjectId.toLowerCase(), p.columns]));
+  const current = a => (a.columns.subjectKind ?? 'business-application') === 'business-application' && a.columns.startOn <= day && (!a.columns.endOn || a.columns.endOn >= day);
+  const owners = new Map();
+  for (const a of of('owner-assignment').filter(current)) owners.set(a.columns.businessApplication, [...(owners.get(a.columns.businessApplication) ?? []), a.columns]);
+  const ownerRoles = presetRows('owner-role');
+  const gates = presetRows('gate-requirement').filter(g => g.requirementKind === 'owner-assigned');
+  const stateOf = (list, role) => { const h = list.find(o => o.ownerRole === role && !o.isDeputy); return h ? principal.get(h.principal.toLowerCase())?.directoryState ?? null : null; };
+  // OwnerGapsOf: the listed gaps (a required holder missing, or a holder with no deputy where the role requires one),
+  // then a disabled or deleted holder of a role with no listed gap.
+  const gaps = [];
+  for (const app of apps) {
+    const list = owners.get(app.id) ?? [];
+    const required = new Set(gates.filter(g => (!g.tierKey || g.tierKey === app.columns.tier) && (!g.applicationKindKey || g.applicationKindKey === app.columns.applicationKind)).map(g => g.requiredOwnerRoleKey));
+    const listed = [];
+    for (const role of [...ownerRoles].sort((a, b) => a.key.localeCompare(b.key))) {
+      const held = list.some(o => o.ownerRole === role.key && !o.isDeputy);
+      const deputy = list.some(o => o.ownerRole === role.key && o.isDeputy);
+      if (!held && required.has(role.key)) listed.push({ role: role.key, missing: 'holder' });
+      else if (held && !deputy && role.requiresDeputy === true) listed.push({ role: role.key, missing: 'deputy' });
+    }
+    for (const g of listed) gaps.push({ app: app.id, ...g, state: stateOf(list, g.role) });
+    for (const role of [...new Set(list.filter(o => !o.isDeputy).map(o => o.ownerRole))]) {
+      const state = stateOf(list, role);
+      if ((state === 'disabled' || state === 'deleted') && !listed.some(l => l.role === role)) gaps.push({ app: app.id, role, missing: 'holder', state });
+    }
+  }
+  const production = new Set(presetRows('target-stage').filter(t => t.isProduction).map(t => t.key));
+  const targets = new Set(of('deployment-target').filter(t => production.has(t.columns.targetStage)).map(t => t.id));
+  const corrected = new Set(of('deployment-record').map(d => d.columns.correctsRecord).filter(Boolean));
+  const accepted = new Set(of('decision').filter(d => d.columns.subjectKind === 'deployment-record' && d.columns.statusMeaning === 'accepted').map(d => d.columns.subjectDeploymentRecord));
+  const flags = of('deployment-record').filter(d => !d.columns.correctsRecord && targets.has(d.columns.deploymentTarget) && !corrected.has(d.id) && !accepted.has(d.id)
+    && (d.columns.isOutsideWindow || d.columns.isOtherPath || d.columns.isMissingApproval || d.columns.isAiOnlyCodeApproval)
+    && daysBetween(d.columns.finishedOn.slice(0, 10), day) >= 0 && daysBetween(d.columns.finishedOn.slice(0, 10), day) < 30);
+  const decisionOpen = new Set(of('decision').filter(d => d.columns.statusMeaning === 'proposed').map(d => d.id));
+  const expiring = of('approval-record').filter(a => a.columns.outcomeMeaning === 'pending' && decisionOpen.has(a.columns.decision) && a.columns.expiresOn && daysBetween(day, a.columns.expiresOn.slice(0, 10)) <= 2);
+  const overdue = of('review').filter(r => r.columns.statusMeaning === 'due' && r.columns.dueOn < day);
+  // The rows: each portfolio with the portfolios below it, and each support team (a group holding a current support or
+  // technical owner role) with the applications it holds.
+  const byId = new Map(portfolios.map(p => [p.id, p]));
+  const pathOf = app => { const path = []; for (let p = byId.get(app.columns.portfolio); p && !path.includes(p.id); p = byId.get(p.columns.parentPortfolio)) path.push(p.id); return path; };
+  const rowsOf = [
+    { name: 'Estate', kind: 'estate', depth: 0, apps: new Set(apps.map(a => a.id)) },
+    ...portfolios.map(p => ({ name: p.columns.name, kind: 'portfolio', depth: p.columns.parentPortfolio ? 1 : 0, apps: new Set(apps.filter(a => pathOf(a).includes(p.id)).map(a => a.id)) })),
+  ];
+  const teams = new Map();
+  for (const list of owners.values()) {
+    for (const o of list.filter(x => !x.isDeputy && ['support-owner', 'technical-owner'].includes(x.ownerRole))) {
+      const who = principal.get(o.principal.toLowerCase());
+      if (who?.principalKind === 'group') teams.set(who.displayLabel, new Set([...(teams.get(who.displayLabel) ?? []), o.businessApplication]));
+    }
+  }
+  for (const [name, set] of teams) rowsOf.push({ name, kind: 'team', depth: 0, apps: set });
+  const count = (list, set) => list.filter(x => set.has(x)).length;
+  return rowsOf.map(r => {
+    const inRow = id => r.apps.has(id);
+    const gapApps = new Set(gaps.filter(g => inRow(g.app)).map(g => g.app));
+    const registered = apps.filter(a => inRow(a.id)).length;
+    const leaving = new Set(gaps.filter(g => inRow(g.app) && (g.state === 'disabled' || g.state === 'deleted')).map(g => g.app + '|' + g.role));
+    return {
+      ...r,
+      'owner-coverage': Math.round((1000 * (registered - gapApps.size)) / registered) / 10,
+      deputies: gaps.filter(g => inRow(g.app) && g.missing === 'deputy').length,
+      'reviews-overdue': overdue.filter(x => inRow(x.columns.businessApplication)).length,
+      'approvals-expiring': count(expiring.map(a => rows.find(d => d.id === a.columns.decision)?.columns.subjectApplication), r.apps),
+      'flags-open': flags.filter(x => inRow(x.columns.businessApplication)).length,
+      'owners-leaving': leaving.size,
+      apps: r.apps.size,
+    };
+  });
+}
+
+// The status of a value against the demo binding's thresholds, as HealthTools.Judge words it: green from the setting or
+// the measure target, red from the setting; a count signal on the estate row against the threshold times the top-level
+// rows (W8-05-18, wave 8 review R1-06).
+function healthJudge(key, value, scale = 1) {
+  const draft = demoBinding().draftOperations;
+  const health = draft.find(o => o.entity === 'setting' && o.key === 'health-thresholds').values.value[key] ?? {};
+  const targets = draft.find(o => o.entity === 'setting' && o.key === 'measure-targets').values.value;
+  const up = key === 'owner-coverage' || key === 'documents-current' || key === 'share-registered';
+  const green = health.green ?? targets[key] ?? null;
+  const red = health.red ?? null;
+  const g = green === null ? null : green * (up ? 1 : scale);
+  const r = red === null ? null : red * (up ? 1 : scale);
+  if (g === null && r === null) return 'grey';
+  if (g !== null && (up ? value >= g : value <= g)) return 'green';
+  if (r !== null && (up ? value < r : value >= r)) return 'red';
+  return 'yellow';
+}
+
+const healthDemoSentence = () => /"(Estate [a-z]+\. Portfolios: [^"]+)"/.exec(readFileSync(join(SRC, 'adapters', 'azure', 'tests', 'Product.Azure.Tests', 'HealthDemoTests.cs'), 'utf8'))?.[1];
+
+test('the health board on each demo day: the estate\'s rows give the grid HealthDemoTests pins, and its verdict sentence', () => {
+  const pinned = healthDemoSentence();
+  assert.ok(pinned, 'HealthDemoTests pins a verdict sentence');
+  const SIGNALS = ['owner-coverage', 'deputies', 'reviews-overdue', 'approvals-expiring', 'flags-open', 'owners-leaving'];
+  for (const day of DEMO_DAYS) {
+    const counted = healthBoardOn(day);
+    const estateRow = counted.find(r => r.kind === 'estate');
+    const board = counted.filter(r => r.kind !== 'estate');
+    assert.deepEqual(board.map(r => r.name).sort(), Object.keys(HEALTH_GRID).sort(), day + ': the rows');
+    for (const row of board) {
+      const want = HEALTH_GRID[row.name];
+      for (const key of SIGNALS) assert.equal(row[key], want[key], day + ': ' + row.name + ' ' + key);
+    }
+    // Each row's status: the worst of its cells (W8-05-8), share registered and the slide-back signals being estate only.
+    const order = ['red', 'yellow', 'green'];
+    const statusOf = row => [...SIGNALS.map(k => healthJudge(k, row[k])), HEALTH_GRID[row.name].documents].filter(st => order.includes(st)).sort((a, b) => order.indexOf(a) - order.indexOf(b))[0] ?? 'grey';
+    const counts = kind => {
+      const n = { green: 0, yellow: 0, red: 0 };
+      for (const row of board.filter(r => r.kind === kind)) n[statusOf(row)]++;
+      return order.slice().reverse().filter(k => n[k]).map(k => n[k] + ' ' + k).join(', ');
+    };
+    // The estate row (W8-05-18): owner coverage on its own value, each count on the estate's total against the threshold
+    // times the top-level portfolios; documents current and the slide-back signals as the engine counts them (yellow).
+    const top = board.filter(r => r.kind === 'portfolio' && r.depth === 0);
+    const estate = [
+      healthJudge('owner-coverage', estateRow['owner-coverage']),
+      ...SIGNALS.slice(1).map(k => healthJudge(k, estateRow[k], top.length)),
+      'yellow', 'yellow',
+    ].sort((a, b) => order.indexOf(a) - order.indexOf(b))[0];
+    const sentence = 'Estate ' + estate + '. Portfolios: ' + counts('portfolio') + '. Teams: ' + counts('team') + '.';
+    assert.equal(sentence, pinned, day);
+  }
+  assert.deepEqual(Object.keys(HEALTH_GRID).filter(n => HEALTH_TEAMS.includes(n)), HEALTH_TEAMS);
+});
+
+// W8-05-16 (critique fix 10): the six months of history add nothing to today's board. No backdated review is due, no
+// request waits, no deployment lands in the newest 30 days, and the history holds no owner, document, principal or
+// application row, so every cell of the board reads the estate's own rows (wave 8 review R1-01: the newest window's
+// answers and done reviews are closed, so this still holds).
+test('the history adds nothing to the health board: nothing due, nothing waiting, no flag in the newest window, no owner or document row', () => {
+  const { rows } = historyFile();
+  for (const r of rows.filter(x => x.entity === 'review')) assert.equal(r.columns.statusMeaning, 'done', r.id);
+  for (const r of rows.filter(x => x.entity === 'approval-record')) assert.notEqual(r.columns.outcomeMeaning, 'pending', r.id);
+  for (const r of rows.filter(x => x.entity === 'decision')) assert.notEqual(r.columns.statusMeaning, 'proposed', r.id);
+  for (const r of rows.filter(x => x.entity === 'deployment-record')) assert.ok(daysBetween(r.columns.finishedOn.slice(0, 10), ESTATE_DAY) >= 30, r.id + ' finished before the newest window');
+  const kinds = new Set(rows.map(r => r.entity));
+  for (const e of ['owner-assignment', 'document-link', 'principal-reference', 'business-application', 'portfolio', 'gap-check-run', 'claim']) assert.ok(!kinds.has(e), 'the history holds no ' + e + ' row');
+});
+
+test('demo refresh warns when the configuration review is late on the store, and keeps the requests\' exit code', async () => {
+  const today = localDayOf();
+  const { server, base } = await fakeServer({ get_demo_freshness: () => fresh, get_deployments: () => anchorReply(moveDate(today, -8)) });
+  try {
+    const c = capture();
+    assert.equal(await refresh(parseArgs(['refresh', '--base', base, '--no-director']), c.out, { localState: () => null }), 0, c.text());
+    assert.match(c.text(), /Warning: The 180-day configuration review is 3 days late on this store .*A refresh asks the requests again; it cannot move that review\./);
+  } finally {
+    server.close();
+  }
 });

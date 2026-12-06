@@ -614,14 +614,15 @@ public sealed class WriteGuardTests
         Assert.True(checkedWrites > 5000, "only " + checkedWrites + " writes checked");
     }
 
-    // Class A (C02, O20, O24 in the model): inserted once, never updated, never deleted, by every writer, the engine
+    // Class A (C02, O20, O24 and O28 in the model): inserted once, never updated, never deleted, by every writer, the engine
     // included, in every effect or in none.
     [Fact]
     public void AppendOnlyEntitiesOfTheModelRefuseEveryUpdateAndDelete()
     {
         CompiledSnapshot snapshot = OperationTestData.Snapshot();
         ModelEntityFacts[] appendOnly = ModelEntities.Value.Where(e => e.HistoryClass == "A" && !e.Id.StartsWith("L", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(new[] { "C02", "O20", "O24" }, appendOnly.Select(e => e.Id).ToArray());
+        // Wave 8 (W8-01-1): O28 State Snapshot is class A too, so it joins the entities this test checks.
+        Assert.Equal(new[] { "C02", "O20", "O24", "O28" }, appendOnly.Select(e => e.Id).ToArray());
         int checkedWrites = 0;
         foreach (ModelEntityFacts entity in appendOnly)
         {

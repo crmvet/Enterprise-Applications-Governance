@@ -46,7 +46,7 @@ export interface TeamCounts {
 export async function ownTeams(): Promise<TeamCounts> {
   const counts: TeamCounts = { all: 0, committee: 0, supportTeam: 0, roleGroup: 0 };
   if (!installOwn.groups.size) return counts;
-  const teams = await apiAll<any>('owen', 'list_teams', {});
+  const teams = await apiAll<any>('mike', 'list_teams', {});
   for (const t of teams.filter(x => isInstallOwn(x.teamId))) {
     const kinds: string[] = t.kinds ?? [];
     counts.all++;

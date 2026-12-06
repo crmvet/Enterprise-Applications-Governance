@@ -13,7 +13,7 @@
 
 // Records of seed/demo-estate.json (src/adapters/azure/seed). Every ID is fictional.
 export const DEMO_IDS = {
-  application: '00000000-0000-4000-8000-000000000511', // Inspection Scheduler, owned by Nadia Ferreira
+  application: '00000000-0000-4000-8000-000000000511', // Inspection Scheduler, owned by Sarah Mitchell
   retiringApplication: '00000000-0000-4000-8000-000000001323', // Legacy Timesheet App, its removal change in progress
   decision: '00000000-0000-4000-8000-000000004000', // DEC-0101, the go-live of Inspection Scheduler
   intakeRequest: '00000000-0000-4000-8000-000000005604', // Supplier rebate tracking, in progress
@@ -28,7 +28,7 @@ export const DEMO_IDS = {
   dataLocation: '00000000-0000-4000-8000-000000006000', // Field Ops Prod, Dataverse
   dataMapping: '00000000-0000-4000-8000-000000006100', // client accounts, system of record
   dataUse: '00000000-0000-4000-8000-000000006200', // DU-0001, Inspection Scheduler's use of inspections
-  person: '00000000-0000-4000-8000-000000000212', // Nadia Ferreira
+  person: '00000000-0000-4000-8000-000000000212', // Sarah Mitchell
   component: '00000000-0000-4000-8000-000000000531', // a technical component: an entity with no page of its own
   team: '00000000-0000-4000-8000-000000000111', // the Change board group, a committee (wave 4)
   supportTeam: '00000000-0000-4000-8000-000000001106', // Field Apps Support, a support team (wave 4)
@@ -48,8 +48,8 @@ export const DIRECTOR_RECORDS = {
 
 // The three personas of the role-by-role pass (development personas of appsettings.Development.json): a requester,
 // an application owner and the platform admin. The platform admin also reads the director's records.
-export const DEFAULT_PERSONAS = ['demo-lena', 'nadia-web', 'owen-web'];
-export const LOOKUP_PERSONA = 'owen-web';
+export const DEFAULT_PERSONAS = ['demo-laura', 'sarah-web', 'mike-web'];
+export const LOOKUP_PERSONA = 'mike-web';
 
 // Every page, in the order of the routes file. ids holds DEMO_IDS and the director's records (claim, gapCheckRun,
 // configurationDraft, pendingDecision); a record that could not be read is null, and its page is reported as not
@@ -57,8 +57,19 @@ export const LOOKUP_PERSONA = 'owen-web';
 export function appPages(ids) {
   const record = (entity, id) => (id ? `records/${entity}/${id}` : null);
   return [
-    { name: 'work', path: '' },
+    // My work by its own address: the empty address lands a platform admin, a PMO or an accountable person on the
+    // health board (wave 8, W8-05-12), checked as the landing page.
+    { name: 'work', path: 'work' },
+    { name: 'landing', path: '' },
     { name: 'overview', path: 'overview' },
+    // ---- wave 8 ----
+    // The health board at both widths, the whole estate and one portfolio, and its side panel opened from a cell (the
+    // cell buttons' names start with their value and status word: "2, Red: Overdue reviews, Customer services").
+    { name: 'health', path: 'health' },
+    { name: 'health-portfolio', path: `health?portfolio=${ids.portfolio}` },
+    { name: 'health-panel', path: 'health', sheet: '^[^,:]*,? ?(Green|Yellow|Red|No threshold|Estate only):', sheetOnly: true },
+    { name: 'reporting', path: 'reporting' },
+    { name: 'reporting-90', path: 'reporting?window=90' },
     { name: 'timeline', path: 'timeline' },
     { name: 'search', path: 'search?q=inspection' },
     { name: 'applications', path: 'applications' },
@@ -124,7 +135,7 @@ export function appPages(ids) {
     { name: 'data-location-what-depends', path: record('data-location', ids.dataLocation), sheet: '^What depends on', sheetOnly: true },
     { name: 'measures-record-decision', path: 'measures', sheet: '^Record a decision', sheetOnly: true },
     { name: 'configuration-import', path: 'configuration', sheet: '^Import data domains', sheetOnly: true },
-    { name: 'work-ask-again', path: '', sheet: '^Ask again', sheetOnly: true },
+    { name: 'work-ask-again', path: 'work', sheet: '^Ask again', sheetOnly: true },
     { name: 'decision-ask-again', path: record('decision', ids.pendingDecision), sheet: '^Ask again', sheetOnly: true },
     // Send again and Close show only for a failed approval card: run "demo local fail-card" (and with --settled) before
     // the sweep, or the writing e2e run is what checks these sheets.

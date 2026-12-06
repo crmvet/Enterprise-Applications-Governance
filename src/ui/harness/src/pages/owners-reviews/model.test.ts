@@ -32,9 +32,9 @@ import {
 
 const APP_A = '00000000-0000-4000-8000-00000000a001';
 const APP_B = '00000000-0000-4000-8000-00000000a002';
-const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira', principalKind: 'user' as const };
-const AMARA = { objectId: '00000000-0000-4000-8000-000000001120', displayLabel: 'Amara Quist', principalKind: 'user' as const };
-const LENA = { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Lena Okoro', principalKind: 'user' as const };
+const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell', principalKind: 'user' as const };
+const AMARA = { objectId: '00000000-0000-4000-8000-000000001120', displayLabel: 'Natalie Brooks', principalKind: 'user' as const };
+const LENA = { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Laura Bennett', principalKind: 'user' as const };
 
 let next = 0;
 function assignment(over: Partial<OwnerAssignmentItem> & { principal: OwnerAssignmentItem['principal'] }): OwnerAssignmentItem {
@@ -70,14 +70,14 @@ test('owner rows group by person, counting holds, deputies, applications and app
     assignment({ principal: AMARA, holder: { directoryState: 'disabled', directoryStateOn: '2026-11-20T08:00:00Z', leavesOn: null } }),
   ];
   const people = groupByPerson(rows);
-  assert.deepEqual(people.map(p => p.principal.displayLabel), ['Amara Quist', 'Nadia Ferreira']);
-  const nadia = people[1];
-  assert.equal(nadia.holds, 2);
-  assert.equal(nadia.deputyFor, 1);
-  assert.equal(nadia.applications, 2);
+  assert.deepEqual(people.map(p => p.principal.displayLabel), ['Natalie Brooks', 'Sarah Mitchell']);
+  const sarah = people[1];
+  assert.equal(sarah.holds, 2);
+  assert.equal(sarah.deputyFor, 1);
+  assert.equal(sarah.applications, 2);
   // A deputy's pending approvals do not count: they ask the holder's role.
-  assert.equal(nadia.pendingApprovals, 2);
-  assert.deepEqual(nadia.roleKeys, ['business-owner', 'sponsor', 'technical-owner']);
+  assert.equal(sarah.pendingApprovals, 2);
+  assert.deepEqual(sarah.roleKeys, ['business-owner', 'sponsor', 'technical-owner']);
   assert.equal(people[0].leaveReason, 'disabled');
 });
 
@@ -88,10 +88,10 @@ test('people sort by name, by applications, or leavers first, and the search mat
     assignment({ principal: LENA, holder: { directoryState: 'enabled', directoryStateOn: null, leavesOn: '2026-12-12' } }),
     assignment({ principal: AMARA }),
   ]);
-  assert.deepEqual(sortPeople(people, 'name').map(p => p.principal.displayLabel), ['Amara Quist', 'Lena Okoro', 'Nadia Ferreira']);
-  assert.equal(sortPeople(people, 'applications')[0].principal.displayLabel, 'Nadia Ferreira');
-  assert.equal(sortPeople(people, 'leaving')[0].principal.displayLabel, 'Lena Okoro');
-  assert.deepEqual(matchPeople(people, 'nadia fer').map(p => p.principal.displayLabel), ['Nadia Ferreira']);
+  assert.deepEqual(sortPeople(people, 'name').map(p => p.principal.displayLabel), ['Laura Bennett', 'Natalie Brooks', 'Sarah Mitchell']);
+  assert.equal(sortPeople(people, 'applications')[0].principal.displayLabel, 'Sarah Mitchell');
+  assert.equal(sortPeople(people, 'leaving')[0].principal.displayLabel, 'Laura Bennett');
+  assert.deepEqual(matchPeople(people, 'sarah mit').map(p => p.principal.displayLabel), ['Sarah Mitchell']);
   assert.equal(matchPeople(people, '  ').length, 3);
 });
 
@@ -109,7 +109,7 @@ test('the deputy of the same role on the same application is the natural success
     assignment({ principal: LENA, isDeputy: true }),
     assignment({ principal: NADIA, isDeputy: true, ownerRoleKey: 'technical-owner' }),
   ];
-  assert.equal(deputyOf(rows, APP_A, 'business-owner', AMARA.objectId)?.principal.displayLabel, 'Lena Okoro');
+  assert.equal(deputyOf(rows, APP_A, 'business-owner', AMARA.objectId)?.principal.displayLabel, 'Laura Bennett');
   assert.equal(deputyOf(rows, APP_B, 'business-owner'), null);
   assert.equal(deputyOf(rows, APP_A, 'business-owner', LENA.objectId), null);
 });
@@ -119,7 +119,7 @@ test('an upcoming assignment of the same role names the successor, and the leave
   const successor = assignment({ principal: NADIA, startOn: '2026-12-19', state: 'upcoming' });
   const otherRole = assignment({ principal: LENA, startOn: '2026-12-19', state: 'upcoming', ownerRoleKey: 'technical-owner' });
   const deputy = assignment({ principal: LENA, startOn: '2026-12-19', state: 'upcoming', isDeputy: true });
-  assert.equal(namedSuccessorOf([otherRole, deputy, successor], leaver)?.principal.displayLabel, 'Nadia Ferreira');
+  assert.equal(namedSuccessorOf([otherRole, deputy, successor], leaver)?.principal.displayLabel, 'Sarah Mitchell');
   assert.equal(namedSuccessorOf([otherRole, deputy], leaver), null);
   assert.equal(namedSuccessorOf([assignment({ principal: NADIA, startOn: '2026-11-01', state: 'upcoming' })], leaver), null);
 });
@@ -130,8 +130,8 @@ test('the successor picker leaves out disabled accounts; the leave picker keeps 
     assignment({ principal: LENA, holder: { directoryState: 'enabled', directoryStateOn: null, leavesOn: '2026-12-12' } }),
   ];
   const signedIn = me(['application-owner'], []);
-  assert.deepEqual(personOptions(rows, signedIn).map(o => `${o.displayLabel} ${o.note}`), ['Lena Okoro leaving', 'Nadia Ferreira you']);
-  assert.deepEqual(personOptions(rows, signedIn, { includeAway: true }).map(o => o.displayLabel), ['Amara Quist', 'Lena Okoro', 'Nadia Ferreira']);
+  assert.deepEqual(personOptions(rows, signedIn).map(o => `${o.displayLabel} ${o.note}`), ['Laura Bennett leaving', 'Sarah Mitchell you']);
+  assert.deepEqual(personOptions(rows, signedIn, { includeAway: true }).map(o => o.displayLabel), ['Laura Bennett', 'Natalie Brooks', 'Sarah Mitchell']);
 });
 
 test('propose an owner change shows for an owner of the application, an AI lead or a platform admin', () => {
@@ -166,7 +166,7 @@ const form = (over: Partial<OwnerChangeForm>): OwnerChangeForm => ({
   startOn: '',
   endAssignmentId: null,
   endingObjectId: null,
-  reason: 'Amara left in November.',
+  reason: 'Natalie left in November.',
   ...over,
 });
 
@@ -177,7 +177,7 @@ test('an owner change sends one change: add, replace (end and add together) or e
     assert.deepEqual(add.input, {
       businessApplicationId: APP_A,
       changes: [{ ownerRoleKey: 'business-owner', addObjectId: LENA.objectId, isDeputy: true, startOn: '2026-12-01' }],
-      reason: 'Amara left in November.',
+      reason: 'Natalie left in November.',
     });
   }
   const replace = buildOwnerChange(form({ mode: 'replace', endAssignmentId: 'end-1', endingObjectId: AMARA.objectId }));

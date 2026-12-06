@@ -22,7 +22,7 @@ internal enum GuardEntityKind
     // O24 Audit Entry. Append-only (G-07).
     AuditEntry,
 
-    // O01 to O23 and O25 to O27.
+    // O01 to O23 and O25 to O28.
     Operational,
 }
 
@@ -359,5 +359,9 @@ internal static class WriteGuardEntities
         yield return new GuardEntity("data-location", "O25", GuardEntityKind.Operational, GuardDeletePolicy.DraftOnly, statusColumn: "status", draftMeaning: "draft", linkCategory: Contract.LinkCategory.DataLocation);
         yield return new GuardEntity("data-mapping", "O26", GuardEntityKind.Operational, GuardDeletePolicy.DraftOnly, statusColumn: "status", draftMeaning: "draft");
         yield return new GuardEntity("data-use", "O27", GuardEntityKind.Operational, GuardDeletePolicy.DraftOnly, statusColumn: "status", draftMeaning: "draft", engineComputed: RecordNumberOnly);
+
+        // Wave 8 (W8-01-2): class A in the model, final at insert, never deleted. Only the engine's daily check creates a
+        // row (the guard's StateSnapshot rule, snapshot.engine-only).
+        yield return new GuardEntity("state-snapshot", "O28", GuardEntityKind.Operational);
     }
 }

@@ -294,7 +294,7 @@ export function moveOwnerChangeFacts(change: MoveOwnerChange, to: string, previe
 // ---------- wave 5: work sent back, approvals that move ----------
 
 // What a rejection did to its subject, for a check of a reject answer (the write's own summary says it after the write):
-// "The request would go back to Lena Okoro as a draft." Null when it sends nothing back.
+// "The request would go back to Laura Bennett as a draft." Null when it sends nothing back.
 export function returnedWouldText(r: { returned: boolean; subjectKind: string | null; returnedTo: { displayLabel: string } | null } | null | undefined): string | null {
   if (!r || !r.returned || !r.subjectKind) return null;
   const who = r.returnedTo?.displayLabel || 'the person who submitted it';
@@ -486,7 +486,7 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
         say(`${n} no longer needed ${one ? 'was' : 'were'} canceled.`, `${n} no longer needed would be canceled.`);
       }
       // Wave 5: a rejection of the decision a submit opened sends the request back to whoever submitted it. After the
-      // write the engine's summary says so ("... and the request goes back to Lena Okoro as a draft."); a check says
+      // write the engine's summary says so ("... and the request goes back to Laura Bennett as a draft."); a check says
       // what would happen, and the summary's sentence is added only when the summary does not carry it.
       if (preview) {
         const would = returnedWouldText(d.subjectReturned);
@@ -526,7 +526,7 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
       const decider = d.decider?.principal?.displayLabel;
       const deciderRole = d.decider?.accountableRoleKey ?? d.decider?.accountableOwnerRoleKey;
       // The person who proposes and decides reads "You are the decider", never their own name as if someone else
-      // decided (wave 4b QA walk: S-22.13 said "The decider is Nadia Ferreira" to Nadia, and nobody else is asked).
+      // decided (wave 4b QA walk: S-22.13 said "The decider is Sarah Mitchell" to Sarah, and nobody else is asked).
       const stamp = (raw as { performedBy?: PerformedBy }).performedBy;
       const self = stamp?.onBehalfOf?.objectId ?? stamp?.principal?.objectId;
       const deciderId = d.decider?.principal?.objectId;

@@ -58,7 +58,7 @@ public sealed class SecurityTests
 
         foreach (string path in new[] { "/mcp", "/mcp/", "/MCP/" })
         {
-            HttpCall call = await host.Post(path, Personas.Priya, Initialize, r =>
+            HttpCall call = await host.Post(path, Personas.Emily, Initialize, r =>
             {
                 StreamableAccept(r);
                 r.Headers.TryAddWithoutValidation("Origin", "https://attacker.example.net");
@@ -96,9 +96,9 @@ public sealed class SecurityTests
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
         string large = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"find_applications\",\"arguments\":{\"text\":\"" + new string('a', 8000) + "\"}}}";
-        HttpCall call = await host.Post("/mcp", Personas.Priya, large, StreamableAccept);
+        HttpCall call = await host.Post("/mcp", Personas.Emily, large, StreamableAccept);
         Assert.True(call.Status == 413, transport + ": " + call);
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}", StreamableAccept)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}", StreamableAccept)).Status);
     }
 
     [Fact]
@@ -166,11 +166,11 @@ public sealed class SecurityTests
 
         foreach (string header in new[] { "X-Original-For", "X-Original-Host", "X-Original-Proto", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-IP" })
         {
-            HttpCall call = await host.Post("/mcp", Personas.Priya, Initialize, r => r.Headers.TryAddWithoutValidation(header, "127.0.0.1"));
+            HttpCall call = await host.Post("/mcp", Personas.Emily, Initialize, r => r.Headers.TryAddWithoutValidation(header, "127.0.0.1"));
             Assert.True(call.Status == 401, header + ": " + call);
         }
 
-        Assert.Equal(200, (await host.Post("/mcp", Personas.Priya, Initialize)).Status);
+        Assert.Equal(200, (await host.Post("/mcp", Personas.Emily, Initialize)).Status);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public sealed class SecurityTests
     {
         var claims = new[]
         {
-            new Claim("oid", Personas.PriyaId), new Claim("tid", Personas.Tenant), new Claim("azp", Personas.ClaudeCode), new Claim("scp", "mcp.access"),
+            new Claim("oid", Personas.EmilyId), new Claim("tid", Personas.Tenant), new Claim("azp", Personas.ClaudeCode), new Claim("scp", "mcp.access"),
             new Claim(ProductClaimTypes.DevIdentity, "true"), new Claim(ProductClaimTypes.DevPrincipalKind, "agent-identity"),
         };
         var development = new CallerMapper(new TestEnvironment("Development"));
@@ -204,11 +204,11 @@ public sealed class SecurityTests
 
         foreach (HttpCall call in new[]
         {
-            await host.Get("/api/me", Personas.Priya),
+            await host.Get("/api/me", Personas.Emily),
             await host.Get("/api/me"),
-            await host.Mcp(Personas.Priya, "tools/list"),
+            await host.Mcp(Personas.Emily, "tools/list"),
             await host.Mcp(null, "tools/list"),
-            await host.Post("/api/find_applications", Personas.Priya, "{\"text\":\"crew\"}"),
+            await host.Post("/api/find_applications", Personas.Emily, "{\"text\":\"crew\"}"),
         })
         {
             Assert.Equal("nosniff", call.Header("X-Content-Type-Options"));
@@ -300,13 +300,13 @@ public sealed class SecurityTests
         }
     }
 
-    // Priya, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
+    // Emily, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
     private static async Task<(string ApprovalId, string DecisionId)> SubmitIntake(ProductTestHost host)
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
         string intake = draft["data"]!["recordId"]!.GetValue<string>();
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         // The triage card; Balanced also opens three consultation cards on an intake (document 21, B21-9).
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray(), c => !c!["isConsultation"]!.GetValue<bool>())!;

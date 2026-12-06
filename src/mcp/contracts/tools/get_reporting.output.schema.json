@@ -1,0 +1,982 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "get_reporting output",
+  "description": "The response envelope. On success, data holds the windows and the seven figures, each with its numbers per window or per bucket and a link for every bucket, and the records behind one bucket when asked.",
+  "x-tool": "get_reporting",
+  "x-ai-write-states": [
+    "read-only"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": [
+        "asOf",
+        "dayBasis",
+        "windowDays",
+        "windows",
+        "portfolio",
+        "hiddenIntakes",
+        "composition",
+        "coverage",
+        "approvalFlow",
+        "aiWork",
+        "flags",
+        "reviews",
+        "dependencies",
+        "rows"
+      ],
+      "properties": {
+        "asOf": {
+          "$ref": "../common.schema.json#/$defs/date",
+          "description": "The reader's day the windows end on."
+        },
+        "dayBasis": {
+          "enum": [
+            "caller",
+            "utc"
+          ],
+          "description": "As get_measures: caller when the windows end on the caller's own calendar day, utc otherwise."
+        },
+        "windowDays": {
+          "type": "integer",
+          "enum": [
+            7,
+            30,
+            90
+          ]
+        },
+        "windows": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "from": {
+                "$ref": "../common.schema.json#/$defs/date"
+              },
+              "to": {
+                "$ref": "../common.schema.json#/$defs/date"
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Oldest first; the last ends on asOf."
+        },
+        "portfolio": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "portfolioId",
+                "name"
+              ],
+              "properties": {
+                "portfolioId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hiddenIntakes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Intake requests in scope the caller may not read: left out of the drill rows, counted here and in the envelope's couldNotRead."
+        },
+        "composition": {
+          "type": "object",
+          "required": [
+            "total",
+            "cells",
+            "byTier",
+            "byStage",
+            "link"
+          ],
+          "properties": {
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "cells": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "bucket",
+                  "tier",
+                  "stage",
+                  "count",
+                  "link"
+                ],
+                "properties": {
+                  "bucket": {
+                    "type": "string"
+                  },
+                  "tier": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/labelledKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "stage": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/labelledKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "link": {
+                    "type": "string",
+                    "pattern": "^/app/",
+                    "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "byTier": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "tier",
+                  "count",
+                  "link"
+                ],
+                "properties": {
+                  "tier": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/labelledKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "link": {
+                    "type": "string",
+                    "pattern": "^/app/",
+                    "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "byStage": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "stage",
+                  "count",
+                  "link"
+                ],
+                "properties": {
+                  "stage": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/labelledKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "link": {
+                    "type": "string",
+                    "pattern": "^/app/",
+                    "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            }
+          },
+          "additionalProperties": false
+        },
+        "coverage": {
+          "type": "object",
+          "required": [
+            "series",
+            "registeredApplications"
+          ],
+          "properties": {
+            "series": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "label",
+                  "unit",
+                  "healthyDirection",
+                  "scope",
+                  "target",
+                  "targetSource",
+                  "targetBand",
+                  "points",
+                  "bucket",
+                  "link"
+                ],
+                "properties": {
+                  "key": {
+                    "enum": [
+                      "owner-coverage",
+                      "documents-current",
+                      "share-registered"
+                    ]
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "unit": {
+                    "enum": [
+                      "percent"
+                    ]
+                  },
+                  "healthyDirection": {
+                    "enum": [
+                      "up",
+                      "down"
+                    ]
+                  },
+                  "scope": {
+                    "enum": [
+                      "estate",
+                      "portfolio"
+                    ],
+                    "description": "portfolio: narrowed to the portfolio asked. estate: the whole estate, because the figure belongs to no application (share registered), or no portfolio was asked."
+                  },
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "targetSource": {
+                    "enum": [
+                      "not-set",
+                      "configuration"
+                    ]
+                  },
+                  "targetBand": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "from",
+                          "to"
+                        ],
+                        "properties": {
+                          "from": {
+                            "type": "number"
+                          },
+                          "to": {
+                            "type": "number"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "points": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "index",
+                        "value",
+                        "numerator",
+                        "denominator",
+                        "source"
+                      ],
+                      "properties": {
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "numerator": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "denominator": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "source": {
+                          "enum": [
+                            "records",
+                            "snapshot",
+                            null
+                          ],
+                          "description": "Where the value comes from: records (counted from the rows now, or from the events of the window), snapshot (the daily State Snapshot of the window's last day, else the latest inside it), or null when nothing holds one, such as a window before the install or a day the daily check did not run."
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "bucket": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": "string",
+                    "pattern": "^/app/",
+                    "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "registeredApplications": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "approvalFlow": {
+          "type": "object",
+          "required": [
+            "points",
+            "open",
+            "answeredLink",
+            "openLink"
+          ],
+          "properties": {
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "index",
+                  "asked",
+                  "answered",
+                  "answeredOnTime",
+                  "overdue",
+                  "overdueSource"
+                ],
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "asked": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "answered": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "answeredOnTime": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "overdue": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "overdueSource": {
+                    "enum": [
+                      "records",
+                      "snapshot",
+                      null
+                    ],
+                    "description": "Where the value comes from: records (counted from the rows now, or from the events of the window), snapshot (the daily State Snapshot of the window's last day, else the latest inside it), or null when nothing holds one, such as a window before the install or a day the daily check did not run."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "open": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "answeredLink": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            },
+            "openLink": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            }
+          },
+          "additionalProperties": false
+        },
+        "aiWork": {
+          "type": "object",
+          "required": [
+            "points",
+            "aiApprovalsTotal",
+            "refusedCallsScope",
+            "link"
+          ],
+          "properties": {
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "index",
+                  "aiDrafts",
+                  "takenForwardByPerson",
+                  "decidedByPerson",
+                  "aiApprovals",
+                  "aiCallsRefused"
+                ],
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "aiDrafts": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "takenForwardByPerson": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "decidedByPerson": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "aiApprovals": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Approval records answered by an AI actor kind, counted from the stored actor kind. Always 0: the write guard refuses an AI answer."
+                  },
+                  "aiCallsRefused": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "aiApprovalsTotal": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "refusedCallsScope": {
+              "enum": [
+                "estate"
+              ]
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            }
+          },
+          "additionalProperties": false
+        },
+        "flags": {
+          "type": "object",
+          "required": [
+            "newest",
+            "points",
+            "link"
+          ],
+          "properties": {
+            "newest": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "flag",
+                  "count",
+                  "bucket",
+                  "link"
+                ],
+                "properties": {
+                  "flag": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "label"
+                    ],
+                    "properties": {
+                      "key": {
+                        "enum": [
+                          "missing-approval",
+                          "outside-window",
+                          "other-path",
+                          "ai-only-code-approval"
+                        ]
+                      },
+                      "label": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "bucket": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": "string",
+                    "pattern": "^/app/",
+                    "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "index",
+                  "flagged",
+                  "missing-approval",
+                  "outside-window",
+                  "other-path",
+                  "ai-only-code-approval"
+                ],
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "flagged": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "missing-approval": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "outside-window": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "other-path": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "ai-only-code-approval": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            }
+          },
+          "additionalProperties": false
+        },
+        "reviews": {
+          "type": "object",
+          "required": [
+            "points",
+            "open",
+            "link"
+          ],
+          "properties": {
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "index",
+                  "overdue",
+                  "overdueSource",
+                  "opened",
+                  "done"
+                ],
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "overdue": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "overdueSource": {
+                    "enum": [
+                      "records",
+                      "snapshot",
+                      null
+                    ],
+                    "description": "Where the value comes from: records (counted from the rows now, or from the events of the window), snapshot (the daily State Snapshot of the window's last day, else the latest inside it), or null when nothing holds one, such as a window before the install or a day the daily check did not run."
+                  },
+                  "opened": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "done": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "open": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            }
+          },
+          "additionalProperties": false
+        },
+        "dependencies": {
+          "type": "object",
+          "required": [
+            "applications",
+            "links",
+            "betweenPortfolios",
+            "link"
+          ],
+          "properties": {
+            "applications": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "portfolio",
+                  "dependants",
+                  "dependencies",
+                  "bucket",
+                  "link"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "portfolio": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "required": [
+                          "portfolioId",
+                          "name"
+                        ],
+                        "properties": {
+                          "portfolioId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "dependants": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "dependencies": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "bucket": {
+                    "type": "string"
+                  },
+                  "link": {
+                    "type": "string",
+                    "pattern": "^/app/",
+                    "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "from",
+                  "to",
+                  "type"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/labelledKey"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "betweenPortfolios": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "fromPortfolio",
+                  "toPortfolio",
+                  "count"
+                ],
+                "properties": {
+                  "fromPortfolio": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "toPortfolio": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^/app/",
+              "description": "The web app route of the records behind it, on a list and filter the web app honours today."
+            }
+          },
+          "additionalProperties": false
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "figure",
+                "bucket",
+                "items",
+                "totalCount"
+              ],
+              "properties": {
+                "figure": {
+                  "type": "string"
+                },
+                "bucket": {
+                  "type": "string"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "entity",
+                      "recordId",
+                      "label",
+                      "value",
+                      "note",
+                      "recordUrl"
+                    ],
+                    "properties": {
+                      "entity": {
+                        "type": "string"
+                      },
+                      "recordId": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "note": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "recordUrl": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/recordUrl"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "totalCount": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skipToken": {
+                  "$ref": "../common.schema.json#/$defs/nextSkipToken"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

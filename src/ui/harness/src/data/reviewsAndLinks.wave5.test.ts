@@ -45,7 +45,7 @@ function ok<T>(data: T, summary: string): Envelope<T> {
 const accepted = (openedReviewIds: string[] | undefined): WriteToolData['answer_approval'] => ({
   recordId: '00000000-0000-4000-8000-000000009021',
   status: { label: 'Approved', meaning: 'approved' },
-  performedBy: { actorKind: 'person', principal: { objectId: '00000000-0000-4000-8000-000000000306', displayLabel: 'Elif Dunmore' }, onBehalfOf: null, clientApp: null },
+  performedBy: { actorKind: 'person', principal: { objectId: '00000000-0000-4000-8000-000000000306', displayLabel: 'Rachel Foster' }, onBehalfOf: null, clientApp: null },
   isAiCreated: false,
   engineStamp: { engineVersion: '0.1.0', engineCheckedOn: '2026-11-27T09:00:00Z' },
   created: false,

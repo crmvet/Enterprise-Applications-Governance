@@ -2463,7 +2463,7 @@
             },
             "text": {
               "type": "string",
-              "description": "The same in one plain sentence, such as \"The request goes back to Lena Okoro as a draft.\""
+              "description": "The same in one plain sentence, such as \"The request goes back to Laura Bennett as a draft.\""
             },
             "recordUrl": {
               "anyOf": [

@@ -63,6 +63,9 @@ param directoryReads string
 @description('Client ID of the directory reads\' user-assigned managed identity. Empty when the reads are off.')
 param directoryIdentityClientId string
 
+@description('The UTC hour, 0 to 23, the daily check runs in, or empty to leave the timer off.')
+param dueStateRefreshHourUtc string = ''
+
 resource site 'Microsoft.Web/sites@2024-04-01' existing = {
   name: functionAppName
 }
@@ -125,6 +128,13 @@ var runnerAndDirectorySettings = union(
       }
 )
 
+// The daily check (the due-state refresh, then the day's State Snapshot, wave 8): on only when the install names its hour.
+var dueStateSettings = empty(dueStateRefreshHourUtc)
+  ? {}
+  : {
+      Product__DueStateRefresh__HourUtc: dueStateRefreshHourUtc
+    }
+
 var entraTelemetrySettings = applicationInsightsEntraOnly
   ? {
       APPLICATIONINSIGHTS_AUTHENTICATION_STRING: 'Authorization=AAD'
@@ -140,7 +150,7 @@ var saltSettings = empty(keyVaultName)
 resource appSettings 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(coreSettings, webAppSettings, demoPersonaSettings, runnerAndDirectorySettings, entraTelemetrySettings, saltSettings)
+  properties: union(coreSettings, webAppSettings, demoPersonaSettings, runnerAndDirectorySettings, dueStateSettings, entraTelemetrySettings, saltSettings)
 }
 
 output publicBaseUrl string = baseUrl

@@ -290,6 +290,14 @@ public sealed partial class EngineRuntime
             SettleHeldGateDecisions(call, new[] { scope.Application.Id });
         }
 
+        // An accepted ownership decision changes who holds an owner role: the application's open approvals that wait on
+        // that role move to whoever can answer them now, in the same call (W8-06-1).
+        if (step != null && scope.Application != null && scope.DecisionTypeKey == EngineKeys.OwnershipDecisionType
+            && call.Tx.Get("decision", scope.DecisionId)?.Text("statusMeaning") == "accepted")
+        {
+            MoveForNewOwners(call, scope.Application.Id, scope.DecisionId);
+        }
+
         return step != null;
     }
 

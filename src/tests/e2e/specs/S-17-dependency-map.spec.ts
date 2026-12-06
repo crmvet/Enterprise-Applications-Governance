@@ -7,7 +7,7 @@ const PAYLIB = '00000000-0000-4000-8000-000000006017';
 
 scenario('S-17', 'Architect: the dependency map and what breaks', step => {
   step("S-17.1 Inspection Scheduler's map", async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}/map`, 'elif');
+    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}/map`, 'rachel');
     await demo.see('What breaks if Inspection Scheduler changes or retires, and what it needs to run. Up to 3 hops.');
     // A phone shows the walk as a list; the graph's columns are a wide screen's.
     if (!demo.phone) {
@@ -22,7 +22,7 @@ scenario('S-17', 'Architect: the dependency map and what breaks', step => {
   });
 
   step('S-17.2 Only what breaks, as a list', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}/map`, 'elif');
+    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}/map`, 'rachel');
     await demo.click({ text: 'What breaks', scope: 'main' });
     await demo.click({ text: 'List', scope: 'main' });
     await demo.count('What breaks if Inspection Scheduler changes or retires', 9);
@@ -40,7 +40,7 @@ scenario('S-17', 'Architect: the dependency map and what breaks', step => {
   });
 
   step('S-17.3 What depends on one component', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}?tab=components`, 'elif');
+    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}?tab=components`, 'rachel');
     await demo.click({ text: 'What depends on it?', near: 'Inspection Scheduler solution', scope: 'main' });
     await demo.waitSheet();
     await demo.see('What depends on Inspection Scheduler solution?', { scope: 'dialog' });
@@ -54,7 +54,7 @@ scenario('S-17', 'Architect: the dependency map and what breaks', step => {
   });
 
   step('S-17.4 The impact of retiring Finance Ledger', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Finance Ledger')}?tab=lifecycle`, 'elif');
+    await demo.open(`records/business-application/${await appId('Finance Ledger')}?tab=lifecycle`, 'rachel');
     await demo.see('No retirement is decided. The application stays in use. 5 applications depend on it.');
     await demo.click({ text: 'See what breaks', prefix: true, scope: 'main' });
     await demo.see('14 applications depend on it within 3 hops, and more beyond');
@@ -66,7 +66,7 @@ scenario('S-17', 'Architect: the dependency map and what breaks', step => {
   });
 
   step('S-17.5 What depends on a data location', async ({ demo }) => {
-    await demo.open(`records/data-location/${PAYLIB}`, 'elif');
+    await demo.open(`records/data-location/${PAYLIB}`, 'rachel');
     await demo.see('PAYLIB');
     await demo.click({ text: 'What depends on it?', scope: 'main' });
     await demo.waitSheet();

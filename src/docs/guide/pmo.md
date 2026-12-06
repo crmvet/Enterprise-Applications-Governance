@@ -7,6 +7,13 @@ AI app development is working.
 
 ## What the PMO does
 
+- **Starts on the health board.** **Health** (`/app/health`) is where the PMO lands: the estate, each portfolio and
+  each support team green, yellow or red on nine signals, against the thresholds the configuration sets
+  (`health-thresholds`, [admin.md](../admin.md#reporting-and-the-health-board)), and grey where none is set. A cell
+  opens its items; for an item the PMO cannot fix, such as an owner change, the panel names who can.
+- **Reads the reporting.** **Reporting** (`/app/reporting`) draws the portfolio by tier and stage, owner coverage,
+  documents current and share registered over six windows, the approval flow, AI work with AI approvals counted (0),
+  flagged deployments and the dependency network. Every bucket opens the records behind it.
 - **Reads the portfolio.** The **Overview** (`/app/overview`) summarizes a portfolio: owner gaps, reviews overdue,
   approvals and AI drafts waiting, flagged deployments and change windows. Every number opens its rows, such as Owners,
   Gaps or Reviews, Overdue.
@@ -25,10 +32,10 @@ AI app development is working.
 
 ## In the demo
 
-Mateo Brandt plays the PMO. He is also sponsor of Claims Triage Agent and a deputy business owner.
+Jason Brooks plays the PMO. He is also sponsor of Claims Triage Agent and a deputy business owner.
 
 - **S-01:** the Overview of Field operations, its owner gaps and its overdue reviews.
-- **S-04:** as sponsor, he approves the owner change that makes Nadia Ferreira business owner of Claims Triage Agent.
+- **S-04:** as sponsor, he approves the owner change that makes Sarah Mitchell business owner of Claims Triage Agent.
 - **S-09:** he scores "Weather alerts for outdoor jobs", sets its horizon to now and proposes "fund"; the review pack
   of Field operations.
 - **S-13:** the measures and the slide-back signals.
@@ -36,8 +43,8 @@ Mateo Brandt plays the PMO. He is also sponsor of Claims Triage Agent and a depu
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Mateo Brandt (`mateo`).
-- **Reads:** 57 of the 61 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
+- **Demo persona:** Jason Brooks (`jason`).
+- **Reads:** 59 of the 63 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
 
 The shipped Tool Policy lets this role call 12 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

@@ -90,10 +90,30 @@ public sealed partial class EngineRuntime
             ?? throw CallFailure.Of(OperationOutcomes.InvalidInput, ReasonCodes.InputRequired, "Approval Record " + id + " names no decision.", "Approval Record", id);
         DecisionScope scope = Scope(call, decisionId);
         CompiledSnapshot stamped = StampedSnapshot(call, scope.Decision);
-        IReadOnlyList<StoredRow> records = Records(call, decisionId);
-
-        // The person's owner roles now on the decision's application, a deputy's included (document 26, RA-02).
         string person = call.Actor.PrincipalId;
+        JsonTreeNode input = AnswerCheckInput(call, scope, record, person, approve, hasReason,
+            !CanAct(call, forThePerson && call.Actor.ActorKind == ActorKindMeaning.AiClientForPerson ? call.Actor.OnBehalfOfPrincipalId ?? person : person));
+
+        // For the person an AI client acts for (a read-only pre-check, never an answer): the same check with the person as
+        // the actor, so a separation rule that keeps the person from answering shows behind "AI never approves".
+        EvaluationContext context = call.Context(stamped);
+        if (forThePerson && call.Actor.ActorKind == ActorKindMeaning.AiClientForPerson)
+        {
+            var asPerson = new ActorInfo(call.Actor.OnBehalfOfPrincipalId ?? call.Actor.PrincipalId, PrincipalKind.User, ActorKindMeaning.Person, call.Actor.RoleKeys);
+            context = new EvaluationContext(context.ConfigurationVersion, context.SnapshotHash, context.AsOfUtc, asPerson, context.CorrelationId, context.ClientApp);
+        }
+
+        return ApprovalAnswerOperation.Evaluate(stamped.Snapshot, context, input);
+    }
+
+    // The approval answer check's input for one person on one record, judged now (D-38): the person's owner roles on the
+    // decision's application, a deputy's included (document 26, RA-02), the decision's scope and separation parties, and
+    // the decision's earlier answers. The answer check for the caller and the successor path's look at a new holder
+    // (wave 8 security review S8-03) build it the same way.
+    private static JsonTreeNode AnswerCheckInput(RuntimeCall call, DecisionScope scope, StoredRow record, string person, bool approve, bool hasReason, bool cannotAct)
+    {
+        string id = record.Id;
+        IReadOnlyList<StoredRow> records = Records(call, scope.Decision.Id);
         IEnumerable<string> ownerRoles = scope.Owners
             .Where(o => o.Text("ownerRole") != null && o.Text("principal") is string principal && string.Equals(principal, person, StringComparison.OrdinalIgnoreCase))
             .Select(o => o.Text("ownerRole")!);
@@ -105,7 +125,7 @@ public sealed partial class EngineRuntime
                 ("responderPrincipalId", JsonTreeNode.FromString(r.Text("approver")!)),
                 ("outcome", JsonTreeNode.FromString(r.Text("outcomeMeaning")!)),
                 ("countsTowardRequirement", JsonTreeNode.FromBoolean(r.Flag("countsTowardRequirement")))));
-        JsonTreeNode input = RuntimeJson.Object(
+        return RuntimeJson.Object(
             ("approvalRecordId", JsonTreeNode.FromString(id)),
             ("answer", JsonTreeNode.FromString(approve ? ApprovalAnswerRequest.Approve : ApprovalAnswerRequest.Reject)),
             ("hasReason", JsonTreeNode.FromBoolean(hasReason)),
@@ -127,18 +147,7 @@ public sealed partial class EngineRuntime
             ("acceptedExceptionDecisionTypeKeys", JsonTreeNode.CreateArray()),
             ("ownerRoleKeys", RuntimeJson.Strings(ownerRoles.Distinct(StringComparer.Ordinal).OrderBy(k => k, StringComparer.Ordinal))),
             ("earlierAnswers", JsonTreeNode.CreateArray(earlier)),
-            ("responderCannotAct", CanAct(call, forThePerson && call.Actor.ActorKind == ActorKindMeaning.AiClientForPerson ? call.Actor.OnBehalfOfPrincipalId ?? person : person) ? null : JsonTreeNode.True));
-
-        // For the person an AI client acts for (a read-only pre-check, never an answer): the same check with the person as
-        // the actor, so a separation rule that keeps the person from answering shows behind "AI never approves".
-        EvaluationContext context = call.Context(stamped);
-        if (forThePerson && call.Actor.ActorKind == ActorKindMeaning.AiClientForPerson)
-        {
-            var asPerson = new ActorInfo(call.Actor.OnBehalfOfPrincipalId ?? call.Actor.PrincipalId, PrincipalKind.User, ActorKindMeaning.Person, call.Actor.RoleKeys);
-            context = new EvaluationContext(context.ConfigurationVersion, context.SnapshotHash, context.AsOfUtc, asPerson, context.CorrelationId, context.ClientApp);
-        }
-
-        return ApprovalAnswerOperation.Evaluate(stamped.Snapshot, context, input);
+            ("responderCannotAct", cannotAct ? JsonTreeNode.True : null));
     }
 
     private JsonTreeNode AnswerApprovalIn(RuntimeCall call, ApprovalAnswerCommand command)
@@ -182,7 +191,10 @@ public sealed partial class EngineRuntime
         });
 
         StoredRow answered = call.Tx.Get("approval-record", id)!;
-        List<AppliedWrite> others = call.Writes.Where(w => w.Entity == "approval-record" && w.RowId != id).ToList();
+        // The requests an accepted ownership decision moved to the role's new holder (W8-06-1) are not this decision's next
+        // step: they are listed apart, as moved, and left out of the opened and canceled lists.
+        var moved = new HashSet<string>(call.NewOwnerMoves.SelectMany(m => m.NewRecordIds.Prepend(m.ApprovalRecordId)), StringComparer.OrdinalIgnoreCase);
+        List<AppliedWrite> others = call.Writes.Where(w => w.Entity == "approval-record" && w.RowId != id && !moved.Contains(w.RowId)).ToList();
         return RuntimeJson.Object(
             ("approvalRecordId", JsonTreeNode.FromString(id)),
             ("outcome", RuntimeJson.OptionalText(answered.Text("outcomeMeaning"))),
@@ -194,6 +206,8 @@ public sealed partial class EngineRuntime
                 .Where(w => w.Operation == WriteOperation.Update && RuntimeJson.Text(w.Columns, "outcomeMeaning") == "cancelled")
                 .Select(w => w.RowId)
                 .Distinct(StringComparer.Ordinal))),
+            ("movedToNewOwner", JsonTreeNode.CreateArray(call.NewOwnerMoves.Select(m => m.ToJson()))),
+            ("keptWithDeputy", JsonTreeNode.CreateArray(call.NewOwnerKept)),
             ("check", check));
     }
 
@@ -543,8 +557,9 @@ public sealed partial class EngineRuntime
     }
 
     // How long before its Expires On a pending request may be asked again early (document 25, B25-24): the demo kit's
-    // refresh renews every story request that would lapse within two days, and a person may do the same.
-    internal static readonly TimeSpan RenewWindow = TimeSpan.FromHours(48);
+    // refresh renews every story request that would lapse within two days, and a person may do the same. Public so the
+    // health board (get_health, W8-05-5) counts the requests a person may ask again by the same window.
+    public static readonly TimeSpan RenewWindow = TimeSpan.FromHours(48);
 
     // "Ask again" (ComposedCall.RenewApprovalRequest; document 25, B25-24). The steps: the request and its decision; who
     // asks (the proposer or a platform admin, as a person); whether the request may be asked again (expired, or pending in

@@ -30,10 +30,12 @@ public sealed class LogicalModelConformanceTests
 
     private static JsonElement Model => LazyModel.Value.RootElement;
 
-    // The tables come from 0001 (the first release) and 0008 (the data taxonomy, D-37), each table from one of them.
+    // The tables come from 0001 (the first release), 0008 (the data taxonomy, D-37) and 0012 (O28 State Snapshot, wave 8),
+    // each table from one of them.
     private static string TableScripts()
     {
-        return File.ReadAllText(Path.Combine(Paths.Sql, "0001-tables.sql")) + File.ReadAllText(Path.Combine(Paths.Sql, "0008-data-taxonomy.sql"));
+        return File.ReadAllText(Path.Combine(Paths.Sql, "0001-tables.sql")) + File.ReadAllText(Path.Combine(Paths.Sql, "0008-data-taxonomy.sql"))
+            + File.ReadAllText(Path.Combine(Paths.Sql, "0012-state-snapshot.sql"));
     }
 
     [Fact]
@@ -83,7 +85,8 @@ public sealed class LogicalModelConformanceTests
 
         string[] created = Regex.Matches(tables, @"^    CREATE TABLE (\[[a-z]+\]\.\[[A-Za-z]+\])\n", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
         Assert.Equal(expected.OrderBy(t => t, StringComparer.Ordinal), created.OrderBy(t => t, StringComparer.Ordinal));
-        Assert.Equal(76, created.Length);
+        // Wave 8 (W8-01-5): 0012 creates the 77th, O28 State Snapshot.
+        Assert.Equal(77, created.Length);
     }
 
     [Fact]
@@ -116,7 +119,8 @@ public sealed class LogicalModelConformanceTests
             Assert.Contains(index, tables, StringComparison.Ordinal);
         }
 
-        Assert.Equal(new[] { "C02 Configuration Set+Version Number", "O14 Idempotency Key", "O24 Operation+Request Key" }, indexed.OrderBy(k => k, StringComparer.Ordinal));
+        // Wave 8 (W8-01-5): O28's key on Snapshot Day is a unique index on its promoted column.
+        Assert.Equal(new[] { "C02 Configuration Set+Version Number", "O14 Idempotency Key", "O24 Operation+Request Key", "O28 Snapshot Day" }, indexed.OrderBy(k => k, StringComparer.Ordinal));
 
         // Held in the store key table: each model key once, by the entity it belongs to.
         var tabled = new List<string>();
@@ -142,7 +146,8 @@ public sealed class LogicalModelConformanceTests
         Assert.All(StoreKeyCatalog.HeldBack.Values, reason => Assert.True(reason.Length > 40, reason));
         string[] left = all.Where(k => !indexed.Contains(k) && !tabled.Contains(k, StringComparer.Ordinal)).ToArray();
         Assert.Equal(StoreKeysHeldBack.OrderBy(k => k, StringComparer.Ordinal), left);
-        Assert.Equal(83, all.Length);
+        // Wave 8 (W8-01-5): O28's key on Snapshot Day is the 84th, held by its unique index, not the store key table.
+        Assert.Equal(84, all.Length);
         Assert.Equal(77, tabled.Count);
     }
 

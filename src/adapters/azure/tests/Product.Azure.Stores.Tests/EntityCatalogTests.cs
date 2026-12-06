@@ -16,10 +16,13 @@ public sealed class EntityCatalogTests
     public void TheCatalogHoldsEveryFirstReleaseEntityWithATableOfItsOwn()
     {
         EntityCatalog catalog = EntityCatalog.Embedded;
+        // Wave 8 (W8-01-5) adds O28 State Snapshot: 77 tables, O01 to O28.
         IEnumerable<string> expected = Enumerable.Range(1, 50).Where(n => n != 3).Select(n => "C" + n.ToString("D2"))
-            .Concat(Enumerable.Range(1, 27).Select(n => "O" + n.ToString("D2")));
+            .Concat(Enumerable.Range(1, 28).Select(n => "O" + n.ToString("D2")));
         Assert.Equal(expected, catalog.Entities.Select(e => e.ModelId));
-        Assert.Equal(76, catalog.Entities.Count);
+        Assert.Equal(77, catalog.Entities.Count);
+        Assert.Equal("ops", catalog.Get("state-snapshot").Schema);
+        Assert.Equal('A', catalog.Get("state-snapshot").HistoryClass);
         Assert.False(catalog.TryGet("preset", out _));
 
         // The data taxonomy (D-37; document 22, B22-14) replaced L01 Data Area with four configuration entities and three
@@ -75,7 +78,8 @@ public sealed class EntityCatalogTests
     {
         EntityCatalog catalog = EntityCatalog.Embedded;
         Assert.Equal(new[] { "C46", "O08", "O09", "O10" }, catalog.Entities.Where(e => e.Storage == EntityStorage.UpdatableLedger).Select(e => e.ModelId));
-        Assert.Equal(new[] { "C02", "O14", "O20", "O24" }, catalog.Entities.Where(e => e.Storage == EntityStorage.AppendOnlyLedger).Select(e => e.ModelId));
+        // Wave 8 (W8-01-1): O28 State Snapshot is class A, an append-only ledger table.
+        Assert.Equal(new[] { "C02", "O14", "O20", "O24", "O28" }, catalog.Entities.Where(e => e.Storage == EntityStorage.AppendOnlyLedger).Select(e => e.ModelId));
         Assert.Equal(68, catalog.Entities.Count(e => e.Storage == EntityStorage.Temporal));
         Assert.All(new[] { "C47", "C48", "C49", "C50", "O25", "O26", "O27" }, id => Assert.Equal(EntityStorage.Temporal, catalog.Entities.Single(e => e.ModelId == id).Storage));
         Assert.Equal("audit", catalog.Get("audit-entry").Schema);
@@ -104,7 +108,8 @@ public sealed class EntityCatalogTests
             .SelectMany(e => e.UniqueColumns.Select(c => e.Key + "." + c.JsonName))
             .OrderBy(k => k, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(new[] { "audit-entry.requestKey", "configuration-set-version.configurationSet", "configuration-set-version.versionNumber", "deployment-record.idempotencyKey" }, unique);
+        // Wave 8 (W8-01-5): the in-memory store holds state-snapshot.snapshotDay too, one row per UTC day.
+        Assert.Equal(new[] { "audit-entry.requestKey", "configuration-set-version.configurationSet", "configuration-set-version.versionNumber", "deployment-record.idempotencyKey", "state-snapshot.snapshotDay" }, unique);
         Assert.All(EntityCatalog.Embedded.Entities, e => Assert.Equal(new[] { "PerformedByPrincipalId", "PerformedByActorKind" }, e.Promoted.Take(2).Select(p => p.SqlName)));
     }
 

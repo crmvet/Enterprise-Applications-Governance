@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Personas | Claude Code for Priya and Owen; Priya Castell, maker; Owen Achterberg, platform admin; Hugo Brandvold, change manager; Elif Dunmore, architect; Nadia Ferreira, application owner; Kai Ostrowski, data owner; Hana Lindqvist, data governance lead; Yusuf Brennan, configuration admin; Jonah Pereira, configuration admin; Dmitri Halloran, AI lead; Mateo Brandt, PMO; Lena Okoro, requester; Noor Safadi, security reviewer; Bianca Ferro, auditor (S-23.37) |
+| Personas | Claude Code for Emily and Mike; Emily Carter, maker; Mike Donovan, platform admin; Greg Wilson, change manager; Rachel Foster, architect; Sarah Mitchell, application owner; Kevin Shaw, data owner; Jennifer Hughes, data governance lead; Ryan Sullivan, configuration admin; Chris Walker, configuration admin; Daniel Ross, AI lead; Jason Brooks, PMO; Laura Bennett, requester; Nicole Adams, security reviewer; Amanda Price, auditor (S-23.37) |
 | Use cases | P10, UC-10, UC-01, P04, UC-04, P03, P02, A-LIFECYCLE, P08, P02-DATA, UC-13, P11, A-AGENTS, UC-03, P07, UC-14, A-MEASURES, UC-06, P09, P01, UC-08 |
 | Screens | Claude Code, the Decision page, AI activity, My work, the change record, the data use, location and mapping records, Approvals, Application 360 (Tier, Lifecycle and gates, Data), Data (Gaps, Mapping, Locations), the data domain record, Configuration and the configuration draft, Roles and access, Agents, the review record, Documents and the document record, Decisions, Measures, Portfolios, Retirement, the intake wizard, Admin, the evidence pack, Owners (Leavers) |
 | Time | 42 minutes in full; deep dive only |
@@ -16,8 +16,8 @@ offers, for real, so that every side sheet is shown live in a step and tested by
 Code's work on a local run; on a demo install without Claude Code the steps that accept its drafts skip, as S-02's do.
 S-23.28 needs a failed approval card, which only the demo kit makes, on a local run (`demo local fail-card`).
 S-23.32 to S-23.35 send work back with a rejection: a change goes back to its draft, and a configuration draft is
-discarded and revised as a new one. S-23.37 records a leave for today, after which Hugo Brandvold can no longer
-answer, so it is the last step of the suite.
+discarded and revised as a new one. S-23.37 records a leave for today, after which Greg Wilson can no longer
+answer, so it is the last step of S-23 and of every step that needs his answers (S-25, which plays after it, needs none).
 
 **Reset.** A fresh store (`demo local reset` on a local run).
 
@@ -25,11 +25,11 @@ answer, so it is the last step of the suite.
 
 ### S-23.1 Claude Code drafts the rest
 
-- **Persona:** Claude Code, for Priya Castell and for Owen Achterberg ([claude-code.md](../claude-code.md), "S-23").
-- **Page and clicks:** in Claude Code, for Priya: a tier decision draft for Warehouse Stock Count and one for Customer
+- **Persona:** Claude Code, for Emily Carter and for Mike Donovan ([claude-code.md](../claude-code.md), "S-23").
+- **Page and clicks:** in Claude Code, for Emily: a tier decision draft for Warehouse Stock Count and one for Customer
   Feedback Bot (she builds both), the change "Field Data Lake 1.4: fleet table refresh", and two data use drafts
-  (Mileage Claims reads Personnel records; Customer Self-Service Hub reads Client orders). For Owen: the locations
-  "Depot key cabinet" and "Depot canteen menu", each with a mapping. Then AI activity, Waiting, as Priya.
+  (Mileage Claims reads Personnel records; Customer Self-Service Hub reads Client orders). For Mike: the locations
+  "Depot key cabinet" and "Depot canteen menu", each with a mapping. Then AI activity, Waiting, as Emily.
 - **Say:** "An AI client drafts; nobody is asked until the draft is submitted."
 - **Proof on screen:** each draft answers "The decision is recorded as proposed. Nobody is asked yet" or its own draft
   words. AI activity, Waiting, lists the Warehouse Stock Count draft.
@@ -37,7 +37,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.2 Edit the AI draft and accept it
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** the decision page of the Warehouse Stock Count draft ("An AI draft, not submitted yet"), "Edit":
   a new reason, "Save the changes". Then "Accept and submit", and confirm.
 - **Say:** "A person reads the draft, changes it, and makes it hers. The engine then asks the people the rules name."
@@ -46,7 +46,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.3 Accept and submit from AI activity
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** AI activity, Waiting, "Accept and submit" on the Customer Feedback Bot draft, and confirm.
 - **Say:** "The same act from the list of what AI clients drafted for her."
 - **Proof on screen:** "Submitted. 1 approval is asked."
@@ -54,7 +54,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.4 Accept and submit from My work
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** My work, "Accept and submit" on "Confirm tier 1 for Shift Swap Requests: it only swaps shifts
   inside one crew, and a supervisor approves each swap." (Claude Code's draft from the director), and confirm.
 - **Say:** "And from her own work list."
@@ -63,16 +63,16 @@ answer, so it is the last step of the suite.
 
 ### S-23.5 Accept and submit an AI-drafted change
 
-- **Persona:** Priya Castell.
-- **Page and clicks:** the change "Field Data Lake 1.4: fleet table refresh" ("Drafted by Claude Code for Priya
-  Castell"), "Accept and submit", Submit, and confirm.
+- **Persona:** Emily Carter.
+- **Page and clicks:** the change "Field Data Lake 1.4: fleet table refresh" ("Drafted by Claude Code for Emily
+  Carter"), "Accept and submit", Submit, and confirm.
 - **Say:** "A change an AI client drafted is submitted only by the person it was drafted for."
 - **Proof on screen:** "Submitted. 1 approval is asked."
 - **Reset:** a fresh store.
 
 ### S-23.6 Confirm the AI-drafted use, send it, withdraw the other
 
-- **Persona:** Priya Castell.
+- **Persona:** Emily Carter.
 - **Page and clicks:** the draft use of Mileage Claims on People / Personnel records, "Check and confirm", "Confirm the
   use". Then the draft use of Customer Self-Service Hub, "Withdraw", a reason, Withdraw and confirm.
 - **Say:** "Confirming a use the rules decide sends its decision at once. A draft that is not needed is withdrawn."
@@ -82,7 +82,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.7 Confirm the AI-drafted location and mapping, withdraw the others
 
-- **Persona:** switch to Owen Achterberg.
+- **Persona:** switch to Mike Donovan.
 - **Page and clicks:** the location Depot key cabinet, "Check and confirm", Check first, Confirm the location. "The
   mapping" there, "Check and confirm", Check first, Confirm the mapping. Then Depot canteen menu: its mapping,
   "Withdraw", a reason, confirm; the location, "Withdraw", a reason, confirm.
@@ -95,7 +95,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.8 A named deputy declines
 
-- **Persona:** switch to Hugo Brandvold.
+- **Persona:** switch to Greg Wilson.
 - **Page and clicks:** Approvals, Waiting for me, "Answer" on the hand-over of Inspection Scheduler's technical owner
   role (S-04.10 names him the new deputy). "Reject", Reason "I cannot take the deputy role this quarter.", "Check my
   answer", Reject, Reject.
@@ -106,7 +106,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.9 A consulted architect gives advice
 
-- **Persona:** switch to Elif Dunmore.
+- **Persona:** switch to Rachel Foster.
 - **Page and clicks:** Approvals, Waiting for me, "Answer" on "Accept the intake request: Crew overtime tracker" (S-02.7
   consults the architect). "Approve" with a reason, "Check my answer", Approve, Approve.
 - **Say:** "A consultation is advice: it is recorded and shown, and never counts toward the approval."
@@ -116,7 +116,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.10 Supersede a decision and add evidence
 
-- **Persona:** switch to Nadia Ferreira.
+- **Persona:** switch to Sarah Mitchell.
 - **Page and clicks:** the risk acceptance accepted in S-04.4 ("Accept that inspection photos stay on devices for up to
   7 days while offline."), "Supersede": Statement "Accept that inspection photos stay on devices for up to 3 days while
   offline.", a context and a reason. Save the proposal, then "Send for approval". Back on the old decision, "Add
@@ -128,7 +128,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.11 Ask again before a request runs out
 
-- **Persona:** switch to Priya Castell.
+- **Persona:** switch to Emily Carter.
 - **Page and clicks:** Changes, New change for Inspection Scheduler, "Plan the change": Title "Inspection Scheduler
   3.4.4: reminder flow outage", Emergency, a description. Save draft, then Submit and confirm. My work, Waiting on
   others, "Ask again" on it: Check first, Ask again, and confirm.
@@ -143,9 +143,9 @@ answer, so it is the last step of the suite.
 
 ### S-23.12 Tier answers and a tier decision on Application 360
 
-- **Persona:** switch to Nadia Ferreira, then Owen Achterberg.
-- **Page and clicks:** as Nadia, Contractor Portal, Tier, "Answer the tier questions" (or "Answer again"): an answer to
-  each question, "Check with the engine", Save the answers. As Owen, "Propose a tier decision": a context and a reason,
+- **Persona:** switch to Sarah Mitchell, then Mike Donovan.
+- **Page and clicks:** as Sarah, Contractor Portal, Tier, "Answer the tier questions" (or "Answer again"): an answer to
+  each question, "Check with the engine", Save the answers. As Mike, "Propose a tier decision": a context and a reason,
   Propose, then "Send for approval".
 - **Say:** "Answers suggest a tier; only an accepted tier decision sets it. Under Balanced the platform admin proposes
   it."
@@ -155,7 +155,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.13 Propose the design decision
 
-- **Persona:** switch to Elif Dunmore.
+- **Persona:** switch to Rachel Foster.
 - **Page and clicks:** Weather alerts for outdoor jobs (Design stage since S-09.4), Lifecycle and gates, "Propose the
   design decision": an outcome, the decision, a context, a reason and an option weighed with why not. Propose, then
   "Send for approval".
@@ -165,16 +165,16 @@ answer, so it is the last step of the suite.
 
 ### S-23.14 Hand over the data owner role
 
-- **Persona:** switch to Kai Ostrowski, data owner.
-- **Page and clicks:** Field Knowledge MCP Server, Data, "Hand over": New data owner "Mateo Brandt", New deputy "Ravi
-  Holm", a reason. Check first, "Propose the hand-over", then "Send for approval".
+- **Persona:** switch to Kevin Shaw, data owner.
+- **Page and clicks:** Field Knowledge MCP Server, Data, "Hand over": New data owner "Jason Brooks", New deputy "Steve
+  Harris", a reason. Check first, "Propose the hand-over", then "Send for approval".
 - **Say:** "A data owner hands the role over through one ownership decision; the people named say yes."
 - **Proof on screen:** "Submitted. 3 approvals are asked."
 - **Reset:** a fresh store.
 
 ### S-23.15 It holds no business data
 
-- **Persona:** switch to Owen Achterberg.
+- **Persona:** switch to Mike Donovan.
 - **Page and clicks:** Site Access Badges, Data, "It holds no business data", "Mark it".
 - **Say:** "An application that moves no business data says so once, and its data-uses-declared check is met."
 - **Proof on screen:** the sheet answers, and "It holds no business data" no longer shows.
@@ -182,7 +182,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.16 Data decisions from Data gaps
 
-- **Persona:** Owen Achterberg.
+- **Persona:** Mike Donovan.
 - **Page and clicks:** Data, Gaps, the first DC-05 row's "Propose a decision": a statement, a context, outcome "Allow",
   a reason. Propose, then "Send for approval". Then "Propose a retention decision" on the DC-13 row of Legacy
   Timesheet App: a statement, a context, outcome "Keep", a reason. Propose, then "Send for approval".
@@ -193,9 +193,9 @@ answer, so it is the last step of the suite.
 
 ### S-23.17 A copy outside production
 
-- **Persona:** switch to Hana Lindqvist, then Owen Achterberg.
-- **Page and clicks:** as Hana, Data, Mapping, Copies outside production, "Change the copy" on Customers / Client
-  accounts and contacts at Customer Test: "Masked copy", Save the change. As Owen, "Propose a copy decision" on the same
+- **Persona:** switch to Jennifer Hughes, then Mike Donovan.
+- **Page and clicks:** as Jennifer, Data, Mapping, Copies outside production, "Change the copy" on Customers / Client
+  accounts and contacts at Customer Test: "Masked copy", Save the change. As Mike, "Propose a copy decision" on the same
   row: a statement, a context, "Allow", a reason. Propose, then "Send for approval".
 - **Say:** "A copy outside production follows the copy rule. Under Balanced the platform admin proposes its decision,
   and the data owner answers."
@@ -205,9 +205,9 @@ answer, so it is the last step of the suite.
 
 ### S-23.18 Change and end a data use; confirm a stale location
 
-- **Persona:** Owen Achterberg, then Hana Lindqvist.
-- **Page and clicks:** as Owen, Route Planner's use of Field operations / Inspections (S-07.11), "Change": a new
-  purpose, Save the change. "End the use", and confirm. As Hana, Data, Locations, "Confirm seen" on the TIMESQL01 row
+- **Persona:** Mike Donovan, then Jennifer Hughes.
+- **Page and clicks:** as Mike, Route Planner's use of Field operations / Inspections (S-07.11), "Change": a new
+  purpose, Save the change. "End the use", and confirm. As Jennifer, Data, Locations, "Confirm seen" on the TIMESQL01 row
   itself (not the Timesheets database listed inside it).
 - **Say:** "A use changes and ends as people report it. A location not seen for a while is confirmed when someone sees
   it."
@@ -217,8 +217,8 @@ answer, so it is the last step of the suite.
 
 ### S-23.19 Propose a data domain owner
 
-- **Persona:** Hana Lindqvist.
-- **Page and clicks:** the domain record Commercial, which has no data owner, "Name one here": New holder "Clara Voss",
+- **Persona:** Jennifer Hughes.
+- **Page and clicks:** the domain record Commercial, which has no data owner, "Name one here": New holder "Allison Kelly",
   a reason. Propose, then "Send for approval".
 - **Say:** "The data governance lead appoints the owners of the top-level domains, by an owner change."
 - **Proof on screen:** "Submitted. 2 approvals are asked."
@@ -226,7 +226,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.20 Import data domains, change the draft, submit it
 
-- **Persona:** switch to Yusuf Brennan.
+- **Persona:** switch to Ryan Sullivan.
 - **Page and clicks:** Configuration, "Import data domains": The CSV text `label,parent` then `Desk bookings,workplace`,
   Why the import is wanted "Desk Booking keeps its desk bookings on the parent Workplace domain; they belong to their
   own subdomain." Save the draft, and confirm. On the draft's page, "Change the draft": a longer reason, "Save the draft
@@ -239,7 +239,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.21 Propose a rule change from a page, then withdraw it
 
-- **Persona:** Yusuf Brennan.
+- **Persona:** Ryan Sullivan.
 - **Page and clicks:** Roles and access, Reader, "Propose a binding change": the prefilled binding, a reason, Save the
   draft. On the draft's page, "Withdraw", a reason, Withdraw and confirm.
 - **Say:** "A rule change starts on the page that shows the rule. A draft nobody needs is withdrawn."
@@ -250,7 +250,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.22 Agents: decide on a flagged agent, request a security review
 
-- **Persona:** switch to Dmitri Halloran.
+- **Persona:** switch to Daniel Ross.
 - **Page and clicks:** Agents, Flagged, "Decide on a flagged agent": the agent, what you propose, a statement, why it
   was flagged, a reason. Propose, then "Send for approval". Agents, "Request a security review" on the first agent
   listed (Claims Triage Agent on a fresh store): what to look at, wanted by in two weeks. Request the review.
@@ -261,8 +261,8 @@ answer, so it is the last step of the suite.
 
 ### S-23.23 Reviews: propose the outcome and add evidence
 
-- **Persona:** switch to Elif Dunmore.
-- **Page and clicks:** the architecture review Nadia asked for in S-22.3 (Contractor Portal), "Propose the outcome": the
+- **Persona:** switch to Rachel Foster.
+- **Page and clicks:** the architecture review Sarah asked for in S-22.3 (Contractor Portal), "Propose the outcome": the
   reason, an outcome, the decision, what the review looked at, an option and why not. Propose, then "Send for approval".
   Then "Add evidence": a link and a label, "Add the link".
 - **Say:** "A review ends in a decision. Its evidence is a link."
@@ -272,7 +272,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.24 Documents: confirm current, mark stale, update the link
 
-- **Persona:** switch to Nadia Ferreira.
+- **Persona:** switch to Sarah Mitchell.
 - **Page and clicks:** Documents, Drafts to confirm, "Confirm current" on the first draft she may confirm. Then the
   record of Inspection Scheduler's runbook: "Mark stale" with a note, then "Update the link" to a new address, Save the
   link.
@@ -283,11 +283,11 @@ answer, so it is the last step of the suite.
 
 ### S-23.25 Decision log and Measures proposals
 
-- **Persona:** switch to Mateo Brandt, then Elif Dunmore.
-- **Page and clicks:** as Mateo, Decisions, "Propose a decision": Portfolio, Fleet Maintenance Log, Keep, a statement, a
+- **Persona:** switch to Jason Brooks, then Rachel Foster.
+- **Page and clicks:** as Jason, Decisions, "Propose a decision": Portfolio, Fleet Maintenance Log, Keep, a statement, a
   context, a reason. Propose, then "Send for approval". Measures, "Record a decision" on the first slide-back signal,
   "Changes wait for a meeting": Portfolio, Fleet Maintenance Log, a statement about the change board's slots, an
-  outcome, a context, a reason. Propose, then "Send for approval". As Elif,
+  outcome, a context, a reason. Propose, then "Send for approval". As Rachel,
   Decisions, "Propose an exception": Training Records, the standard it departs from, a statement, a context, an
   outcome, a review date, a reason and an option weighed. Propose, then "Send for approval".
 - **Say:** "Decisions start where people see the need: the log, a slide-back signal, an exception to a standard."
@@ -296,11 +296,11 @@ answer, so it is the last step of the suite.
 
 ### S-23.26 Portfolio and retirement decisions
 
-- **Persona:** Mateo Brandt, then Hugo Brandvold.
-- **Page and clicks:** as Mateo, Portfolios, Field operations, Review pack, "Propose" on the first application whose row
+- **Persona:** Jason Brooks, then Greg Wilson.
+- **Page and clicks:** as Jason, Portfolios, Field operations, Review pack, "Propose" on the first application whose row
   reads "No portfolio decision": a statement, Keep, a context, a reason. Propose, then "Send for approval". The
   retirement tracker of Depot first-aid kit checks (registered in S-20.5): "Propose a portfolio decision": Retire, a
-  statement, a context, a reason. Propose, then "Send for approval". As Hugo, "Draft the removal change": a title,
+  statement, a context, a reason. Propose, then "Send for approval". As Greg, "Draft the removal change": a title,
   Normal, a description, a window. Save draft. Then "Add evidence" on the tracker.
 - **Say:** "The review pack and the retirement tracker each offer the next decision. The removal change and its evidence
   follow."
@@ -310,7 +310,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.27 A new intake draft, then withdraw it
 
-- **Persona:** switch to Lena Okoro.
+- **Persona:** switch to Laura Bennett.
 - **Page and clicks:** Intake, New request: Title "Canteen pre-orders", The need "Crews pre-order lunch from the depot
   canteen before they leave for the day." "Save draft", then Save draft in the sheet. Then "Withdraw", a reason,
   Withdraw and confirm.
@@ -321,7 +321,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.28 The approval outbox: send again, close
 
-- **Persona:** switch to Owen Achterberg.
+- **Persona:** switch to Mike Donovan.
 - **Page and clicks:** on a local run, the kit first fails the card of one open request (`demo local fail-card
   --decision <number>`) and the card of a request already answered (`--settled`). Then Admin, Approval outbox: "Send
   again" on the first, Check first, Send again, and confirm; "Close the card" on the second, Check first, Close the
@@ -334,8 +334,8 @@ answer, so it is the last step of the suite.
 
 ### S-23.29 Confirm a draft document on its record
 
-- **Persona:** switch to Noor Safadi, security reviewer.
-- **Page and clicks:** Documents, the support guide of Identity Directory Sync (a draft; Noor is its document owner),
+- **Persona:** switch to Nicole Adams, security reviewer.
+- **Page and clicks:** Documents, the support guide of Identity Directory Sync (a draft; Nicole is its document owner),
   "Confirm it is current": Check first, Confirm current.
 - **Say:** "A draft document is confirmed by a person who read it, here its owner, on the document's own page."
 - **Proof on screen:** "The document link is recorded with status current, as reported." The record reads Current and
@@ -344,9 +344,9 @@ answer, so it is the last step of the suite.
 
 ### S-23.30 Confirm a draft document on Application 360
 
-- **Persona:** switch to Dmitri Halloran.
+- **Persona:** switch to Daniel Ross.
 - **Page and clicks:** Supplier Price Agent, Summary, Documents: "Confirm it is current" on the architecture decision
-  record (a draft; Dmitri is its document owner). Check first, Confirm current.
+  record (a draft; Daniel is its document owner). Check first, Confirm current.
 - **Say:** "The same confirmation sits beside the document on the application's own page."
 - **Proof on screen:** "The document link is recorded with status current, as reported." The row reads Current and no
   longer offers "Confirm it is current".
@@ -354,7 +354,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.31 Add evidence on the evidence pack
 
-- **Persona:** switch to Owen Achterberg.
+- **Persona:** switch to Mike Donovan.
 - **Page and clicks:** Invoice Matching's evidence pack (Audit trail, Evidence pack, Invoice Matching): "Add evidence"
   on its first decision. Kind Evidence link, Link
   "https://dev.example.org/finance/_wiki/wikis/ap/invoice-matching-audit", Label "Invoice Matching audit sample,
@@ -367,22 +367,22 @@ answer, so it is the last step of the suite.
 
 ### S-23.32 The change manager sends a change back
 
-- **Persona:** switch to Hugo Brandvold, change manager.
+- **Persona:** switch to Greg Wilson, change manager.
 - **Page and clicks:** Approvals, Waiting for me, "Answer" on "Authorize the change: Field Data Lake 1.4: fleet table
   refresh" (S-23.5 submitted it). "Reject", Reason "Too broad: Asset Register does not need this refresh, and the window
   falls in the month-end close. Take Asset Register off and move it to the week after.", "Check my answer", Reject,
   Reject.
 - **Say:** "A no on a change sends it back to the person who planned it, with the reason. Nothing is deployed under a
   rejected authorization."
-- **Proof on screen:** "The engine rejected the decision, and the change goes back to Priya Castell as a draft." and
+- **Proof on screen:** "The engine rejected the decision, and the change goes back to Emily Carter as a draft." and
   "The decision is now rejected."
 - **Reset:** a fresh store.
 
 ### S-23.33 Revise the sent-back change and submit it again
 
-- **Persona:** switch to Priya Castell.
+- **Persona:** switch to Emily Carter.
 - **Page and clicks:** the change "Field Data Lake 1.4: fleet table refresh": Draft, Sent back, "Drafted by Claude Code
-  for Priya Castell", the alert with Hugo's reason, and Affected applications 1, Asset Register. "Edit the draft": untick
+  for Emily Carter", the alert with Greg's reason, and Affected applications 1, Asset Register. "Edit the draft": untick
   Asset Register under "Other applications affected" ("Taken off the list when you save"), and the window a week
   later. "Save draft". Then "Accept and submit" (or Submit), Submit, and confirm.
 - **Say:** "She narrows the change, moves the window and submits again. The new submit opens a new authorization, and
@@ -395,19 +395,19 @@ answer, so it is the last step of the suite.
 
 ### S-23.34 A configuration admin rejects the import
 
-- **Persona:** switch to Jonah Pereira, configuration admin.
-- **Page and clicks:** Approvals, Waiting for me, "Answer" on the configuration change Yusuf submitted in S-23.20 (the
+- **Persona:** switch to Chris Walker, configuration admin.
+- **Page and clicks:** Approvals, Waiting for me, "Answer" on the configuration change Ryan submitted in S-23.20 (the
   Desk bookings subdomain). "Reject", Reason "Agree the mapping plan with the data owner of Workplace first, then import
   the subdomain.", "Check my answer", Reject, Reject.
 - **Say:** "A configuration change that is rejected is discarded, never left half open. Nothing changed in the rules."
-- **Proof on screen:** "The engine rejected the decision, and the configuration draft is discarded. Yusuf Brennan can
+- **Proof on screen:** "The engine rejected the decision, and the configuration draft is discarded. Ryan Sullivan can
   revise it as a new draft." and "The decision is now rejected." The draft's page reads "Withdrawn or discarded" and
   "Rejected, so the draft is discarded", with "Revise as a new draft".
 - **Reset:** a fresh store.
 
 ### S-23.35 Revise the discarded draft as a new draft
 
-- **Persona:** switch to Yusuf Brennan.
+- **Persona:** switch to Ryan Sullivan.
 - **Page and clicks:** the discarded draft's page, "Revise as a new draft": the draft builder opens with the same row
   and "Revises CFG-nnnn." at the head of Why the change is wanted. Add "The mapping plan is agreed with the data owner
   of Workplace." Save the draft.
@@ -418,7 +418,7 @@ answer, so it is the last step of the suite.
 
 ### S-23.36 Link a Defender finding and a Purview audit record
 
-- **Persona:** switch to Noor Safadi, security reviewer.
+- **Persona:** switch to Nicole Adams, security reviewer.
 - **Page and clicks:** Reviews, Due, the Security review of Customer Feedback Bot (the one S-08.6 shows), "Add
   evidence": Kind of link "Defender finding", Link "https://security.microsoft.com/alerts/da638000000000000001_-1987654321",
   Label "Defender alert: the bot's connector signed in from a new country". Check first, Add the link. Then "Add
@@ -431,23 +431,23 @@ answer, so it is the last step of the suite.
 
 ### S-23.37 A leave today moves the approvals that wait only on the leaver
 
-- **Persona:** switch to Mateo Brandt, then Owen Achterberg, then Mateo again, Hugo Brandvold and Bianca Ferro.
-- **Page and clicks:** as Mateo, deputy business owner of Field Knowledge MCP Server, Owners, "Record a leave": Hugo
-  Brandvold, today, "Leaves the organization", a note. Record the leave, and confirm. As Owen, Owners, Leavers,
-  "Confirm the leave" for Hugo Brandvold: Check first, then Confirm the leave, and confirm. Then, as Mateo, My work and
-  the go-live decision of Field Knowledge MCP Server; as Hugo, the same decision page, then Approvals, "Waiting for me"
-  (`/app/approvals?view=mine`); as Bianca, the audit trail of that decision (Audit trail, filtered to the decision).
+- **Persona:** switch to Jason Brooks, then Mike Donovan, then Jason again, Greg Wilson and Amanda Price.
+- **Page and clicks:** as Jason, deputy business owner of Field Knowledge MCP Server, Owners, "Record a leave": Greg
+  Wilson, today, "Leaves the organization", a note. Record the leave, and confirm. As Mike, Owners, Leavers,
+  "Confirm the leave" for Greg Wilson: Check first, then Confirm the leave, and confirm. Then, as Jason, My work and
+  the go-live decision of Field Knowledge MCP Server; as Greg, the same decision page, then Approvals, "Waiting for me"
+  (`/app/approvals?view=mine`); as Amanda, the audit trail of that decision (Audit trail, filtered to the decision).
 - **Say:** "When an owner can no longer act, the product cancels each request that waits only on them and asks someone
   who can. A consent and a product role request never move. A leave a co-owner reports waits for the person or a
   platform admin to confirm it. Nothing is approved by this. The deputy still decides."
-- **Proof on screen:** Mateo's report: "The leave is reported, not confirmed: nothing moves until Hugo Brandvold or a
-  platform admin confirms it." Owen's check names the requests that
+- **Proof on screen:** Jason's report: "The leave is reported, not confirmed: nothing moves until Greg Wilson or a
+  platform admin confirms it." Mike's check names the requests that
   would move; the answer "N open approvals moved to someone who can answer them." (N is the open approvals that waited
-  only on Hugo, after every earlier scenario: 4 on a fresh store), and "Nothing is approved by this: the people asked
-  now still decide." Mateo's My work: "Hugo Brandvold can no longer answer, and you are the deputy business owner." The
-  go-live request reads Moved. Hugo reads "You can no longer answer this request". His "Waiting for me" sets the
+  only on Greg, after every earlier scenario: 4 on a fresh store), and "Nothing is approved by this: the people asked
+  now still decide." Jason's My work: "Greg Wilson can no longer answer, and you are the deputy business owner." The
+  go-live request reads Moved. Greg reads "You can no longer answer this request". His "Waiting for me" sets the
   requests he can no longer answer apart, under "Asked of you, but you can no longer answer", and each says what
   happens to it: "If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the
-  request stays open.", or for a consent "A consent is never asked of anyone else, so it stays open." Bianca's audit
+  request stays open.", or for a consent "A consent is never asked of anyone else, so it stays open." Amanda's audit
   trail of the decision lists "Approval moved".
 - **Reset:** a fresh store.

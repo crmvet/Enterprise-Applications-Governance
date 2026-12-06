@@ -58,7 +58,7 @@ public sealed class LeftoverHostTests
         await using ProductTestHost host = RunnerHost.Start(settings);
         await SubmitIntake(host);
 
-        HttpCall call = await host.Post("/api/get_admin_status", Personas.OwenWeb, "{}");
+        HttpCall call = await host.Post("/api/get_admin_status", Personas.MikeWeb, "{}");
         Assert.True(call.Status == 200 && call.Json!["ok"]!.GetValue<bool>(), call.ToString());
         JsonNode admin = call.Json!["data"]!["host"]!;
         Assert.Equal("Development", admin["environmentName"]!.GetValue<string>());
@@ -113,41 +113,41 @@ public sealed class LeftoverHostTests
         settings.Settings["Product:RecordUrlBase"] = string.Empty;
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
-        JsonNode saved = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Fixture local links\",\"need\":\"A local run opens its own records.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode saved = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Fixture local links\",\"need\":\"A local run opens its own records.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(saved["ok"]!.GetValue<bool>(), saved.ToJsonString() + host.Logs);
         Assert.StartsWith("http://localhost/app/records/intake-request/", saved["links"]!["recordUrl"]!.GetValue<string>(), StringComparison.Ordinal);
 
         // With a public base URL configured, the configured record base stands.
         await using ProductTestHost configured = ProductTestHost.Start();
-        JsonNode other = await configured.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Fixture configured links\",\"need\":\"The configured base stands.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode other = await configured.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Fixture configured links\",\"need\":\"The configured base stands.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.StartsWith("https://product.example.org/records/intake-request/", other["links"]!["recordUrl"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    // The drafted by pair (document 22, B22-15) in the SQLite store: Claude Code drafts for Priya, Priya edits on the web
-    // app, and the row still names the AI client and the person it drafted for, while the last stamp names Priya's edit.
+    // The drafted by pair (document 22, B22-15) in the SQLite store: Claude Code drafts for Emily, Emily edits on the web
+    // app, and the row still names the AI client and the person it drafted for, while the last stamp names Emily's edit.
     [Fact]
     public async Task TheStoreKeepsTheDraftedByPairAfterThePersonEdits()
     {
         await using ProductTestHost host = ProductTestHost.Start();
-        JsonNode drafted = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Fixture drafted pair\",\"need\":\"Claude Code drafts it.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode drafted = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Fixture drafted pair\",\"need\":\"Claude Code drafts it.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(drafted["ok"]!.GetValue<bool>(), drafted.ToJsonString() + host.Logs);
         string intake = drafted["data"]!["recordId"]!.GetValue<string>();
         string client = host.Get<IRecordStore>().Get("intake-request", intake)!.Text("clientApp")!;
 
-        HttpCall edited = await host.Post("/api/save_intake_draft", Personas.PriyaWeb, "{\"intakeRequestId\":\"" + intake + "\",\"title\":\"Fixture drafted pair\",\"need\":\"Priya changed the need.\",\"proposedKindKey\":\"power-platform-app\"}");
+        HttpCall edited = await host.Post("/api/save_intake_draft", Personas.EmilyWeb, "{\"intakeRequestId\":\"" + intake + "\",\"title\":\"Fixture drafted pair\",\"need\":\"Emily changed the need.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(edited.Status == 200, edited.ToString() + host.Logs);
 
         StoredRow row = host.Get<IRecordStore>().Get("intake-request", intake)!;
         Assert.Equal("person", row.Text("performedByActorKind"));
         Assert.Equal(client, row.Text("draftedByClientApp"));
-        Assert.Equal(Personas.PriyaId, row.Text("draftedForPrincipal"));
+        Assert.Equal(Personas.EmilyId, row.Text("draftedForPrincipal"));
     }
 
     private static async Task SubmitIntake(ProductTestHost host)
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + draft["data"]!["recordId"]!.GetValue<string>() + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
     }
 }

@@ -20,7 +20,9 @@ namespace Product.Mcp.Core.Backend.InProcess;
 // and tools 100 to 102 keep approval requests alive, B24-22, in ApprovalUpkeepTools.cs: "Ask again" and the outbox retry are
 // served only on the person entry, and the demo's freshness read only on a demo install; tool 103,
 // record_change_authorization, is a person's attestation of a linked change's authorization, served only on the person
-// entry like answer_approval: AI never attests, and the change tool's step reports through the record endpoint). Read
+// entry like answer_approval: AI never attests, and the change tool's step reports through the record endpoint; tool 104,
+// get_reporting, is the Reporting page's one read of the figures a governance board asks about, wave 8, in
+// ReportingTools.cs, with the daily state figures in StateFigures.cs). Read
 // tools run as read-only composed calls; write tools as write calls (validateOnly a dry run, clientRequestId the
 // idempotency key). The record step tools and record_change_authorization use their report's own idempotency key
 // instead. check_change_approval is Later (D-03) and has no handler.
@@ -49,6 +51,8 @@ internal static partial class ToolHandlers
         ["get_review"] = Read(GetReview),
         ["get_ai_activity"] = Read(GetAiActivity),
         ["get_measures"] = Read(GetMeasures),
+        ["get_reporting"] = Read(GetReporting),
+        ["get_health"] = Read(GetHealth),
         ["list_agents"] = Read(ListAgents),
         ["save_portfolio"] = Write(SavePortfolio),
         ["list_portfolios"] = Read(ListPortfolios),

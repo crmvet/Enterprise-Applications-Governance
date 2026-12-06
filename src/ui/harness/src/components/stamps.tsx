@@ -1,8 +1,8 @@
 // Who wrote a row, as the engine stamped it (StampedBy on the reads), for every page (D-28: AI drafts, a person accepts).
-//   AiMark      "Drafted by Claude Code for Priya Castell" on any row an AI client created. Nothing for a person's row,
+//   AiMark      "Drafted by Claude Code for Emily Carter" on any row an AI client created. Nothing for a person's row,
 //               even when an AI client wrote to it later (wave 5): the mark follows who created the row, and
 //               the stamp line names the later write.
-//   StampLine   "Last change by Nadia Ferreira through Web app, demo operator, 24 Nov 2026, 09:00", for a record header.
+//   StampLine   "Last change by Sarah Mitchell through Web app, demo operator, 24 Nov 2026, 09:00", for a record header.
 // The stamp comes from the engine, never from the reader's own session. A row the engine never stamped (seeded data)
 // carries no stamp and shows none.
 import { Bot } from 'lucide-react';
@@ -16,7 +16,7 @@ const who = (p: { displayLabel: string; objectId: string } | null | undefined) =
 // The words of the AI mark, or null for a row no AI client created.
 export function aiMarkText(isAiCreated: boolean, performedBy: StampedBy | null | undefined): string | null {
   // The drafted by pair (document 22, B22-15) names the AI client and the person it acted for even after a person edits
-  // the row, so the mark still reads "Drafted by Claude Code for Priya Castell". Another person's later edit is named too.
+  // the row, so the mark still reads "Drafted by Claude Code for Emily Carter". Another person's later edit is named too.
   const drafted = performedBy?.draftedBy;
   if (drafted) {
     const person = who(drafted.forPrincipal);

@@ -57,8 +57,8 @@ public sealed class ProductWebAppOptions
     public string ApiScope { get; set; } = string.Empty;
 
     /// <summary>
-    /// True on a demo install whose store holds the fictional demo estate, seeded past the engine (D-33): the page shows a
-    /// "Demo, fictional data" badge on every page. Never set it on a real install.
+    /// True on a demo install whose store holds the fictional demo estate, seeded past the engine (D-33): it allows the demo
+    /// persona switch and the demo-only reads; the page shows no data label (D-51). Never set it on a real install.
     /// </summary>
     public bool Demo { get; set; }
 
@@ -128,7 +128,7 @@ public sealed class ProductWebAppOptions
 /// <summary>One development persona the page's sign-in offers.</summary>
 public sealed class ProductWebAppPersona
 {
-    /// <summary>The development identity persona name, such as <c>nadia-web</c>.</summary>
+    /// <summary>The development identity persona name, such as <c>sarah-web</c>.</summary>
     public string Name { get; set; } = string.Empty;
 
     /// <summary>What the page shows.</summary>

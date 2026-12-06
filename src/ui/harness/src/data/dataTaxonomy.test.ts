@@ -17,14 +17,14 @@ import {
 } from './dataTaxonomy';
 import { readEngineAnswer, retryKeyField, writeBody } from './writes';
 
-const PERSON = { objectId: '00000000-0000-4000-8000-000000000231', displayLabel: 'Hana Lindqvist' };
+const PERSON = { objectId: '00000000-0000-4000-8000-000000000231', displayLabel: 'Jennifer Hughes' };
 
 const stamp = {
   recordId: '00000000-0000-4000-8000-000000000c01',
   status: { label: 'Registered', meaning: 'registered' as const },
   performedBy: {
     actorKind: 'person' as const,
-    principal: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' },
+    principal: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' },
     onBehalfOf: null,
     clientApp: { appId: '00000000-0000-4000-8000-0000000000ad', label: 'Web app' },
   },
@@ -102,8 +102,8 @@ test('the data checks are named, and an unknown check is null', () => {
   for (const code of DATA_CHECK_CODES) assert.ok(DATA_CHECKS[code].title, code);
   assert.equal(dataCheckOf('DC-07'), 'DC-07');
   assert.equal(dataCheckOf('DC-15'), null);
-  assert.equal(inheritedText({ principal: PERSON, inheritedFrom: { key: 'people', label: 'People' } }), 'Hana Lindqvist, from People');
-  assert.equal(inheritedText({ principal: PERSON, inheritedFrom: null }), 'Hana Lindqvist');
+  assert.equal(inheritedText({ principal: PERSON, inheritedFrom: { key: 'people', label: 'People' } }), 'Jennifer Hughes, from People');
+  assert.equal(inheritedText({ principal: PERSON, inheritedFrom: null }), 'Jennifer Hughes');
   assert.equal(inheritedText(null), 'No one');
 });
 
@@ -131,7 +131,7 @@ test('a saved data use reads its rule, its state, the decision it opened and who
     "The use's state: 1 of 2 approvals.",
     'A data-use decision was opened and sent to the people who answer it.',
   ]);
-  assert.deepEqual(answer.askedNow.map(a => [a.by, a.key, a.personName ?? null]), [['person', 'data-owner', 'Hana Lindqvist'], ['role', 'security-reviewer', null]]);
+  assert.deepEqual(answer.askedNow.map(a => [a.by, a.key, a.personName ?? null]), [['person', 'data-owner', 'Jennifer Hughes'], ['role', 'security-reviewer', null]]);
 });
 
 test('a never rule refuses the save and names the rule, for a person as for an AI client', () => {

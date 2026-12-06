@@ -148,11 +148,11 @@
     "ownerAssignments": [],
     "principals": [
       {
-        "principalId": "fixture-person-hana",
+        "principalId": "fixture-person-jennifer",
         "directoryState": "enabled"
       },
       {
-        "principalId": "fixture-person-kai",
+        "principalId": "fixture-person-kevin",
         "directoryState": "enabled"
       }
     ],

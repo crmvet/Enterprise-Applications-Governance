@@ -247,6 +247,12 @@ internal static partial class ToolHandlers
 
     private static bool IntakeReadableNow(ToolScope s, StoredRow intake)
     {
+        // The engine's own count for the daily State Snapshot reads every request (counts only, wave 8).
+        if (s.IsEngine)
+        {
+            return true;
+        }
+
         if (Same(intake.Text("requester"), s.PersonId) || Same(intake.Text("createdByPrincipal"), s.PersonId)
             || s.HoldsRole("pmo") || s.HoldsRole("platform-admin") || s.HoldsRole("architect") || s.HoldsRole("auditor")
             || Same(intake.Text("businessOwner"), s.PersonId))
@@ -255,7 +261,7 @@ internal static partial class ToolHandlers
         }
 
         // The AI lead and the security reviewer oversee every person's AI work (document 26, B26-11), so they read a
-        // request an AI client drafted (fix round 1: the estate's AI activity counted fewer drafts than Priya's own).
+        // request an AI client drafted (fix round 1: the estate's AI activity counted fewer drafts than Emily's own).
         if ((s.HoldsRole("ai-lead") || s.HoldsRole("security-reviewer")) && intake.Flag("isAiCreated"))
         {
             return true;
@@ -431,7 +437,7 @@ internal static partial class ToolHandlers
 
     // The AI client that created the row and the person it acted for (document 22, B22-15: Drafted By Client App and
     // Drafted For Principal), kept when a person edits the draft later, so the AI mark still reads "Drafted by Claude Code
-    // for Priya Castell". A row written before the pair existed falls back to its last stamp while an AI client wrote it
+    // for Emily Carter". A row written before the pair existed falls back to its last stamp while an AI client wrote it
     // last, else to Created By Principal with no client. Null for a row no AI client created.
     private static JsonTreeNode DraftedBy(ToolScope s, StoredRow row)
     {
@@ -701,7 +707,7 @@ internal static partial class ToolHandlers
         yield return ("nobodyCanAnswer", JsonTreeNode.FromBoolean(nobody));
     }
 
-    // Why a request that moved is now the person's, for My work: "Hugo Brandvold can no longer answer, and you are the
+    // Why a request that moved is now the person's, for My work: "Greg Wilson can no longer answer, and you are the
     // deputy business owner." Null for a request that did not move.
     private static string? MovedWhy(ToolScope s, StoredRow record, string? applicationId)
     {
@@ -859,8 +865,8 @@ internal static partial class ToolHandlers
             ("recordUrl", JsonTreeNode.FromString(s.RecordUrl(entity, subject.Id))));
     }
 
-    // The rest of the approver's sentence after "The engine rejected the decision": ", and the request goes back to Lena
-    // Okoro as a draft." or ". Nothing else changed. ..."
+    // The rest of the approver's sentence after "The engine rejected the decision": ", and the request goes back to Laura
+    // Bennett as a draft." or ". Nothing else changed. ..."
     private static string ReturnedWords(JsonTreeNode? returned)
     {
         string? text = Js.Text(returned, "text");
@@ -872,7 +878,7 @@ internal static partial class ToolHandlers
         return Js.Flag(returned, "returned") == true ? ", and " + char.ToLowerInvariant(text[0]) + text.Substring(1) : ". " + text;
     }
 
-    // "Owen Achterberg rejected DEC-0123", for a sentence.
+    // "Mike Donovan rejected DEC-0123", for a sentence.
     private static string RejectedWords(JsonTreeNode note)
     {
         string? by = Js.Items(note, "rejectedBy").Select(p => Js.Text(p, "displayLabel")).FirstOrDefault(n => n != null);

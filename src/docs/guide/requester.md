@@ -37,13 +37,13 @@ questions, and sends the request to the people who decide.
 
 ## In the demo
 
-Lena Okoro plays the requester. She has a draft of her own and a request waiting on the platform admin, and, as a
+Laura Bennett plays the requester. She has a draft of her own and a request waiting on the platform admin, and, as a
 deputy business owner, two answers waiting: the owner change that would make her business owner of Safety Findings
 Tracker, and a Fleet Maintenance Log change. As a data steward she is also consulted on two data uses (Visit Report
 Agent, and Field Data Lake through the MCP server).
 
 - **S-20:** she finishes and submits her draft "Depot first-aid kit checks" in the intake wizard, with no AI client;
-  Nadia Ferreira, the business owner the request names, accepts it on the decision page.
+  Sarah Mitchell, the business owner the request names, accepts it on the decision page.
 - **S-20.6 and S-20.7:** the platform admin rejects "Spare parts returns from field vans" with a reason; it comes back
   to her as a draft, she reads why, edits the need and submits it again.
 - **S-22:** she withdraws "Spare parts returns from field vans": the need went away, and its approval requests are
@@ -53,8 +53,8 @@ Agent, and Field Data Lake through the MCP server).
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Lena Okoro (`lena`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Laura Bennett (`laura`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 11 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

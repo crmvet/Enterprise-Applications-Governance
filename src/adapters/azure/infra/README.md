@@ -254,10 +254,11 @@ Set these with `azd env set <NAME> <value>` before `azd up`. azd passes them thr
 | `PRODUCT_CUSTOM_BASE_URL` | `customBaseUrl` | The app's default host name | Public base URL once a custom domain is bound, such as `https://governance.contoso.com` |
 | `PRODUCT_WEB_APP_CLIENT_ID` | `webAppClientId` | None: the web app is off | Application (client) ID of the web app registration (step 4) |
 | `PRODUCT_WEB_APP_API_SCOPE` | `webAppApiScope` | `api://<API client ID>/api.access` | The scope the web app asks for, when the API's Application ID URI is another one |
-| `PRODUCT_DEMO` | `demo` | `false` | `true` only for a demo install: the web app shows a "Demo, fictional data" badge on every page, because the store holds the fictional demo estate (see "A demo install" below). Never on a real install |
+| `PRODUCT_DEMO` | `demo` | `false` | `true` only for a demo install, whose store holds the fictional demo estate (see "A demo install" below): it allows the demo persona switch and the demo-only guards. The web app shows no data label (D-51). Never on a real install |
 | `PRODUCT_DEMO_PERSONAS` | `demoPersonas` | `false` | `true` turns on the demo persona switch (D-39) of a demo install: the app runs in the environment named `Demo` and reads the fictional personas the package carries (`seed/demo-personas.json`), so the person signed in to the web app may act as any of them. Applies only with `PRODUCT_DEMO` `true` and `PRODUCT_WEB_APP_CLIENT_ID` set. Never on a real install |
 | `PRODUCT_APPROVAL_RUNNER_ENABLED` | `approvalRunnerEnabled` | `false` | `true` serves the approval runner's routes |
 | `PRODUCT_DIRECTORY_READS` | `directoryReads` | `Off` | `Live` turns the directory reads on and adds their managed identity (step 5) |
+| `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC` | `dueStateRefreshHourUtc` | Empty | The UTC hour, 0 to 23, the daily check runs in (`Product:DueStateRefresh:HourUtc`): the due-state refresh, then the day's State Snapshot for the Reporting page (wave 8). Empty: the Functions timer runs nothing, and only a platform admin's run on the web app or the local server's `refresh-due-states` command runs it. The demo kit's sandbox rebuild sets 6 |
 | `SQL_CLIENT_IP_ADDRESS` | `sqlClientIpAddress` | None | Public IPv4 address of the machine that runs azd, let through the SQL firewall for the migration |
 | `SQL_ADMINISTRATOR_OBJECT_ID` | `sqlAdministratorObjectId` | The signed-in deployer | Object ID of the SQL server's Microsoft Entra administrator. A group is better for production |
 | `SQL_ADMINISTRATOR_PRINCIPAL_TYPE` | `sqlAdministratorPrincipalType` | From the deployer | `User`, `Group` or `Application`, when `SQL_ADMINISTRATOR_OBJECT_ID` is set |
@@ -369,7 +370,7 @@ Application ID URI only on a verified domain of the tenant. So a production inst
   (below). The fictional demo binding in `../seed` is for local runs and
   demo installs only.
 - **A demo install** (for showing the product, never for real data): set `PRODUCT_DEMO` to `true` before `azd up`, so
-  the web app shows a "Demo, fictional data" badge on every page. Then seed the fictional walkthrough estate into the
+  the install runs the fictional demo estate with the persona switch; the web app shows no data label (D-51). Then seed the fictional walkthrough estate into the
   empty database with the `seed` command in the environment named `Demo`, as the person who ran azd:
   `dotnet run --project ../Product.Azure.Server -- seed --environment Demo --binding <your binding patch>
   --Product:Store:Provider=sqlserver --ConnectionStrings:Product="<the database, Authentication=Active Directory Default>"`.

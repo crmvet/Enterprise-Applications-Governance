@@ -22,13 +22,13 @@ for whom, and under which rules. Under Balanced an auditor answers no approval a
 
 ## In the demo
 
-Bianca Ferro plays the auditor. Nothing waits for her: My work shows the open approvals across the estate. She reads
+Amanda Price plays the auditor. Nothing waits for her: My work shows the open approvals across the estate. She reads
 every record, intake requests and the decisions about them included. The Tool Policy lets every role call the person's
 own acts (answering a request they were asked, recording their own leave), which is why the tool table below lists a
 few writes; the engine checks each one, and an auditor is asked for nothing.
 
 - **S-15:** Invoice Matching's evidence pack: the Finance Approvals Agent's answer stored as a recommendation only,
-  Clara Voss's answer that counts, the AI-only code approval flags on 1.12.0 and 1.12.1, and the configuration version
+  Allison Kelly's answer that counts, the AI-only code approval flags on 1.12.0 and 1.12.1, and the configuration version
   on each. Then the audit trail: the calls an AI client made, and the refused calls on record, each with the rule that
   refused it.
 - **S-19:** the decision log, the decisions an AI client drafted, the exceptions with their review dates, and the
@@ -37,8 +37,8 @@ few writes; the engine checks each one, and an auditor is asked for nothing.
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Bianca Ferro (`bianca`).
-- **Reads:** 60 of the 61 read tools, among them the ones only some roles get: `list_claims`, `export_configuration`, `get_audit_trail`, `list_gap_check_runs`, `get_admin_status`.
+- **Demo persona:** Amanda Price (`amanda`).
+- **Reads:** 62 of the 63 read tools, among them the ones only some roles get: `list_claims`, `export_configuration`, `get_audit_trail`, `list_gap_check_runs`, `get_admin_status`.
 
 The shipped Tool Policy lets this role call 4 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

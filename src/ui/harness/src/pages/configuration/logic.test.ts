@@ -175,7 +175,7 @@ test('a full preset matches when its tiers and gate levels are in force', () => 
 });
 
 test('versions and drafts in words', () => {
-  assert.equal(acceptedHowText('approval', ['Nadia Ferreira on 24 Nov 2026']), 'Accepted by Nadia Ferreira on 24 Nov 2026');
+  assert.equal(acceptedHowText('approval', ['Sarah Mitchell on 24 Nov 2026']), 'Accepted by Sarah Mitchell on 24 Nov 2026');
   assert.equal(acceptedHowText('bootstrap', []), 'The first version, written when the product was installed');
   assert.deepEqual(draftStatesOf('open'), ['draft', 'submitted']);
   assert.equal(draftStatesOf('all'), undefined);

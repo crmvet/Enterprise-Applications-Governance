@@ -37,6 +37,8 @@ Commands:
                    --demo-day <date>     the day of the demo (YYYY-MM-DD, default today): the estate's dates move so
                                          that on that day it reads as on the day it is told from (2026-11-28)
                    --fixed-dates         seed the estate's dates as written: the story ages as real days pass
+                   --no-history          seed the estate alone, without its six months of history
+                                         (seed/demo-history.json): the Reporting page's earlier windows stay empty
                    --made-days-ago <n>   a store made n days ago (1 to 3), in its own --folder and --port: the estate,
                                          the director's rows and the server's stamps all read n days old; the server
                                          then runs on the real clock. Takes no --demo-day, --fixed-dates, --keep-store
@@ -69,7 +71,7 @@ Commands:
 
   refresh        --base <url> [--dry-run] [--no-director] [--within-hours <n>] [--as <persona>] [--folder <dir>]
                  Asks again ("Ask again", renew_approval_request) every story approval request that expired or expires
-                 within 48 hours, as the platform admin persona owen, then reruns the director, which adds only what
+                 within 48 hours, as the platform admin persona mike, then reruns the director, which adds only what
                  is missing. Prints what it renewed. On a local run it refuses a store "local up --made-days-ago"
                  made in --folder (or whose make did not finish) on the same port: it would un-age it.
   check          --base <url> [--scenario <id> | --track <run or track>] [--extra-binding <file>] [--json]
@@ -85,10 +87,12 @@ Commands:
                  video and prints where. --extra-binding: the suite counts without the install's own bindings.
   sandbox rebuild [--dry-run] [--steps a,b] [--yes] [--env-file <file>] [--folder <dir>] [--client-ip <ipv4>]
                   [--extra-binding <file>] [--extra-rows <file>] [--local-port <n>] [--demo-day <date> | --fixed-dates]
+                  [--no-history]
                  The demo install's rebuild on Azure: files, reset, provision, deploy, seed, director, check. Every
                  value comes from the azd environment. Prints every command; --dry-run runs nothing. A real run needs
                  --yes, whatever the steps, and stops before its first step unless PRODUCT_DEMO is true. The files step
-                 moves the estate's dates as "local up" does (--demo-day, --fixed-dates).
+                 moves the estate's dates as "local up" does (--demo-day, --fixed-dates), and adds the estate's six
+                 months of history unless --no-history.
 
 Options for every command that calls a server:
   --mode dev|demo     dev: the development identity on a loopback URL (the default there); demo: a demo install

@@ -111,18 +111,18 @@ public sealed class ServerCommandTests
             SqliteConnection.ClearAllPools();
             await using (ProductTestHost host = ProductTestHost.Start(new HostSettings { DatabaseFile = file, Seed = false }))
             {
-                Assert.Contains("platform-admin", await Roles(host, Personas.OwenWeb));
-                string[] priya = await Roles(host, Personas.PriyaWeb);
-                Assert.Contains("requester", priya);
-                Assert.Contains("maker", priya);
-                Assert.Contains("reader", await Roles(host, Personas.MateoWeb));
+                Assert.Contains("platform-admin", await Roles(host, Personas.MikeWeb));
+                string[] emily = await Roles(host, Personas.EmilyWeb);
+                Assert.Contains("requester", emily);
+                Assert.Contains("maker", emily);
+                Assert.Contains("reader", await Roles(host, Personas.JasonWeb));
 
                 // The configuration admin makes the second change through an ordinary draft; a requester cannot.
                 const string Change = "{\"operations\":[{\"op\":\"upsert\",\"entity\":\"tier\",\"key\":\"tier-2\",\"values\":{\"label\":\"Tier 2: department\"}}],"
                     + "\"baseVersionNumber\":1,\"proposalRationale\":\"The department tier gets its name.\"}";
                 JsonNode admin = await host.Call(Personas.AllRoles, "propose_configuration_change", Change);
                 Assert.True(admin["ok"]!.GetValue<bool>(), admin.ToJsonString());
-                JsonNode requester = await host.Call(Personas.Priya, "propose_configuration_change", Change);
+                JsonNode requester = await host.Call(Personas.Emily, "propose_configuration_change", Change);
                 Assert.False(requester["ok"]!.GetValue<bool>(), requester.ToJsonString());
             }
         }
@@ -621,7 +621,7 @@ public sealed class ServerCommandTests
 
         IRecordStore records = host.Get<IRecordStore>();
         HashSet<string> audited = records.Query(RowQuery.For("audit-entry")).Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
-        JsonNode saved = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Depot key register\",\"need\":\"Keys go missing.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode saved = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Depot key register\",\"need\":\"Keys go missing.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(saved["ok"]!.GetValue<bool>(), saved.ToJsonString());
         string intake = saved["data"]!["recordId"]!.GetValue<string>();
 
@@ -633,7 +633,7 @@ public sealed class ServerCommandTests
         Assert.All(entries, e => Assert.Equal(expected, Js.ParseMoment(e.Text("occurredOn"))));
 
         // The record read gives the same stamp as the draft's Performed By, the stamp the web app counts days from.
-        JsonNode read = await host.Call(Personas.Priya, "get_intake_request", "{\"intakeRequestId\":\"" + intake + "\"}");
+        JsonNode read = await host.Call(Personas.Emily, "get_intake_request", "{\"intakeRequestId\":\"" + intake + "\"}");
         Assert.True(read["ok"]!.GetValue<bool>(), read.ToJsonString());
         Assert.Equal(expected, Js.ParseMoment(FindStampedOn(read)));
 

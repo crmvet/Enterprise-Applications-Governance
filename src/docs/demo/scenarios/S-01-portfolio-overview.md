@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Mateo Brandt, PMO |
+| Persona | Jason Brooks, PMO |
 | Use cases | UC-05, UC-06, UC-02, UC-03 |
 | Screens | Overview, Owners (Gaps), Reviews (Overdue) |
 | Time | 45 seconds in the 15-minute run, 2 minutes in full |
@@ -10,8 +10,8 @@
 | Story section | W2 Owners, teams and committees |
 | Ready check | `demo check --base <url> --scenario S-01` |
 
-**Before it starts.** A fresh store after the demo director ([preparing.md](../preparing.md)). Act as Mateo Brandt:
-on a demo install choose him in the "Acting as" menu; on a local run choose "Mateo Brandt, PMO" on the development
+**Before it starts.** A fresh store after the demo director ([preparing.md](../preparing.md)). Act as Jason Brooks:
+on a demo install choose him in the "Acting as" menu; on a local run choose "Jason Brooks, PMO" on the development
 sign-in page or in the account menu's Development persona list.
 
 **Reset.** Nothing to reset: every step only reads.
@@ -35,7 +35,7 @@ ahead of today, and the suite claims nothing for its counts.
 
 ### S-01.1 The whole register
 
-- **Persona:** Mateo Brandt, PMO.
+- **Persona:** Jason Brooks, PMO.
 - **Page and clicks:** Overview (`/app/overview`), with Portfolio set to "All portfolios".
 - **Say:** "One register for every business application, whatever it is built on. The tiles count what needs a person now."
 - **Proof on screen:** the line "All portfolios. 48 applications in the register." The tiles Applications 48, Owner
@@ -45,7 +45,7 @@ ahead of today, and the suite claims nothing for its counts.
 
 ### S-01.2 One portfolio
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** Portfolio, choose "Field operations".
 - **Say:** "The PMO reads one portfolio at a time. Every figure follows the choice, the approvals and the AI drafts
   waiting too."
@@ -57,7 +57,7 @@ ahead of today, and the suite claims nothing for its counts.
 
 ### S-01.3 The owner gaps
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** the Owner gaps tile. It opens Owners, the Gaps view, filtered to Field operations
   (`/app/owners?view=gaps&portfolio=...0501`).
 - **Say:** "Every application needs a business owner and a deputy. Here are the two holes in Field operations."
@@ -67,7 +67,7 @@ ahead of today, and the suite claims nothing for its counts.
 
 ### S-01.4 The reviews overdue
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** browser Back to the Overview, then the Reviews overdue tile (`/app/reviews?state=overdue&portfolio=...0501`).
 - **Say:** "Reviews have cadences. An owner check that slipped shows up here, with whose it is."
 - **Proof on screen:** the list "Overdue reviews" with the count 1: Owner check, "Opened by an owner check or a leave", Safety Findings
@@ -76,7 +76,7 @@ ahead of today, and the suite claims nothing for its counts.
 
 ### S-01.5 What needs attention
 
-- **Persona:** Mateo Brandt.
+- **Persona:** Jason Brooks.
 - **Page and clicks:** back on the Overview, scroll to "Needs attention" and "Coming up".
 - **Say:** "Deployments the engine flagged, and the change windows of the next two weeks, sit on the same page."
 - **Proof on screen:** under FLAGGED DEPLOYMENTS, "route-planner 2.0.0-rc.1 to Field Ops Test" with "AI-only code

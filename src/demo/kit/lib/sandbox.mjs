@@ -40,6 +40,7 @@ import { readPersonas } from './client.mjs';
 import { estateMove, estateMoveText } from './estate.mjs';
 import { sameWebBuild, webEntry } from './local.mjs';
 import { moveDates } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { historyOf, seedWorld } from './estate.mjs';
 import { AZURE, DIRECTOR, KIT, SEED, SERVER_DLL, SRC, WEB_APP } from './paths.mjs';
 
 export const STEPS = ['files', 'reset', 'provision', 'deploy', 'seed', 'director', 'check'];
@@ -241,9 +242,12 @@ export function plan(options) {
       actions: [cmd('delete the database', 'az', ['sql', 'db', 'delete', '--resource-group', '${AZURE_RESOURCE_GROUP}', '--server', '${AZURE_SQL_SERVER_NAME}', '--name', '${AZURE_SQL_DATABASE_NAME}', '--yes'])],
     },
     provision: {
-      why: 'create the database again and apply the migrations, with the persona switch on',
+      why: 'create the database again and apply the migrations, with the persona switch on and the daily check at 06:00 UTC',
       actions: [
         cmd('turn the persona switch on', 'azd', ['env', 'set', 'PRODUCT_DEMO_PERSONAS', 'true']),
+        // The daily check (the due-state refresh, then the day's State Snapshot, wave 8) runs only when the install names
+        // its hour; the sandbox runs it at 06:00 UTC, so its Reporting page gains a snapshot each day by itself.
+        cmd('run the daily check at 06:00 UTC', 'azd', ['env', 'set', 'PRODUCT_DUE_STATE_REFRESH_HOUR_UTC', '6']),
         ...(clientIp ? [cmd('let this machine through the SQL firewall for the migration', 'azd', ['env', 'set', 'SQL_CLIENT_IP_ADDRESS', { path: clientIp, shown: '<this machine>' }])] : []),
         // --no-state: after a reset the templates are unchanged, and azd would skip the deployment that creates the database.
         cmd('provision, forcing the deployment', 'azd', ['provision', '--no-prompt', '--no-state']),
@@ -302,8 +306,9 @@ export function commandLine(action, values = null) {
 
 // The files step: the binding patch and the rows, with the extras added. Returns the counts; writes only when asked.
 // days: the estate's dates move by that many days (estate.mjs), in the demo binding and rows only; the install's own
-// extras are kept as written.
-export function buildFiles({ binding, rows, extraBinding, extraRows, days = 0 }, write) {
+// extras are kept as written. history: the estate's six months of history (seed/demo-history.json, wave 8), added after
+// the demo rows with the same move; null with --no-history.
+export function buildFiles({ binding, rows, extraBinding, extraRows, days = 0, history = null }, write) {
   const read = (file, what) => {
     try {
       return JSON.parse(readFileSync(file, 'utf8'));
@@ -312,7 +317,9 @@ export function buildFiles({ binding, rows, extraBinding, extraRows, days = 0 },
     }
   };
   const patch = moveDates(read(binding, 'the binding patch'), days);
-  const world = moveDates(read(rows, 'the rows'), days);
+  read(rows, 'the rows');
+  if (history) read(history, 'the history');
+  const world = seedWorld({ rows, history }, days);
   let own = 0;
   if (extraBinding) {
     const extra = read(extraBinding, 'the extra bindings');
@@ -381,6 +388,7 @@ export async function sandbox(args, out, runner = { spawnSync, spawn }, options 
     clientIp: args.text('--client-ip'),
     binding: resolve(args.text('--binding', join(SEED, 'demo-binding.patch.json'))),
     rows: resolve(args.text('--rows', join(SEED, 'demo-estate.json'))),
+    history: historyOf(args, SEED),
     extraBinding: args.text('--extra-binding') ? resolve(args.text('--extra-binding')) : null,
     extraRows: args.text('--extra-rows') ? resolve(args.text('--extra-rows')) : null,
     platform: options.platform ?? process.platform,

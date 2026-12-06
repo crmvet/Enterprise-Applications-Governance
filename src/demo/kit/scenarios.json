@@ -1,5 +1,5 @@
 {
-  "description": "The demo scenarios and the preconditions \"demo check\" proves before a demo. The catalog is src/docs/demo/scenarios.md, and each scenario's presenter script is in src/docs/demo/scenarios (script). S-01 to S-16 are the guided story of src/docs/demo/run-15-minutes.md, in its order of IDs; story is the time slot in that run. S-17 to S-23 are the deep-dive scenarios of run-45-minutes.md (story null); S-22 and S-23 play last, after every other scenario, because each of their steps writes. spec is the end-to-end spec in src/tests/e2e, whose test titles start with the step IDs of the script. Each precondition is what must hold on a fresh store after the demo director, before anyone plays the scenario. Every name is fictional.",
+  "description": "The demo scenarios and the preconditions \"demo check\" proves before a demo. The catalog is src/docs/demo/scenarios.md, and each scenario's presenter script is in src/docs/demo/scenarios (script). S-01 to S-16 are the guided story of src/docs/demo/run-15-minutes.md, in its order of IDs; story is the time slot in that run. S-17 to S-23 are the deep-dive scenarios of run-45-minutes.md (story null); S-22 and S-23 play after every other scenario but S-24 and S-25, because each of their steps writes. S-24, the Reporting page of wave 8, plays after them and only reads. S-25, the health board of wave 8, plays last: it reads the board as the store stands, proposes one successor no other step touches, and names, and has accepted, the successor to the owner whose leave S-23.37 confirms. spec is the end-to-end spec in src/tests/e2e, whose test titles start with the step IDs of the script. Each precondition is what must hold on a fresh store after the demo director, before anyone plays the scenario. Every name is fictional.",
   "personaCount": 17,
   "scenarios": [
     {
@@ -7,7 +7,7 @@
       "title": "PMO: the portfolio at a glance",
       "story": "0:00-0:45",
       "personas": [
-        "mateo"
+        "jason"
       ],
       "useCases": [
         "UC-05",
@@ -27,7 +27,7 @@
       "preconditions": [
         {
           "label": "Field operations shows two owner gaps",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_portfolio_summary",
           "input": {
             "portfolioId": {
@@ -46,7 +46,7 @@
         },
         {
           "label": "Inspection Scheduler has no deputy business owner",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_portfolio_summary",
           "input": {
             "portfolioId": {
@@ -71,7 +71,7 @@
         },
         {
           "label": "Safety Findings Tracker has no business owner",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_portfolio_summary",
           "input": {
             "portfolioId": {
@@ -96,7 +96,7 @@
         },
         {
           "label": "Reviews are overdue, for the Reviews overdue tile",
-          "as": "mateo",
+          "as": "jason",
           "tool": "list_reviews",
           "input": {
             "state": "overdue"
@@ -107,7 +107,7 @@
         },
         {
           "label": "Approvals wait in the estate, for the Approvals waiting tile",
-          "as": "mateo",
+          "as": "jason",
           "tool": "list_approvals",
           "input": {
             "view": "open"
@@ -118,7 +118,7 @@
         },
         {
           "label": "Coming up shows the window of \"Supplier Onboarding go-live\" in the next 14 days, for S-01.5",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_change_schedule",
           "input": {
             "from": {
@@ -134,7 +134,7 @@
         },
         {
           "label": "Coming up shows the window of \"Retire the old export flow\" in the next 14 days, for S-01.5",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_change_schedule",
           "input": {
             "from": {
@@ -150,7 +150,7 @@
         },
         {
           "label": "invoice-matching 1.12.1 to Finance Prod is flagged in the last 30 days, for S-01.5",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_deployments",
           "input": {
             "latestOnly": false,
@@ -176,7 +176,8 @@
       "title": "Maker and Claude Code: governance inside the AI build loop",
       "story": "0:45-3:00",
       "personas": [
-        "priya"
+        "emily",
+        "sarah"
       ],
       "useCases": [
         "P01",
@@ -190,16 +191,18 @@
         "/app/work",
         "/app/records/intake-request",
         "/app/ai-activity",
-        "/app/ai-activity?view=refused"
+        "/app/ai-activity?view=refused",
+        "/app/approvals?view=mine",
+        "/app/records/decision"
       ],
       "spec": "specs/S-02-ai-build-loop.spec.ts",
       "script": "src/docs/demo/scenarios/S-02-ai-build-loop.md",
       "section": "W1 Governance inside the AI build loop",
-      "reset": "A fresh store (demo local up), or on a demo install the sandbox rebuild: the crew overtime tracker is drafted and submitted in the scenario.",
+      "reset": "A fresh store (demo local up), or on a demo install the sandbox rebuild: the crew overtime tracker is drafted and submitted in the scenario, and the depot parking permits request is drafted, submitted and accepted by Sarah Mitchell (S-02.9, S-02.10).",
       "preconditions": [
         {
           "label": "Crew Roster is in the register, for the reuse step",
-          "as": "priya",
+          "as": "emily",
           "tool": "find_applications",
           "input": {
             "text": "Crew Roster"
@@ -210,7 +213,7 @@
         },
         {
           "label": "The crew overtime tracker is not drafted yet (the scenario has not been played)",
-          "as": "priya",
+          "as": "emily",
           "tool": "list_intake_requests",
           "input": {
             "view": "mine",
@@ -221,8 +224,20 @@
           }
         },
         {
+          "label": "The depot parking permits request is not drafted yet (S-02.9 has not been played)",
+          "as": "emily",
+          "tool": "list_intake_requests",
+          "input": {
+            "view": "mine",
+            "text": "parking permits"
+          },
+          "count": {
+            "equals": 0
+          }
+        },
+        {
           "label": "Guideline G17 (AI drafts, people approve) is in force",
-          "as": "priya",
+          "as": "emily",
           "tool": "list_guidelines",
           "input": {
             "number": "G17"
@@ -234,8 +249,8 @@
           }
         },
         {
-          "label": "AI activity shows Claude Code's earlier work for Priya: taken forward, edited first, withdrawn, waiting, refused and an AI-only code approval",
-          "as": "priya",
+          "label": "AI activity shows Claude Code's earlier work for Emily: taken forward, edited first, withdrawn, waiting, refused and an AI-only code approval",
+          "as": "emily",
           "tool": "get_ai_activity",
           "input": {},
           "value": "data.counts",
@@ -263,7 +278,7 @@
         },
         {
           "label": "The refused approval answer carries guideline G17",
-          "as": "priya",
+          "as": "emily",
           "tool": "get_ai_activity",
           "input": {
             "view": "refused"
@@ -281,7 +296,7 @@
       "title": "Platform admin: triage, the gap check, places and leavers",
       "story": "3:00-4:15",
       "personas": [
-        "owen"
+        "mike"
       ],
       "useCases": [
         "P01",
@@ -304,7 +319,7 @@
       "preconditions": [
         {
           "label": "Two requests wait for triage",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_intake_requests",
           "input": {
             "view": "triage"
@@ -315,7 +330,7 @@
         },
         {
           "label": "Weather alerts for outdoor jobs waits for the platform admin's answer",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -325,8 +340,8 @@
           }
         },
         {
-          "label": "The photo copy flow is open and suggested to Priya Castell",
-          "as": "owen",
+          "label": "The photo copy flow is open and suggested to Emily Carter",
+          "as": "mike",
           "tool": "list_claims",
           "input": {
             "statusMeanings": [
@@ -335,12 +350,12 @@
           },
           "where": {
             "labelAsSeen": "Copy visit photos to SharePoint",
-            "suggestedClaimant.displayLabel": "Priya Castell"
+            "suggestedClaimant.displayLabel": "Emily Carter"
           }
         },
         {
           "label": "The personal test flow is open, to dismiss",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_claims",
           "input": {
             "statusMeanings": [
@@ -353,7 +368,7 @@
         },
         {
           "label": "One item claimed and one dismissed before the demo",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_claims",
           "input": {
             "statusMeanings": [
@@ -367,7 +382,7 @@
         },
         {
           "label": "The Timesheets canvas app has vanished",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_claims",
           "input": {
             "findingKinds": [
@@ -383,7 +398,7 @@
         },
         {
           "label": "People Test is registered in Places",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_deployment_targets",
           "input": {
             "text": "People Test"
@@ -393,15 +408,15 @@
           }
         },
         {
-          "label": "Wren Abernathy leaves, and still holds Claims Triage Agent",
-          "as": "owen",
+          "label": "Paul Jenkins leaves, and still holds Claims Triage Agent",
+          "as": "mike",
           "tool": "list_owner_assignments",
           "input": {
             "leaversOnly": true,
             "state": "all"
           },
           "where": {
-            "principal.displayLabel": "Wren Abernathy",
+            "principal.displayLabel": "Paul Jenkins",
             "applicationName": "Claims Triage Agent",
             "holder.leavesOn": {
               "exists": true
@@ -409,15 +424,15 @@
           }
         },
         {
-          "label": "Amara Quist (disabled) left Travel Requests",
-          "as": "owen",
+          "label": "Natalie Brooks (disabled) left Travel Requests",
+          "as": "mike",
           "tool": "list_owner_assignments",
           "input": {
             "leaversOnly": true,
             "state": "all"
           },
           "where": {
-            "principal.displayLabel": "Amara Quist",
+            "principal.displayLabel": "Natalie Brooks",
             "applicationName": "Travel Requests",
             "holder.directoryState": "disabled"
           }
@@ -429,8 +444,8 @@
       "title": "Business owner: approvals, owners and the lifecycle",
       "story": "4:15-6:00",
       "personas": [
-        "nadia",
-        "mateo"
+        "sarah",
+        "jason"
       ],
       "useCases": [
         "UC-01",
@@ -454,8 +469,8 @@
       "reset": "A fresh store: the answers, the runbook check, the hand over and the deputy proposal are made in the scenario.",
       "preconditions": [
         {
-          "label": "Nadia is asked to authorize the change \"Retire the old export flow\"",
-          "as": "nadia",
+          "label": "Sarah is asked to authorize the change \"Retire the old export flow\"",
+          "as": "sarah",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -465,8 +480,8 @@
           }
         },
         {
-          "label": "The change authorization carries the plan Priya linked as evidence",
-          "as": "nadia",
+          "label": "The change authorization carries the plan Emily linked as evidence",
+          "as": "sarah",
           "tool": "get_decision",
           "input": {
             "decisionId": {
@@ -489,8 +504,8 @@
           }
         },
         {
-          "label": "Nadia is asked to answer the risk acceptance she proposed herself, which Balanced lets a proposer answer at tier 2",
-          "as": "nadia",
+          "label": "Sarah is asked to answer the risk acceptance she proposed herself, which Balanced lets a proposer answer at tier 2",
+          "as": "sarah",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -501,22 +516,22 @@
           }
         },
         {
-          "label": "Nadia is asked, by name, to become business owner of Claims Triage Agent",
-          "as": "nadia",
+          "label": "Sarah is asked, by name, to become business owner of Claims Triage Agent",
+          "as": "sarah",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
           },
           "where": {
             "decision.statement": {
-              "contains": "make Nadia Ferreira business owner"
+              "contains": "make Sarah Mitchell business owner"
             },
             "decision.decisionType.key": "ownership"
           }
         },
         {
-          "label": "Nadia, as data owner of Customers, is asked about Claims Triage Agent's data use",
-          "as": "nadia",
+          "label": "Sarah, as data owner of Customers, is asked about Claims Triage Agent's data use",
+          "as": "sarah",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -526,21 +541,21 @@
           }
         },
         {
-          "label": "Mateo, sponsor of Claims Triage Agent, is asked about the owner change too",
-          "as": "mateo",
+          "label": "Jason, sponsor of Claims Triage Agent, is asked about the owner change too",
+          "as": "jason",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
           },
           "where": {
             "decision.statement": {
-              "contains": "make Nadia Ferreira business owner"
+              "contains": "make Sarah Mitchell business owner"
             }
           }
         },
         {
           "label": "Inspection Scheduler's runbook is stale, so its Go-live gate is not met",
-          "as": "nadia",
+          "as": "sarah",
           "tool": "list_documents",
           "input": {
             "state": "stale"
@@ -557,8 +572,8 @@
       "title": "Change manager: changes and flagged deployments",
       "story": "6:00-7:00",
       "personas": [
-        "hugo",
-        "priya"
+        "greg",
+        "emily"
       ],
       "useCases": [
         "P03",
@@ -580,7 +595,7 @@
       "preconditions": [
         {
           "label": "Crew Roster is in the register, for the new change",
-          "as": "hugo",
+          "as": "greg",
           "tool": "find_applications",
           "input": {
             "text": "Crew Roster"
@@ -591,7 +606,7 @@
         },
         {
           "label": "The Legacy Timesheet App removal change is closed",
-          "as": "hugo",
+          "as": "greg",
           "tool": "get_change_schedule",
           "input": {
             "from": {
@@ -611,7 +626,7 @@
         },
         {
           "label": "The completed emergency change on Crew Roster is in the list",
-          "as": "hugo",
+          "as": "greg",
           "tool": "get_change_schedule",
           "input": {
             "from": {
@@ -631,7 +646,7 @@
         },
         {
           "label": "Invoice Matching 1.12.0 and 1.12.1 carry the AI-only code approval flag",
-          "as": "hugo",
+          "as": "greg",
           "tool": "get_deployments",
           "input": {
             "flagKeys": [
@@ -654,7 +669,7 @@
         },
         {
           "label": "Route Planner 2.0.0-rc.1, made from Claude Code, carries the AI-only code approval flag",
-          "as": "hugo",
+          "as": "greg",
           "tool": "get_deployments",
           "input": {
             "flagKeys": [
@@ -670,7 +685,7 @@
         },
         {
           "label": "The exception for the 1.12.1 hotfix waits for the architect",
-          "as": "elif",
+          "as": "rachel",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -683,7 +698,7 @@
         },
         {
           "label": "Customer Notice Sender, in the linked portfolio Customer services, is in the register, for the change in linked mode (S-05.7)",
-          "as": "priya",
+          "as": "emily",
           "tool": "find_applications",
           "input": {
             "text": "Customer Notice Sender"
@@ -694,7 +709,7 @@
         },
         {
           "label": "The Contractor Portal sign-in page update is submitted in linked mode and not authorized yet, for the change manager to attest (S-05.9)",
-          "as": "hugo",
+          "as": "greg",
           "tool": "get_change_schedule",
           "input": {
             "from": {
@@ -718,7 +733,7 @@
       "title": "Architect: reviews and exceptions",
       "story": "7:00-7:45",
       "personas": [
-        "elif",
+        "rachel",
         "marcus"
       ],
       "useCases": [
@@ -742,7 +757,7 @@
       "preconditions": [
         {
           "label": "Claims Triage Agent's architecture review is due",
-          "as": "elif",
+          "as": "rachel",
           "tool": "list_reviews",
           "input": {
             "state": "due",
@@ -756,7 +771,7 @@
         },
         {
           "label": "The design decision on claim routing waits for the architect",
-          "as": "elif",
+          "as": "rachel",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -767,7 +782,7 @@
         },
         {
           "label": "Quote Builder's architecture review was completed before the demo",
-          "as": "elif",
+          "as": "rachel",
           "tool": "list_reviews",
           "input": {
             "state": "done",
@@ -781,7 +796,7 @@
         },
         {
           "label": "Two standing exceptions (Contractor Portal, Travel Requests)",
-          "as": "elif",
+          "as": "rachel",
           "tool": "get_decision_log",
           "input": {
             "decisionTypeKeys": [
@@ -797,7 +812,7 @@
         },
         {
           "label": "Contract Clause Finder's architecture review is due, opened by the rules when its tier decision was accepted (S-06.7)",
-          "as": "elif",
+          "as": "rachel",
           "tool": "list_reviews",
           "input": {
             "state": "due",
@@ -817,11 +832,11 @@
       "title": "Data: domains, a data-use card, the never rule and copies",
       "story": "7:45-9:15",
       "personas": [
-        "hana",
-        "kai",
-        "noor",
-        "priya",
-        "owen"
+        "jennifer",
+        "kevin",
+        "nicole",
+        "emily",
+        "mike"
       ],
       "useCases": [
         "P02-DATA",
@@ -840,11 +855,11 @@
       "spec": "specs/S-07-data-taxonomy.spec.ts",
       "script": "src/docs/demo/scenarios/S-07-data-taxonomy.md",
       "section": "W5 Know the data",
-      "reset": "A fresh store: Kai's and Noor's answers and Owen's declared use are made in the scenario.",
+      "reset": "A fresh store: Kevin's and Nicole's answers and Mike's declared use are made in the scenario.",
       "preconditions": [
         {
           "label": "Commercial has no data owner",
-          "as": "hana",
+          "as": "jennifer",
           "tool": "find_data_domains",
           "input": {},
           "where": {
@@ -856,7 +871,7 @@
         },
         {
           "label": "Payroll's AI use rule is never",
-          "as": "hana",
+          "as": "jennifer",
           "tool": "find_data_domains",
           "input": {},
           "where": {
@@ -865,8 +880,8 @@
           }
         },
         {
-          "label": "Kai Ostrowski is asked about Visit Report Agent's use of safety findings with AI",
-          "as": "kai",
+          "label": "Kevin Shaw is asked about Visit Report Agent's use of safety findings with AI",
+          "as": "kevin",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -878,8 +893,8 @@
           }
         },
         {
-          "label": "Noor Safadi, security reviewer, is asked about the same use",
-          "as": "noor",
+          "label": "Nicole Adams, security reviewer, is asked about the same use",
+          "as": "nicole",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -891,8 +906,8 @@
           }
         },
         {
-          "label": "The masked copy of supplier contracts in Finance Test waits for Clara Voss",
-          "as": "hana",
+          "label": "The masked copy of supplier contracts in Finance Test waits for Allison Kelly",
+          "as": "jennifer",
           "tool": "list_approvals",
           "input": {
             "view": "open"
@@ -901,12 +916,12 @@
             "decision.statement": {
               "contains": "masked copy of supplier contracts in Finance Test"
             },
-            "askedPrincipal.displayLabel": "Clara Voss"
+            "askedPrincipal.displayLabel": "Allison Kelly"
           }
         },
         {
           "label": "Customer Test holds an unmasked copy that breaks the copy rule",
-          "as": "hana",
+          "as": "jennifer",
           "tool": "list_data_mappings",
           "input": {
             "copyStates": [
@@ -919,7 +934,7 @@
         },
         {
           "label": "PAYR01 has no technical owner, and TIMESQL01 was last seen long ago",
-          "as": "hana",
+          "as": "jennifer",
           "tool": "find_data_locations",
           "input": {},
           "where": {
@@ -936,7 +951,7 @@
         },
         {
           "label": "Route Planner reads data of another application and declares none (DC-10)",
-          "as": "owen",
+          "as": "mike",
           "tool": "get_data_gaps",
           "input": {
             "checks": [
@@ -948,8 +963,8 @@
           }
         },
         {
-          "label": "Mileage Claims holds the draft data use Claude Code made for Priya",
-          "as": "priya",
+          "label": "Mileage Claims holds the draft data use Claude Code made for Emily",
+          "as": "emily",
           "tool": "list_data_uses",
           "input": {
             "text": "Mileage"
@@ -968,8 +983,8 @@
       "title": "AI lead and security reviewer: agents",
       "story": "9:15-10:00",
       "personas": [
-        "dmitri",
-        "noor"
+        "daniel",
+        "nicole"
       ],
       "useCases": [
         "A-AGENTS",
@@ -989,7 +1004,7 @@
       "preconditions": [
         {
           "label": "Supplier Price Agent has no autonomy level and none proposed",
-          "as": "dmitri",
+          "as": "daniel",
           "tool": "list_agents",
           "input": {},
           "where": {
@@ -1004,7 +1019,7 @@
         },
         {
           "label": "Customer Feedback Bot's security review is due for the security reviewer",
-          "as": "noor",
+          "as": "nicole",
           "tool": "list_reviews",
           "input": {
             "state": "due",
@@ -1018,7 +1033,7 @@
         },
         {
           "label": "The decision on the flagged Onboarding Buddy Agent waits for the AI lead",
-          "as": "dmitri",
+          "as": "daniel",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -1031,7 +1046,7 @@
         },
         {
           "label": "The Finance Approvals Agent's answer is recorded as a recommendation only",
-          "as": "dmitri",
+          "as": "daniel",
           "tool": "get_ai_activity",
           "input": {
             "view": "answers"
@@ -1048,9 +1063,9 @@
       "title": "PMO, business owner and platform admin: demand, the portfolio and retirement",
       "story": "10:00-11:15",
       "personas": [
-        "mateo",
-        "nadia",
-        "owen"
+        "jason",
+        "sarah",
+        "mike"
       ],
       "useCases": [
         "A-DEMAND",
@@ -1072,7 +1087,7 @@
       "preconditions": [
         {
           "label": "Four requests are scored",
-          "as": "mateo",
+          "as": "jason",
           "tool": "list_intake_requests",
           "input": {
             "view": "all",
@@ -1084,7 +1099,7 @@
         },
         {
           "label": "Weather alerts for outdoor jobs is not scored yet",
-          "as": "mateo",
+          "as": "jason",
           "tool": "list_intake_requests",
           "input": {
             "view": "all",
@@ -1099,7 +1114,7 @@
         },
         {
           "label": "The priority of Supplier rebate tracking waits",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_decision_log",
           "input": {
             "decisionTypeKeys": [
@@ -1115,7 +1130,7 @@
         },
         {
           "label": "Crew Shift Mobile's replace decision waits for its business owner",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_decision_log",
           "input": {
             "decisionTypeKeys": [
@@ -1133,7 +1148,7 @@
         },
         {
           "label": "Legacy Timesheet App is on its way out (stage Review)",
-          "as": "owen",
+          "as": "mike",
           "tool": "find_applications",
           "input": {
             "text": "Legacy Timesheet App"
@@ -1145,7 +1160,7 @@
         },
         {
           "label": "The vanished Timesheets canvas app waits to be confirmed retired",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_claims",
           "input": {
             "findingKinds": [
@@ -1160,8 +1175,8 @@
           }
         },
         {
-          "label": "The archive decision on the timesheet entries waits for Hana Lindqvist",
-          "as": "hana",
+          "label": "The archive decision on the timesheet entries waits for Jennifer Hughes",
+          "as": "jennifer",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -1177,8 +1192,8 @@
       "title": "Configuration admins: change the rules safely",
       "story": "11:15-12:00",
       "personas": [
-        "yusuf",
-        "jonah"
+        "ryan",
+        "chris"
       ],
       "useCases": [
         "P11",
@@ -1193,11 +1208,11 @@
       "spec": "specs/S-10-configuration.spec.ts",
       "script": "src/docs/demo/scenarios/S-10-configuration.md",
       "section": "W8 Rules that change safely",
-      "reset": "A fresh store: Jonah accepts the change in the scenario, which puts version 2 in force. S-10.7 checks a fourth tier and saves nothing.",
+      "reset": "A fresh store: Chris accepts the change in the scenario, which puts version 2 in force. S-10.7 checks a fourth tier and saves nothing.",
       "preconditions": [
         {
           "label": "Version 1 of the configuration is in force",
-          "as": "yusuf",
+          "as": "ryan",
           "tool": "list_configuration_changes",
           "input": {
             "view": "versions"
@@ -1206,8 +1221,8 @@
           "expect": 1
         },
         {
-          "label": "Yusuf's configuration change is submitted",
-          "as": "yusuf",
+          "label": "Ryan's configuration change is submitted",
+          "as": "ryan",
           "tool": "list_configuration_changes",
           "input": {
             "view": "drafts"
@@ -1219,8 +1234,8 @@
           }
         },
         {
-          "label": "Jonah Pereira, the second configuration admin, is asked to accept it",
-          "as": "jonah",
+          "label": "Chris Walker, the second configuration admin, is asked to accept it",
+          "as": "chris",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -1231,7 +1246,7 @@
         },
         {
           "label": "Balanced's three tiers are in force, so S-10.7 adds a fourth (it checks the draft and saves nothing)",
-          "as": "yusuf",
+          "as": "ryan",
           "tool": "get_configuration",
           "input": {
             "entity": "tier"
@@ -1249,7 +1264,7 @@
       "title": "Platform admin: roles and access",
       "story": "12:45-13:15",
       "personas": [
-        "owen"
+        "mike"
       ],
       "useCases": [
         "A-ROLES",
@@ -1267,15 +1282,15 @@
       "preconditions": [
         {
           "label": "The holders come from the fictional demo personas",
-          "as": "owen",
+          "as": "mike",
           "tool": "get_role_access",
           "input": {},
           "value": "data.holdersReadFrom",
           "expect": "demo-personas"
         },
         {
-          "label": "The configuration admin role has two people, Yusuf and Jonah",
-          "as": "owen",
+          "label": "The configuration admin role has two people, Ryan and Chris",
+          "as": "mike",
           "tool": "get_role_access",
           "input": {
             "roleKey": "configuration-admin",
@@ -1293,7 +1308,7 @@
         },
         {
           "label": "Every human role is bound to a group that exists",
-          "as": "owen",
+          "as": "mike",
           "tool": "check_role_bindings",
           "input": {},
           "list": "data.bindings",
@@ -1313,7 +1328,7 @@
       "title": "Maker: guidelines and the playbook",
       "story": "13:15-13:30",
       "personas": [
-        "priya"
+        "emily"
       ],
       "useCases": [
         "UC-11",
@@ -1330,7 +1345,7 @@
       "preconditions": [
         {
           "label": "Guideline G17 is in force, with its playbook chapters",
-          "as": "priya",
+          "as": "emily",
           "tool": "list_guidelines",
           "input": {
             "number": "G17"
@@ -1343,7 +1358,7 @@
         },
         {
           "label": "Guideline G2 is in force",
-          "as": "priya",
+          "as": "emily",
           "tool": "list_guidelines",
           "input": {
             "number": "G2"
@@ -1356,7 +1371,7 @@
         },
         {
           "label": "A refused call on AI activity carries a guideline chip",
-          "as": "priya",
+          "as": "emily",
           "tool": "get_ai_activity",
           "input": {
             "view": "refused"
@@ -1375,7 +1390,7 @@
       "title": "PMO: measures and slide-back signals",
       "story": "13:30-13:45",
       "personas": [
-        "mateo"
+        "jason"
       ],
       "useCases": [
         "A-MEASURES"
@@ -1390,7 +1405,7 @@
       "preconditions": [
         {
           "label": "The nine measures",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_measures",
           "input": {},
           "value": "data.measures",
@@ -1402,7 +1417,7 @@
         },
         {
           "label": "The ten slide-back signals",
-          "as": "mateo",
+          "as": "jason",
           "tool": "get_measures",
           "input": {},
           "value": "data.signals",
@@ -1419,7 +1434,7 @@
       "title": "Platform admin: run the product",
       "story": "13:45-14:00",
       "personas": [
-        "owen"
+        "mike"
       ],
       "useCases": [
         "A-ADMIN",
@@ -1435,7 +1450,7 @@
       "preconditions": [
         {
           "label": "The daily check ran before the demo and opened the access check of Identity Directory Sync",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_reviews",
           "input": {
             "state": "all",
@@ -1452,7 +1467,7 @@
         },
         {
           "label": "The daily check's notices name Identity Directory Sync",
-          "as": "owen",
+          "as": "mike",
           "tool": "get_admin_status",
           "input": {},
           "value": "data.notices.items",
@@ -1464,7 +1479,7 @@
         },
         {
           "label": "The approval outbox is shown",
-          "as": "owen",
+          "as": "mike",
           "tool": "get_admin_status",
           "input": {},
           "value": "data.outbox",
@@ -1479,7 +1494,7 @@
       "title": "Auditor: answer from the record",
       "story": "14:00-15:00",
       "personas": [
-        "bianca"
+        "amanda"
       ],
       "useCases": [
         "UC-09",
@@ -1498,7 +1513,7 @@
       "preconditions": [
         {
           "label": "Invoice Matching's evidence pack holds its decisions, both approval answers and its flagged deployments",
-          "as": "bianca",
+          "as": "amanda",
           "tool": "get_evidence",
           "input": {
             "businessApplicationId": {
@@ -1529,7 +1544,7 @@
         },
         {
           "label": "The audit trail holds the calls an AI client made for a person",
-          "as": "bianca",
+          "as": "amanda",
           "tool": "get_audit_trail",
           "input": {
             "actorKinds": [
@@ -1548,8 +1563,8 @@
       "title": "Teams and committees: who answers, who supports, what waits",
       "story": "12:00-12:45",
       "personas": [
-        "owen",
-        "tomas",
+        "mike",
+        "brian",
         "marcus"
       ],
       "useCases": [
@@ -1571,7 +1586,7 @@
       "preconditions": [
         {
           "label": "The members are the fictional demo personas",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_teams",
           "input": {},
           "value": "data.membersReadFrom",
@@ -1579,7 +1594,7 @@
         },
         {
           "label": "Something waits on the Change board",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_teams",
           "input": {
             "kind": "committee"
@@ -1596,7 +1611,7 @@
         },
         {
           "label": "Something waits on the Architects",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_teams",
           "input": {
             "kind": "committee"
@@ -1610,7 +1625,7 @@
         },
         {
           "label": "Something waits on the Security reviewers",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_teams",
           "input": {
             "kind": "committee"
@@ -1624,7 +1639,7 @@
         },
         {
           "label": "A support team has an owner gap on its applications",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_teams",
           "input": {
             "kind": "support-team"
@@ -1637,7 +1652,7 @@
         },
         {
           "label": "Every support team has its personas as members",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_teams",
           "input": {
             "kind": "support-team"
@@ -1650,8 +1665,8 @@
           }
         },
         {
-          "label": "Tomas Rendel is in the Change board, and its page shows what waits on it",
-          "as": "tomas",
+          "label": "Brian Cooper is in the Change board, and its page shows what waits on it",
+          "as": "brian",
           "tool": "get_team",
           "input": {
             "teamId": {
@@ -1671,7 +1686,7 @@
           "where": {
             "members": {
               "some": {
-                "displayLabel": "Tomas Rendel"
+                "displayLabel": "Brian Cooper"
               }
             },
             "waiting": {
@@ -1688,7 +1703,7 @@
       "title": "Architect: the dependency map and what breaks",
       "story": null,
       "personas": [
-        "elif"
+        "rachel"
       ],
       "useCases": [
         "A-DEPENDENCIES",
@@ -1709,7 +1724,7 @@
       "preconditions": [
         {
           "label": "Inspection Scheduler has 9 or more dependants within 3 hops",
-          "as": "elif",
+          "as": "rachel",
           "tool": "get_dependency_impact",
           "input": {
             "businessApplicationId": {
@@ -1735,7 +1750,7 @@
         },
         {
           "label": "Route Planner reads data from Inspection Scheduler, one hop away",
-          "as": "elif",
+          "as": "rachel",
           "tool": "get_dependency_impact",
           "input": {
             "businessApplicationId": {
@@ -1762,7 +1777,7 @@
         },
         {
           "label": "Finance Ledger has 14 or more dependants within 3 hops, for the retirement impact",
-          "as": "elif",
+          "as": "rachel",
           "tool": "get_dependency_impact",
           "input": {
             "businessApplicationId": {
@@ -1788,7 +1803,7 @@
         },
         {
           "label": "Finance Ledger has a data use at PAYLIB, so the data location walk starts there",
-          "as": "elif",
+          "as": "rachel",
           "tool": "get_dependency_impact",
           "input": {
             "dataLocationId": {
@@ -1818,7 +1833,7 @@
       "title": "Reader: search, filters and what a reader may do",
       "story": null,
       "personas": [
-        "theo"
+        "tyler"
       ],
       "useCases": [
         "UC-05",
@@ -1827,7 +1842,7 @@
       ],
       "screens": [
         "/app/search?q=invoice",
-        "/app/search?q=Wren",
+        "/app/search?q=Paul",
         "/app/applications?ai=yes",
         "/app/records/business-application/00000000-0000-4000-8000-000000000511",
         "/app/teams?q=change"
@@ -1839,7 +1854,7 @@
       "preconditions": [
         {
           "label": "Searching invoice finds Invoice Matching",
-          "as": "theo",
+          "as": "tyler",
           "tool": "find_applications",
           "input": {
             "text": "invoice"
@@ -1849,20 +1864,20 @@
           }
         },
         {
-          "label": "Searching Wren finds Wren Abernathy",
-          "as": "theo",
+          "label": "Searching Paul finds Paul Jenkins",
+          "as": "tyler",
           "tool": "find_people",
           "input": {
-            "text": "Wren"
+            "text": "Paul"
           },
           "page": false,
           "where": {
-            "displayLabel": "Wren Abernathy"
+            "displayLabel": "Paul Jenkins"
           }
         },
         {
           "label": "The register holds 14 or more applications that use AI",
-          "as": "theo",
+          "as": "tyler",
           "tool": "find_applications",
           "input": {
             "usesAi": true
@@ -1873,7 +1888,7 @@
         },
         {
           "label": "Searching the teams for change finds the Change board",
-          "as": "theo",
+          "as": "tyler",
           "tool": "list_teams",
           "input": {
             "text": "change"
@@ -1889,7 +1904,7 @@
       "title": "Auditor: the decision log and the documents",
       "story": null,
       "personas": [
-        "bianca"
+        "amanda"
       ],
       "useCases": [
         "UC-04",
@@ -1910,7 +1925,7 @@
       "preconditions": [
         {
           "label": "The decision log holds four or more exceptions",
-          "as": "bianca",
+          "as": "amanda",
           "tool": "get_decision_log",
           "input": {
             "decisionTypeKeys": [
@@ -1923,7 +1938,7 @@
         },
         {
           "label": "Safety Findings Tracker has a stale wiki page",
-          "as": "bianca",
+          "as": "amanda",
           "tool": "list_documents",
           "input": {
             "state": "stale"
@@ -1935,7 +1950,7 @@
         },
         {
           "label": "Some required documents are missing",
-          "as": "bianca",
+          "as": "amanda",
           "tool": "list_documents",
           "input": {
             "state": "missing"
@@ -1951,9 +1966,9 @@
       "title": "Requester: a request from the web app, with no AI",
       "story": null,
       "personas": [
-        "lena",
-        "nadia",
-        "owen"
+        "laura",
+        "sarah",
+        "mike"
       ],
       "useCases": [
         "P01",
@@ -1970,11 +1985,11 @@
       "spec": "specs/S-20-requester.spec.ts",
       "script": "src/docs/demo/scenarios/S-20-requester.md",
       "section": "W7 From request to retirement",
-      "reset": "A fresh store: Lena finishes and submits her draft, and Nadia accepts the role, in the scenario; then Owen sends her other request back, and she submits it again.",
+      "reset": "A fresh store: Laura finishes and submits her draft, and Sarah accepts the role, in the scenario; then Mike sends her other request back, and she submits it again.",
       "preconditions": [
         {
-          "label": "Lena Okoro's draft \"Depot first-aid kit checks\" is not submitted yet",
-          "as": "lena",
+          "label": "Laura Bennett's draft \"Depot first-aid kit checks\" is not submitted yet",
+          "as": "laura",
           "tool": "list_intake_requests",
           "input": {
             "view": "mine",
@@ -1986,8 +2001,8 @@
           }
         },
         {
-          "label": "Lena Okoro's request \"Spare parts returns from field vans\" is submitted, for Owen to send back (S-20.6)",
-          "as": "lena",
+          "label": "Laura Bennett's request \"Spare parts returns from field vans\" is submitted, for Mike to send back (S-20.6)",
+          "as": "laura",
           "tool": "list_intake_requests",
           "input": {
             "view": "mine",
@@ -2004,8 +2019,8 @@
           }
         },
         {
-          "label": "Owen Achterberg, platform admin, is asked to accept \"Spare parts returns from field vans\" (S-20.6)",
-          "as": "owen",
+          "label": "Mike Donovan, platform admin, is asked to accept \"Spare parts returns from field vans\" (S-20.6)",
+          "as": "mike",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -2021,8 +2036,8 @@
       "title": "Claude Code over MCP: what an AI client may do, and what it may not",
       "story": null,
       "personas": [
-        "priya",
-        "owen"
+        "emily",
+        "mike"
       ],
       "useCases": [
         "UC-10",
@@ -2041,7 +2056,7 @@
       "preconditions": [
         {
           "label": "Inspection Scheduler has dependants for Claude Code to name",
-          "as": "priya",
+          "as": "emily",
           "tool": "get_dependency_impact",
           "input": {
             "businessApplicationId": {
@@ -2065,8 +2080,8 @@
           }
         },
         {
-          "label": "The Change board is a committee Priya can read",
-          "as": "priya",
+          "label": "The Change board is a committee Emily can read",
+          "as": "emily",
           "tool": "list_teams",
           "input": {
             "kind": "committee"
@@ -2077,7 +2092,7 @@
         },
         {
           "label": "Guideline G16 (record AI use) is in force, for the never-rule refusal",
-          "as": "priya",
+          "as": "emily",
           "tool": "list_guidelines",
           "input": {
             "number": "G16"
@@ -2090,7 +2105,7 @@
         },
         {
           "label": "AI activity holds a refused risk acceptance (not_authorized, G4)",
-          "as": "priya",
+          "as": "emily",
           "tool": "get_ai_activity",
           "input": {
             "view": "refused"
@@ -2104,7 +2119,7 @@
         },
         {
           "label": "AI activity holds a refused never-rule data use (rule_violation, G16)",
-          "as": "priya",
+          "as": "emily",
           "tool": "get_ai_activity",
           "input": {
             "view": "refused"
@@ -2123,15 +2138,15 @@
       "title": "Everyday records: the work between the decisions",
       "story": null,
       "personas": [
-        "priya",
-        "elif",
-        "nadia",
-        "owen",
-        "hugo",
-        "hana",
-        "lena",
-        "dmitri",
-        "mateo"
+        "emily",
+        "rachel",
+        "sarah",
+        "mike",
+        "greg",
+        "jennifer",
+        "laura",
+        "daniel",
+        "jason"
       ],
       "useCases": [
         "UC-05",
@@ -2179,7 +2194,7 @@
       "preconditions": [
         {
           "label": "Depot key register is not in the register yet",
-          "as": "priya",
+          "as": "emily",
           "tool": "find_applications",
           "input": {
             "text": "Depot key register"
@@ -2193,7 +2208,7 @@
         },
         {
           "label": "Visit Report Agent and Field Knowledge MCP Server are both registered",
-          "as": "elif",
+          "as": "rachel",
           "tool": "find_applications",
           "input": {
             "text": "Field Knowledge MCP Server"
@@ -2204,7 +2219,7 @@
         },
         {
           "label": "Contractor Portal is a tier 3 application with no open architecture review",
-          "as": "nadia",
+          "as": "sarah",
           "tool": "list_reviews",
           "input": {
             "businessApplicationId": {
@@ -2229,8 +2244,8 @@
           }
         },
         {
-          "label": "The standard change \"Rotate the reminder flow connection\" is in progress, for Hugo to close",
-          "as": "hugo",
+          "label": "The standard change \"Rotate the reminder flow connection\" is in progress, for Greg to close",
+          "as": "greg",
           "tool": "get_change_schedule",
           "input": {
             "from": {
@@ -2246,8 +2261,8 @@
           }
         },
         {
-          "label": "Lena Okoro's request \"Spare parts returns from field vans\" is submitted, for her to withdraw",
-          "as": "lena",
+          "label": "Laura Bennett's request \"Spare parts returns from field vans\" is submitted, for her to withdraw",
+          "as": "laura",
           "tool": "list_intake_requests",
           "input": {
             "view": "mine",
@@ -2260,7 +2275,7 @@
         },
         {
           "label": "No portfolio \"Depot services\" yet",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_portfolios",
           "input": {},
           "where": {
@@ -2271,8 +2286,8 @@
           }
         },
         {
-          "label": "Supplier Onboarding has no runbook link yet, for Dmitri to link (S-22.7)",
-          "as": "dmitri",
+          "label": "Supplier Onboarding has no runbook link yet, for Daniel to link (S-22.7)",
+          "as": "daniel",
           "tool": "get_documentation_status",
           "input": {
             "businessApplicationId": {
@@ -2294,8 +2309,8 @@
           }
         },
         {
-          "label": "Customers / Client cases and feedback holds 2 mappings and 2 uses, for Hana to move (S-22.14)",
-          "as": "hana",
+          "label": "Customers / Client cases and feedback holds 2 mappings and 2 uses, for Jennifer to move (S-22.14)",
+          "as": "jennifer",
           "tool": "find_data_domains",
           "input": {
             "text": "Client cases"
@@ -2308,7 +2323,7 @@
         },
         {
           "label": "No claim for the Depot fuel log yet: the gap check run opens it (S-22.15)",
-          "as": "owen",
+          "as": "mike",
           "tool": "list_claims",
           "input": {
             "statusMeanings": [
@@ -2325,8 +2340,8 @@
           }
         },
         {
-          "label": "Owen may answer tier questions: the claim of S-22.17 starts its request as a draft (S-22.38)",
-          "as": "owen",
+          "label": "Mike may answer tier questions: the claim of S-22.17 starts its request as a draft (S-22.38)",
+          "as": "mike",
           "tool": "get_tier_questions",
           "input": {
             "applicationKindKey": "power-platform-app"
@@ -2344,20 +2359,20 @@
       "title": "Every other action: drafts, answers, rules and records",
       "story": null,
       "personas": [
-        "priya",
-        "owen",
-        "hugo",
-        "elif",
-        "nadia",
-        "kai",
-        "hana",
-        "yusuf",
-        "dmitri",
-        "mateo",
-        "lena",
-        "noor",
-        "jonah",
-        "bianca"
+        "emily",
+        "mike",
+        "greg",
+        "rachel",
+        "sarah",
+        "kevin",
+        "jennifer",
+        "ryan",
+        "daniel",
+        "jason",
+        "laura",
+        "nicole",
+        "chris",
+        "amanda"
       ],
       "useCases": [
         "P10",
@@ -2412,11 +2427,11 @@
       "spec": "specs/S-23-every-other-action.spec.ts",
       "script": "src/docs/demo/scenarios/S-23-every-other-action.md",
       "section": "W12 Everyday records",
-      "reset": "A fresh store: every step writes (demo local reset on a local run). It plays after S-22, so no earlier count changes. S-23.37, a leave recorded for today, is the last step of the suite.",
+      "reset": "A fresh store: every step writes (demo local reset on a local run). It plays after S-22, so no earlier count changes. S-23.37, a leave recorded for today, is its last step; only S-25 plays after it.",
       "preconditions": [
         {
-          "label": "Claude Code's Shift Swap Requests tier draft waits for Priya (S-23.4)",
-          "as": "priya",
+          "label": "Claude Code's Shift Swap Requests tier draft waits for Emily (S-23.4)",
+          "as": "emily",
           "tool": "get_decision_log",
           "input": {},
           "where": {
@@ -2425,8 +2440,8 @@
           }
         },
         {
-          "label": "The commercial domain has no data owner, for Hana to name one (S-23.19)",
-          "as": "hana",
+          "label": "The commercial domain has no data owner, for Jennifer to name one (S-23.19)",
+          "as": "jennifer",
           "tool": "find_data_domains",
           "input": {
             "text": "Commercial"
@@ -2438,7 +2453,7 @@
         },
         {
           "label": "No data domain \"Desk bookings\" yet (S-23.20)",
-          "as": "yusuf",
+          "as": "ryan",
           "tool": "find_data_domains",
           "input": {
             "text": "Desk bookings"
@@ -2451,8 +2466,8 @@
           }
         },
         {
-          "label": "The support guide of Identity Directory Sync is a draft, owned by Noor (S-23.29)",
-          "as": "noor",
+          "label": "The support guide of Identity Directory Sync is a draft, owned by Nicole (S-23.29)",
+          "as": "nicole",
           "tool": "get_documentation_status",
           "input": {
             "businessApplicationId": {
@@ -2473,12 +2488,12 @@
           "where": {
             "documentTypeKey": "support-guide",
             "status.meaning": "draft",
-            "owner.displayLabel": "Noor Safadi"
+            "owner.displayLabel": "Nicole Adams"
           }
         },
         {
-          "label": "The architecture decision record of Supplier Price Agent is a draft, owned by Dmitri (S-23.30)",
-          "as": "dmitri",
+          "label": "The architecture decision record of Supplier Price Agent is a draft, owned by Daniel (S-23.30)",
+          "as": "daniel",
           "tool": "get_documentation_status",
           "input": {
             "businessApplicationId": {
@@ -2499,12 +2514,12 @@
           "where": {
             "documentTypeKey": "architecture-decision-record",
             "status.meaning": "draft",
-            "owner.displayLabel": "Dmitri Halloran"
+            "owner.displayLabel": "Daniel Ross"
           }
         },
         {
           "label": "Invoice Matching has decisions on record for its evidence pack (S-23.31)",
-          "as": "owen",
+          "as": "mike",
           "tool": "get_decision_log",
           "input": {
             "businessApplicationId": {
@@ -2525,8 +2540,8 @@
           }
         },
         {
-          "label": "Jonah Pereira, the second configuration admin, answers configuration changes, for S-23.34 to reject the import S-23.20 submits",
-          "as": "jonah",
+          "label": "Chris Walker, the second configuration admin, answers configuration changes, for S-23.34 to reject the import S-23.20 submits",
+          "as": "chris",
           "tool": "list_approvals",
           "input": {
             "view": "mine"
@@ -2537,7 +2552,7 @@
         },
         {
           "label": "Customer Feedback Bot's security review is due for the security reviewer, who links a Defender finding and a Purview audit record to it (S-23.36)",
-          "as": "noor",
+          "as": "nicole",
           "tool": "list_reviews",
           "input": {
             "state": "due",
@@ -2550,8 +2565,8 @@
           }
         },
         {
-          "label": "The go-live of Field Knowledge MCP Server waits for its business owner Hugo Brandvold, whose leave S-23.37 records (S-23.37)",
-          "as": "mateo",
+          "label": "The go-live of Field Knowledge MCP Server waits for its business owner Greg Wilson, whose leave S-23.37 records (S-23.37)",
+          "as": "jason",
           "tool": "get_decision_log",
           "input": {
             "decisionTypeKeys": [
@@ -2563,6 +2578,102 @@
           },
           "where": {
             "statement": "Go live with the read-only tools for the field service desk."
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-24",
+      "title": "Reporting: is governance working?",
+      "story": null,
+      "personas": [
+        "jason"
+      ],
+      "useCases": [
+        "A-MEASURES"
+      ],
+      "screens": [
+        "/app/reporting",
+        "/app/applications"
+      ],
+      "spec": "specs/S-24-reporting.spec.ts",
+      "script": "src/docs/demo/scenarios/S-24-reporting.md",
+      "section": "W9 Run it and measure it",
+      "reset": "Nothing: S-24 only reads. It plays after S-23 and before S-25, on the same store.",
+      "preconditions": [
+        {
+          "label": "get_reporting counts the registered applications in six windows of 30 days (S-24.1, S-24.2)",
+          "as": "jason",
+          "tool": "get_reporting",
+          "input": {},
+          "value": "data.composition",
+          "where": {
+            "total": {
+              "min": 1
+            }
+          }
+        },
+        {
+          "label": "Owner coverage has the target 95 the demo binding sets (S-24.2)",
+          "as": "jason",
+          "tool": "get_reporting",
+          "input": {},
+          "list": "data.coverage.series",
+          "page": false,
+          "where": {
+            "key": "owner-coverage",
+            "target": 95
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-25",
+      "title": "Health: what needs fixing?",
+      "story": null,
+      "personas": [
+        "mike",
+        "jason",
+        "sarah"
+      ],
+      "useCases": [
+        "A-MEASURES",
+        "P08"
+      ],
+      "screens": [
+        "/app/health",
+        "/app/approvals?view=mine",
+        "/app/records/decision"
+      ],
+      "spec": "specs/S-25-health.spec.ts",
+      "script": "src/docs/demo/scenarios/S-25-health.md",
+      "section": "W9 Run it and measure it",
+      "reset": "A fresh store when S-25.3 has proposed the successor (demo local reset on a local run). It plays after S-23 on the same store: it reads the board, proposes the successor to Natalie Brooks, which is on no other step's path, and names, and has accepted, the successor to Greg Wilson on Field Knowledge MCP Server, whose leave S-23.37 confirms.",
+      "preconditions": [
+        {
+          "label": "People and workplace is red on the health board (S-25.1)",
+          "as": "mike",
+          "tool": "get_health",
+          "input": {},
+          "list": "data.rows",
+          "page": false,
+          "where": {
+            "name": "People and workplace",
+            "status": "red"
+          }
+        },
+        {
+          "label": "Travel Requests' business owner left, with no successor proposed: an Owners leaving item to fix first (S-25.2)",
+          "as": "mike",
+          "tool": "get_health",
+          "input": {},
+          "list": "data.reddest",
+          "page": false,
+          "where": {
+            "rowName": "People and workplace",
+            "signal": "owners-leaving",
+            "label": "Travel Requests: business owner Natalie Brooks is disabled in Entra",
+            "pending": null
           }
         }
       ]

@@ -8,7 +8,7 @@ const stamp = {
   recordId: '00000000-0000-4000-8000-000000000901',
   performedBy: {
     actorKind: 'person' as const,
-    principal: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' },
+    principal: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' },
     onBehalfOf: null,
     clientApp: { appId: '00000000-0000-4000-8000-0000000000ad', label: 'Web app, demo operator' },
   },
@@ -125,7 +125,7 @@ test('a submit names who is asked now, consultations included, and the stamp on 
   ]);
   assert.equal(answer.askedNow[0].expiresOn, '2026-12-01T09:00:00Z');
   assert.deepEqual(answer.askedLater, []);
-  assert.equal(answer.stampedAs, 'Nadia Ferreira, through Web app, demo operator');
+  assert.equal(answer.stampedAs, 'Sarah Mitchell, through Web app, demo operator');
   assert.equal(answer.warnings.length, 1);
   assert.equal(answer.recordUrl, 'https://product.example.org/app/records/decision/00000000-0000-4000-8000-000000000901');
   assert.equal(answer.correlationId, 'corr-ok');
@@ -140,7 +140,7 @@ test('an ownership submit names the successor asked by name, and a proposal name
     decisionId: '00000000-0000-4000-8000-000000000902',
     approvalsRequested: [
       { approvalRecordId: 'a1', requiredOwnerRoleKey: 'sponsor', askedPrincipal: null, approvalMode: 'everyone-must-approve', expiresOn: null, channelKey: 'teams', isConsultation: false },
-      { approvalRecordId: 'a2', requiredOwnerRoleKey: 'business-owner', askedPrincipal: { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Lena Okoro' }, approvalMode: 'everyone-must-approve', expiresOn: null, channelKey: 'teams', isConsultation: false },
+      { approvalRecordId: 'a2', requiredOwnerRoleKey: 'business-owner', askedPrincipal: { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Laura Bennett' }, approvalMode: 'everyone-must-approve', expiresOn: null, channelKey: 'teams', isConsultation: false },
     ],
     standardChangeApplied: null,
     engineAccepted: null,
@@ -150,7 +150,7 @@ test('an ownership submit names the successor asked by name, and a proposal name
   if (answer.kind !== 'ok') return;
   assert.deepEqual(answer.askedNow.map(a => [a.by, a.key, a.personName ?? null]), [
     ['owner-role', 'sponsor', null],
-    ['person', 'business-owner', 'Lena Okoro'],
+    ['person', 'business-owner', 'Laura Bennett'],
   ]);
 
   const proposal: WriteToolData['save_decision_proposal'] = {
@@ -173,7 +173,7 @@ test('a proposal names who will be asked once it is submitted, and the decider',
   const data: WriteToolData['save_decision_proposal'] = {
     ...stamp,
     status: { label: 'Proposed', meaning: 'proposed' },
-    decider: { accountableOwnerRoleKey: 'business-owner', principal: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' } },
+    decider: { accountableOwnerRoleKey: 'business-owner', principal: { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' } },
     approvalsNeeded: [{ approverOwnerRoleKey: 'business-owner', approvalMode: 'first-to-respond', minimumCount: 1 }],
     evidenceLinkIds: [],
   };
@@ -181,11 +181,11 @@ test('a proposal names who will be asked once it is submitted, and the decider',
   assert.equal(answer.kind, 'ok');
   if (answer.kind !== 'ok') return;
   assert.deepEqual(answer.askedLater.map(a => [a.by, a.key, a.minimumCount]), [['owner-role', 'business-owner', 1]]);
-  // Nadia proposes and decides: the answer says so to her, never her own name as if someone else decided (QA walk).
+  // Sarah proposes and decides: the answer says so to her, never her own name as if someone else decided (QA walk).
   assert.ok(answer.facts.includes('You are the decider.'));
-  assert.ok(!answer.facts.some(f => f.includes('The decider is Nadia Ferreira')));
-  const other = readEngineAnswer('save_decision_proposal', ok({ ...data, decider: { accountableOwnerRoleKey: 'business-owner', principal: { objectId: '00000000-0000-4000-8000-000000000213', displayLabel: 'Rosa Tamaki' } } }));
-  assert.ok(other.kind === 'ok' && other.facts.includes('The decider is Rosa Tamaki.'));
+  assert.ok(!answer.facts.some(f => f.includes('The decider is Sarah Mitchell')));
+  const other = readEngineAnswer('save_decision_proposal', ok({ ...data, decider: { accountableOwnerRoleKey: 'business-owner', principal: { objectId: '00000000-0000-4000-8000-000000000213', displayLabel: 'Karen Webb' } } }));
+  assert.ok(other.kind === 'ok' && other.facts.includes('The decider is Karen Webb.'));
   assert.ok(answer.facts.some(f => f.startsWith('The proposal is saved.')));
   const preview = readEngineAnswer('save_decision_proposal', ok(data), true);
   assert.ok(preview.kind === 'ok' && !preview.facts.some(f => f.startsWith('The proposal is saved.')));
@@ -248,13 +248,13 @@ test('a check says what would happen, never that it happened, and drops the vali
 });
 
 test('a stamp names on whose behalf only when that is someone else', () => {
-  const self = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' };
+  const self = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' };
   const data = { ...stamp, performedBy: { ...stamp.performedBy, onBehalfOf: self } };
   const answer = readEngineAnswer('record_document_link', ok(data as unknown as WriteToolData['record_document_link']));
-  assert.ok(answer.kind === 'ok' && answer.stampedAs === 'Nadia Ferreira, through Web app, demo operator');
+  assert.ok(answer.kind === 'ok' && answer.stampedAs === 'Sarah Mitchell, through Web app, demo operator');
   const forOther = { ...stamp, performedBy: { ...stamp.performedBy, actorKind: 'ai-client-for-person' as const, principal: { objectId: '00000000-0000-4000-8000-0000000000ac', displayLabel: 'Claude Code' }, onBehalfOf: self } };
   const ai = readEngineAnswer('record_document_link', ok(forOther as unknown as WriteToolData['record_document_link']));
-  assert.ok(ai.kind === 'ok' && ai.stampedAs === 'Claude Code for Nadia Ferreira, through Web app, demo operator');
+  assert.ok(ai.kind === 'ok' && ai.stampedAs === 'Claude Code for Sarah Mitchell, through Web app, demo operator');
 });
 
 test('an owner leave counts the owner checks that cover it, new and already open, in plain grammar', () => {

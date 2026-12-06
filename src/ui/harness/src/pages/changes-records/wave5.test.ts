@@ -28,17 +28,17 @@ test('only the creator, or the person an AI client drafted it for, revises a sen
   const engineStamp = {
     actorKind: 'engine' as const,
     principal: { objectId: '00000000-0000-4000-8000-0000000000e0', displayLabel: 'The engine' },
-    onBehalfOf: { objectId: HUGO, displayLabel: 'Hugo Brandvold' },
+    onBehalfOf: { objectId: HUGO, displayLabel: 'Greg Wilson' },
     clientAppLabel: 'Web app',
     stampedOn: '2026-11-27T10:00:00Z',
-    draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: { objectId: PRIYA, displayLabel: 'Priya Castell' } },
+    draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: { objectId: PRIYA, displayLabel: 'Emily Carter' } },
   };
   const change = { createdBy: { objectId: '00000000-0000-4000-8000-0000000000c9' }, performedBy: engineStamp };
   assert.equal(isChangeCreator(change, PRIYA), true);
   assert.equal(isChangeCreator(change, HUGO), false);
   assert.equal(isChangeCreator({ createdBy: { objectId: PRIYA }, performedBy: null }, PRIYA), true);
   // An AI client's own stamp still names the person it acted for.
-  const ai = { createdBy: { objectId: '00000000-0000-4000-8000-0000000000c9' }, performedBy: { ...engineStamp, actorKind: 'ai-client-for-person' as const, onBehalfOf: { objectId: PRIYA, displayLabel: 'Priya Castell' }, draftedBy: null } };
+  const ai = { createdBy: { objectId: '00000000-0000-4000-8000-0000000000c9' }, performedBy: { ...engineStamp, actorKind: 'ai-client-for-person' as const, onBehalfOf: { objectId: PRIYA, displayLabel: 'Emily Carter' }, draftedBy: null } };
   assert.equal(isChangeCreator(ai, PRIYA), true);
 });
 

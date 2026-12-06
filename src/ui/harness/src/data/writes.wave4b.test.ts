@@ -8,7 +8,7 @@ import { proposalHandOff, readEngineAnswer, restatedInSummary } from './writes';
 
 const person = {
   actorKind: 'person' as const,
-  principal: { objectId: '00000000-0000-4000-8000-000000000214', displayLabel: 'Owen Mbeki' },
+  principal: { objectId: '00000000-0000-4000-8000-000000000214', displayLabel: 'Mike Mbeki' },
   onBehalfOf: null,
   clientApp: { appId: '00000000-0000-4000-8000-0000000000ad', label: 'Web app' },
 };
@@ -111,7 +111,7 @@ test('a fact whose count and noun the summary already states is not said twice',
   assert.equal(restatedInSummary('Withdrawn. 4 waiting approvals are canceled.', '5 approval requests were canceled.'), false);
   assert.equal(restatedInSummary('Withdrawn. 5 waiting approvals are canceled.', '5 owner roles are affected.'), false);
   assert.equal(restatedInSummary('The leave of 2 owner roles is recorded.', '2 owner roles are affected. 1 of them has no deputy.'), false);
-  assert.equal(restatedInSummary('Saved.', 'The decider is Rosa Tamaki.'), false);
+  assert.equal(restatedInSummary('Saved.', 'The decider is Karen Webb.'), false);
   assert.equal(restatedInSummary('', '5 approval requests were canceled.'), false);
 });
 

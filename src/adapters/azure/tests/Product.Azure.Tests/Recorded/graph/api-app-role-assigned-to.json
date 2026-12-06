@@ -55,7 +55,7 @@
             "appRoleId": "00000000-0000-4000-8000-0000000000c3",
             "principalId": "00000000-0000-4000-8000-000000000214",
             "principalType": "User",
-            "principalDisplayName": "Mateo Brandt",
+            "principalDisplayName": "Jason Brooks",
             "resourceId": "00000000-0000-4000-8000-0000000000b1"
           },
           {
@@ -63,7 +63,7 @@
             "appRoleId": "00000000-0000-0000-0000-000000000000",
             "principalId": "00000000-0000-4000-8000-000000000215",
             "principalType": "User",
-            "principalDisplayName": "Ines Varga",
+            "principalDisplayName": "Megan Ward",
             "resourceId": "00000000-0000-4000-8000-0000000000b1"
           }
         ]

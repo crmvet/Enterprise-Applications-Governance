@@ -22,9 +22,9 @@ The AI lead watches the agents and the AI-built applications of the estate, and 
 
 ## In the demo
 
-Dmitri Halloran plays the AI lead.
+Daniel Ross plays the AI lead.
 
-- **S-08:** Supplier Price Agent (tier 3) has no autonomy level, and Dmitri proposes "assist" for the security
+- **S-08:** Supplier Price Agent (tier 3) has no autonomy level, and Daniel proposes "assist" for the security
   reviewer to decide. The flagged Onboarding Buddy Agent waits for his decision. Customer Feedback Bot's security
   review, which he requested before its pilot, is due for the security reviewer. AI activity shows the Finance
   Approvals Agent's answer on the Invoice Matching 1.12 authorization, stored as a recommendation only.
@@ -32,8 +32,8 @@ Dmitri Halloran plays the AI lead.
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Dmitri Halloran (`dmitri`).
-- **Reads:** 57 of the 61 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
+- **Demo persona:** Daniel Ross (`daniel`).
+- **Reads:** 59 of the 63 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
 
 The shipped Tool Policy lets this role call 16 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

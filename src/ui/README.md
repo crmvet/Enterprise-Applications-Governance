@@ -24,12 +24,13 @@ the fictional personas (D-39). It has not run in an organization's own tenant.
 |---|---|
 | `design/pages.md` | The page specs: calls, panels, states, phone layout, fallbacks, working defaults, the web app, open points |
 | `harness/` | The one package: Vite, React 19, shadcn/ui on Tailwind CSS 4 and Radix, TypeScript, MSAL for the browser (web app only) |
-| `harness/src/pages/` | The four original pages (`Overview`, `Application360`, `DependencyMap`, `Timeline`). They see only the `Host` and the `ToolClient`, so both builds render the same components. The work pages run in the web app only, one file or folder per page group, such as `Work`, `Approvals`, `Decision`, `Intake`, `Owners`, `Reviews`, `Changes`, `Records`, `data/`, `configuration/`, `admin/` and `teams/` |
+| `harness/src/pages/` | The four original pages (`Overview`, `Application360`, `DependencyMap`, `Timeline`). They see only the `Host` and the `ToolClient`, so both builds render the same components. The work pages run in the web app only, one file or folder per page group, such as `Work`, `Approvals`, `Decision`, `Intake`, `Owners`, `Reviews`, `Changes`, `Records`, `data/`, `configuration/`, `admin/` and `teams/`; wave 8 adds `reporting/` (the Reporting page, on `get_reporting`) and `health/` (the health board, on `get_health`) |
 | `harness/src/components/` | `blocks.tsx`: panel, status badge, KPI tile, bar list, page header, links, the in-page switch; `rows.tsx`: list row; `actions.tsx`: the one action pattern (the side sheet that runs a write and shows the engine's answer, form fields, the guideline chip, approve and reject); `stamps.tsx`: the AI mark and the stamp line |
+| `harness/src/components/charts/` | The Reporting page's charts (wave 8): stacked bars, trend lines with a target band, a heat grid (an HTML table), a ring for the dependency network, each in a `<figure>` with a one-sentence label and its numbers as a table. Written in the app, with no chart package |
 | `harness/src/components/ui/` | The shadcn/ui components, MIT source copied from the shadcn registry, with their license and the changes made (`README.md`) |
 | `harness/src/styles/` | `globals.css`: the theme tokens (Fluent 2 shape and colors, navy text; D-35), the `narrow:` and `medium:` breakpoints; `shadcn-tailwind.css`: shadcn's Tailwind helpers |
 | `harness/src/data/` | Contract types (reads and writes), the `ToolClient` and the refresh after a write, the fixture client (harness), the API client (web app), `writes.ts` (the retry ID and the engine's answer), labels, meanings, formatting |
-| `harness/src/app/` | The web app: entry, shell, routes (`routes.ts`) and the top menu (`menu.ts`), links between pages (`links.ts`), `config.json` checks (including `demo`, which shows the "Demo, fictional data" badge, and `demoPersonas`), the demo persona switch (`demoPersona.ts`, `DemoPersonaMenu.tsx`; D-39), sign-in pages, the applications list, dialogs |
+| `harness/src/app/` | The web app: entry, shell, routes (`routes.ts`) and the top menu (`menu.ts`), links between pages (`links.ts`), `config.json` checks (including `demo`, which marks a demo install of the fictional demo estate with no data label (D-51), and `demoPersonas`), the demo persona switch (`demoPersona.ts`, `DemoPersonaMenu.tsx`; D-39), sign-in pages, the applications list, dialogs |
 | `harness/src/auth/` | Sign-in for the web app: Entra ID through MSAL (`msalAuth.ts`) and the development persona (`devAuth.ts`) |
 | `harness/src/main.tsx`, `App.tsx` | The harness entry and shell |
 | `harness/public/config.json` | The web app's settings for the Vite dev loop only (development sign-in). Never copied into a build |
@@ -108,7 +109,7 @@ loopback requests with no forwarding header.
   the requests. No CORS is involved: the page and `/api` share one origin.
 
 **3. Choose a persona.** The sign-in page lists the fictional personas of `config.json`. The web app's personas end
-in `-web`: the same people and groups as the server's `nadia`, `priya`, `owen`, `mateo` and `config-admin`, signed in
+in `-web`: the same people and groups as the server's `sarah`, `emily`, `mike`, `jason` and `config-admin`, signed in
 through the web app's own fictional client ID, so the server takes each call as the person (actor kind `person`).
 The page sends the persona's name in the `X-Product-Dev-Identity` header with each call, and keeps the choice for the
 browser tab only. The page refuses the development sign-in on any host name that is not loopback, and the server
@@ -125,6 +126,10 @@ keeps its own guards.
 - "Propose" on an owner gap shows the request to give to an AI client. The page itself writes nothing.
 - The refresh button in the top bar reads every panel again. Stop the server and press it: each panel shows its own
   failure with the correlation ID, and the rest of the page keeps working.
+- **Reporting** (`/app/reporting`) draws the estate's charts over six windows; **Health** (`/app/health`) shows the
+  estate, each portfolio and each support team green, yellow or red, and a cell opens its items with their fixes. A
+  platform admin, a PMO and a portfolio's accountable person land on Health from an empty `/app/` address; everyone
+  else lands on My work ([the admin guide](../docs/admin.md#reporting-and-the-health-board)).
 - Below 720 px the pages switch to one column, and the map and the timeline open in their list views.
 - Times show in your own time zone, and the pages name it.
 

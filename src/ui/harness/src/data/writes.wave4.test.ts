@@ -7,7 +7,7 @@ import { dataUseImpactFacts, importFacts, readEngineAnswer, retryKeyField } from
 
 const person = {
   actorKind: 'person' as const,
-  principal: { objectId: '00000000-0000-4000-8000-000000000214', displayLabel: 'Owen Mbeki' },
+  principal: { objectId: '00000000-0000-4000-8000-000000000214', displayLabel: 'Mike Mbeki' },
   onBehalfOf: null,
   clientApp: { appId: '00000000-0000-4000-8000-0000000000ad', label: 'Web app' },
 };

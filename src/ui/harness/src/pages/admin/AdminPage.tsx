@@ -398,7 +398,7 @@ function HostPanel({ status }: { status: StatusState }) {
           <dl className={factsClass}>
             {h ? (
               <>
-                <Fact label="Environment">{h.environmentName}{h.isDemo ? ' (demo install, fictional data)' : ''}</Fact>
+                <Fact label="Environment">{h.environmentName}{h.isDemo ? ' (demo install)' : ''}</Fact>
                 <Fact label="Fresh sign-in to approve">{stepUpText(h.stepUpMode)}</Fact>
                 <Fact label="Daily check">{h.dueStateRefresh.enabled ? `On, at ${String(h.dueStateRefresh.hourUtc ?? 0).padStart(2, '0')}:05 UTC` : 'Off: only a run now refreshes'}</Fact>
                 <Fact label="Store">{storeText(h.store.kind)}</Fact>

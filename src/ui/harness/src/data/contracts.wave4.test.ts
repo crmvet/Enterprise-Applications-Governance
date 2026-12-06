@@ -1,5 +1,5 @@
-// The web app types every tool from wave 4 on (tools 95 to 103), read or write as tools.json says (access), and the
-// action sheet knows the write tools. A new tool numbered after 103 fails here until the web app types it.
+// The web app types every tool from wave 4 on (tools 95 to 105), read or write as tools.json says (access), and the
+// action sheet knows the write tools. A new tool numbered after 105 fails here until the web app types it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import catalog from '../../../../mcp/contracts/tools.json';
@@ -18,6 +18,10 @@ const LATE = {
   get_demo_freshness: 'read',
   // Wave 5: tool 103, served only to a person in the web app.
   record_change_authorization: 'write',
+  // Wave 8: tool 104, the Reporting page's one read.
+  get_reporting: 'read',
+  // Wave 8: tool 105, the health board's one read (W8-05-1).
+  get_health: 'read',
 } as const satisfies Partial<Record<ToolName, 'read' | 'write'>>;
 
 const tools: { number: number; name: string; access: string; entries?: string[] }[] = catalog.tools;

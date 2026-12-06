@@ -24,8 +24,8 @@ function built(form: RegisterForm, roles?: { business: boolean; technical: boole
   return r;
 }
 
-const PRIYA = { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Priya Castell' };
-const DMITRI = { objectId: '00000000-0000-4000-8000-000000001109', displayLabel: 'Dmitri Halloran' };
+const PRIYA = { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Emily Carter' };
+const DMITRI = { objectId: '00000000-0000-4000-8000-000000001109', displayLabel: 'Daniel Ross' };
 const PORTFOLIO = '00000000-0000-4000-8000-000000000201';
 
 const facts = (usesAi: boolean | null, path: string | null): CardFacts => ({

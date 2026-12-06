@@ -122,6 +122,24 @@ public sealed class BackendCaller
     // The client's label, set by the core: from the Known Client check once it passed on the MCP endpoint, or the host's
     // web app label on the person entry.
     public string? ClientAppLabel { get; internal set; }
+
+    // The engine itself, for the reads the backend makes as the engine (InProcessBackend.TakeStateSnapshot, wave 8): never
+    // a caller of a tool, so the public constructors keep refusing the engine entry.
+    internal static BackendCaller Engine()
+    {
+        return new BackendCaller(EngineKeys.EnginePrincipalId, PrincipalKind.ManagedIdentity, EngineKeys.EngineClientApp);
+    }
+
+    private BackendCaller(string objectId, PrincipalKind principalKind, string clientAppLabel)
+    {
+        Entry = CallerEntry.Engine;
+        ObjectId = objectId;
+        PrincipalKind = principalKind;
+        ClientAppId = clientAppLabel;
+        ClientAppLabel = clientAppLabel;
+        GroupObjectIds = new ReadOnlyCollection<string>(new List<string>());
+        DirectoryRoleIds = new ReadOnlyCollection<string>(new List<string>());
+    }
 }
 
 // A product role the caller holds, with the binding that grants it (document 24, tool 1: viaGroup).

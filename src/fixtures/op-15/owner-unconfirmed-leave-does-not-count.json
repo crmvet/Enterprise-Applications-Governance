@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "operation": "OP-15",
   "case": "owner-unconfirmed-leave-does-not-count",
-  "description": "Another owner reported a leave for Hana on 20 November, and nobody with the right confirmed it. An unconfirmed leave moves nothing, so Hana still acts for People; DC-04 shows the leave on record.",
+  "description": "Another owner reported a leave for Jennifer on 20 November, and nobody with the right confirmed it. An unconfirmed leave moves nothing, so Jennifer still acts for People; DC-04 shows the leave on record.",
   "tags": [
     "owner-leave"
   ],
@@ -144,9 +144,9 @@
   "facts": {
     "ownerAssignments": [
       {
-        "assignmentId": "fixture-owner-hana",
+        "assignmentId": "fixture-owner-jennifer",
         "ownerRoleKey": "data-owner",
-        "principalId": "fixture-person-hana",
+        "principalId": "fixture-person-jennifer",
         "startOn": "2026-01-05",
         "dataDomainKey": "people"
       },
@@ -157,7 +157,7 @@
         "startOn": "2026-01-05",
         "dataDomainKey": "people",
         "isDeputy": true,
-        "deputyForId": "fixture-owner-hana"
+        "deputyForId": "fixture-owner-jennifer"
       },
       {
         "assignmentId": "fixture-owner-greta",
@@ -183,20 +183,20 @@
         "deputyForId": "fixture-owner-ines"
       },
       {
-        "assignmentId": "fixture-owner-kai",
+        "assignmentId": "fixture-owner-kevin",
         "ownerRoleKey": "data-owner",
-        "principalId": "fixture-person-kai",
+        "principalId": "fixture-person-kevin",
         "startOn": "2026-01-05",
         "dataDomainKey": "safety-findings"
       },
       {
-        "assignmentId": "fixture-owner-kai-deputy",
+        "assignmentId": "fixture-owner-kevin-deputy",
         "ownerRoleKey": "data-owner",
         "principalId": "fixture-person-ravi",
         "startOn": "2026-01-05",
         "dataDomainKey": "safety-findings",
         "isDeputy": true,
-        "deputyForId": "fixture-owner-kai"
+        "deputyForId": "fixture-owner-kevin"
       },
       {
         "assignmentId": "fixture-owner-clara",
@@ -215,9 +215,9 @@
         "deputyForId": "fixture-owner-clara"
       },
       {
-        "assignmentId": "fixture-owner-nadia",
+        "assignmentId": "fixture-owner-sarah",
         "ownerRoleKey": "data-owner",
-        "principalId": "fixture-person-nadia",
+        "principalId": "fixture-person-sarah",
         "startOn": "2026-01-05",
         "dataDomainKey": "customers"
       },
@@ -228,12 +228,12 @@
         "startOn": "2026-01-05",
         "dataDomainKey": "customers",
         "isDeputy": true,
-        "deputyForId": "fixture-owner-nadia"
+        "deputyForId": "fixture-owner-sarah"
       }
     ],
     "principals": [
       {
-        "principalId": "fixture-person-hana",
+        "principalId": "fixture-person-jennifer",
         "directoryState": "enabled",
         "leavesOn": "2026-11-20",
         "leaveConfirmed": false
@@ -246,7 +246,7 @@
       "owners": [
         {
           "ownerRoleKey": "data-owner",
-          "actingPrincipalId": "fixture-person-hana"
+          "actingPrincipalId": "fixture-person-jennifer"
         },
         {
           "ownerRoleKey": "data-steward"

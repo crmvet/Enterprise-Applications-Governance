@@ -20,7 +20,8 @@ public sealed class LogicalModelViewTests
         LogicalModel model = LogicalModel.Compiled;
         IReadOnlyList<JsonTreeNode> entities = Items(Source.Value, "entities");
 
-        Assert.Equal(81, model.Entities.Count);
+        // Wave 8 (W8-01-5): model 0.2.0 adds O28 State Snapshot.
+        Assert.Equal(82, model.Entities.Count);
         Assert.Equal(entities.Count, model.Entities.Count);
         Assert.Equal(Text(Source.Value, "modelVersion"), model.ModelVersion);
         for (int i = 0; i < entities.Count; i++)
@@ -105,7 +106,8 @@ public sealed class LogicalModelViewTests
 
         // The same instance every time: the model is parsed once.
         Assert.Same(model, LogicalModel.Compiled);
-        Assert.Equal(81, LogicalModel.Compiled.Entities.Count);
+        // Wave 8: O28 State Snapshot is the 82nd entity.
+        Assert.Equal(82, LogicalModel.Compiled.Entities.Count);
     }
 
     // src/: from the current folder (the test apps run there when built outside the tree), then from this assembly.

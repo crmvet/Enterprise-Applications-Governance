@@ -25,21 +25,21 @@ test('the menu trigger: More on a phone, More or the current page on a wide scre
 });
 
 test('the account button on a phone, with and without initials', () => {
-  assert.equal(accountLabel('NF', 'Nadia Ferreira'), 'NF: Nadia Ferreira, signed in. Account and roles');
-  holds('NF', accountLabel('NF', 'Nadia Ferreira'));
+  assert.equal(accountLabel('NF', 'Sarah Mitchell'), 'NF: Sarah Mitchell, signed in. Account and roles');
+  holds('NF', accountLabel('NF', 'Sarah Mitchell'));
   // With no initials the button shows an icon only, so there are no visible words to hold.
-  assert.equal(accountLabel('', 'nadia-web'), 'nadia-web, signed in. Account and roles');
-  assert.equal(labelInName('', accountLabel('', 'nadia-web')), null);
+  assert.equal(accountLabel('', 'sarah-web'), 'sarah-web, signed in. Account and roles');
+  assert.equal(labelInName('', accountLabel('', 'sarah-web')), null);
 });
 
 test('the persona switch, wide, narrow and when the server did not apply the persona', () => {
-  const wide = personaSwitchLabel({ shown: 'Acting as Nadia Ferreira', narrow: false, actingAs: 'Nadia Ferreira, application owner', mismatch: false });
-  assert.equal(wide, 'Demo: Acting as Nadia Ferreira. Persona switch.');
-  holds('Demo Acting as Nadia Ferreira', wide);
+  const wide = personaSwitchLabel({ shown: 'Acting as Sarah Mitchell', narrow: false, actingAs: 'Sarah Mitchell, application owner', mismatch: false });
+  assert.equal(wide, 'Demo: Acting as Sarah Mitchell. Persona switch.');
+  holds('Demo Acting as Sarah Mitchell', wide);
 
-  const narrow = personaSwitchLabel({ shown: 'Nadia', narrow: true, actingAs: 'Nadia Ferreira, application owner', mismatch: false });
-  assert.equal(narrow, 'Demo: Nadia. Persona switch, acting as Nadia Ferreira, application owner.');
-  holds('Demo Nadia', narrow);
+  const narrow = personaSwitchLabel({ shown: 'Sarah', narrow: true, actingAs: 'Sarah Mitchell, application owner', mismatch: false });
+  assert.equal(narrow, 'Demo: Sarah. Persona switch, acting as Sarah Mitchell, application owner.');
+  holds('Demo Sarah', narrow);
 
   const mismatch = personaSwitchLabel({ shown: 'Acting as yourself', narrow: false, actingAs: 'yourself', mismatch: true });
   assert.equal(mismatch, 'Demo: Acting as yourself. Persona switch. The server did not apply this persona.');
@@ -47,9 +47,9 @@ test('the persona switch, wide, narrow and when the server did not apply the per
 });
 
 test('a Go there link of the Demo guide: a name only when it switches the persona', () => {
-  const name = goThereLabel('Measures', { firstName: 'Mateo', person: 'Mateo Lindqvist' });
-  assert.equal(name, 'Measures as Mateo: switches to Mateo Lindqvist, then opens the page');
-  holds('Measures as Mateo', name);
+  const name = goThereLabel('Measures', { firstName: 'Jason', person: 'Jason Hughes' });
+  assert.equal(name, 'Measures as Jason: switches to Jason Hughes, then opens the page');
+  holds('Measures as Jason', name);
   assert.equal(goThereLabel('Measures', null), undefined);
 });
 

@@ -56,11 +56,11 @@ public sealed class EntraSignInTests
     public async Task ADelegatedTokenSignsInAsItsOwnObjectIdOnly()
     {
         await using ProductTestHost host = ProductTestHost.Start(Production());
-        string token = Token(Delegated(Personas.PriyaId, Personas.RequesterGroup, Personas.MakerGroup));
+        string token = Token(Delegated(Personas.EmilyId, Personas.RequesterGroup, Personas.MakerGroup));
 
         HttpCall me = await host.Send(HttpMethod.Get, "/api/me", null, null, Bearer(token));
         Assert.True(me.Status == 200, me + "\n" + host.Logs);
-        Assert.Equal(Personas.PriyaId, me.Json!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.EmilyId, me.Json!["objectId"]!.GetValue<string>());
         Assert.Equal(new[] { "maker", "requester" }, me.Json["roles"]!.AsArray().Select(r => r!["roleKey"]!.GetValue<string>()).OrderBy(r => r, StringComparer.Ordinal).ToArray());
 
         HttpCall whoami = await host.Send(HttpMethod.Post, "/mcp", null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"whoami\",\"arguments\":{}}}", Bearer(token));
@@ -73,27 +73,27 @@ public sealed class EntraSignInTests
         HttpCall withHeader = await host.Send(HttpMethod.Get, "/api/me", null, null, r =>
         {
             Bearer(token)(r);
-            r.Headers.TryAddWithoutValidation(ProductTestHost.DevHeader, Personas.Owen.Name);
+            r.Headers.TryAddWithoutValidation(ProductTestHost.DevHeader, Personas.Mike.Name);
         });
         Assert.Equal(200, withHeader.Status);
-        Assert.Equal(Personas.PriyaId, withHeader.Json!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.EmilyId, withHeader.Json!["objectId"]!.GetValue<string>());
     }
 
     [Fact]
     public async Task TokensThatAreNotTheTenantsValidTokensForThisApiAreRefused()
     {
         await using ProductTestHost host = ProductTestHost.Start(Production());
-        Dictionary<string, object> priya = Delegated(Personas.PriyaId, Personas.RequesterGroup, Personas.MakerGroup);
+        Dictionary<string, object> emily = Delegated(Personas.EmilyId, Personas.RequesterGroup, Personas.MakerGroup);
 
         var refused = new Dictionary<string, string>
         {
-            ["expired"] = Token(priya, expires: DateTime.UtcNow.AddMinutes(-10)),
-            ["another audience"] = Token(priya, audience: "api://another-api"),
-            ["another signing key"] = Token(priya, key: OtherKey),
-            ["unsigned"] = new JsonWebTokenHandler().CreateToken(Descriptor(priya, null, DateTime.UtcNow.AddMinutes(30), Personas.Audience)),
-            ["another tenant"] = Token(With(priya, ("tid", Personas.OtherTenant))),
-            ["development marker"] = Token(With(priya, ("product_dev_identity", "true"), ("product_principal_kind", "user"))),
-            ["no object ID"] = Token(Without(priya, "oid")),
+            ["expired"] = Token(emily, expires: DateTime.UtcNow.AddMinutes(-10)),
+            ["another audience"] = Token(emily, audience: "api://another-api"),
+            ["another signing key"] = Token(emily, key: OtherKey),
+            ["unsigned"] = new JsonWebTokenHandler().CreateToken(Descriptor(emily, null, DateTime.UtcNow.AddMinutes(30), Personas.Audience)),
+            ["another tenant"] = Token(With(emily, ("tid", Personas.OtherTenant))),
+            ["development marker"] = Token(With(emily, ("product_dev_identity", "true"), ("product_principal_kind", "user"))),
+            ["no object ID"] = Token(Without(emily, "oid")),
             ["not a token"] = "not-a-token",
         };
 
@@ -113,7 +113,7 @@ public sealed class EntraSignInTests
         await using ProductTestHost host = ProductTestHost.Start(Production());
         string runner = Token(AppOnly(Personas.RunnerId, RunnerClient, "Approval.Write"));
         string runnerWithoutIdtyp = Token(Without(AppOnly(Personas.RunnerId, RunnerClient, "Approval.Write"), "idtyp"));
-        string ownerAssignedTheRole = Token(With(Delegated(Personas.OwenId, Personas.PlatformAdminGroup), ("roles", new[] { "Approval.Write", "Deployment.Record" })));
+        string ownerAssignedTheRole = Token(With(Delegated(Personas.MikeId, Personas.PlatformAdminGroup), ("roles", new[] { "Approval.Write", "Deployment.Record" })));
 
         foreach (string appOnly in new[] { runner, runnerWithoutIdtyp })
         {
@@ -126,7 +126,7 @@ public sealed class EntraSignInTests
 
         // A person who holds the app roles through a user assignment still has a delegated token: the approval and record
         // routes refuse it.
-        string answer = "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.OwenId + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:30:00Z\"}";
+        string answer = "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.MikeId + "\",\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:30:00Z\"}";
         HttpCall approval = await host.Send(HttpMethod.Post, "/engine/v1/approval-records/00000000-0000-4000-9000-000000000001/outcome", null, answer, Bearer(ownerAssignedTheRole));
         Assert.Equal(403, approval.Status);
         Assert.Equal("not_authorized", approval.Json!["error"]!["code"]!.GetValue<string>());
@@ -146,11 +146,11 @@ public sealed class EntraSignInTests
         settings.AddedDraftOperations = LinkedChanges.DraftOperations;
         await using ProductTestHost host = ProductTestHost.Start(settings);
         LinkedChanges.Seed(host);
-        string priyaWeb = Token(With(Delegated(Personas.PriyaId, Personas.RequesterGroup, Personas.MakerGroup), ("azp", Personas.WebApp), ("scp", "api.access")));
-        HttpCall draft = await host.Send(HttpMethod.Post, "/api/save_change_request_draft", null, LinkedChanges.ChangeArguments(), Bearer(priyaWeb));
+        string emilyWeb = Token(With(Delegated(Personas.EmilyId, Personas.RequesterGroup, Personas.MakerGroup), ("azp", Personas.WebApp), ("scp", "api.access")));
+        HttpCall draft = await host.Send(HttpMethod.Post, "/api/save_change_request_draft", null, LinkedChanges.ChangeArguments(), Bearer(emilyWeb));
         Assert.True(draft.Status == 200, draft + "\n" + host.Logs);
         string change = draft.Json!["data"]!["recordId"]!.GetValue<string>();
-        Assert.Equal(200, (await host.Send(HttpMethod.Post, "/api/submit_record", null, "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}", Bearer(priyaWeb))).Status);
+        Assert.Equal(200, (await host.Send(HttpMethod.Post, "/api/submit_record", null, "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}", Bearer(emilyWeb))).Status);
         string report = LinkedChanges.Report(change, "chg0042-authorized-entra");
 
         string step = Token(AppOnly(Personas.ChangeToolId, Personas.ChangeToolClientId, "ChangeAuthorization.Record"));
@@ -160,7 +160,7 @@ public sealed class EntraSignInTests
         }
 
         string pipeline = Token(AppOnly(Personas.PipelineId, "00000000-0000-4000-8000-000000000312", "Deployment.Record"));
-        string ownerAssignedTheRole = Token(With(Delegated(Personas.OwenId, Personas.PlatformAdminGroup), ("roles", new[] { "ChangeAuthorization.Record" })));
+        string ownerAssignedTheRole = Token(With(Delegated(Personas.MikeId, Personas.PlatformAdminGroup), ("roles", new[] { "ChangeAuthorization.Record" })));
         foreach (string refused in new[] { pipeline, ownerAssignedTheRole })
         {
             HttpCall call = await host.Send(HttpMethod.Post, RecordEndpoints.ChangeAuthorizationPath, null, report, Bearer(refused));
@@ -236,14 +236,14 @@ public sealed class EntraSignInTests
     public async Task AnAgentIdentityActingForAPersonIsNeverThePersonEntry()
     {
         await using ProductTestHost host = ProductTestHost.Start(Production());
-        Dictionary<string, object> nadiaWeb = With(Delegated(Personas.NadiaId, Personas.OwnerGroup), ("azp", Personas.WebApp), ("scp", "api.access"));
+        Dictionary<string, object> sarahWeb = With(Delegated(Personas.SarahId, Personas.OwnerGroup), ("azp", Personas.WebApp), ("scp", "api.access"));
 
-        HttpCall person = await host.Send(HttpMethod.Get, "/api/me", null, null, Bearer(Token(nadiaWeb)));
+        HttpCall person = await host.Send(HttpMethod.Get, "/api/me", null, null, Bearer(Token(sarahWeb)));
         Assert.True(person.Status == 200, person + "\n" + host.Logs);
         Assert.Equal("person", person.Json!["actorKind"]!.GetValue<string>());
 
         // The same client ID, but the token says the client is an agent identity: never the person.
-        string agentClient = Token(With(nadiaWeb, ("xms_act_fct", "11")));
+        string agentClient = Token(With(sarahWeb, ("xms_act_fct", "11")));
         HttpCall agent = await host.Send(HttpMethod.Get, "/api/me", null, null, Bearer(agentClient));
         Assert.True(agent.Status == 200, agent.ToString());
         Assert.Equal("ai-client-for-person", agent.Json!["actorKind"]!.GetValue<string>());

@@ -574,7 +574,7 @@ export function noticesOf(items: AdminStatus['notices']['items']): Notice[] {
     && typeof i.to === 'object' && i.to !== null);
 }
 
-// Whom a notice went to, in words: "Nadia Ferreira and the deputies", "Change manager".
+// Whom a notice went to, in words: "Sarah Mitchell and the deputies", "Change manager".
 export function toWhomText(to: Notice['to']): string {
   const names = [
     ...(to.people ?? []).map(p => p.displayLabel).filter(Boolean),

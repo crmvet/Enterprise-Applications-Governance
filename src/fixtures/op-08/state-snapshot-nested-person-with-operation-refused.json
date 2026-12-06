@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "state-snapshot-nested-person-with-operation-refused",
+  "description": "A nested write that acts for a person names the state-snapshot operation. Only the engine itself writes a State Snapshot, so the write is refused.",
+  "tags": [
+    "state-snapshot"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-12-05T06:05:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "platform-admin"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "state-snapshot",
+    "operation": "create",
+    "after": {
+      "key": "state-snapshot:2026-12-05",
+      "snapshotDay": "2026-12-05",
+      "takenOn": "2026-12-05T06:05:00Z",
+      "trigger": "timer",
+      "configurationVersion": 4,
+      "figuresVersion": 1,
+      "registeredApplications": 30,
+      "ownerCoverage": {
+        "covered": 24,
+        "all": 30
+      },
+      "documentsCurrent": {
+        "current": 40,
+        "all": 52
+      },
+      "shareRegistered": null,
+      "reviewsOpen": 6,
+      "reviewsOverdue": 2,
+      "approvalsOpen": 5,
+      "approvalsOverdue": 1,
+      "aiDraftsWaiting": 3,
+      "byTierStage": [
+        {
+          "tier": "tier-2",
+          "stage": "production",
+          "count": 12
+        }
+      ],
+      "byPortfolio": [
+        {
+          "portfolio": "fixture-portfolio-1",
+          "count": 30,
+          "ownerGaps": 7
+        }
+      ]
+    },
+    "engineOperation": "state-snapshot"
+  },
+  "expected": {
+    "outcome": "refused",
+    "payload": {
+      "allowed": false,
+      "refusals": [
+        {
+          "code": "snapshot.engine-only"
+        }
+      ]
+    },
+    "reasons": [
+      {
+        "code": "snapshot.engine-only",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

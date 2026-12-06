@@ -1,10 +1,10 @@
 // Demo guide (screen "Demo guide (Demo installs only)", priority 1): the demo scenarios of src/docs/demo/scenarios.md,
-// S-01 to S-23, each with its presenter steps by step ID. Each scenario names the persona to act as and links to the
-// pages it uses, with the persona switch one click away. S-01 to S-16 are the 15-minute story, S-17 to S-23 the deep dive.
+// S-01 to S-25, each with its presenter steps by step ID. Each scenario names the persona to act as and links to the
+// pages it uses, with the persona switch one click away. S-01 to S-16 are the 15-minute story, S-17 to S-25 the deep dive.
 //   /app/demo-guide?step=<n>   (also /app/demo). The shell renders it only in a demo install (config.json demo true);
 //                              anywhere else the address is "page not found", and the menu never lists it. step is the
 //                              page's own parameter: the scenario whose page the operator opened last (its place in the
-//                              guide, 1 to 23), so Back returns to it.
+//                              guide, 1 to 25), so Back returns to it.
 //   ?fresh=expired|soon        the freshness panel shows only the story requests that expired, or expire within 48 hours
 // Reads: useInstall() (app/install.ts) for the persona switch (D-39: personas.current(), personas.choose(name)), or on a
 // local run the development sign-in (devPersonas), find_applications and list_portfolios (the IDs of the applications and
@@ -408,15 +408,15 @@ function SetupPanel() {
   return (
     <Panel title="Before you start">
       <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-navy-2">
-        <li>The top bar shows the "Demo, fictional data" badge.</li>
-        <li>Claude Code is open beside the browser and connected to this install as Priya Castell.</li>
+        <li>The top bar shows the persona switch, so you can act as any persona.</li>
+        <li>Claude Code is open beside the browser and connected to this install as Emily Carter.</li>
         <li>
           The demo director has made the open work live: approvals waiting for each persona, drafts, scored demand, a
           finished gap check with its claims, a registered target, documents to confirm, a completed review and a closed
           change. It never answers an approval: the people in the demo do that.
         </li>
         <li>
-          Claude Code's earlier work for Priya on AI activity comes from a local run of the director, or from a demo
+          Claude Code's earlier work for Emily on AI activity comes from a local run of the director, or from a demo
           install whose director ran with the operator's Claude Code token. Otherwise AI activity shows what Claude
           Code does live in S-02, S-07 and S-21, and the estate's AI answer and AI-only code approvals.
         </li>

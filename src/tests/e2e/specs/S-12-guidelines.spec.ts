@@ -3,7 +3,7 @@ import { scenario } from '../lib/demo';
 
 scenario('S-12', 'Maker: guidelines and the playbook', step => {
   step('S-12.1 From a refusal to its guideline', async ({ demo }) => {
-    await demo.open('ai-activity?view=refused', 'priya');
+    await demo.open('ai-activity?view=refused', 'emily');
     const chip = await demo.see(/G17 Let AI draft and recommend; people approve/, { what: 'a refused call carries the chip G17' });
     if (chip) {
       await demo.click({ text: 'G17', prefix: true, role: 'link', scope: 'main' });
@@ -18,7 +18,7 @@ scenario('S-12', 'Maker: guidelines and the playbook', step => {
   });
 
   step('S-12.2 What G17 says and where it applies', async ({ demo }) => {
-    await demo.open('guidelines?g=G17', 'priya');
+    await demo.open('guidelines?g=G17', 'emily');
     await demo.see('G17 Let AI draft and recommend; people approve.');
     await demo.see('No AI agent or tool approves work, including its own.');
     await demo.see('Applied by 1 approval rule, 1 gate requirement. The engine names it when it refuses a call.');
@@ -28,7 +28,7 @@ scenario('S-12', 'Maker: guidelines and the playbook', step => {
   });
 
   step('S-12.3 Owners and data, G2', async ({ demo }) => {
-    await demo.open('guidelines?g=G2', 'priya');
+    await demo.open('guidelines?g=G2', 'emily');
     await demo.see('G2 Name the owners of every app, each with a deputy.');
     await demo.see('Every application names a business owner and a technical owner, each with a deputy, and declares its data uses. Every data domain has a data owner and a deputy, who decides about the uses of its data.');
     await demo.click({ text: 'Playbook chapters', prefix: true, scope: 'main' });

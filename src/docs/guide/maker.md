@@ -44,12 +44,12 @@ owner of an application cannot accept its risks: the engine checks the decision 
 
 ## In the demo
 
-Priya Castell plays the maker, with Claude Code beside the browser:
+Emily Carter plays the maker, with Claude Code beside the browser:
 
-- **S-02:** Claude Code drafts the crew overtime tracker; Priya takes it forward in the intake wizard, and AI activity
+- **S-02:** Claude Code drafts the crew overtime tracker; Emily takes it forward in the intake wizard, and AI activity
   shows Claude Code's earlier work and its refused calls.
 - **S-07:** Claude Code's attempt to declare Expense Assistant's use of bank details with AI is refused by the never
-  rule, and the same refusal meets Priya on the web page.
+  rule, and the same refusal meets Emily on the web page.
 - **S-12:** a refused call's guideline chip opens G17 on the Guidelines page.
 - **S-21:** what Claude Code may do for her over MCP and what it may not: whoami, her queue, the dependants, the
   committees, and the refused approval, risk acceptance and never-rule data use.
@@ -61,13 +61,13 @@ Priya Castell plays the maker, with Claude Code beside the browser:
 - **S-05.7:** she drafts a change in Customer services, the portfolio that keeps its own change tool, with the change
   tool's number and link, and submits it; nobody is asked here.
 
-Priya is also a member of the Field Apps Support team.
+Emily is also a member of the Field Apps Support team.
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Priya Castell (`priya`).
-- **Reads:** 57 of the 61 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
+- **Demo persona:** Emily Carter (`emily`).
+- **Reads:** 59 of the 63 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
 
 The shipped Tool Policy lets this role call 19 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

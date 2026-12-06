@@ -156,7 +156,7 @@
       "subjectKind": "data-domain",
       "subjectDataDomain": "people",
       "ownerRole": "business-owner",
-      "principal": "fixture-person-kai",
+      "principal": "fixture-person-kevin",
       "isDeputy": false,
       "startOn": "2026-11-24"
     },

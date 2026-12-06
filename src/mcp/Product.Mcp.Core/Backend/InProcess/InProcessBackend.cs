@@ -408,6 +408,58 @@ public sealed class InProcessBackend : IGovernanceBackend
         return ToolResult.Success(data, Js.Text(payload, "summary") ?? invocation.Tool.Name + " answered.", Js.Text(payload, "recordUrl"), warnings, nextSteps, couldNotRead, version);
     }
 
+    // ---- The daily State Snapshot (wave 8, W8-01-3) ----
+
+    // Takes today's State Snapshot (O28) once the due-state refresh has run, on all three of its triggers: the host's timer
+    // (DueStateRefreshRunner), a platform admin's run_due_state_refresh and the local server's refresh-due-states command.
+    // It counts the figures in a read call as the engine (CallerIdentity.Engine), with the same helpers the live measures
+    // use (StateFigures), then has the runtime write them as the engine's own nested write with an Audit Entry
+    // (EngineRuntime.RecordStateSnapshot). The UTC day of the engine's clock names the snapshot. A second run on the same
+    // day writes nothing, and two runs racing on one day leave one row; the payload says whether this run took it.
+    public RuntimeOutcome TakeStateSnapshot(string trigger, string? correlationId = null)
+    {
+        if (string.IsNullOrEmpty(trigger))
+        {
+            throw new ArgumentException("A snapshot names what started it: timer, person or command.", nameof(trigger));
+        }
+
+        JsonTreeNode? figures = null;
+        CallerIdentity engine = CallerIdentity.Engine();
+        RuntimeOutcome read = _runtime.Compose(engine, new ComposeRequest("take_state_snapshot") { ReadOnly = true, CorrelationId = correlationId }, call =>
+        {
+            figures = ToolHandlers.StateSnapshotColumns(EngineScope(call, correlationId), trigger);
+            return Js.EmptyObject;
+        });
+        if (!read.Succeeded || figures == null)
+        {
+            return read;
+        }
+
+        return _runtime.RecordStateSnapshot(engine, figures, correlationId);
+    }
+
+    // A tool scope for the backend's own read as the engine: no roles, no Tool Policy question, no person. Only the
+    // engine's own count uses it (ToolScope.IsEngine).
+    private ToolScope EngineScope(ComposedCall call, string? correlationId)
+    {
+        CompiledSnapshot snapshot = call.Snapshot;
+        var session = new BackendSession(
+            BackendCaller.Engine(),
+            "engine",
+            Array.Empty<RoleGrant>(),
+            snapshot.ConfigurationSetKey,
+            snapshot.VersionNumber,
+            snapshot.ContentHash,
+            PublishedOn(snapshot),
+            ToolPolicySet.From(snapshot.Snapshot, Contracts),
+            KnownClientCheck.From(snapshot.Snapshot),
+            100,
+            call.AsOfUtc);
+        ToolContract tool = Contracts.TryGetTool("get_reporting", out ToolContract found) ? found : Contracts.Tools.First();
+        var invocation = new ToolInvocation(tool, Js.EmptyObject, correlationId ?? "state-snapshot", Array.Empty<string>(), Array.Empty<string>());
+        return new ToolScope(this, call, session, invocation);
+    }
+
     // ---- Refused calls ----
 
     // One Audit Entry, operation call-refused, in a transaction of its own, written by the engine as the caller's nested

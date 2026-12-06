@@ -2,7 +2,7 @@
 //
 // REST (POST /api/{tool}): on a local run as the development identity demo-<name>; on a Demo install with the
 // operator's bearer token and the persona header. MCP (POST /mcp): only on a local run, as a development identity the
-// endpoint knows (priya for Claude Code acting for Priya Castell, config-admin for S-10.6), as claude-code.md says.
+// endpoint knows (emily for Claude Code acting for Emily Carter, config-admin for S-10.6), as claude-code.md says.
 import { env } from './env';
 import type { Persona } from './personas';
 // The date arithmetic the demo kit uses, from the kit's own module, so the suite and the kit count days by one rule
@@ -98,7 +98,7 @@ export async function apiAll<T = any>(persona: Persona, tool: string, input: obj
 // One tool call on the MCP endpoint as a development identity (a local run only). Answers the envelope the tool's
 // structured content carries, or the error's data.
 let rpcId = 0;
-export async function mcpCall(tool: string, input: object = {}, identity = 'priya'): Promise<Envelope> {
+export async function mcpCall(tool: string, input: object = {}, identity = 'emily'): Promise<Envelope> {
   const r = await fetch(`${env.origin}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'X-Product-Dev-Identity': identity },
@@ -110,7 +110,7 @@ export async function mcpCall(tool: string, input: object = {}, identity = 'priy
 }
 
 // tools/list on the MCP endpoint: the names of the tools the identity may call.
-export async function mcpTools(identity = 'priya'): Promise<string[]> {
+export async function mcpTools(identity = 'emily'): Promise<string[]> {
   const r = await fetch(`${env.origin}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'X-Product-Dev-Identity': identity },
@@ -126,7 +126,7 @@ const ids = new Map<string, string>();
 export async function appId(name: string): Promise<string> {
   const key = `app:${name}`;
   if (!ids.has(key)) {
-    const found = (await apiData<any>('owen', 'find_applications', { text: name, top: 25 })).items.find((a: any) => a.name === name);
+    const found = (await apiData<any>('mike', 'find_applications', { text: name, top: 25 })).items.find((a: any) => a.name === name);
     if (!found) throw new Error(`The register has no application named ${name}.`);
     ids.set(key, String(found.businessApplicationId).toLowerCase());
   }
@@ -134,14 +134,14 @@ export async function appId(name: string): Promise<string> {
 }
 
 export async function hasApp(name: string): Promise<boolean> {
-  const items = (await apiData<any>('owen', 'find_applications', { text: name, top: 25 })).items ?? [];
+  const items = (await apiData<any>('mike', 'find_applications', { text: name, top: 25 })).items ?? [];
   return items.some((a: any) => a.name === name);
 }
 
 export async function portfolioId(name: string): Promise<string> {
   const key = `portfolio:${name}`;
   if (!ids.has(key)) {
-    const found = (await apiData<any>('owen', 'list_portfolios', {})).items.find((p: any) => p.name === name);
+    const found = (await apiData<any>('mike', 'list_portfolios', {})).items.find((p: any) => p.name === name);
     if (!found) throw new Error(`The install has no portfolio named ${name}.`);
     ids.set(key, String(found.portfolioId).toLowerCase());
   }
@@ -181,7 +181,7 @@ export interface StoreAge {
 }
 
 // The store's age, read once per worker from the estate's anchor (lib/store-age.mjs): the deployment of Invoice
-// Matching 1.12.1 to Finance Prod, through get_deployments as Hugo Brandvold, the change manager.
+// Matching 1.12.1 to Finance Prod, through get_deployments as Greg Wilson, the change manager.
 let ageRead: Promise<StoreAge> | null = null;
 export function storeAge(): Promise<StoreAge> {
   ageRead ??= readStoreAge();
@@ -191,7 +191,7 @@ export function storeAge(): Promise<StoreAge> {
 async function readStoreAge(): Promise<StoreAge> {
   try {
     const app = await appId(ESTATE_ANCHOR.applicationName);
-    const records = await apiAll<any>('hugo', 'get_deployments', { businessApplicationId: app, latestOnly: false });
+    const records = await apiAll<any>('greg', 'get_deployments', { businessApplicationId: app, latestOnly: false });
     return storeAgeOf(records, day(0)) as StoreAge;
   } catch (e) {
     return { estateDay: null, days: null, why: `the estate's anchor, the deployment of ${ANCHOR_NAME}, could not be read (${(e as Error).message})` };

@@ -95,7 +95,7 @@ export function MyWork() {
   };
   const mayRenew = (item: ApprovalItem) => mayAskAgain({ ...session, isPerson: session.who?.actorKind === 'person' }, item.decision.proposedBy);
   const approvalData = dataOf(approvals);
-  // Wave 5 (P08): a request that moved to the person says why it is theirs now ("Hugo Brandvold can no longer answer,
+  // Wave 5 (P08): a request that moved to the person says why it is theirs now ("Greg Wilson can no longer answer,
   // and you are the deputy business owner."). get_my_queue words it; the page reads it only when such a request is listed.
   const movedHere = (approvalData?.items ?? []).some(i => !!i.movedFrom && i.nextTool === 'answer_approval');
   const movedQueue = useTool('get_my_queue', movedHere ? { kinds: ['approval'], top: QUEUE_TOP } : null);

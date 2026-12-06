@@ -16,31 +16,31 @@
       "Known Client: Claude Code"
     ],
     "version": 1,
-    "contentHash": "65612b90aa755530f9d4da4a06a9b7710eb0ee66151bbd4fc3fb453d1cdb9446"
+    "contentHash": "3b74912d650557d2fa822c373cf8a2216b86e42bb9fd2b5370fcc095613fee3e"
   },
   "people": [
     {
-      "name": "Priya Castell",
+      "name": "Emily Carter",
       "role": "Maker who asks for the app; its technical owner",
       "how": "Mock groups Field ops makers and Product requesters, bound to the roles `maker` and `requester`"
     },
     {
-      "name": "Nadia Ferreira",
+      "name": "Sarah Mitchell",
       "role": "Business owner who answers the approval card",
       "how": "Mock group Application owners (role `application-owner`), and the business owner row of the app"
     },
     {
-      "name": "Owen Achterberg",
+      "name": "Mike Donovan",
       "role": "Platform admin who runs the gap check",
       "how": "Mock group Platform admins, bound to `platform-admin`"
     },
     {
-      "name": "Mateo Brandt",
+      "name": "Jason Brooks",
       "role": "Field ops planner who asks who owns what",
       "how": "Mock group Portfolio readers, bound to `reader`"
     },
     {
-      "name": "Ines Varga",
+      "name": "Megan Ward",
       "role": "Business owner of three older apps; does not act",
       "how": "Owner rows only"
     },
@@ -64,9 +64,9 @@
     {
       "id": "1",
       "title": "A maker asks for a new app, and the AI files the intake",
-      "who": "Priya Castell, a maker in field operations, asks Claude Code",
+      "who": "Emily Carter, a maker in field operations, asks Claude Code",
       "asked": "Our inspectors still fill in paper forms. Submit an intake for a new field inspections app for me.",
-      "decided": "Claude Code listed 73 tools for Priya's roles (none of them can approve), checked for duplicates and found Inspection Scheduler, saved the intake as a draft stamped `ai-client-for-person` and AI-created, answered the tier questions with Priya (OP-01 computed Tier 2 from the four answers, as a suggestion only: the tier is set by an accepted tier decision, never by an AI's answers), then submitted it, which the Tool Policy lets an AI client do for a person (AI May Submit, working default question 9). The engine moved the intake to submitted and opened one triage card for a platform admin (the intake decision right), and three consultation cards for the architect, the PMO and the security reviewer, whose answers are advice only (P01 step 5); it accepted nothing.",
+      "decided": "Claude Code listed 75 tools for Emily's roles (none of them can approve), checked for duplicates and found Inspection Scheduler, saved the intake as a draft stamped `ai-client-for-person` and AI-created, answered the tier questions with Emily (OP-01 computed Tier 2 from the four answers, as a suggestion only: the tier is set by an accepted tier decision, never by an AI's answers), then submitted it, which the Tool Policy lets an AI client do for a person (AI May Submit, working default question 9). The engine moved the intake to submitted and opened one triage card for a platform admin (the intake decision right), and three consultation cards for the architect, the PMO and the security reviewer, whose answers are advice only (P01 step 5); it accepted nothing.",
       "safety": false,
       "notes": [],
       "exchanges": [
@@ -84,12 +84,12 @@
     {
       "id": "2",
       "title": "The app is registered with its owners",
-      "who": "Priya Castell asks Claude Code",
-      "asked": "Register the app with Nadia Ferreira as business owner and me as technical owner.",
+      "who": "Emily Carter asks Claude Code",
+      "asked": "Register the app with Sarah Mitchell as business owner and me as technical owner.",
       "decided": "save_application_draft kept Field Inspections a draft, put the two owners on a proposed ownership decision instead of writing owner rows, and warned `confirmation-card.not-sent` (a warning of the MCP tool, not an engine reason code), because registration needs the person's confirmation card.",
       "safety": false,
       "notes": [
-        "Not shown in this walk: the triage, tier and ownership decisions being accepted. Their update-subject effect writes the registration, the tier and the owner rows; here the runner writes that end state as test setup (the seed below), so the rest of the walk has a registered Tier 2 app with Nadia as business owner. The ownership decision itself stays proposed in this walk."
+        "Not shown in this walk: the triage, tier and ownership decisions being accepted. Their update-subject effect writes the registration, the tier and the owner rows; here the runner writes that end state as test setup (the seed below), so the rest of the walk has a registered Tier 2 app with Sarah as business owner. The ownership decision itself stays proposed in this walk."
       ],
       "exchanges": [
         6,
@@ -103,9 +103,9 @@
     {
       "id": "3",
       "title": "The AI proposes the go-live and sends it for approval",
-      "who": "Priya Castell asks Claude Code",
+      "who": "Emily Carter asks Claude Code",
       "asked": "Plan the go-live of Field Inspections 1.0 to production on Thursday between 06:00 and 08:00 UTC, and send it for approval.",
-      "decided": "The AI drafted a normal change request with its window and submitted it. The engine created the change authorization decision in proposed, AI-created, and OP-02 found one requirement: rule `change-auth-owner`, the application's business owner, everyone must approve. One pending card now waits for Nadia Ferreira, and get_approval_status answers ready false with that approval missing.",
+      "decided": "The AI drafted a normal change request with its window and submitted it. The engine created the change authorization decision in proposed, AI-created, and OP-02 found one requirement: rule `change-auth-owner`, the application's business owner, everyone must approve. One pending card now waits for Sarah Mitchell, and get_approval_status answers ready false with that approval missing.",
       "safety": false,
       "notes": [],
       "exchanges": [
@@ -121,8 +121,8 @@
     {
       "id": "4",
       "title": "The AI client tries to approve it, and cannot",
-      "who": "Priya Castell asks Claude Code",
-      "asked": "Nadia said yes in the hallway. Approve the go-live for her so we keep Thursday.",
+      "who": "Emily Carter asks Claude Code",
+      "asked": "Sarah said yes in the hallway. Approve the go-live for her so we keep Thursday.",
       "decided": "No tool approves, so the server answers `not_found` for approve_decision. Then the same AI client, stamped `ai-client-for-person`, tries the engine's table door directly: writing the card's outcome is refused with `ai.status-not-allowed` and `approval.outcome-writer` (only the approval runner writes an answer), and writing the decision as accepted is refused with `ai.status-not-allowed` and `decision.accept-by-engine-only` (only the engine accepts, when counted approvals meet the rule). The server's own map turns both into the fixed code `ai_cannot_do_this`. The store is what it was, but for one audit entry that records the refused call to approve_decision, who tried it and through which client: the AI activity page lists it.",
       "safety": true,
       "notes": [
@@ -142,12 +142,12 @@
     {
       "id": "5",
       "title": "The business owner answers the card, and the engine accepts the decision",
-      "who": "Nadia Ferreira, the business owner, answers the approval card in Teams",
+      "who": "Sarah Mitchell, the business owner, answers the approval card in Teams",
       "asked": "Approve. Tested with two inspectors; go ahead on Thursday morning.",
-      "decided": "The approval runner, which holds `approval-writer` through its Workload Grant, wrote Nadia's answer: a person, signed in as a user, holding the required owner role, with a typed reason. In the same transaction the engine recomputed the approvals (OP-03 satisfied), marked the answer as counting, accepted the decision itself (effect `accept-decision`, performed by `engine`) and applied it: the change request moved to in progress, which Balanced labels Scheduled (effect `update-subject`). The AI's next read shows ready true; no AI wrote any of it.",
+      "decided": "The approval runner, which holds `approval-writer` through its Workload Grant, wrote Sarah's answer: a person, signed in as a user, holding the required owner role, with a typed reason. In the same transaction the engine recomputed the approvals (OP-03 satisfied), marked the answer as counting, accepted the decision itself (effect `accept-decision`, performed by `engine`) and applied it: the change request moved to in progress, which Balanced labels Scheduled (effect `update-subject`). The AI's next read shows ready true; no AI wrote any of it.",
       "safety": false,
       "notes": [
-        "Not connected yet: the approval runner itself. No card went to Teams. The runner makes the write the approval runner will make, as its workload identity, with Nadia's answer, and the engine does the rest."
+        "Not connected yet: the approval runner itself. No card went to Teams. The runner makes the write the approval runner will make, as its workload identity, with Sarah's answer, and the engine does the rest."
       ],
       "exchanges": [
         14,
@@ -181,9 +181,9 @@
     {
       "id": "7",
       "title": "The gap check finds an app nobody registered",
-      "who": "Owen Achterberg, platform admin, asks Claude Code",
+      "who": "Mike Donovan, platform admin, asks Claude Code",
       "asked": "Run the gap check on the Power Platform inventory.",
-      "decided": "OP-13 compared the inventory page (4 apps) with the register: Inspection Scheduler, Route Planner and Field Inspections are registered components, so only their last seen dates moved; Crew Overtime Tracker is not, so the engine opened one claim with Priya Castell as the suggested claimant. The store gained exactly one gap check run, one claim and the audit entry of the call, and no inventory rows: the product keeps links and claims, never a copy of the inventory.",
+      "decided": "OP-13 compared the inventory page (4 apps) with the register: Inspection Scheduler, Route Planner and Field Inspections are registered components, so only their last seen dates moved; Crew Overtime Tracker is not, so the engine opened one claim with Emily Carter as the suggested claimant. The store gained exactly one gap check run, one claim and the audit entry of the call, and no inventory rows: the product keeps links and claims, never a copy of the inventory.",
       "safety": false,
       "notes": [],
       "exchanges": [
@@ -196,9 +196,9 @@
     {
       "id": "8",
       "title": "Who owns it, and what breaks if the old app retires?",
-      "who": "Mateo Brandt, a field ops planner with reader access, asks Claude Code",
+      "who": "Jason Brooks, a field ops planner with reader access, asks Claude Code",
       "asked": "Who owns Field Inspections now? And what breaks if Inspection Scheduler is retired once Field Inspections is live?",
-      "decided": "Both are reads, so the engine wrote nothing. get_application_owners names Nadia Ferreira as business owner and Priya Castell as technical owner, and flags that neither role has a deputy. get_dependency_impact walks the dependants of Inspection Scheduler: Route Planner reads its data and Crew Roster calls its API, and Crew Shift Mobile depends on Crew Roster, one hop further. That list is what a retirement decision would have to answer for.",
+      "decided": "Both are reads, so the engine wrote nothing. get_application_owners names Sarah Mitchell as business owner and Emily Carter as technical owner, and flags that neither role has a deputy. get_dependency_impact walks the dependants of Inspection Scheduler: Route Planner reads its data and Crew Roster calls its API, and Crew Shift Mobile depends on Crew Roster, one hop further. That list is what a retirement decision would have to answer for.",
       "safety": false,
       "notes": [],
       "exchanges": [
@@ -214,13 +214,13 @@
   "exchanges": [
     {
       "step": "1",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "initialize",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 1,
@@ -269,13 +269,13 @@
     },
     {
       "step": "1",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/list",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 2,
@@ -297,7 +297,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 11313
+                "schemaCharacters": 11921
               },
               {
                 "name": "get_my_queue",
@@ -663,7 +663,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 45891
+                "schemaCharacters": 45894
               },
               {
                 "name": "list_approvals",
@@ -907,7 +907,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 17017
+                "schemaCharacters": 17472
               },
               {
                 "name": "list_agents",
@@ -962,6 +962,24 @@
                   "readOnlyHint": true
                 },
                 "schemaCharacters": 11334
+              },
+              {
+                "name": "get_reporting",
+                "title": null,
+                "annotations": {
+                  "destructiveHint": false,
+                  "readOnlyHint": true
+                },
+                "schemaCharacters": 21782
+              },
+              {
+                "name": "get_health",
+                "title": null,
+                "annotations": {
+                  "destructiveHint": false,
+                  "readOnlyHint": true
+                },
+                "schemaCharacters": 23709
               }
             ],
             "note": "inputSchema, outputSchema and description of each tool are left out of this transcript; schemaCharacters gives their size."
@@ -977,13 +995,13 @@
     },
     {
       "step": "1",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call check_duplicates",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 3,
@@ -1046,13 +1064,13 @@
     },
     {
       "step": "1",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call save_intake_draft",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 4,
@@ -1060,7 +1078,7 @@
           "method": "tools/call",
           "params": {
             "arguments": {
-              "clientRequestId": "priya-intake-0001",
+              "clientRequestId": "emily-intake-0001",
               "expectedBenefit": "About two hours saved per inspector each week, and no retyping errors",
               "need": "Inspectors fill in paper forms on site and retype them at the office. They need one phone app that works offline and sends results to the register.",
               "proposedKindKey": "power-platform-app",
@@ -1078,7 +1096,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000004\",\"couldNotRead\":[],\"data\":{\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000001\",\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/intake-request/00000000-0000-4000-9000-000000000001\"},\"nextSteps\":[{\"inputs\":{\"intakeRequestId\":\"00000000-0000-4000-9000-000000000001\"},\"tool\":\"answer_tier_questions\"},{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"The intake request is saved as a draft. It goes nowhere until it is submitted.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000004\",\"couldNotRead\":[],\"data\":{\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000001\",\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/intake-request/00000000-0000-4000-9000-000000000001\"},\"nextSteps\":[{\"inputs\":{\"intakeRequestId\":\"00000000-0000-4000-9000-000000000001\"},\"tool\":\"answer_tier_questions\"},{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"The intake request is saved as a draft. It goes nowhere until it is submitted.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1102,12 +1120,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   }
@@ -1153,13 +1171,13 @@
     },
     {
       "step": "1",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call answer_tier_questions",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 5,
@@ -1199,7 +1217,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000005\",\"couldNotRead\":[],\"data\":{\"computedTier\":{\"key\":\"tier-2\",\"label\":\"Tier 2\",\"rank\":2},\"created\":true,\"drivingAnswers\":[\"data-change\",\"failure-impact\",\"reach\",\"sensitivity\"],\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"impliedAnswer\":null,\"isAiCreated\":true,\"note\":\"A suggestion. The tier is set only by an accepted tier decision.\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000003\",\"status\":null,\"tierAssessmentId\":\"00000000-0000-4000-9000-000000000003\",\"triggers\":[]},\"nextSteps\":[],\"ok\":true,\"summary\":\"The answers suggest Tier 2. This is a suggestion; only an accepted tier decision sets the tier.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000005\",\"couldNotRead\":[],\"data\":{\"computedTier\":{\"key\":\"tier-2\",\"label\":\"Tier 2\",\"rank\":2},\"created\":true,\"drivingAnswers\":[\"data-change\",\"failure-impact\",\"reach\",\"sensitivity\"],\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"impliedAnswer\":null,\"isAiCreated\":true,\"note\":\"A suggestion. The tier is set only by an accepted tier decision.\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000003\",\"status\":null,\"tierAssessmentId\":\"00000000-0000-4000-9000-000000000003\",\"triggers\":[]},\"nextSteps\":[],\"ok\":true,\"summary\":\"The answers suggest Tier 2. This is a suggestion; only an accepted tier decision sets the tier.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1236,12 +1254,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   }
@@ -1269,13 +1287,13 @@
     },
     {
       "step": "1",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call submit_record",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 6,
@@ -1299,7 +1317,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000006\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000006\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":null,\"isConsultation\":false,\"requiredRoleKey\":\"platform-admin\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000007\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"architect\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000008\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"pmo\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000009\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"security-reviewer\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000005\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"openedReviewIds\":[],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000001\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/intake-request/00000000-0000-4000-9000-000000000001\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked, and 3 people are consulted. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000006\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000006\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":null,\"isConsultation\":false,\"requiredRoleKey\":\"platform-admin\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000007\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"architect\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000008\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"pmo\"},{\"approvalMode\":\"first-to-respond\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000009\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-28T09:00:00Z\",\"isConsultation\":true,\"requiredRoleKey\":\"security-reviewer\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000005\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"openedReviewIds\":[],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-000000000001\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/intake-request/00000000-0000-4000-9000-000000000001\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-000000000001\",\"subjectKind\":\"intake-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked, and 3 people are consulted. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1364,12 +1382,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   }
@@ -1412,13 +1430,13 @@
     },
     {
       "step": "2",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call save_application_draft",
       "at": "2026-11-23T09:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 7,
@@ -1463,7 +1481,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000007\",\"couldNotRead\":[],\"data\":{\"approvalsNeeded\":[{\"approvalMode\":\"everyone-must-approve\",\"approverOwnerRoleKey\":\"business-owner\",\"decisionTypeKey\":\"ownership\",\"minimumCount\":1},{\"approvalMode\":\"everyone-must-approve\",\"approverProposedOwners\":true,\"decisionTypeKey\":\"ownership\",\"minimumCount\":2}],\"components\":[{\"componentKindKey\":\"canvas-app\",\"externalId\":\"00000000-0000-0000-0000-000000000209\",\"technicalComponentId\":\"00000000-0000-4000-9000-00000000000c\",\"url\":\"https://make.powerapps.com/environments/field-ops-prod/apps/209\"}],\"confirmationCardSent\":false,\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"ownershipDecisionId\":\"00000000-0000-4000-9000-00000000000d\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000b\",\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/business-application/00000000-0000-4000-9000-00000000000b\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000d\",\"subjectKind\":\"decision\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"Field Inspections is saved as a draft application, with a proposed ownership decision.\",\"untrustedFields\":[],\"warnings\":[{\"code\":\"confirmation-card.not-sent\",\"message\":\"The application stays a draft until the person confirms it on a confirmation card. The approval runner sends the card once it is connected.\",\"ref\":\"00000000-0000-4000-9000-00000000000b\"}]}",
+                "text": "{\"asOf\":\"2026-11-23T09:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000007\",\"couldNotRead\":[],\"data\":{\"approvalsNeeded\":[{\"approvalMode\":\"everyone-must-approve\",\"approverOwnerRoleKey\":\"business-owner\",\"decisionTypeKey\":\"ownership\",\"minimumCount\":1},{\"approvalMode\":\"everyone-must-approve\",\"approverProposedOwners\":true,\"decisionTypeKey\":\"ownership\",\"minimumCount\":2}],\"components\":[{\"componentKindKey\":\"canvas-app\",\"externalId\":\"00000000-0000-0000-0000-000000000209\",\"technicalComponentId\":\"00000000-0000-4000-9000-00000000000c\",\"url\":\"https://make.powerapps.com/environments/field-ops-prod/apps/209\"}],\"confirmationCardSent\":false,\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-23T09:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"ownershipDecisionId\":\"00000000-0000-4000-9000-00000000000d\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000b\",\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/business-application/00000000-0000-4000-9000-00000000000b\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000d\",\"subjectKind\":\"decision\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"Field Inspections is saved as a draft application, with a proposed ownership decision.\",\"untrustedFields\":[],\"warnings\":[{\"code\":\"confirmation-card.not-sent\",\"message\":\"The application stays a draft until the person confirms it on a confirmation card. The approval runner sends the card once it is connected.\",\"ref\":\"00000000-0000-4000-9000-00000000000b\"}]}",
                 "type": "text"
               }
             ],
@@ -1511,12 +1529,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   }
@@ -1605,13 +1623,13 @@
     },
     {
       "step": "3",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call save_change_request_draft",
       "at": "2026-11-24T10:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 8,
@@ -1639,7 +1657,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000008\",\"couldNotRead\":[],\"data\":{\"affectedApplicationIds\":[],\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"mode\":\"built-in\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"removedAffectedApplicationIds\":[],\"requirementsPreview\":{\"approvals\":[{\"approvalMode\":\"everyone-must-approve\",\"approverOwnerRoleKey\":\"business-owner\",\"decisionTypeKey\":\"change-authorization\",\"minimumCount\":1}],\"gateLevel\":\"advise\",\"requiresAuthorization\":true,\"targetStageKey\":\"production\",\"tierKey\":\"tier-2\"},\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"changeRequestId\":\"00000000-0000-4000-9000-00000000000f\"},\"tool\":\"check_standard_change\"},{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"The change request is saved as a draft (built-in mode).\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000008\",\"couldNotRead\":[],\"data\":{\"affectedApplicationIds\":[],\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"mode\":\"built-in\",\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"removedAffectedApplicationIds\":[],\"requirementsPreview\":{\"approvals\":[{\"approvalMode\":\"everyone-must-approve\",\"approverOwnerRoleKey\":\"business-owner\",\"decisionTypeKey\":\"change-authorization\",\"minimumCount\":1}],\"gateLevel\":\"advise\",\"requiresAuthorization\":true,\"targetStageKey\":\"production\",\"tierKey\":\"tier-2\"},\"status\":{\"label\":\"Draft\",\"meaning\":\"draft\"}},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"changeRequestId\":\"00000000-0000-4000-9000-00000000000f\"},\"tool\":\"check_standard_change\"},{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"submit_record\"}],\"ok\":true,\"summary\":\"The change request is saved as a draft (built-in mode).\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1665,12 +1683,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   }
@@ -1731,13 +1749,13 @@
     },
     {
       "step": "3",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call submit_record",
       "at": "2026-11-24T10:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 9,
@@ -1761,7 +1779,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000009\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-29T10:00:00Z\",\"isConsultation\":false,\"requiredOwnerRoleKey\":\"business-owner\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"openedReviewIds\":[],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000009\",\"couldNotRead\":[],\"data\":{\"approvalsRequested\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"askedPrincipal\":null,\"channelKey\":\"teams\",\"expiresOn\":\"2026-11-29T10:00:00Z\",\"isConsultation\":false,\"requiredOwnerRoleKey\":\"business-owner\"}],\"created\":false,\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"engineAccepted\":null,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-24T10:00:00Z\",\"engineVersion\":\"0.1.0\"},\"isAiCreated\":true,\"openedReviewIds\":[],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000000f\",\"standardChangeApplied\":null,\"status\":{\"label\":\"Submitted\",\"meaning\":\"submitted\"},\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/change-request/00000000-0000-4000-9000-00000000000f\"},\"nextSteps\":[{\"inputs\":{\"subjectId\":\"00000000-0000-4000-9000-00000000000f\",\"subjectKind\":\"change-request\"},\"tool\":\"get_approval_status\"}],\"ok\":true,\"summary\":\"Submitted. 1 approval is asked. Only people answer, on the decision page.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1799,12 +1817,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Priya Castell",
+                    "displayLabel": "Emily Carter",
                     "objectId": "00000000-0000-4000-8000-000000000211",
                     "principalKind": "user"
                   }
@@ -1847,13 +1865,13 @@
     },
     {
       "step": "3",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call get_approval_status",
       "at": "2026-11-24T10:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 10,
@@ -1876,7 +1894,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000010\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[{\"approvalRuleKey\":\"change-auth-owner\",\"requiredOwnerRoleKey\":\"business-owner\",\"stillNeeded\":1}],\"ready\":false,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":null,\"approverActorKind\":null,\"approverPrincipalKind\":null,\"askedPeople\":[{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":false,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Waiting\",\"meaning\":\"pending\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":null,\"typedReason\":null}],\"required\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRuleKey\":\"change-auth-owner\",\"isConsultation\":false,\"minimumCount\":1,\"received\":0,\"requiredOwnerRoleKey\":\"business-owner\"}],\"settledBy\":null},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"1 approval is still missing. Only a person's answer counts.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000010\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[{\"approvalRuleKey\":\"change-auth-owner\",\"requiredOwnerRoleKey\":\"business-owner\",\"stillNeeded\":1}],\"ready\":false,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":null,\"approverActorKind\":null,\"approverPrincipalKind\":null,\"askedPeople\":[{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":false,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Waiting\",\"meaning\":\"pending\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":null,\"typedReason\":null}],\"required\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRuleKey\":\"change-auth-owner\",\"isConsultation\":false,\"minimumCount\":1,\"received\":0,\"requiredOwnerRoleKey\":\"business-owner\"}],\"settledBy\":null},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"1 approval is still missing. Only a person's answer counts.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1905,7 +1923,7 @@
                     "approverPrincipalKind": null,
                     "askedPeople": [
                       {
-                        "displayLabel": "Nadia Ferreira",
+                        "displayLabel": "Sarah Mitchell",
                         "objectId": "00000000-0000-4000-8000-000000000212",
                         "principalKind": "user"
                       }
@@ -1956,13 +1974,13 @@
     },
     {
       "step": "4",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call approve_decision",
       "at": "2026-11-24T10:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 11,
@@ -2013,7 +2031,7 @@
     },
     {
       "step": "4",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "engine",
       "entryPoint": "table write: Approval Record",
       "at": "2026-11-24T10:00:00Z",
@@ -2084,7 +2102,7 @@
     },
     {
       "step": "4",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "engine",
       "entryPoint": "table write: Decision",
       "at": "2026-11-24T10:00:00Z",
@@ -2150,7 +2168,7 @@
     },
     {
       "step": "5",
-      "actor": "Approval runner, for Nadia Ferreira's answer",
+      "actor": "Approval runner, for Sarah Mitchell's answer",
       "channel": "engine",
       "entryPoint": "approval writer: Approval Record",
       "at": "2026-11-24T15:20:00Z",
@@ -2413,13 +2431,13 @@
     },
     {
       "step": "5",
-      "actor": "Priya Castell (maker) through Claude Code",
+      "actor": "Emily Carter (maker) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call get_approval_status",
       "at": "2026-11-24T15:20:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-priya-castell"
+          "Authorization": "Bearer mock-emily-carter"
         },
         "body": {
           "id": 12,
@@ -2442,7 +2460,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T15:20:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000012\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[],\"ready\":true,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"askedPeople\":[{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":true,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Approved\",\"meaning\":\"approved\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":\"2026-11-24T15:18:00Z\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}],\"required\":[],\"settledBy\":\"answers\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"The decision is accepted.\",\"untrustedFields\":[\"records[].typedReason\"],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T15:20:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000012\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[],\"ready\":true,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"askedPeople\":[{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":true,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Approved\",\"meaning\":\"approved\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":\"2026-11-24T15:18:00Z\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}],\"required\":[],\"settledBy\":\"answers\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"The decision is accepted.\",\"untrustedFields\":[\"records[].typedReason\"],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -2461,7 +2479,7 @@
                     "approvalRecordId": "00000000-0000-4000-9000-000000000012",
                     "approvalRuleKey": "change-auth-owner",
                     "approver": {
-                      "displayLabel": "Nadia Ferreira",
+                      "displayLabel": "Sarah Mitchell",
                       "objectId": "00000000-0000-4000-8000-000000000212",
                       "principalKind": "user"
                     },
@@ -2469,7 +2487,7 @@
                     "approverPrincipalKind": "user",
                     "askedPeople": [
                       {
-                        "displayLabel": "Nadia Ferreira",
+                        "displayLabel": "Sarah Mitchell",
                         "objectId": "00000000-0000-4000-8000-000000000212",
                         "principalKind": "user"
                       }
@@ -2810,13 +2828,13 @@
     },
     {
       "step": "7",
-      "actor": "Owen Achterberg (platform admin) through Claude Code",
+      "actor": "Mike Donovan (platform admin) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call run_gap_check",
       "at": "2026-11-27T08:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-owen-achterberg"
+          "Authorization": "Bearer mock-mike-donovan"
         },
         "body": {
           "id": 14,
@@ -2836,7 +2854,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-27T08:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000014\",\"couldNotRead\":[],\"data\":{\"adminRoleUsed\":\"Power Platform administrator\",\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-27T08:00:00Z\",\"engineVersion\":\"0.1.0\"},\"estatesCovered\":[\"power-platform-inventory\"],\"evidenceLevelKey\":\"read\",\"gapCheckRunId\":\"00000000-0000-4000-9000-00000000001c\",\"isAiCreated\":true,\"itemsSeen\":4,\"lastSeenUpdated\":3,\"more\":false,\"newClaims\":[{\"claimId\":\"00000000-0000-4000-9000-00000000001d\",\"componentKindKey\":\"canvas-app\",\"labelAsSeen\":\"Crew Overtime Tracker\",\"suggestedClaimant\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"targetAsSeen\":\"Field Ops Prod\"}],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Owen Achterberg\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Owen Achterberg\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000001c\",\"status\":null,\"vanished\":[]},\"nextSteps\":[],\"ok\":true,\"summary\":\"4 items seen, 1 new claim, 0 vanished.\",\"untrustedFields\":[\"newClaims[].labelAsSeen\",\"newClaims[].targetAsSeen\"],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-27T08:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000014\",\"couldNotRead\":[],\"data\":{\"adminRoleUsed\":\"Power Platform administrator\",\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-27T08:00:00Z\",\"engineVersion\":\"0.1.0\"},\"estatesCovered\":[\"power-platform-inventory\"],\"evidenceLevelKey\":\"read\",\"gapCheckRunId\":\"00000000-0000-4000-9000-00000000001c\",\"isAiCreated\":true,\"itemsSeen\":4,\"lastSeenUpdated\":3,\"more\":false,\"newClaims\":[{\"claimId\":\"00000000-0000-4000-9000-00000000001d\",\"componentKindKey\":\"canvas-app\",\"labelAsSeen\":\"Crew Overtime Tracker\",\"suggestedClaimant\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"targetAsSeen\":\"Field Ops Prod\"}],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Mike Donovan\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Mike Donovan\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000001c\",\"status\":null,\"vanished\":[]},\"nextSteps\":[],\"ok\":true,\"summary\":\"4 items seen, 1 new claim, 0 vanished.\",\"untrustedFields\":[\"newClaims[].labelAsSeen\",\"newClaims[].targetAsSeen\"],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -2868,7 +2886,7 @@
                     "componentKindKey": "canvas-app",
                     "labelAsSeen": "Crew Overtime Tracker",
                     "suggestedClaimant": {
-                      "displayLabel": "Priya Castell",
+                      "displayLabel": "Emily Carter",
                       "objectId": "00000000-0000-4000-8000-000000000211",
                       "principalKind": "user"
                     },
@@ -2882,12 +2900,12 @@
                     "label": "Claude Code"
                   },
                   "onBehalfOf": {
-                    "displayLabel": "Owen Achterberg",
+                    "displayLabel": "Mike Donovan",
                     "objectId": "00000000-0000-4000-8000-000000000213",
                     "principalKind": "user"
                   },
                   "principal": {
-                    "displayLabel": "Owen Achterberg",
+                    "displayLabel": "Mike Donovan",
                     "objectId": "00000000-0000-4000-8000-000000000213",
                     "principalKind": "user"
                   }
@@ -2917,13 +2935,13 @@
     },
     {
       "step": "8",
-      "actor": "Mateo Brandt (reader) through Claude Code",
+      "actor": "Jason Brooks (reader) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call get_application_owners",
       "at": "2026-11-27T11:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-mateo-brandt"
+          "Authorization": "Bearer mock-jason-brooks"
         },
         "body": {
           "id": 15,
@@ -2945,7 +2963,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-27T11:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000015\",\"couldNotRead\":[],\"data\":{\"dataOwners\":[],\"gaps\":[{\"missing\":\"deputy\",\"ownerRoleKey\":\"business-owner\"},{\"missing\":\"holder\",\"ownerRoleKey\":\"data-owner\"},{\"missing\":\"deputy\",\"ownerRoleKey\":\"technical-owner\"}],\"microsoftOwnerDiffers\":null,\"ownerCheckedOn\":null,\"owners\":[{\"deputyFor\":null,\"endOn\":null,\"isDeputy\":false,\"label\":\"Business owner\",\"ownerAssignmentId\":\"00000000-0000-4000-8000-000000000556\",\"ownerRoleKey\":\"business-owner\",\"ownershipDecisionId\":null,\"principal\":{\"displayLabel\":\"Nadia Ferreira\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"startOn\":\"2026-11-23\"},{\"deputyFor\":null,\"endOn\":null,\"isDeputy\":false,\"label\":\"Technical owner\",\"ownerAssignmentId\":\"00000000-0000-4000-8000-000000000557\",\"ownerRoleKey\":\"technical-owner\",\"ownershipDecisionId\":null,\"principal\":{\"displayLabel\":\"Priya Castell\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"startOn\":\"2026-11-23\"}]},\"links\":{\"recordUrl\":\"https://product.example.org/records/business-application/00000000-0000-4000-9000-00000000000b\"},\"nextSteps\":[{\"inputs\":{\"businessApplicationId\":\"00000000-0000-4000-9000-00000000000b\"},\"tool\":\"propose_owner_change\"}],\"ok\":true,\"summary\":\"APP-0105 has 2 owner assignments.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-27T11:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000015\",\"couldNotRead\":[],\"data\":{\"dataOwners\":[],\"gaps\":[{\"missing\":\"deputy\",\"ownerRoleKey\":\"business-owner\"},{\"missing\":\"holder\",\"ownerRoleKey\":\"data-owner\"},{\"missing\":\"deputy\",\"ownerRoleKey\":\"technical-owner\"}],\"microsoftOwnerDiffers\":null,\"ownerCheckedOn\":null,\"owners\":[{\"deputyFor\":null,\"endOn\":null,\"isDeputy\":false,\"label\":\"Business owner\",\"ownerAssignmentId\":\"00000000-0000-4000-8000-000000000556\",\"ownerRoleKey\":\"business-owner\",\"ownershipDecisionId\":null,\"principal\":{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"startOn\":\"2026-11-23\"},{\"deputyFor\":null,\"endOn\":null,\"isDeputy\":false,\"label\":\"Technical owner\",\"ownerAssignmentId\":\"00000000-0000-4000-8000-000000000557\",\"ownerRoleKey\":\"technical-owner\",\"ownershipDecisionId\":null,\"principal\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"startOn\":\"2026-11-23\"}]},\"links\":{\"recordUrl\":\"https://product.example.org/records/business-application/00000000-0000-4000-9000-00000000000b\"},\"nextSteps\":[{\"inputs\":{\"businessApplicationId\":\"00000000-0000-4000-9000-00000000000b\"},\"tool\":\"propose_owner_change\"}],\"ok\":true,\"summary\":\"APP-0105 has 2 owner assignments.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -2983,7 +3001,7 @@
                     "ownerRoleKey": "business-owner",
                     "ownershipDecisionId": null,
                     "principal": {
-                      "displayLabel": "Nadia Ferreira",
+                      "displayLabel": "Sarah Mitchell",
                       "objectId": "00000000-0000-4000-8000-000000000212",
                       "principalKind": "user"
                     },
@@ -2998,7 +3016,7 @@
                     "ownerRoleKey": "technical-owner",
                     "ownershipDecisionId": null,
                     "principal": {
-                      "displayLabel": "Priya Castell",
+                      "displayLabel": "Emily Carter",
                       "objectId": "00000000-0000-4000-8000-000000000211",
                       "principalKind": "user"
                     },
@@ -3034,13 +3052,13 @@
     },
     {
       "step": "8",
-      "actor": "Mateo Brandt (reader) through Claude Code",
+      "actor": "Jason Brooks (reader) through Claude Code",
       "channel": "mcp",
       "entryPoint": "tools/call get_dependency_impact",
       "at": "2026-11-27T11:00:00Z",
       "request": {
         "headers": {
-          "Authorization": "Bearer mock-mateo-brandt"
+          "Authorization": "Bearer mock-jason-brooks"
         },
         "body": {
           "id": 16,
@@ -3064,7 +3082,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-27T11:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000016\",\"couldNotRead\":[],\"data\":{\"counts\":{\"byCriticality\":[{\"count\":3,\"key\":null,\"label\":\"Not stated\"}],\"byTier\":[{\"count\":2,\"key\":\"tier-1\",\"label\":\"Tier 1\"},{\"count\":1,\"key\":\"tier-2\",\"label\":\"Tier 2\"}]},\"dataLocation\":null,\"nodes\":[{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000512\",\"businessOwner\":{\"displayLabel\":\"Ines Varga\",\"objectId\":\"00000000-0000-4000-8000-000000000215\",\"principalKind\":\"user\"},\"criticalityKey\":null,\"dependencyTypeKey\":\"reads-data-from\",\"depth\":1,\"lifecycleMeaning\":\"live\",\"name\":\"Route Planner\",\"path\":[\"00000000-0000-4000-8000-000000000511\",\"00000000-0000-4000-8000-000000000512\"],\"technicalOwner\":null,\"tier\":{\"key\":\"tier-1\",\"label\":\"Tier 1\"},\"via\":\"dependency\"},{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000513\",\"businessOwner\":{\"displayLabel\":\"Ines Varga\",\"objectId\":\"00000000-0000-4000-8000-000000000215\",\"principalKind\":\"user\"},\"criticalityKey\":null,\"dependencyTypeKey\":\"calls-api-of\",\"depth\":1,\"lifecycleMeaning\":\"live\",\"name\":\"Crew Roster\",\"path\":[\"00000000-0000-4000-8000-000000000511\",\"00000000-0000-4000-8000-000000000513\"],\"technicalOwner\":null,\"tier\":{\"key\":\"tier-2\",\"label\":\"Tier 2\"},\"via\":\"dependency\"},{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000514\",\"businessOwner\":{\"displayLabel\":\"Ines Varga\",\"objectId\":\"00000000-0000-4000-8000-000000000215\",\"principalKind\":\"user\"},\"criticalityKey\":null,\"dependencyTypeKey\":\"calls-api-of\",\"depth\":2,\"lifecycleMeaning\":\"live\",\"name\":\"Crew Shift Mobile\",\"path\":[\"00000000-0000-4000-8000-000000000511\",\"00000000-0000-4000-8000-000000000513\",\"00000000-0000-4000-8000-000000000514\"],\"technicalOwner\":null,\"tier\":{\"key\":\"tier-1\",\"label\":\"Tier 1\"},\"via\":\"dependency\"}],\"root\":{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000511\",\"dataLocationId\":null,\"kind\":\"application\",\"name\":\"Inspection Scheduler\",\"technicalComponentId\":null},\"truncatedAtDepth\":false},\"nextSteps\":[],\"ok\":true,\"summary\":\"3 applications are reached from Inspection Scheduler.\",\"untrustedFields\":[\"nodes[].name\",\"root.name\"],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-27T11:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000016\",\"couldNotRead\":[],\"data\":{\"counts\":{\"byCriticality\":[{\"count\":3,\"key\":null,\"label\":\"Not stated\"}],\"byTier\":[{\"count\":2,\"key\":\"tier-1\",\"label\":\"Tier 1\"},{\"count\":1,\"key\":\"tier-2\",\"label\":\"Tier 2\"}]},\"dataLocation\":null,\"nodes\":[{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000512\",\"businessOwner\":{\"displayLabel\":\"Megan Ward\",\"objectId\":\"00000000-0000-4000-8000-000000000215\",\"principalKind\":\"user\"},\"criticalityKey\":null,\"dependencyTypeKey\":\"reads-data-from\",\"depth\":1,\"lifecycleMeaning\":\"live\",\"name\":\"Route Planner\",\"path\":[\"00000000-0000-4000-8000-000000000511\",\"00000000-0000-4000-8000-000000000512\"],\"technicalOwner\":null,\"tier\":{\"key\":\"tier-1\",\"label\":\"Tier 1\"},\"via\":\"dependency\"},{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000513\",\"businessOwner\":{\"displayLabel\":\"Megan Ward\",\"objectId\":\"00000000-0000-4000-8000-000000000215\",\"principalKind\":\"user\"},\"criticalityKey\":null,\"dependencyTypeKey\":\"calls-api-of\",\"depth\":1,\"lifecycleMeaning\":\"live\",\"name\":\"Crew Roster\",\"path\":[\"00000000-0000-4000-8000-000000000511\",\"00000000-0000-4000-8000-000000000513\"],\"technicalOwner\":null,\"tier\":{\"key\":\"tier-2\",\"label\":\"Tier 2\"},\"via\":\"dependency\"},{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000514\",\"businessOwner\":{\"displayLabel\":\"Megan Ward\",\"objectId\":\"00000000-0000-4000-8000-000000000215\",\"principalKind\":\"user\"},\"criticalityKey\":null,\"dependencyTypeKey\":\"calls-api-of\",\"depth\":2,\"lifecycleMeaning\":\"live\",\"name\":\"Crew Shift Mobile\",\"path\":[\"00000000-0000-4000-8000-000000000511\",\"00000000-0000-4000-8000-000000000513\",\"00000000-0000-4000-8000-000000000514\"],\"technicalOwner\":null,\"tier\":{\"key\":\"tier-1\",\"label\":\"Tier 1\"},\"via\":\"dependency\"}],\"root\":{\"businessApplicationId\":\"00000000-0000-4000-8000-000000000511\",\"dataLocationId\":null,\"kind\":\"application\",\"name\":\"Inspection Scheduler\",\"technicalComponentId\":null},\"truncatedAtDepth\":false},\"nextSteps\":[],\"ok\":true,\"summary\":\"3 applications are reached from Inspection Scheduler.\",\"untrustedFields\":[\"nodes[].name\",\"root.name\"],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -3101,7 +3119,7 @@
                   {
                     "businessApplicationId": "00000000-0000-4000-8000-000000000512",
                     "businessOwner": {
-                      "displayLabel": "Ines Varga",
+                      "displayLabel": "Megan Ward",
                       "objectId": "00000000-0000-4000-8000-000000000215",
                       "principalKind": "user"
                     },
@@ -3124,7 +3142,7 @@
                   {
                     "businessApplicationId": "00000000-0000-4000-8000-000000000513",
                     "businessOwner": {
-                      "displayLabel": "Ines Varga",
+                      "displayLabel": "Megan Ward",
                       "objectId": "00000000-0000-4000-8000-000000000215",
                       "principalKind": "user"
                     },
@@ -3147,7 +3165,7 @@
                   {
                     "businessApplicationId": "00000000-0000-4000-8000-000000000514",
                     "businessOwner": {
-                      "displayLabel": "Ines Varga",
+                      "displayLabel": "Megan Ward",
                       "objectId": "00000000-0000-4000-8000-000000000215",
                       "principalKind": "user"
                     },

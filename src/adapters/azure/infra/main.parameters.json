@@ -44,6 +44,9 @@
     "directoryReads": {
       "value": "${PRODUCT_DIRECTORY_READS=Off}"
     },
+    "dueStateRefreshHourUtc": {
+      "value": "${PRODUCT_DUE_STATE_REFRESH_HOUR_UTC=}"
+    },
     "sqlAdministratorObjectId": {
       "value": "${SQL_ADMINISTRATOR_OBJECT_ID=}"
     },

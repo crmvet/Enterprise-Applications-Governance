@@ -9,7 +9,7 @@
         "label": "Business owner",
         "principal": {
           "objectId": "20000000-0000-4000-8000-000000000001",
-          "displayLabel": "Ines Varga",
+          "displayLabel": "Megan Ward",
           "principalKind": "user"
         },
         "isDeputy": false,
@@ -24,7 +24,7 @@
         "label": "Technical owner",
         "principal": {
           "objectId": "20000000-0000-4000-8000-000000000002",
-          "displayLabel": "Jonah Pereira",
+          "displayLabel": "Chris Walker",
           "principalKind": "user"
         },
         "isDeputy": false,
@@ -39,7 +39,7 @@
         "label": "Technical owner",
         "principal": {
           "objectId": "20000000-0000-4000-8000-000000000003",
-          "displayLabel": "Lena Okoro",
+          "displayLabel": "Laura Bennett",
           "principalKind": "user"
         },
         "isDeputy": true,
@@ -54,7 +54,7 @@
         "label": "Data owner",
         "principal": {
           "objectId": "20000000-0000-4000-8000-000000000004",
-          "displayLabel": "Mateo Brandt",
+          "displayLabel": "Jason Brooks",
           "principalKind": "user"
         },
         "isDeputy": false,
@@ -84,7 +84,7 @@
         "label": "Builder",
         "principal": {
           "objectId": "20000000-0000-4000-8000-000000000006",
-          "displayLabel": "Sana Kowalczyk",
+          "displayLabel": "Lisa Morgan",
           "principalKind": "user"
         },
         "isDeputy": false,

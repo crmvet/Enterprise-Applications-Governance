@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Persona | Bianca Ferro, auditor |
+| Persona | Amanda Price, auditor |
 | Use cases | UC-04, UC-09, P07, UC-14 |
 | Screens | Decisions (Decision log, Exceptions), Documents |
 | Time | 3 minutes in full |
@@ -10,7 +10,7 @@
 | Story section | W10 Answer the auditor |
 | Ready check | `demo check --base <url> --scenario S-19` |
 
-**Before it starts.** Act as Bianca Ferro ("Bianca Ferro, auditor"). The counts grow with every decision played
+**Before it starts.** Act as Amanda Price ("Amanda Price, auditor"). The counts grow with every decision played
 before; the script names what to look for.
 
 **Reset.** Nothing to reset: every step only reads.
@@ -19,7 +19,7 @@ before; the script names what to look for.
 
 ### S-19.1 Every decision in one line
 
-- **Persona:** Bianca Ferro, auditor.
+- **Persona:** Amanda Price, auditor.
 - **Page and clicks:** More, Record, Decisions (`/app/decisions`).
 - **Say:** "Every significant decision in one line: what, who, when and why. Open one for its approvals and evidence."
 - **Proof on screen:** the figures Waiting for answers, Accepted, Rejected or withdrawn, and Drafted by AI. "Decisions"
@@ -28,7 +28,7 @@ before; the script names what to look for.
 
 ### S-19.2 What an AI client drafted
 
-- **Persona:** Bianca Ferro.
+- **Persona:** Amanda Price.
 - **Page and clicks:** tick "Only those drafted by an AI client". Then the Type filter.
 - **Say:** "A decision an AI client drafted stays marked, even after a person took it forward."
 - **Proof on screen:** on a local run, the Route Planner tier decision ("Raise Route Planner to tier 2 ...") and the
@@ -38,7 +38,7 @@ before; the script names what to look for.
 
 ### S-19.3 Exceptions and their review dates
 
-- **Persona:** Bianca Ferro.
+- **Persona:** Amanda Price.
 - **Page and clicks:** the Exceptions view.
 - **Say:** "Exceptions are decisions too, each with the standard it sets aside and its next review."
 - **Proof on screen:** the figures Standing 2, Review overdue 1, Review in 30 days 1 and Waiting for answers 2 on a fresh
@@ -49,7 +49,7 @@ before; the script names what to look for.
 
 ### S-19.4 Documents by state
 
-- **Persona:** Bianca Ferro.
+- **Persona:** Amanda Price.
 - **Page and clicks:** More, Work, Documents (`/app/documents`), then the Stale view.
 - **Say:** "Which required documents are missing, stale or waiting to be confirmed, and which gate needs each.
   Missing is worked out from the rules, never stored."

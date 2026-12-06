@@ -100,6 +100,9 @@ param approvalRunnerEnabled string = 'false'
 ])
 param directoryReads string = 'Off'
 
+@description('The UTC hour, 0 to 23, the daily check runs in: the due-state refresh, then the day\'s State Snapshot (wave 8). The timer fires at five past every hour and runs the check in this hour only. Empty, the default: the timer runs nothing, and only a platform admin\'s run on the web app or the local server\'s command runs it. A client install chooses its own hour.')
+param dueStateRefreshHourUtc string = ''
+
 // ---------------------------------------------------------------------------------------------------------------
 // Azure SQL
 // ---------------------------------------------------------------------------------------------------------------
@@ -336,6 +339,7 @@ module appSettings 'modules/function-app-settings.bicep' = {
     approvalRunnerEnabled: approvalRunnerEnabled
     directoryReads: directoryReads
     directoryIdentityClientId: directoryReads == 'Live' ? directoryIdentity!.outputs.clientId : ''
+    dueStateRefreshHourUtc: dueStateRefreshHourUtc
   }
   dependsOn: [
     roles

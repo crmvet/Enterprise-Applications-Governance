@@ -87,13 +87,13 @@ export interface StoreAges {
   why: string[];
 }
 
-// The store's two ages (lib/store-age.mjs): the estate's, from its anchor as Hugo Brandvold reads it, and the director's
-// rows', from Lena Okoro's own draft, the rule the kit's "local up --made-days-ago" checks itself by. On any store, so
+// The store's two ages (lib/store-age.mjs): the estate's, from its anchor as Greg Wilson reads it, and the director's
+// rows', from Laura Bennett's own draft, the rule the kit's "local up --made-days-ago" checks itself by. On any store, so
 // run.json and summary.json always say how old the store read (wave 7).
 export function readAges(): Promise<StoreAges> {
   return readStoreAges(
     {
-      deployments: async () => apiAll<any>('hugo', 'get_deployments', { businessApplicationId: await appId(ESTATE_ANCHOR.applicationName), latestOnly: false }),
+      deployments: async () => apiAll<any>('greg', 'get_deployments', { businessApplicationId: await appId(ESTATE_ANCHOR.applicationName), latestOnly: false }),
       drafts: () => apiAll<any>(DIRECTOR_DRAFT.persona, 'list_intake_requests', { view: DIRECTOR_DRAFT.view }),
     },
     day(0),

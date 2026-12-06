@@ -15,7 +15,7 @@ test('every word must be found, each in any field', () => {
   assert.equal(matchesText('field pay', 'Field Ops', 'Payroll'), true);
   assert.equal(matchesText('field hr', 'Field Ops', 'Payroll'), false);
   assert.equal(matchesText('insp', 'Inspection Scheduler'), true);
-  assert.equal(matchesText('nadia', null, undefined, ['Lena Okoro', 'Nadia Ferreira']), true);
+  assert.equal(matchesText('sarah', null, undefined, ['Laura Bennett', 'Sarah Mitchell']), true);
   assert.equal(matchesText('fe', 'Fé'), true);
   assert.equal(matchesText('x', null, undefined), false);
 });

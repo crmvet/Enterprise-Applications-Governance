@@ -37,26 +37,26 @@ page says why.
 
 ## In the demo
 
-Hugo Brandvold plays the change manager.
+Greg Wilson plays the change manager.
 
 - **S-05:** a new change on Crew Roster with the impact walk and the standard check; its window on the Timeline; the
   closed Legacy Timesheet App removal change with its evidence; and the AI-only code approvals among the flagged
   deployments (Route Planner 2.0.0-rc.1, from Claude Code, and Invoice Matching 1.12.0 and 1.12.1). S-05.7 to S-05.9:
   a change in Customer services, the portfolio that keeps its own change tool, asks nobody; on a local run the change
-  tool reports it; Hugo attests the seeded linked change on its page.
+  tool reports it; Greg attests the seeded linked change on its page.
 - **S-23.32:** he rejects the change "Field Data Lake 1.4: fleet table refresh" because its window falls in the
-  month-end close, and it goes back to Priya Castell as a draft.
+  month-end close, and it goes back to Emily Carter as a draft.
 
 - **S-22:** he records the deployment of the standard change "Rotate the reminder flow connection" by hand, records
   that it succeeded, and closes the change.
 
-Hugo is also a member of the Service Desk team, and data owner of Workplace.
+Greg is also a member of the Service Desk team, and data owner of Workplace.
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Hugo Brandvold (`hugo`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Greg Wilson (`greg`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 15 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

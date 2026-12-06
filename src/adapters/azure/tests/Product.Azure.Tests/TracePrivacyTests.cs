@@ -28,14 +28,14 @@ public sealed class TracePrivacyTests
     public void EveryDirectoryRequestCarriesTheMarker()
     {
         using DirectoryRig rig = DirectoryRig.Create(RecordedHttpHandler.Create());
-        BackendCaller owen = DirectoryRig.Person(Personas.OwenId, PowerPlatformAdministrator);
+        BackendCaller mike = DirectoryRig.Person(Personas.MikeId, PowerPlatformAdministrator);
 
-        rig.Graph.UserState(owen, Personas.NadiaId);
-        rig.Graph.Group(owen, Personas.ReaderGroup);
-        rig.Graph.DirectAssignments(owen);
-        rig.Inventory.Query(owen, DirectoryOptions.PowerPlatformEstate, null, null);
+        rig.Graph.UserState(mike, Personas.SarahId);
+        rig.Graph.Group(mike, Personas.ReaderGroup);
+        rig.Graph.DirectAssignments(mike);
+        rig.Inventory.Query(mike, DirectoryOptions.PowerPlatformEstate, null, null);
 
-        Assert.Contains(rig.Handler.Requests, r => r.Url.Contains("/users/" + Personas.NadiaId, StringComparison.Ordinal));
+        Assert.Contains(rig.Handler.Requests, r => r.Url.Contains("/users/" + Personas.SarahId, StringComparison.Ordinal));
         Assert.All(rig.Handler.Requests, r => Assert.True(r.DirectoryMarked, r.Method + " " + r.Url));
     }
 
@@ -48,7 +48,7 @@ public sealed class TracePrivacyTests
             HttpClientTraceInstrumentationOptions options = app.Services.GetRequiredService<IOptionsMonitor<HttpClientTraceInstrumentationOptions>>().Get(Options.DefaultName);
             Assert.NotNull(options.FilterHttpRequestMessage);
 
-            using var directory = new HttpRequestMessage(HttpMethod.Get, DirectoryOptions.GraphBaseUrl + "users/" + Personas.NadiaId + "?$select=id");
+            using var directory = new HttpRequestMessage(HttpMethod.Get, DirectoryOptions.GraphBaseUrl + "users/" + Personas.SarahId + "?$select=id");
             directory.Options.Set(DirectoryHttp.RequestMarker, true);
             Assert.False(options.FilterHttpRequestMessage!(directory));
 

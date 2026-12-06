@@ -26,12 +26,12 @@ public sealed class McpEndpointTests
         await using ProductTestHost host = ProductTestHost.Start();
         InProcessWorld world = InProcessWorld.Create();
 
-        HttpCall call = await host.Mcp(Personas.Priya, "initialize", Initialize);
+        HttpCall call = await host.Mcp(Personas.Emily, "initialize", Initialize);
 
         Assert.Equal(200, call.Status);
         Assert.Equal("2025-06-18", call.Json!["result"]!["protocolVersion"]!.GetValue<string>());
         Assert.Equal("product-mcp", call.Json["result"]!["serverInfo"]!["name"]!.GetValue<string>());
-        (int status, string? body) = world.Handle(Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}");
+        (int status, string? body) = world.Handle(Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":" + Initialize + "}");
         Assert.Equal(status, call.Status);
         Assert.Equal(JsonText.Canonical(body!), JsonText.Canonical(call.Json));
         Assert.False(string.IsNullOrEmpty(call.Header("X-Correlation-Id")));
@@ -69,7 +69,7 @@ public sealed class McpEndpointTests
         InProcessWorld world = InProcessWorld.Create();
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
 
-        foreach (Persona persona in new[] { Personas.Priya, Personas.Nadia, Personas.Owen, Personas.Mateo, Personas.AllRoles, Personas.Agent })
+        foreach (Persona persona in new[] { Personas.Emily, Personas.Sarah, Personas.Mike, Personas.Jason, Personas.AllRoles, Personas.Agent })
         {
             HttpCall call = await host.Mcp(persona, "tools/list");
             (int status, string? body) = world.Handle(persona, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}");
@@ -79,8 +79,8 @@ public sealed class McpEndpointTests
         }
 
         // People with fewer roles see fewer tools; the agent user resolves to no role and sees only whoami.
-        Assert.True(counts["t-mateo"] < counts["t-priya"], string.Join(", ", counts));
-        Assert.True(counts["t-priya"] < counts["t-all-roles"], string.Join(", ", counts));
+        Assert.True(counts["t-jason"] < counts["t-emily"], string.Join(", ", counts));
+        Assert.True(counts["t-emily"] < counts["t-all-roles"], string.Join(", ", counts));
         Assert.Equal(1, counts["t-agent"]);
     }
 
@@ -89,15 +89,15 @@ public sealed class McpEndpointTests
     {
         await using ProductTestHost host = ProductTestHost.Start();
 
-        JsonNode found = await host.Call(Personas.Mateo, "find_applications", "{\"text\":\"inspection\"}");
+        JsonNode found = await host.Call(Personas.Jason, "find_applications", "{\"text\":\"inspection\"}");
         Assert.True(found["ok"]!.GetValue<bool>(), found.ToJsonString());
         Assert.Contains(Personas.InspectionScheduler, found["data"]!.ToJsonString(), StringComparison.Ordinal);
 
-        JsonNode card = await host.Call(Personas.Mateo, "get_application_card", "{\"businessApplicationId\":\"" + Personas.RoutePlanner + "\"}");
+        JsonNode card = await host.Call(Personas.Jason, "get_application_card", "{\"businessApplicationId\":\"" + Personas.RoutePlanner + "\"}");
         Assert.True(card["ok"]!.GetValue<bool>(), card.ToJsonString());
         Assert.Contains("Route Planner", card["data"]!.ToJsonString(), StringComparison.Ordinal);
 
-        JsonNode draft = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Crew lunch orders\",\"need\":\"Crews phone in lunch orders every morning; a simple app would save the dispatcher half an hour.\",\"proposedKindKey\":\"power-platform-app\",\"clientRequestId\":\"http-write-0001\"}");
+        JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Crew lunch orders\",\"need\":\"Crews phone in lunch orders every morning; a simple app would save the dispatcher half an hour.\",\"proposedKindKey\":\"power-platform-app\",\"clientRequestId\":\"http-write-0001\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString());
         Assert.True(draft["data"]!["created"]!.GetValue<bool>());
         Assert.Equal("ai-client-for-person", draft["data"]!["performedBy"]!["actorKind"]!.GetValue<string>());
@@ -108,7 +108,7 @@ public sealed class McpEndpointTests
         Assert.Equal("Crew lunch orders", row!.Text("title"));
 
         // A reader may not write: the Tool Policy refuses before the engine runs.
-        JsonNode refused = await host.Call(Personas.Mateo, "save_intake_draft", "{\"title\":\"Not allowed\",\"need\":\"A reader tries to file an intake request.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode refused = await host.Call(Personas.Jason, "save_intake_draft", "{\"title\":\"Not allowed\",\"need\":\"A reader tries to file an intake request.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.False(refused["ok"]!.GetValue<bool>());
         Assert.Equal("not_authorized", refused["error"]!["code"]!.GetValue<string>());
     }
@@ -121,14 +121,14 @@ public sealed class McpEndpointTests
 
         foreach (string method in new[] { "resources/list", "resources/templates/list" })
         {
-            HttpCall call = await host.Mcp(Personas.Priya, method);
-            (int status, string? body) = world.Handle(Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\"}");
+            HttpCall call = await host.Mcp(Personas.Emily, method);
+            (int status, string? body) = world.Handle(Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"" + method + "\"}");
             Assert.Equal(status, call.Status);
             Assert.Equal(JsonText.Canonical(body!), JsonText.Canonical(call.Json));
         }
 
-        HttpCall read = await host.Mcp(Personas.Priya, "resources/read", "{\"uri\":\"configuration://in-force\"}");
-        (int readStatus, string? readBody) = world.Handle(Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/read\",\"params\":{\"uri\":\"configuration://in-force\"}}");
+        HttpCall read = await host.Mcp(Personas.Emily, "resources/read", "{\"uri\":\"configuration://in-force\"}");
+        (int readStatus, string? readBody) = world.Handle(Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/read\",\"params\":{\"uri\":\"configuration://in-force\"}}");
         Assert.Equal(200, read.Status);
         Assert.Equal(readStatus, read.Status);
         Assert.Equal(JsonText.Canonical(readBody!), JsonText.Canonical(read.Json));
@@ -140,30 +140,30 @@ public sealed class McpEndpointTests
     {
         await using ProductTestHost host = ProductTestHost.Start();
 
-        HttpCall notification = await host.Post("/mcp", Personas.Priya, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
+        HttpCall notification = await host.Post("/mcp", Personas.Emily, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
         Assert.Equal(202, notification.Status);
         Assert.Equal(string.Empty, notification.Body);
 
-        HttpCall batch = await host.Post("/mcp", Personas.Priya, "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]");
+        HttpCall batch = await host.Post("/mcp", Personas.Emily, "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]");
         Assert.Equal(400, batch.Status);
 
-        HttpCall notJson = await host.Post("/mcp", Personas.Priya, "{not json");
+        HttpCall notJson = await host.Post("/mcp", Personas.Emily, "{not json");
         Assert.Equal(400, notJson.Status);
         Assert.Equal(-32700, notJson.Json!["error"]!["code"]!.GetValue<int>());
 
-        HttpCall text = await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Priya, null, r => r.Content = new System.Net.Http.StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", System.Text.Encoding.UTF8, "text/plain"));
+        HttpCall text = await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Emily, null, r => r.Content = new System.Net.Http.StringContent("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", System.Text.Encoding.UTF8, "text/plain"));
         Assert.Equal(415, text.Status);
 
-        HttpCall foreignOrigin = await host.Post("/mcp", Personas.Priya, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", r => r.Headers.TryAddWithoutValidation("Origin", "https://attacker.example.net"));
+        HttpCall foreignOrigin = await host.Post("/mcp", Personas.Emily, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}", r => r.Headers.TryAddWithoutValidation("Origin", "https://attacker.example.net"));
         Assert.Equal(403, foreignOrigin.Status);
 
-        HttpCall ping = await host.Mcp(Personas.Priya, "ping");
+        HttpCall ping = await host.Mcp(Personas.Emily, "ping");
         Assert.Equal(200, ping.Status);
 
-        HttpCall unknown = await host.Mcp(Personas.Priya, "sampling/createMessage", "{}");
+        HttpCall unknown = await host.Mcp(Personas.Emily, "sampling/createMessage", "{}");
         Assert.Equal(-32601, unknown.Json!["error"]!["code"]!.GetValue<int>());
 
-        JsonNode approve = await host.Call(Personas.Priya, "approve_decision", "{\"decisionId\":\"00000000-0000-4000-9000-000000000001\"}");
+        JsonNode approve = await host.Call(Personas.Emily, "approve_decision", "{\"decisionId\":\"00000000-0000-4000-9000-000000000001\"}");
         Assert.False(approve["ok"]!.GetValue<bool>());
         Assert.Equal("not_found", approve["error"]!["code"]!.GetValue<string>());
     }
@@ -193,7 +193,7 @@ public sealed class McpEndpointTests
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"save_intake_draft\",\"arguments\":{\"title\\ud800\":\"Crew lunch orders\"}}}",
         })
         {
-            HttpCall call = await host.Post("/mcp", Personas.Priya, body, StreamableAccept);
+            HttpCall call = await host.Post("/mcp", Personas.Emily, body, StreamableAccept);
             Assert.True(call.Status == 400, transport + ": " + call);
             Assert.Equal(-32700, call.Json!["error"]!["code"]!.GetValue<int>());
             Assert.Equal(Product.Mcp.Core.Protocol.PassThroughMcpAdapter.ParseErrorMessage, call.Json["error"]!["message"]!.GetValue<string>());
@@ -206,17 +206,17 @@ public sealed class McpEndpointTests
 
         // A whole pair is valid text: the draft is written once, and the same request again is a replay.
         string pair = Draft("whole-pair", "\"clientRequestId\":\"run-7\\ud83d\\ude00\"");
-        JsonNode first = Result(await host.Post("/mcp", Personas.Priya, pair, StreamableAccept), transport);
+        JsonNode first = Result(await host.Post("/mcp", Personas.Emily, pair, StreamableAccept), transport);
         Assert.True(first["data"]!["created"]!.GetValue<bool>(), first.ToJsonString());
-        JsonNode again = Result(await host.Post("/mcp", Personas.Priya, pair, StreamableAccept), transport);
+        JsonNode again = Result(await host.Post("/mcp", Personas.Emily, pair, StreamableAccept), transport);
         Assert.False(again["data"]!["created"]!.GetValue<bool>(), again.ToJsonString());
         Assert.Equal(first["data"]!["recordId"]!.GetValue<string>(), again["data"]!["recordId"]!.GetValue<string>());
 
         // Bytes ED A0 80 and ED A0 81 (a surrogate encoded as UTF-8, which UTF-8 does not allow) read as U+FFFD, never as a
         // lone surrogate: the two keys are one key of this caller, so the second call returns the first draft.
-        JsonNode fromBytes = Result(await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Priya, null, r => { r.Content = Bytes(Draft("bytes", "\"clientRequestId\":\"run-8-"), 0xED, 0xA0, 0x80); StreamableAccept(r); }), transport);
+        JsonNode fromBytes = Result(await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Emily, null, r => { r.Content = Bytes(Draft("bytes", "\"clientRequestId\":\"run-8-"), 0xED, 0xA0, 0x80); StreamableAccept(r); }), transport);
         Assert.True(fromBytes["data"]!["created"]!.GetValue<bool>(), fromBytes.ToJsonString());
-        JsonNode otherBytes = Result(await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Priya, null, r => { r.Content = Bytes(Draft("bytes", "\"clientRequestId\":\"run-8-"), 0xED, 0xA0, 0x81); StreamableAccept(r); }), transport);
+        JsonNode otherBytes = Result(await host.Send(System.Net.Http.HttpMethod.Post, "/mcp", Personas.Emily, null, r => { r.Content = Bytes(Draft("bytes", "\"clientRequestId\":\"run-8-"), 0xED, 0xA0, 0x81); StreamableAccept(r); }), transport);
         Assert.False(otherBytes["data"]!["created"]!.GetValue<bool>(), otherBytes.ToJsonString());
         Assert.Equal(fromBytes["data"]!["recordId"]!.GetValue<string>(), otherBytes["data"]!["recordId"]!.GetValue<string>());
         Assert.Equal(2, host.Get<IRecordStore>().Query(RowQuery.For("intake-request")).Count(r => r.Text("title") == "Crew lunch orders"));
@@ -268,25 +268,25 @@ public sealed class McpEndpointTests
     {
         await using ProductTestHost host = ProductTestHost.Start();
 
-        HttpCall find = await host.Post("/api/find_applications", Personas.Priya, "{\"text\":\"crew\"}");
+        HttpCall find = await host.Post("/api/find_applications", Personas.Emily, "{\"text\":\"crew\"}");
         Assert.Equal(200, find.Status);
         Assert.True(find.Json!["ok"]!.GetValue<bool>(), find.Body);
 
-        HttpCall write = await host.Post("/api/save_intake_draft", Personas.Priya, "{\"title\":\"Through REST\",\"need\":\"A write through the REST facade.\",\"proposedKindKey\":\"power-platform-app\"}");
+        HttpCall write = await host.Post("/api/save_intake_draft", Personas.Emily, "{\"title\":\"Through REST\",\"need\":\"A write through the REST facade.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.Equal(404, write.Status);
         Assert.Equal("not_found", write.Json!["error"]!["code"]!.GetValue<string>());
         Assert.Contains("MCP endpoint", write.Json["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
 
-        HttpCall unknown = await host.Post("/api/no_such_tool", Personas.Priya, "{}");
+        HttpCall unknown = await host.Post("/api/no_such_tool", Personas.Emily, "{}");
         Assert.Equal(404, unknown.Status);
 
-        HttpCall me = await host.Get("/api/me", Personas.Priya);
+        HttpCall me = await host.Get("/api/me", Personas.Emily);
         Assert.Equal(200, me.Status);
         string[] roles = me.Json!["roles"]!.AsArray().Select(r => r!["roleKey"]!.GetValue<string>()).OrderBy(r => r, StringComparer.Ordinal).ToArray();
         Assert.Equal(new[] { "maker", "requester" }, roles);
         Assert.Equal(1, me.Json["configurationSetVersion"]!.GetValue<int>());
 
-        HttpCall info = await host.Get("/api/info", Personas.Priya);
+        HttpCall info = await host.Get("/api/info", Personas.Emily);
         Assert.Equal(200, info.Status);
         Assert.Equal(DemoSeed.Version.ContentHash, info.Json!["configuration"]!["contentHash"]!.GetValue<string>());
         Assert.Equal("https://mcp.example.org/mcp", info.Json["mcpEndpoint"]!.GetValue<string>());
@@ -300,7 +300,7 @@ public sealed class McpEndpointTests
     public async Task TheOfficialSdkClientConnectsListsCallsAndReads()
     {
         await using ProductTestHost host = ProductTestHost.Start();
-        await using McpClient client = await SdkMcpChannel.Connect(host, Personas.Priya, "2025-06-18");
+        await using McpClient client = await SdkMcpChannel.Connect(host, Personas.Emily, "2025-06-18");
 
         Assert.Equal("2025-06-18", client.NegotiatedProtocolVersion);
         Assert.Equal("product-mcp", client.ServerInfo?.Name);
@@ -324,7 +324,7 @@ public sealed class McpEndpointTests
     public async Task TheOfficialSdkClientWithItsDefaultProtocolFallsBackToTheHandshake()
     {
         await using ProductTestHost host = ProductTestHost.Start();
-        await using McpClient client = await SdkMcpChannel.Connect(host, Personas.Priya, protocolVersion: null);
+        await using McpClient client = await SdkMcpChannel.Connect(host, Personas.Emily, protocolVersion: null);
 
         Assert.Equal("2025-06-18", client.NegotiatedProtocolVersion);
         CallToolResult whoami = await client.CallToolAsync(new CallToolRequestParams { Name = "whoami" }, TestContext.Current.CancellationToken);

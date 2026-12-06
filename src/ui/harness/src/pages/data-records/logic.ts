@@ -277,7 +277,7 @@ export function approverWords(a: DataApprover): ApproverWords {
   return { who, part: `${role}${where}`, noOneToAsk: a.noOneToAsk, isConsultation: a.isConsultation };
 }
 
-// "Hana Lindqvist (data owner) and any security reviewer" for a sentence.
+// "Jennifer Hughes (data owner) and any security reviewer" for a sentence.
 export function approversSentence(approvers: DataApprover[]): string {
   const counting = approvers.filter(a => !a.isConsultation);
   if (!counting.length) return 'Nobody needs to approve it.';

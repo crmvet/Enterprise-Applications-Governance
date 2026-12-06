@@ -63,7 +63,7 @@ The question: who owns the data, and what may each application do with it?
 | 7 | S-10.1 to S-10.5 | A taxonomy change, with the data owner consulted by name |
 | 8 | S-09.10 | Retention when an application retires |
 
-Before you start (off-screen): S-09.8 and S-09.9 as Owen and Nadia, so the retiring application has its open retention
+Before you start (off-screen): S-09.8 and S-09.9 as Mike and Sarah, so the retiring application has its open retention
 gap (DC-13) for S-09.10. S-10.1 to S-10.5 change version 1 into version 2 on the store.
 
 ## Makers building with AI (12 minutes)
@@ -87,7 +87,7 @@ The question: what is in the portfolio, and what gets funded or retired?
 | 1 | S-01.1 to S-01.5 | The portfolio at a glance |
 | 2 | S-09.1 to S-09.5 | Score, priority, the Commit gate |
 
-Before you start (off-screen): S-03.3 as Owen and S-04.5 as Nadia, so Weather alerts for outdoor jobs is on the table
+Before you start (off-screen): S-03.3 as Mike and S-04.5 as Sarah, so Weather alerts for outdoor jobs is on the table
 and registered (S-09.1's counts and S-09.5 stand on them), and S-02's request is submitted. With no time for that,
 replace step 2 with S-09.1 alone and go on with step 3.
 | 3 | S-09.6, S-09.7 | The review pack; applications on their way out |

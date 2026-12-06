@@ -31,11 +31,11 @@ test('the intake decision panel words', () => {
 
 test("the engine's stamp after a return names the approver as On Behalf Of; the approver is not the requester", () => {
   const returned = {
-    requester: { objectId: LENA, displayLabel: 'Lena Okoro' },
+    requester: { objectId: LENA, displayLabel: 'Laura Bennett' },
     performedBy: {
       actorKind: 'engine' as const,
       principal: { objectId: '00000000-0000-4000-8000-0000000000e0', displayLabel: 'The engine' },
-      onBehalfOf: { objectId: OWEN, displayLabel: 'Owen Achterberg' },
+      onBehalfOf: { objectId: OWEN, displayLabel: 'Mike Donovan' },
       clientAppLabel: 'Web app',
       stampedOn: '2026-11-27T10:00:00Z',
     },
@@ -43,7 +43,7 @@ test("the engine's stamp after a return names the approver as On Behalf Of; the 
   assert.equal(isRequesterOf(returned, LENA), true);
   assert.equal(isRequesterOf(returned, OWEN), false);
   // The person an AI client drafted it for stays the requester through the drafted by pair.
-  const drafted = { requester: null, performedBy: { ...returned.performedBy, draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: { objectId: LENA, displayLabel: 'Lena Okoro' } } } };
+  const drafted = { requester: null, performedBy: { ...returned.performedBy, draftedBy: { clientAppLabel: 'Claude Code', forPrincipal: { objectId: LENA, displayLabel: 'Laura Bennett' } } } };
   assert.equal(isRequesterOf(drafted, LENA), true);
   assert.equal(isRequesterOf(drafted, OWEN), false);
 });

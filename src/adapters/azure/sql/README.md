@@ -16,6 +16,7 @@ applied in file order by `SqlServerMigrations`, which records each one in `host.
 | `0009-location-key-in-service.sql` | By hand | The Data Location key (Data Platform and External Id) counts the locations in service: no Retired On, and not archived, as the engine counts them (wave 4b). Removes the key rows of archived locations, so a draft location withdrawn under an earlier build gives its External Id back. Changes no engine row |
 | `0010-seed-bundle.sql` | By hand | `host.SeedBundle`, the seed each version of the working set came from: the shipped presets and overlays composed as one bundle (never the client binding patch), its preset keys, its Content Hash and when it was staged, written by the local server's `seed`, `bootstrap` and `upgrade-configuration` commands. A row names either the version it gave (seed and bootstrap) or its upgrade draft (upgrade). The app reads and inserts rows and never updates or deletes them. Builds nothing from existing rows: a version from an earlier build has no kept seed |
 | `0011-promoted-indexes.sql` | Generated | The promoted columns of the engine's filtered reads (`EntityCatalog.IndexedReads`): a nullable column with a nonclustered index of its own for each reference or key the engine narrows a read by, on the temporal and updatable ledger tables that take one; the one security policy dropped and created again over every table, and the app's history reads denied again, as `0008` does. The columns are added empty; the migration runner fills them from the rows' JSON on every run once the schema is at version 11 (see "Reads that grow with the rows") |
+| `0012-state-snapshot.sql` | Generated | O28 State Snapshot (wave 8, W8-01): the daily state figures, counts only, one row per UTC day, as an append-only ledger table created with its promoted `SnapshotDay` (`nvarchar(10)`, binary collation) and that column's unique index `UX_StateSnapshot_SnapshotDay`, which holds the model's key and which the snapshot reads seek by; the one security policy dropped and created again over every table, with the new table's filter predicate (no block predicate: the ledger table refuses an update, and the engine's guard refuses every writer but the daily check); the app's delete denied and its history and ledger view reads denied again. In one transaction, like `0011`. The host requires schema version 12. Built and tested offline (its text in `SqlScriptTests`, the drift test, and the same entity on SQLite) and on Azure SQL on 2026-12-06: `StateSnapshotSqlTests` is written and runs at the next Azure SQL run ("Run against a live database") |
 
 ## Who runs them
 
@@ -32,7 +33,7 @@ The app's managed identity never runs DDL. At startup `SqlServerProductStore.Ens
 Microsoft Entra ID shows it. An empty value skips the user, for a test server without Microsoft Entra ID.
 
 Every statement checks before it acts, so a script that stops part way can run again from the start. A recorded
-script never runs again. A script that holds the line `-- Runs in one transaction.` (`0011`) runs with its record in
+script never runs again. A script that holds the line `-- Runs in one transaction.` (`0011`, `0012`) runs with its record in
 one transaction: a stop part way rolls back every batch it ran, so a script that drops the security policy never leaves
 it off. Requests wait while that transaction holds its locks.
 
@@ -81,7 +82,7 @@ returns only its matching rows even when it scans, and the padded run returned t
 `PRODUCT_READ_GROWTH_OUT` names a file the test writes the list to.
 
 **What has an index.** `EntityCatalog.IndexedReads` lists each pair of an entity and a column that the engine narrows a
-read by, where the column holds a reference to another row or a key: 26 pairs over 18 entities, such as Decision by
+read by, where the column holds a reference to another row or a key: 27 pairs over 19 entities, such as Decision by
 Subject Application, Approval Record by Decision, Owner Assignment by Business Application, Tier Assessment by Intake
 Request and Deployment Target by External Id.
 
@@ -274,6 +275,18 @@ store, the one Azure SQL case that needs a database of its own, and the 3 measur
 the reads by promoted column, the retry rule's live cases, the key escape and the collation witness ran and passed on
 Azure SQL. The same day a planned failover ran with the new retry rule, on a database of its own ("Measured on
 2026-12-02"). Each database was deleted after its run.
+
+**`0012` on Azure SQL (wave 8).** In the run of 2026-12-06, on the wave 8 tree and another new, empty serverless
+database of the same kind (Microsoft Entra only authentication, a firewall rule for this client's address only), on a
+temporary server deleted after the run, the tests applied 0001 to 0012 from empty: 287 of 316 cases passed, none
+failed, and 29 were skipped (24 cases of the in-memory store, the one Azure SQL case that needs a database of its own,
+the 3 measurement cases and the collation witness). `CREATE TABLE ... LEDGER = ON` ran inside `0012`'s one transaction.
+Both Azure SQL cases of the state snapshot passed:
+`StateSnapshotSqlTests.Migration12CreatesAnAppendOnlyLedgerTableUnderTheFilterPredicate` (an append-only ledger
+table, its unique Snapshot Day index and its filter predicate) and
+`StateSnapshotSqlTests.TheDatabaseRefusesAnUpdateAndASecondRowForTheSameDay` (the database refuses an update that goes
+around the store, and a second row for the same day is a store conflict). So the database's own refusal of a changed
+or second snapshot is built and tested on Azure SQL, beside the engine's refusal.
 
 To run the store suite and the migrations against a database again, set `PRODUCT_TEST_SQLSERVER` to the connection
 string of a new, empty Azure SQL Database (or SQL Server 2022) database whose identity owns it, and optionally

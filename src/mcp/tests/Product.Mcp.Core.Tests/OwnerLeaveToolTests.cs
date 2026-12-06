@@ -241,6 +241,47 @@ public sealed class OwnerLeaveToolTests
         Assert.Equal(McpHarness.Admin, reference.Text("leaveConfirmedBy"));
     }
 
+    // W8-06-1: the deputy covers the expense app's request once its business owner leaves. The platform admin names a
+    // successor (the admin) through propose_owner_change; the deputy answers for the owner who left and the successor
+    // consents on the decision page. The last answer accepts the ownership decision, and the request the deputy covered
+    // moves to the successor in the same call: the summary says so, the opened and canceled lists leave it out, and the
+    // new request asks the successor.
+    [Fact]
+    public void AcceptingTheSuccessorMovesTheRequestTheDeputyCovered()
+    {
+        McpHarness h = McpHarness.Create();
+        McpServerCore web = h.PersonServer();
+        (string retirement, string first) = SubmittedRetirement(h, McpHarness.Expense);
+        h.Ok(McpHarness.TokenAdminWeb, "record_owner_leave", Leave(McpHarness.Owner, Today), server: web);
+        string covered = h.Store.Query(RowQuery.For("approval-record").Where("decision", retirement).Where("outcomeMeaning", "pending")).Single(r => !r.Flag("isConsultation")).Id;
+        Assert.NotEqual(first, covered);
+
+        JsonTreeNode proposed = McpHarness.Data(h.Ok(McpHarness.TokenAdminWeb, "propose_owner_change", "{\"businessApplicationId\":\"" + McpHarness.Expense + "\",\"changes\":[{\"ownerRoleKey\":\"business-owner\",\"addObjectId\":\""
+            + McpHarness.Admin + "\",\"endAssignmentId\":\"" + McpHarness.OwnerAssignment + "\"}],\"reason\":\"The owner left; the admin takes the role.\"}", server: web));
+        string handOver = McpHarness.Text(proposed, "recordId");
+        h.Ok(McpHarness.TokenAdminWeb, "submit_record", "{\"subjectKind\":\"decision\",\"subjectId\":\"" + handOver + "\"}", server: web);
+        List<StoredRow> cards = h.Store.Query(RowQuery.For("approval-record").Where("decision", handOver).Where("outcomeMeaning", "pending")).Where(r => !r.Flag("isConsultation")).ToList();
+        StoredRow consent = cards.Single(r => r.Text("approvalRule") == "ownership-proposed-owners");
+        StoredRow owner = cards.Single(r => r.Id != consent.Id);
+        h.Ok(McpHarness.TokenDeputyWeb, "answer_approval", "{\"approvalRecordId\":\"" + owner.Id + "\",\"answer\":\"approve\",\"reason\":\"The admin takes over.\"}", server: web);
+        Assert.Equal("pending", h.Store.Get("approval-record", covered)!.Text("outcomeMeaning"));
+
+        JsonTreeNode accepted = h.Ok(McpHarness.TokenAdminWeb, "answer_approval", "{\"approvalRecordId\":\"" + consent.Id + "\",\"answer\":\"approve\",\"reason\":\"I take the role.\"}", server: web);
+
+        Assert.Equal("accepted", h.Store.Get("decision", handOver)!.Text("statusMeaning"));
+        string summary = Js.Text(accepted, "summary")!;
+        Assert.Contains("The engine accepted the decision.", summary);
+        Assert.Contains("1 open approval of the application moved to the new owner. Nothing is approved by this: the new owner decides.", summary);
+        JsonTreeNode data = McpHarness.Data(accepted);
+        Assert.DoesNotContain(covered, Js.Strings(data, "cancelledApprovalRecordIds"));
+        Assert.Equal("cancelled", h.Store.Get("approval-record", covered)!.Text("outcomeMeaning"));
+        StoredRow now = h.Store.Query(RowQuery.For("approval-record").Where("decision", retirement).Where("outcomeMeaning", "pending")).Single(r => !r.Flag("isConsultation"));
+        Assert.DoesNotContain(now.Id, Js.Strings(data, "openedApprovalRecordIds"));
+        Assert.Null(now.Text("movedFrom"));
+        Assert.Contains(McpHarness.Admin, now.Column("askedPrincipalsJson")!.Items.Select(i => i.GetString()));
+        Assert.Equal("proposed", h.Store.Get("decision", retirement)!.Text("statusMeaning"));
+    }
+
     private static string Leave(string person, string on, string extra = "")
     {
         return "{\"principalObjectId\":\"" + person + "\",\"leavesOn\":\"" + on + "\",\"kind\":\"leave\"" + extra + "}";

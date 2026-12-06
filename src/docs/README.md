@@ -28,7 +28,7 @@ tested on the SQLite store and has not run against a real install yet ([install.
 | [Claude Code and MCP](mcp.md) | Each person who uses an AI client, and the Entra admin | Connecting Claude Code, the tool list, what an AI client may and may not do, refusals |
 | [REST API](api.md) | Developers | `POST /api/{tool}`, sign-in, headers, the envelope, the error codes, the other routes |
 | [Testing](testing.md) | Developers | The full check run, the Linux run on Windows, the web app checks, the end-to-end suite, accessibility, the demo kit check, the docs check |
-| [The product demo](demo/README.md) | Presenters and evaluators | The 23 demo scenarios with their presenter scripts, the 5, 15 and 45 minute runs, a route per audience, the Claude Code prompts, and the demo kit |
+| [The product demo](demo/README.md) | Presenters and evaluators | The 25 demo scenarios with their presenter scripts, the 5, 15 and 45 minute runs, a route per audience, the Claude Code prompts, and the demo kit |
 
 ## The guide per role
 
@@ -39,21 +39,21 @@ role call. The persona column names who plays the role in the fictional demo
 <!-- generated: guides (node tools/docs-gen.mjs) -->
 | Guide | Role key | What the role does (Balanced) | Demo persona |
 |---|---|---|---|
-| [Requester](guide/requester.md) | `requester` | Submits intake requests. | Lena Okoro (`lena`) |
-| [Maker](guide/maker.md) | `maker` | Builds in approved environments and records links. | Priya Castell (`priya`) |
-| [Application owner](guide/application-owner.md) | `application-owner` | Holds owner roles on applications. | Nadia Ferreira (`nadia`) |
-| [Data owner](guide/data-owner.md) | `data-owner` | Decides data use for the data domains they own or steward, and for applications that declare no data use. | Kai Ostrowski (`kai`) |
-| [Architect](guide/architect.md) | `architect` | Reviews designs and grants exceptions to standards. | Elif Dunmore (`elif`) |
-| [Security reviewer](guide/security-reviewer.md) | `security-reviewer` | Runs security reviews and agrees agent autonomy levels. | Noor Safadi (`noor`) |
-| [Change manager](guide/change-manager.md) | `change-manager` | Runs the change schedule; authorizes tier 3 changes and emergencies. | Hugo Brandvold (`hugo`) |
-| [Change board](guide/change-board.md) | `change-board` | Decides exceptions about changes, and windows that cover several applications, as a group. | Tomas Rendel (`tomas`) |
-| [PMO](guide/pmo.md) | `pmo` | Scores demand and runs portfolio reviews. | Mateo Brandt (`mateo`) |
-| [AI lead](guide/ai-lead.md) | `ai-lead` | Keeps the AI guidelines, is consulted on agent autonomy, decides on agents Microsoft flags. | Dmitri Halloran (`dmitri`) |
-| [Platform admin](guide/platform-admin.md) | `platform-admin` | Triages intake, confirms tiers, runs the gap check. | Owen Achterberg (`owen`) |
-| [Data governance lead](guide/data-governance-lead.md) | `data-governance-lead` | Appoints the owners of top-level data domains, keeps data locations and mappings current, and sees every data gap. | Hana Lindqvist (`hana`) |
-| [Configuration admin](guide/configuration-admin.md) | `configuration-admin` | Instructs and accepts configuration changes. | Yusuf Brennan (`yusuf`) and Jonah Pereira (`jonah`) |
-| [Auditor](guide/auditor.md) | `auditor` | Reads everything, including audit entries, and changes nothing. | Bianca Ferro (`bianca`) |
-| [Reader](guide/reader.md) | `reader` | Reads the register, decisions and the change schedule. No audit entries, no restricted columns. Never writes. | Theo Marsh (`theo`) |
+| [Requester](guide/requester.md) | `requester` | Submits intake requests. | Laura Bennett (`laura`) |
+| [Maker](guide/maker.md) | `maker` | Builds in approved environments and records links. | Emily Carter (`emily`) |
+| [Application owner](guide/application-owner.md) | `application-owner` | Holds owner roles on applications. | Sarah Mitchell (`sarah`) |
+| [Data owner](guide/data-owner.md) | `data-owner` | Decides data use for the data domains they own or steward, and for applications that declare no data use. | Kevin Shaw (`kevin`) |
+| [Architect](guide/architect.md) | `architect` | Reviews designs and grants exceptions to standards. | Rachel Foster (`rachel`) |
+| [Security reviewer](guide/security-reviewer.md) | `security-reviewer` | Runs security reviews and agrees agent autonomy levels. | Nicole Adams (`nicole`) |
+| [Change manager](guide/change-manager.md) | `change-manager` | Runs the change schedule; authorizes tier 3 changes and emergencies. | Greg Wilson (`greg`) |
+| [Change board](guide/change-board.md) | `change-board` | Decides exceptions about changes, and windows that cover several applications, as a group. | Brian Cooper (`brian`) |
+| [PMO](guide/pmo.md) | `pmo` | Scores demand and runs portfolio reviews. | Jason Brooks (`jason`) |
+| [AI lead](guide/ai-lead.md) | `ai-lead` | Keeps the AI guidelines, is consulted on agent autonomy, decides on agents Microsoft flags. | Daniel Ross (`daniel`) |
+| [Platform admin](guide/platform-admin.md) | `platform-admin` | Triages intake, confirms tiers, runs the gap check. | Mike Donovan (`mike`) |
+| [Data governance lead](guide/data-governance-lead.md) | `data-governance-lead` | Appoints the owners of top-level data domains, keeps data locations and mappings current, and sees every data gap. | Jennifer Hughes (`jennifer`) |
+| [Configuration admin](guide/configuration-admin.md) | `configuration-admin` | Instructs and accepts configuration changes. | Ryan Sullivan (`ryan`) and Chris Walker (`chris`) |
+| [Auditor](guide/auditor.md) | `auditor` | Reads everything, including audit entries, and changes nothing. | Amanda Price (`amanda`) |
+| [Reader](guide/reader.md) | `reader` | Reads the register, decisions and the change schedule. No audit entries, no restricted columns. Never writes. | Tyler Grant (`tyler`) |
 <!-- end generated: guides -->
 
 ## Setup and admin guide drafts

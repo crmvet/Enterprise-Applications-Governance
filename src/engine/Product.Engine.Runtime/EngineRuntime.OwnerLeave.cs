@@ -197,7 +197,7 @@ public sealed partial class EngineRuntime
     // moves themselves: each moving request is canceled, and the recompute opens its replacement (a consultation is opened
     // again from OP-02, as "Ask again" does), each naming it as Moved From, with one Audit Entry per move. A decision that
     // is not proposed moves nothing.
-    private IReadOnlyList<ApprovalMove> MoveUnanswerableRequests(RuntimeCall call, string decisionId, string trigger, bool preview)
+    private IReadOnlyList<ApprovalMove> MoveUnanswerableRequests(RuntimeCall call, string decisionId, string trigger, bool preview, bool forNewOwner = false)
     {
         StoredRow? decision = call.Tx.Get("decision", decisionId);
         if (decision == null || decision.Text("statusMeaning") != "proposed")
@@ -212,7 +212,7 @@ public sealed partial class EngineRuntime
         }
 
         DecisionScope scope = Scope(call, decisionId);
-        var stuck = new List<(StoredRow Record, IReadOnlyList<string> Asked)>();
+        var stuck = new List<(StoredRow Record, IReadOnlyList<string> Asked, bool ToNewOwner)>();
         foreach (StoredRow record in pending)
         {
             if (record.Text("requiredRole") != null || record.Text("approvalRule") == "intake-business-owner-consent")
@@ -223,7 +223,27 @@ public sealed partial class EngineRuntime
             IReadOnlyList<string> asked = AskedOf(scope, record);
             if (asked.Count > 0 && asked.All(p => !CanAct(call, p)))
             {
-                stuck.Add((record, asked));
+                stuck.Add((record, asked, false));
+            }
+            else if (forNewOwner && CoveredByDeputy(call, scope, record, asked))
+            {
+                // The new holder must be able to count on the request, or the move only takes it from a deputy who can
+                // answer to a person who cannot (wave 8 security review S8-03, W8-06-7): it stays where it is, and says why.
+                Reason? kept = NewHolderRefused(call, scope, record);
+                if (kept == null)
+                {
+                    stuck.Add((record, asked, true));
+                }
+                else if (!preview)
+                {
+                    call.AddReasons(new[] { kept });
+                    call.NewOwnerKept.Add(RuntimeJson.Object(
+                        ("decisionId", JsonTreeNode.FromString(decisionId)),
+                        ("approvalRecordId", JsonTreeNode.FromString(record.Id)),
+                        ("requirementKey", RuntimeJson.OptionalText(record.Text("approvalRule") ?? record.Text("decisionRight"))),
+                        ("askedNow", RuntimeJson.Strings(asked)),
+                        ("why", JsonTreeNode.FromString(kept.Message))));
+                }
             }
         }
 
@@ -237,12 +257,13 @@ public sealed partial class EngineRuntime
         JsonTreeNode op02 = required.Payload ?? RuntimeJson.Empty;
         var moves = new List<ApprovalMove>();
         var consultations = new List<(ApprovalMove Move, JsonTreeNode Requirement, AskTarget Target)>();
-        foreach ((StoredRow record, IReadOnlyList<string> asked) in stuck)
+        var toNewOwner = new HashSet<string>(StringComparer.Ordinal);
+        foreach ((StoredRow record, IReadOnlyList<string> asked, bool newOwner) in stuck)
         {
             string key = record.Text("approvalRule") ?? record.Text("decisionRight") ?? string.Empty;
             bool consultation = record.Flag("isConsultation");
             JsonTreeNode? requirement = Items(op02, consultation ? "consultations" : "requirements").FirstOrDefault(r => RequirementKey(r) == key);
-            if (requirement == null || IsConsent(record, requirement))
+            if (requirement == null || IsConsent(record, requirement) || (newOwner && RuntimeJson.Text(requirement, "ownerSubject") == "touched-data-domains"))
             {
                 continue;
             }
@@ -252,7 +273,12 @@ public sealed partial class EngineRuntime
                 : AskOf(scope, requirement);
             IReadOnlyList<string> now = AskedFor(call, decisionId, target).Where(p => CanAct(call, p)).ToList();
             bool moves1 = now.Count > 0 && now.Any(p => !asked.Contains(p, StringComparer.OrdinalIgnoreCase));
-            var move = new ApprovalMove(decisionId, record.Id, key, moves1, asked, now);
+            var move = new ApprovalMove(decisionId, record.Id, key, moves1, newOwner ? asked.Where(p => !CanAct(call, p)).ToList() : asked, now);
+            if (newOwner && moves1)
+            {
+                toNewOwner.Add(record.Id);
+            }
+
             moves.Add(move);
             if (!moves1)
             {
@@ -276,7 +302,7 @@ public sealed partial class EngineRuntime
             {
                 consultations.Add((move, requirement, target));
             }
-            else
+            else if (!newOwner)
             {
                 string moveKey = MoveKey(key, false);
                 if (!call.MovedFrom.TryGetValue(moveKey, out Queue<string>? queue))
@@ -316,7 +342,12 @@ public sealed partial class EngineRuntime
             .ToList();
         foreach (ApprovalMove move in moves.Where(m => m.Moved))
         {
-            move.NewRecordIds = opened.Where(r => string.Equals(r.Text("movedFrom"), move.ApprovalRecordId, StringComparison.OrdinalIgnoreCase)).Select(r => r.Id).ToList();
+            // A request moved to the role's new holder (W8-06-1) is asked again from the start, not as a request nobody can
+            // answer: its replacement names no Moved From, and is the record the recompute opened for the same requirement.
+            bool newOwner = toNewOwner.Contains(move.ApprovalRecordId);
+            move.NewRecordIds = newOwner
+                ? opened.Where(r => r.Text("movedFrom") == null && (r.Text("approvalRule") ?? r.Text("decisionRight")) == move.RequirementKey).Select(r => r.Id).ToList()
+                : opened.Where(r => string.Equals(r.Text("movedFrom"), move.ApprovalRecordId, StringComparison.OrdinalIgnoreCase)).Select(r => r.Id).ToList();
             WriteAudit(call, call.Snapshot, "Approval Record", move.ApprovalRecordId, ApprovalMovedOperation, RuntimeJson.Object(
                 ("decisionId", JsonTreeNode.FromString(decisionId)),
                 ("requirementKey", JsonTreeNode.FromString(move.RequirementKey)),
@@ -325,10 +356,123 @@ public sealed partial class EngineRuntime
                 ("cannotAct", RuntimeJson.Strings(move.CannotAct)),
                 ("askedNow", RuntimeJson.Strings(move.AskedNow)),
                 ("trigger", JsonTreeNode.FromString(trigger))), ApprovalMovedKeyPrefix + move.ApprovalRecordId, null);
-            call.AddReasons(new[] { new Reason(ReasonCodes.ApprovalMoved, ReasonSeverity.Info, "Nobody who was asked can answer this request any more, so the engine canceled it and asked someone who can.", "Approval Record", move.ApprovalRecordId) });
+            call.AddReasons(new[] { new Reason(ReasonCodes.ApprovalMoved, ReasonSeverity.Info, newOwner
+                ? "The owner role this request asks has a new holder who can answer it, so the engine canceled the request its deputy covered and asked the new holder."
+                : "Nobody who was asked can answer this request any more, so the engine canceled it and asked someone who can.", "Approval Record", move.ApprovalRecordId) });
         }
 
         return moves;
+    }
+
+    // True when a pending request asked through an owner role waits on the role's deputies (or on people who cannot act),
+    // while a main holder who can act now holds the role and was not asked (W8-06-1): the deputy covered for a holder who
+    // could not act, and the successor took the role. Never a request that names its person, a consultation, a consent or
+    // a product role request.
+    private static bool CoveredByDeputy(RuntimeCall call, DecisionScope scope, StoredRow record, IReadOnlyList<string> asked)
+    {
+        string? role = record.Text("requiredOwnerRole");
+        if (role == null || asked.Count == 0 || record.Text("askedPrincipal") != null || record.Flag("isConsultation"))
+        {
+            return false;
+        }
+
+        IEnumerable<StoredRow> holders = scope.Owners.Where(o => string.Equals(o.Text("ownerRole"), role, StringComparison.Ordinal) && o.Text("principal") != null);
+        var deputies = new HashSet<string>(holders.Where(o => o.Flag("isDeputy")).Select(o => o.Text("principal")!), StringComparer.OrdinalIgnoreCase);
+        List<string> mains = holders.Where(o => !o.Flag("isDeputy")).Select(o => o.Text("principal")!).Where(p => CanAct(call, p)).ToList();
+        return mains.Count > 0
+            && !asked.Any(p => mains.Contains(p, StringComparer.OrdinalIgnoreCase))
+            && asked.Any(deputies.Contains)
+            && asked.All(p => deputies.Contains(p) || !CanAct(call, p));
+    }
+
+    // The reason a request the role's deputy covered stays with the deputy (or the people it asks now) when the role has a
+    // new holder, or null when it moves (wave 8 security review S8-03, W8-06-7). Each main holder who can act is judged by
+    // the approval answer check (D-38), as if they answered it now: when the check would refuse every one of them (a
+    // separation rule, such as no self-approval for the decision's proposer at tier 3, or an approval they already gave
+    // under the requirement), the move would only stall the request, so it is not made.
+    private Reason? NewHolderRefused(RuntimeCall call, DecisionScope scope, StoredRow record)
+    {
+        string role = record.Text("requiredOwnerRole")!;
+        List<string> mains = scope.Owners
+            .Where(o => string.Equals(o.Text("ownerRole"), role, StringComparison.Ordinal) && o.Text("principal") != null && !o.Flag("isDeputy"))
+            .Select(o => o.Text("principal")!)
+            .Where(p => CanAct(call, p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+        CompiledSnapshot stamped = StampedSnapshot(call, scope.Decision);
+        EvaluationContext context = call.Context(stamped);
+        Reason? refusal = null;
+        foreach (string holder in mains)
+        {
+            var asHolder = new EvaluationContext(context.ConfigurationVersion, context.SnapshotHash, context.AsOfUtc,
+                new ActorInfo(holder, PrincipalKind.User, ActorKindMeaning.Person), context.CorrelationId, context.ClientApp);
+            EvaluationResult<ApprovalAnswerResult?> check = ApprovalAnswerOperation.Evaluate(stamped.Snapshot, asHolder,
+                AnswerCheckInput(call, scope, record, holder, approve: true, hasReason: true, cannotAct: false));
+            if (check.Outcome == ApprovalAnswerOperation.Allowed)
+            {
+                return null;
+            }
+
+            refusal ??= check.Reasons.FirstOrDefault(r => r.Severity == ReasonSeverity.Error) ?? check.Reasons.FirstOrDefault();
+        }
+
+        if (mains.Count == 0)
+        {
+            return null;
+        }
+
+        string why = refusal?.Code == ReasonCodes.ApprovalAnswerSeparation
+            ? "the separation rule " + SeparationLabel(stamped, refusal.Ref) + " keeps the new holder from answering it"
+            : "the approval answer check would refuse the new holder's answer (" + (refusal?.Code ?? "refused") + ")";
+        return new Reason(ReasonCodes.ApprovalKeptWithDeputy, ReasonSeverity.Info,
+            "The owner role this request asks has a new holder, but " + why + ", so the request stays with the deputy who covered it rather than moving to a person whose answer would not count.",
+            "Approval Record", record.Id);
+    }
+
+    // A separation rule's label as a person reads it, else its key.
+    private static string SeparationLabel(CompiledSnapshot stamped, string? key)
+    {
+        if (key != null
+            && stamped.Snapshot.TryGetEntity("separation-rule", out Core.Snapshots.SnapshotEntity? rules)
+            && rules.Rows.FirstOrDefault(r => r.KeyPath == key) is Core.Snapshots.SnapshotRow row
+            && row.TryGetColumn("label", out JsonTreeNode? label)
+            && label.Kind == JsonTreeKind.String)
+        {
+            return label.GetString();
+        }
+
+        return key ?? "of the decision";
+    }
+
+    // When an ownership decision of an application is accepted, the open approvals of the application's other proposed
+    // decisions are brought up to date in the same call (W8-06-1): a request nobody it asked can answer moves, as in the
+    // daily refresh, and a request the role's deputy covered moves to the role's new holder. Moves inside a move's own
+    // recompute, or inside this step, start nothing more.
+    private void MoveForNewOwners(RuntimeCall call, string applicationId, string ownershipDecisionId)
+    {
+        if (call.MovingForNewOwners || call.MovedFrom.Count > 0)
+        {
+            return;
+        }
+
+        call.MovingForNewOwners = true;
+        try
+        {
+            List<string> decisions = call.Tx.Query(RowQuery.For("decision").Where("statusMeaning", "proposed").Where("subjectApplication", applicationId))
+                .Select(d => d.Id)
+                .Where(id => !string.Equals(id, ownershipDecisionId, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(id => id, StringComparer.Ordinal)
+                .ToList();
+            foreach (string decisionId in decisions)
+            {
+                call.NewOwnerMoves.AddRange(MoveUnanswerableRequests(call, decisionId, "owner-change-accepted", preview: false, forNewOwner: true).Where(m => m.Moved));
+            }
+        }
+        finally
+        {
+            call.MovingForNewOwners = false;
+        }
     }
 
     // The proposed decisions that hold a pending request, in ID order. With principals given, only those where a pending

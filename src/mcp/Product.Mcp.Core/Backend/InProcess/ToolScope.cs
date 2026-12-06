@@ -99,6 +99,10 @@ public sealed class ToolScope
 
     public bool IsAiCaller => Session.ActorKind == "ai-client-for-person";
 
+    // True for the backend's own read as the engine (the daily State Snapshot, wave 8): the engine reads every fact it
+    // counts, so no read visibility setting narrows it, and what it stores is counts only.
+    public bool IsEngine => Session.ActorKind == "engine";
+
     public bool ValidateOnly => Js.Flag(Args, "validateOnly") == true;
 
     public PresetCatalog Catalog => _backend.Catalog;

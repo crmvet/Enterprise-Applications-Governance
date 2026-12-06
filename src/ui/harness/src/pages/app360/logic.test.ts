@@ -56,7 +56,7 @@ const owner = (id: string, role: string, objectId: string, extra: Partial<OwnerA
   ownerAssignmentId: id,
   ownerRoleKey: role,
   label: role,
-  principal: { objectId, displayLabel: objectId === ME ? 'Nadia Ferreira' : 'Owen Marsh' },
+  principal: { objectId, displayLabel: objectId === ME ? 'Sarah Mitchell' : 'Mike Grant' },
   isDeputy: false,
   deputyFor: null,
   startOn: '2026-01-05',

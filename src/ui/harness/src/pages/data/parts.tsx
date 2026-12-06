@@ -112,7 +112,7 @@ export function ClassificationCell({ item }: { item: DataDomainItem }) {
   );
 }
 
-// The data owner (own, or "Hana Lindqvist, from People"), the deputy and the steward.
+// The data owner (own, or "Jennifer Hughes, from People"), the deputy and the steward.
 export function OwnerLines({ item, compact = false }: { item: DataDomainItem; compact?: boolean }) {
   return (
     <span className="flex min-w-0 flex-col gap-0.5 text-sm text-navy">

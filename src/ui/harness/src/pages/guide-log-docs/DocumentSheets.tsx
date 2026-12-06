@@ -11,7 +11,7 @@
 // mounts, so one per row would cost two reads a row. The fields and checks are the same, with one more: a link
 // reported current for a type that turns stale by date needs its last updated date. record_document_link does not set
 // the last check, so without that date the engine (OP-06) has nothing to count freshness from and reads it as stale.
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { ActionSheet, Field } from '../../components/actions';
 import { Muted } from '../../components/blocks';
 import { PersonSearchField } from '../../components/people';
@@ -167,7 +167,9 @@ export function LinkDocumentSheet(props: {
   );
 }
 
-export function ConfirmDocumentSheet(props: { open: boolean; onOpenChange: (open: boolean) => void; row: DocRow | null }) {
+// Controlled (open and onOpenChange, as the Documents page opens it from a row), or with a trigger of its own, so the
+// sheet hands focus back to that control when it closes (the health board's fix, final round of wave 8).
+export function ConfirmDocumentSheet(props: { open?: boolean; onOpenChange?: (open: boolean) => void; row: DocRow | null; trigger?: ReactElement }) {
   const [note, setNote] = useState('');
   const row = props.row;
   const draft = row?.state === 'draft';
@@ -179,9 +181,10 @@ export function ConfirmDocumentSheet(props: { open: boolean; onOpenChange: (open
       description={draft
         ? 'You read the document and it is ready to rely on. It becomes current under your name, and last checked becomes today, your own calendar day.'
         : 'You read the document and it still describes the application. It shows as current, and last checked becomes today, your own calendar day.'}
+      trigger={props.trigger}
       open={props.open}
       onOpenChange={next => {
-        props.onOpenChange(next);
+        props.onOpenChange?.(next);
         if (!next) setNote('');
       }}
       input={() => {

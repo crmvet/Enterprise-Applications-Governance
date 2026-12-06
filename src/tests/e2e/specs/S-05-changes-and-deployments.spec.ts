@@ -7,7 +7,7 @@ import { scenario, type Demo } from '../lib/demo';
 import { kitLocal, kitReady } from '../lib/kit';
 
 const NEW_CHANGE = 'Crew Roster 5.4: overtime column';
-// All fictional: the change Priya plans in the linked portfolio, the change tool's number and link, and the seeded
+// All fictional: the change Emily plans in the linked portfolio, the change tool's number and link, and the seeded
 // linked change.
 const LINKED_CHANGE = 'Customer Notice Sender 4.2: holiday notice templates';
 const LINKED_NUMBER = 'CHG0031790';
@@ -16,20 +16,20 @@ const SEEDED_LINKED = 'Contractor Portal sign-in page update';
 
 async function newChange(demo: Demo) {
   const crew = await appId('Crew Roster');
-  return (await apiAll<any>('hugo', 'get_change_schedule', { businessApplicationId: crew, from: day(-2), to: day(40) })).find(c => c.title === NEW_CHANGE) ?? null;
+  return (await apiAll<any>('greg', 'get_change_schedule', { businessApplicationId: crew, from: day(-2), to: day(40) })).find(c => c.title === NEW_CHANGE) ?? null;
 }
 
 // A change of an application by its title, in the weeks around today.
 async function changeByTitle(app: string, title: string) {
-  return (await apiAll<any>('hugo', 'get_change_schedule', { businessApplicationId: await appId(app), from: day(-30), to: day(60) })).find(c => c.title === title) ?? null;
+  return (await apiAll<any>('greg', 'get_change_schedule', { businessApplicationId: await appId(app), from: day(-30), to: day(60) })).find(c => c.title === title) ?? null;
 }
 
 scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   step('S-05.1 A new change on Crew Roster', async ({ demo }) => {
-    await demo.open(`changes/new?app=${await appId('Crew Roster')}`, 'hugo');
+    await demo.open(`changes/new?app=${await appId('Crew Roster')}`, 'greg');
     await demo.see(/1\. The application/i);
     await demo.see(/Crew Roster.{0,200}Tier 2.{0,200}Operate/, { what: 'Crew Roster, Tier 2, Operate' });
-    await demo.see(/Business owner:? ?Ines Varga/, { what: 'the business owner is Ines Varga' });
+    await demo.see(/Business owner:? ?Megan Ward/, { what: 'the business owner is Megan Ward' });
     await demo.see(/Who authorizes it, by type/i);
     await demo.see(/Emergency.{0,80}change manager/i, { what: 'an emergency change: the change manager' });
     await demo.see(/Normal.{0,80}business owner/i, { what: 'a normal change: the business owner' });
@@ -41,8 +41,8 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
 
   step('S-05.2 Plan the change', async ({ demo }) => {
     demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet');
-    await demo.open(`changes/new?app=${await appId('Crew Roster')}`, 'hugo');
-    await demo.act('Hugo plans a normal change on Crew Roster, checks it and saves the draft', async () => {
+    await demo.open(`changes/new?app=${await appId('Crew Roster')}`, 'greg');
+    await demo.act('Greg plans a normal change on Crew Roster, checks it and saves the draft', async () => {
       const start = day(7);
       await demo.sheet({
         open: { text: 'Plan the change', scope: 'main' },
@@ -65,8 +65,8 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
 
   step('S-05.3 Check and submit', async ({ demo }) => {
     demo.writes('submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
-    await demo.act('Hugo reads the checks and submits the change', async () => {
-      await demo.as('hugo');
+    await demo.act('Greg reads the checks and submits the change', async () => {
+      await demo.as('greg');
       if (!/3\. Check and submit/i.test(await demo.text('main'))) {
         const change = await newChange(demo);
         if (!change) {
@@ -87,7 +87,7 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   });
 
   step('S-05.4 The window on the Timeline', async ({ demo }) => {
-    await demo.open('timeline', 'hugo');
+    await demo.open('timeline', 'greg');
     if (!(await newChange(demo))) {
       demo.note('The Crew Roster 5.4 window shows once S-05.2 and S-05.3 have run.');
       return;
@@ -103,7 +103,7 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   });
 
   step('S-05.5 Changes closed before the demo', async ({ demo }) => {
-    await demo.open('changes?view=list', 'hugo');
+    await demo.open('changes?view=list', 'greg');
     await demo.see(/Remove the Timesheets canvas app.{0,200}Legacy Timesheet App/, { what: 'the removal change on Legacy Timesheet App is listed' });
     await demo.see(/Remove the Timesheets canvas app.{0,300}Closed/, { what: 'the removal change is closed' });
     await demo.see(/Fix the shift export after a payroll change.{0,200}Crew Roster.{0,200}Emergency/, { what: 'the emergency fix on Crew Roster is listed' });
@@ -112,10 +112,10 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   });
 
   step('S-05.6 Deployments that only an AI approved', async ({ demo }) => {
-    await demo.open('deployments?view=flagged&flag=ai-only-code-approval', 'hugo');
+    await demo.open('deployments?view=flagged&flag=ai-only-code-approval', 'greg');
     await demo.count('Flagged deployments', demo.aiSeeded ? 3 : 2);
     if (demo.seeded('Route Planner 2.0.0-rc.1, made from Claude Code')) {
-      await demo.see(/Route Planner 2\.0\.0-rc\.1.{0,200}Drafted by Claude Code for Priya Castell/, { what: 'Route Planner 2.0.0-rc.1 was drafted by Claude Code for Priya Castell' });
+      await demo.see(/Route Planner 2\.0\.0-rc\.1.{0,200}Drafted by Claude Code for Emily Carter/, { what: 'Route Planner 2.0.0-rc.1 was drafted by Claude Code for Emily Carter' });
       await demo.see("Owner's AI tool");
     }
     await demo.see(/Invoice Matching 1\.12\.1.{0,200}Exception waiting/, { what: 'Invoice Matching 1.12.1 has an exception waiting' });
@@ -127,9 +127,9 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   });
 
   step('S-05.7 A change in a portfolio with its own change tool', async ({ demo }) => {
-    await demo.open(`changes/new?app=${await appId('Customer Notice Sender')}`, 'priya');
+    await demo.open(`changes/new?app=${await appId('Customer Notice Sender')}`, 'emily');
     await demo.see('Plan the change', { scope: 'main' });
-    await demo.act('Priya plans a change in linked mode with the change tool\'s number and link, and submits it', async () => {
+    await demo.act('Emily plans a change in linked mode with the change tool\'s number and link, and submits it', async () => {
       demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
       const start = day(8);
       await demo.sheet({
@@ -159,7 +159,7 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   });
 
   step('S-05.8 The change tool reports the authorization', async ({ demo }) => {
-    await demo.open('changes?view=list', 'priya');
+    await demo.open('changes?view=list', 'emily');
     const change = await changeByTitle('Customer Notice Sender', LINKED_CHANGE);
     if (!change) {
       demo.missing(`no change "${LINKED_CHANGE}" on this store (S-05.7)`);
@@ -189,14 +189,14 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
     // The change is read through the API first: the demo director submits it, so a store without it skips the step
     // through demo.missing() (a failed check on a local writing run), never a thrown error.
     const change = await changeByTitle('Contractor Portal', SEEDED_LINKED);
-    await demo.open('changes?view=list', 'hugo');
+    await demo.open('changes?view=list', 'greg');
     if (!change) {
       demo.missing(`no change "${SEEDED_LINKED}" on this store (the director submits it)`);
       return;
     }
     await demo.see(new RegExp(`${SEEDED_LINKED}.{0,300}Linked`), { what: `"${SEEDED_LINKED}" is listed as Linked` });
     await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`);
-    // "Attest the authorization" is offered only while the change is not authorized: a store where Hugo already
+    // "Attest the authorization" is offered only while the change is not authorized: a store where Greg already
     // attested it (an earlier writing run on the same store) shows the attestation instead.
     if (/Authorized: attested by/.test(await demo.text('main'))) {
       await demo.see(/Authorized: attested by/, { scope: 'main', what: 'the change record reads "Authorized: attested by"' });
@@ -205,7 +205,7 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
     }
     await demo.see('Not authorized. A recorded number alone never counts.', { scope: 'main' });
     await demo.see('Attest the authorization', { scope: 'main' });
-    await demo.act('Hugo attests what the change tool says about the Contractor Portal change', async () => {
+    await demo.act('Greg attests what the change tool says about the Contractor Portal change', async () => {
       demo.writes('record_change_authorization@pages/changes-records/AttestSheet#AttestAuthorizationSheet');
       await demo.sheet({
         open: { text: 'Attest the authorization', scope: 'main' },
@@ -214,9 +214,9 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
         submit: 'Attest',
         confirm: 'Attest',
         what: 'Attest the authorization',
-        answerShows: ['Authorized: attested by Hugo Brandvold.'],
+        answerShows: ['Authorized: attested by Greg Wilson.'],
       });
-      await demo.see('Authorized: attested by Hugo Brandvold.', { scope: 'main', what: 'the change record reads "Authorized: attested by Hugo Brandvold."' });
+      await demo.see('Authorized: attested by Greg Wilson.', { scope: 'main', what: 'the change record reads "Authorized: attested by Greg Wilson."' });
     });
   });
 });

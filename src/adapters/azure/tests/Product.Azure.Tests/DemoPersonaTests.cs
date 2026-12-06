@@ -43,7 +43,7 @@ public sealed class DemoPersonaTests
 
     private static string PersonasFile => Path.Combine(TestPaths.Adapter, "seed", "demo-personas.json");
 
-    // Marcus Oyelaran, architect and change board (wave 4b verify round).
+    // Marcus Reed, architect and change board (wave 4b verify round).
     private const string MarcusId = "00000000-0000-4000-8000-000000001115";
 
     [Fact]
@@ -68,41 +68,41 @@ public sealed class DemoPersonaTests
         Assert.Empty(self.Json["roles"]!.AsArray());
         Assert.Null(self.Json["demoPersona"]);
 
-        // As Nadia, everything is Nadia's: her object ID, her name from her Principal Reference, her role.
-        HttpCall nadia = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "nadia"));
-        Assert.True(nadia.Status == 200, nadia.ToString());
-        Assert.Equal(Personas.NadiaId, nadia.Json!["objectId"]!.GetValue<string>());
-        Assert.Equal("Nadia Ferreira", nadia.Json["name"]!.GetValue<string>());
-        Assert.Equal("person", nadia.Json["actorKind"]!.GetValue<string>());
-        Assert.Equal(new[] { "application-owner" }, Roles(nadia.Json));
-        Assert.Equal("nadia", nadia.Json["demoPersona"]!["name"]!.GetValue<string>());
-        Assert.Equal("Nadia Ferreira, application owner", nadia.Json["demoPersona"]!["label"]!.GetValue<string>());
+        // As Sarah, everything is Sarah's: her object ID, her name from her Principal Reference, her role.
+        HttpCall sarah = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "sarah"));
+        Assert.True(sarah.Status == 200, sarah.ToString());
+        Assert.Equal(Personas.SarahId, sarah.Json!["objectId"]!.GetValue<string>());
+        Assert.Equal("Sarah Mitchell", sarah.Json["name"]!.GetValue<string>());
+        Assert.Equal("person", sarah.Json["actorKind"]!.GetValue<string>());
+        Assert.Equal(new[] { "application-owner" }, Roles(sarah.Json));
+        Assert.Equal("sarah", sarah.Json["demoPersona"]!["name"]!.GetValue<string>());
+        Assert.Equal("Sarah Mitchell, application owner", sarah.Json["demoPersona"]!["label"]!.GetValue<string>());
 
         // whoami on the person entry names the client the engine stamps: the web app, as a demo operator.
-        HttpCall whoami = await host.Send(HttpMethod.Post, "/api/whoami", null, "{}", EntraTokens.Bearer(token, "nadia"));
+        HttpCall whoami = await host.Send(HttpMethod.Post, "/api/whoami", null, "{}", EntraTokens.Bearer(token, "sarah"));
         Assert.True(whoami.Status == 200, whoami.ToString());
-        Assert.Equal(Personas.NadiaId, whoami.Json!["data"]!["principal"]!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.SarahId, whoami.Json!["data"]!["principal"]!["objectId"]!.GetValue<string>());
         Assert.Equal("Web app, demo operator", whoami.Json["data"]!["clientApp"]!["label"]!.GetValue<string>());
 
-        // Without a persona the operator may not propose anything; as Nadia, the business owner of Inspection Scheduler,
+        // Without a persona the operator may not propose anything; as Sarah, the business owner of Inspection Scheduler,
         // the engine accepts the risk acceptance proposal.
         HttpCall refused = await host.Send(HttpMethod.Post, "/api/save_decision_proposal", null, RiskAcceptance, EntraTokens.Bearer(token));
         Assert.True(refused.Status == 403, refused.ToString());
         Assert.Equal("not_authorized", refused.Json!["error"]!["code"]!.GetValue<string>());
 
         HashSet<string> auditsBefore = new(records.Query(RowQuery.For("audit-entry")).Select(r => r.Id), StringComparer.Ordinal);
-        HttpCall proposed = await host.Send(HttpMethod.Post, "/api/save_decision_proposal", null, RiskAcceptance, EntraTokens.Bearer(token, "nadia"));
+        HttpCall proposed = await host.Send(HttpMethod.Post, "/api/save_decision_proposal", null, RiskAcceptance, EntraTokens.Bearer(token, "sarah"));
         Assert.True(proposed.Status == 200 && proposed.Json!["ok"]!.GetValue<bool>(), proposed + "\n" + host.Logs);
         JsonNode data = proposed.Json!["data"]!;
         Assert.Equal("person", data["performedBy"]!["actorKind"]!.GetValue<string>());
-        Assert.Equal(Personas.NadiaId, data["performedBy"]!["principal"]!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.SarahId, data["performedBy"]!["principal"]!["objectId"]!.GetValue<string>());
         Assert.Null(data["performedBy"]!["onBehalfOf"]);
         Assert.Equal("Web app, demo operator", data["performedBy"]!["clientApp"]!["label"]!.GetValue<string>());
 
         // The ledger: the persona did it, a demo operator acted, and nothing names the operator.
         StoredRow decision = records.Get("decision", data["recordId"]!.GetValue<string>())!;
-        Assert.Equal(Personas.NadiaId, decision.Text("createdByPrincipal"));
-        Assert.Equal(Personas.NadiaId, decision.Text("performedByPrincipal"));
+        Assert.Equal(Personas.SarahId, decision.Text("createdByPrincipal"));
+        Assert.Equal(Personas.SarahId, decision.Text("performedByPrincipal"));
         Assert.Equal("person", decision.Text("performedByActorKind"));
         Assert.Null(decision.Text("onBehalfOf"));
         Assert.False(decision.Flag("isAiCreated"));
@@ -112,13 +112,13 @@ public sealed class DemoPersonaTests
         // The audit entries of the request say the same.
         List<StoredRow> audits = records.Query(RowQuery.For("audit-entry")).Where(r => !auditsBefore.Contains(r.Id)).ToList();
         Assert.NotEmpty(audits);
-        Assert.All(audits, a => Assert.Equal(Personas.NadiaId, a.Text("actor")));
+        Assert.All(audits, a => Assert.Equal(Personas.SarahId, a.Text("actor")));
         Assert.All(audits, a => Assert.Equal("person", a.Text("actorKind")));
         Assert.All(audits, a => Assert.Equal("Web app, demo operator", a.Text("clientApp")));
 
         // SESSION_CONTEXT names the persona, on the person entry, with the demo operator label.
         StoreCallContext written = contexts.Last();
-        Assert.Equal(Personas.NadiaId, written.PrincipalId);
+        Assert.Equal(Personas.SarahId, written.PrincipalId);
         Assert.Equal(CallerEntry.Person, written.Entry);
         Assert.Equal(ActorKindMeaning.Person, written.ActorKind);
         Assert.Equal("Web app, demo operator", written.ClientApp);
@@ -128,9 +128,9 @@ public sealed class DemoPersonaTests
         Assert.DoesNotContain(OperatorId, ((RowStore)host.Get<IProductStore>()).Dump(), StringComparison.OrdinalIgnoreCase);
 
         // The persona is chosen per request: the next request may be another persona, with that persona's role only.
-        HttpCall owen = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "OWEN"));
-        Assert.Equal(Personas.OwenId, owen.Json!["objectId"]!.GetValue<string>());
-        Assert.Equal(new[] { "platform-admin" }, Roles(owen.Json));
+        HttpCall mike = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "MIKE"));
+        Assert.Equal(Personas.MikeId, mike.Json!["objectId"]!.GetValue<string>());
+        Assert.Equal(new[] { "platform-admin" }, Roles(mike.Json));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class DemoPersonaTests
         string token = EntraTokens.Token(EntraTokens.WebApp(OperatorId));
         string before = ((RowStore)host.Get<IProductStore>()).Dump();
 
-        foreach (string name in new[] { "nobody", "nadia-web", "00000000-0000-4000-8000-000000000212" })
+        foreach (string name in new[] { "nobody", "sarah-web", "00000000-0000-4000-8000-000000000212" })
         {
             HttpCall write = await host.Send(HttpMethod.Post, "/api/save_decision_proposal", null, RiskAcceptance, EntraTokens.Bearer(token, name));
             Assert.True(write.Status == 400, name + ": " + write);
@@ -160,11 +160,11 @@ public sealed class DemoPersonaTests
         // the AI client acts for, so the story's AI build loop runs on a demo install. The persona's roles apply, the AI
         // rules still hold (it acts as an AI client), and the engine stamps "Claude Code, demo operator".
         string claude = EntraTokens.Token(EntraTokens.ClaudeCode(OperatorId));
-        HttpCall mcp = await host.Send(HttpMethod.Post, "/mcp", null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"whoami\",\"arguments\":{}}}", EntraTokens.Bearer(claude, "priya"));
+        HttpCall mcp = await host.Send(HttpMethod.Post, "/mcp", null, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"whoami\",\"arguments\":{}}}", EntraTokens.Bearer(claude, "emily"));
         Assert.True(mcp.Status == 200, mcp + "\n" + host.Logs);
         JsonNode who = mcp.Json!["result"]!["structuredContent"]!;
         Assert.True(who["ok"]!.GetValue<bool>(), who.ToJsonString());
-        Assert.Equal(Personas.PriyaId, who["data"]!["principal"]!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.EmilyId, who["data"]!["principal"]!["objectId"]!.GetValue<string>());
         Assert.Equal("ai-client-for-person", who["data"]!["actorKind"]!.GetValue<string>());
         Assert.EndsWith(", demo operator", who["data"]!["clientApp"]!["label"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.DoesNotContain(OperatorId, ((RowStore)host.Get<IProductStore>()).Dump(), StringComparison.OrdinalIgnoreCase);
@@ -174,7 +174,7 @@ public sealed class DemoPersonaTests
         Assert.True(unknown.Status == 400, unknown.ToString());
 
         // On the REST API an AI client is never switched: the header is ignored there.
-        HttpCall rest = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(claude, "owen"));
+        HttpCall rest = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(claude, "mike"));
         Assert.True(rest.Status == 200, rest.ToString());
         Assert.Equal(OperatorId, rest.Json!["objectId"]!.GetValue<string>());
         Assert.Equal("ai-client-for-person", rest.Json["actorKind"]!.GetValue<string>());
@@ -182,7 +182,7 @@ public sealed class DemoPersonaTests
 
         // An agent acting through the web app's client ID is never the person entry, so it never picks a persona.
         string agent = EntraTokens.Token(With(EntraTokens.WebApp(OperatorId), ("xms_act_fct", "11")));
-        HttpCall agentMe = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(agent, "owen"));
+        HttpCall agentMe = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(agent, "mike"));
         Assert.True(agentMe.Status == 200, agentMe.ToString());
         Assert.Equal(OperatorId, agentMe.Json!["objectId"]!.GetValue<string>());
         Assert.Null(agentMe.Json["demoPersona"]);
@@ -194,10 +194,10 @@ public sealed class DemoPersonaTests
         // Production with Entra sign-in: the person signed in to the web app stays the person.
         await using (ProductTestHost production = ProductTestHost.Start(EntraTokens.Host("Production")))
         {
-            string nadia = EntraTokens.Token(EntraTokens.WebApp(Personas.NadiaId, Personas.OwnerGroup));
-            HttpCall me = await production.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(nadia, "owen"));
+            string sarah = EntraTokens.Token(EntraTokens.WebApp(Personas.SarahId, Personas.OwnerGroup));
+            HttpCall me = await production.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(sarah, "mike"));
             Assert.True(me.Status == 200, me + "\n" + production.Logs);
-            Assert.Equal(Personas.NadiaId, me.Json!["objectId"]!.GetValue<string>());
+            Assert.Equal(Personas.SarahId, me.Json!["objectId"]!.GetValue<string>());
             Assert.Equal(new[] { "application-owner" }, Roles(me.Json));
             Assert.Null(me.Json["demoPersona"]);
         }
@@ -206,12 +206,12 @@ public sealed class DemoPersonaTests
         var contexts = new List<StoreCallContext>();
         var settings = new HostSettings { Services = services => services.AddSingleton<IStartupFilter>(new CallContextRecorder(contexts)) };
         await using ProductTestHost development = ProductTestHost.Start(settings);
-        HttpCall local = await development.Send(HttpMethod.Get, "/api/me", Personas.NadiaWeb, null, r => r.Headers.TryAddWithoutValidation(ProductDemo.PersonaHeader, "owen"));
+        HttpCall local = await development.Send(HttpMethod.Get, "/api/me", Personas.SarahWeb, null, r => r.Headers.TryAddWithoutValidation(ProductDemo.PersonaHeader, "mike"));
         Assert.True(local.Status == 200, local.ToString());
-        Assert.Equal(Personas.NadiaId, local.Json!["objectId"]!.GetValue<string>());
+        Assert.Equal(Personas.SarahId, local.Json!["objectId"]!.GetValue<string>());
         Assert.Null(local.Json["demoPersona"]);
         Assert.Equal("Web app", contexts.Last().ClientApp);
-        Assert.Equal(Personas.NadiaId, contexts.Last().PrincipalId);
+        Assert.Equal(Personas.SarahId, contexts.Last().PrincipalId);
     }
 
     [Fact]
@@ -222,7 +222,7 @@ public sealed class DemoPersonaTests
         // The inline list in Production, and the persona file in a local Development run.
         HostSettings production = EntraTokens.Host("Production");
         production.Seed = false;
-        foreach (KeyValuePair<string, string> setting in Inline("nadia", Personas.NadiaId, Personas.OwnerGroup))
+        foreach (KeyValuePair<string, string> setting in Inline("sarah", Personas.SarahId, Personas.OwnerGroup))
         {
             production.Settings[setting.Key] = setting.Value;
         }
@@ -234,7 +234,7 @@ public sealed class DemoPersonaTests
         Assert.Contains(refusal, StartupFailures.Messages(development), StringComparison.Ordinal);
 
         // The guard both hosts run before they build (the Functions app calls it from FunctionsHostGuard).
-        IConfiguration inline = new ConfigurationBuilder().AddInMemoryCollection(Inline("nadia", Personas.NadiaId, Personas.OwnerGroup).Select(p => new KeyValuePair<string, string?>(p.Key, p.Value))).Build();
+        IConfiguration inline = new ConfigurationBuilder().AddInMemoryCollection(Inline("sarah", Personas.SarahId, Personas.OwnerGroup).Select(p => new KeyValuePair<string, string?>(p.Key, p.Value))).Build();
         IConfiguration file = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [ProductDemo.PersonasFileKey] = "seed/demo-personas.json" }).Build();
         IConfiguration none = new ConfigurationBuilder().Build();
         foreach (string environment in new[] { "Production", "Development", "Staging", "demo-like" })
@@ -266,7 +266,7 @@ public sealed class DemoPersonaTests
         // The inline list and the file together, and a file that is not there.
         HostSettings both = Demo();
         both.Seed = false;
-        foreach (KeyValuePair<string, string> setting in Inline("nadia", Personas.NadiaId, Personas.OwnerGroup))
+        foreach (KeyValuePair<string, string> setting in Inline("sarah", Personas.SarahId, Personas.OwnerGroup))
         {
             both.Settings[setting.Key] = setting.Value;
         }
@@ -279,7 +279,7 @@ public sealed class DemoPersonaTests
         Assert.Contains("not in this deployment", StartupFailures.Messages(missing), StringComparison.Ordinal);
 
         // Security review: the environment name alone does not make a demo install. An install that does not say it is a
-        // demo (no demo badge, so possibly real data) refuses to start with personas, even in the Demo environment.
+        // demo (Product:WebApp:Demo off, so possibly real data) refuses to start with personas, even in the Demo environment.
         HostSettings notADemo = Demo();
         notADemo.Seed = false;
         notADemo.Settings["Product:WebApp:Demo"] = "false";
@@ -305,13 +305,13 @@ public sealed class DemoPersonaTests
             HttpCall config = await host.Get("/app/config.json");
             Assert.True(config.Status == 200, config + "\n" + host.Logs);
             string[] names = config.Json!["demoPersonas"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ToArray();
-            // Marcus Oyelaran, the second architect and change board member, follows Tomas Rendel (wave 4b verify round).
-            Assert.Equal(new[] { "lena", "priya", "nadia", "kai", "elif", "hugo", "tomas", "marcus", "mateo", "dmitri", "noor", "owen", "yusuf", "bianca", "theo", "hana", "jonah" }, names);
-            Assert.Equal("Kai Ostrowski, data owner", config.Json["demoPersonas"]![3]!["label"]!.GetValue<string>());
+            // Marcus Reed, the second architect and change board member, follows Brian Cooper (wave 4b verify round).
+            Assert.Equal(new[] { "laura", "emily", "sarah", "kevin", "rachel", "greg", "brian", "marcus", "jason", "daniel", "nicole", "mike", "ryan", "amanda", "tyler", "jennifer", "chris" }, names);
+            Assert.Equal("Kevin Shaw, data owner", config.Json["demoPersonas"]![3]!["label"]!.GetValue<string>());
 
             // Names and labels only: the fictional IDs stay on the server.
             Assert.DoesNotContain("objectId", config.Body, StringComparison.Ordinal);
-            Assert.DoesNotContain(Personas.NadiaId, config.Body, StringComparison.Ordinal);
+            Assert.DoesNotContain(Personas.SarahId, config.Body, StringComparison.Ordinal);
             Assert.Equal("entra", config.Json["auth"]!["mode"]!.GetValue<string>());
         }
 
@@ -333,8 +333,8 @@ public sealed class DemoPersonaTests
         RequestDelegate functions = ProductPipeline.Build(host.Services);
         string token = EntraTokens.Token(EntraTokens.WebApp(OperatorId));
 
-        HttpCall local = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "kai"));
-        (int status, string body) = await ThroughFunctionsDelegate(host, functions, "/api/me", token, "kai");
+        HttpCall local = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "kevin"));
+        (int status, string body) = await ThroughFunctionsDelegate(host, functions, "/api/me", token, "kevin");
 
         Assert.True(local.Status == 200, local.ToString());
         Assert.Equal(local.Status, status);
@@ -342,7 +342,7 @@ public sealed class DemoPersonaTests
         Assert.Equal("00000000-0000-4000-8000-000000001119", viaFunctions["objectId"]!.GetValue<string>());
         Assert.Equal(new[] { "data-owner" }, Roles(viaFunctions));
         Assert.Equal(Roles(local.Json!), Roles(viaFunctions));
-        Assert.Equal("kai", viaFunctions["demoPersona"]!["name"]!.GetValue<string>());
+        Assert.Equal("kevin", viaFunctions["demoPersona"]!["name"]!.GetValue<string>());
 
         (int refusedStatus, _) = await ThroughFunctionsDelegate(host, functions, "/api/me", token, "nobody");
         Assert.Equal(400, refusedStatus);
@@ -368,14 +368,14 @@ public sealed class DemoPersonaTests
         Assert.All(roleOfGroup.Keys, g => Assert.True(ProductDemo.IsFictionalId(g), g));
 
         // One persona per role, plus a second configuration admin so a configuration change one admin proposes is answered by
-        // another person, and Marcus Oyelaran, architect and change board member (wave 4b verify round), who answers a change board
+        // another person, and Marcus Reed, architect and change board member (wave 4b verify round), who answers a change board
         // request a person on it proposed: seventeen. Marcus is one of the estate's people in the file either way, a persona
         // or a member, never both: the local run offers him already (demo-marcus), and the demo step moves him from the
         // members to the personas (V3-demo), so until then the file holds sixteen personas. Every persona's group is bound,
         // and every role is played.
         List<ProductDemoPersona> fileMembers = new ConfigurationBuilder().AddJsonFile(PersonasFile).Build().GetSection("members").Get<List<ProductDemoPersona>>() ?? new List<ProductDemoPersona>();
         bool marcusIsPersona = personas.Any(p => string.Equals(p.ObjectId, MarcusId, StringComparison.OrdinalIgnoreCase));
-        Assert.True(marcusIsPersona ^ fileMembers.Any(m => string.Equals(m.ObjectId, MarcusId, StringComparison.OrdinalIgnoreCase)), "Marcus Oyelaran is in the persona file once: a persona or a member.");
+        Assert.True(marcusIsPersona ^ fileMembers.Any(m => string.Equals(m.ObjectId, MarcusId, StringComparison.OrdinalIgnoreCase)), "Marcus Reed is in the persona file once: a persona or a member.");
         Assert.Equal(marcusIsPersona ? 17 : 16, personas.Count);
         Assert.All(personas, p => Assert.All(p.Groups, g => Assert.True(roleOfGroup.ContainsKey(g), p.Name + " is in the unbound group " + g)));
         string[] played = personas.SelectMany(p => p.Groups).Select(g => roleOfGroup[g]).Distinct().OrderBy(k => k, StringComparer.Ordinal).ToArray();
@@ -417,7 +417,7 @@ public sealed class DemoPersonaTests
                 Assert.True(roleOfGroup.ContainsKey(group!.GetValue<string>()), name + " signs in with an unbound group.");
             }
 
-            // The same person in the persona file, a persona or one of the estate's members (Marcus Oyelaran, until the demo
+            // The same person in the persona file, a persona or one of the estate's members (Marcus Reed, until the demo
             // step makes him a persona), is in the same teams.
             string[] devTeams = (persona["Teams"]?.AsArray() ?? new JsonArray()).Select(t => t!.GetValue<string>()).ToArray();
             if (devTeams.Length > 0)
@@ -453,7 +453,7 @@ public sealed class DemoPersonaTests
         await using ProductTestHost host = ProductTestHost.Start(settings);
         string token = EntraTokens.Token(EntraTokens.WebApp(OperatorId));
 
-        HttpCall list = await host.Send(HttpMethod.Post, "/api/list_teams", null, "{\"top\":50}", EntraTokens.Bearer(token, "theo"));
+        HttpCall list = await host.Send(HttpMethod.Post, "/api/list_teams", null, "{\"top\":50}", EntraTokens.Bearer(token, "tyler"));
         Assert.True(list.Status == 200, list + "\n" + host.Logs);
         JsonNode data = list.Json!["data"]!;
         Assert.Equal("demo-personas", data["membersReadFrom"]!.GetValue<string>());
@@ -474,31 +474,31 @@ public sealed class DemoPersonaTests
 
         // The Service Desk page: who is in it, the applications it supports, and the data location it is deputy for.
         string desk = Row("Service Desk")["teamId"]!.GetValue<string>();
-        HttpCall team = await host.Send(HttpMethod.Post, "/api/get_team", null, "{\"teamId\":\"" + desk + "\"}", EntraTokens.Bearer(token, "theo"));
+        HttpCall team = await host.Send(HttpMethod.Post, "/api/get_team", null, "{\"teamId\":\"" + desk + "\"}", EntraTokens.Bearer(token, "tyler"));
         Assert.True(team.Status == 200, team.ToString());
         JsonNode deskData = team.Json!["data"]!;
-        Assert.Equal(new[] { "Clara Voss", "Hugo Brandvold", "Theo Marsh" }, deskData["members"]!.AsArray().Select(m => m!["displayLabel"]!.GetValue<string>()));
+        Assert.Equal(new[] { "Allison Kelly", "Greg Wilson", "Tyler Grant" }, deskData["members"]!.AsArray().Select(m => m!["displayLabel"]!.GetValue<string>()));
         Assert.Equal(6, deskData["applications"]!.AsArray().Count);
         Assert.Contains(deskData["applications"]!.AsArray(), a => a!["name"]!.GetValue<string>() == "Contractor Portal" && a["assignments"]![0]!["isDeputy"]!.GetValue<bool>() == false);
         Assert.Single(deskData["dataAssignments"]!.AsArray());
         Assert.EndsWith("/team/" + desk, team.Json["links"]!["recordUrl"]!.GetValue<string>(), StringComparison.Ordinal);
 
-        // The change board decides exceptions; Tomas Rendel is in it, with three people of the estate.
+        // The change board decides exceptions; Brian Cooper is in it, with three people of the estate.
         string board = Row("Change board")["teamId"]!.GetValue<string>();
-        JsonNode boardData = (await host.Send(HttpMethod.Post, "/api/get_team", null, "{\"teamId\":\"" + board + "\"}", EntraTokens.Bearer(token, "tomas"))).Json!["data"]!;
-        Assert.Equal(new[] { "Felix Arendt", "Ines Varga", "Marcus Oyelaran", "Tomas Rendel" }, boardData["members"]!.AsArray().Select(m => m!["displayLabel"]!.GetValue<string>()));
+        JsonNode boardData = (await host.Send(HttpMethod.Post, "/api/get_team", null, "{\"teamId\":\"" + board + "\"}", EntraTokens.Bearer(token, "brian"))).Json!["data"]!;
+        Assert.Equal(new[] { "Brian Cooper", "Frank Miller", "Marcus Reed", "Megan Ward" }, boardData["members"]!.AsArray().Select(m => m!["displayLabel"]!.GetValue<string>()));
         Assert.Contains(boardData["decisionTypes"]!.AsArray(), d => d!["decisionType"]!["key"]!.GetValue<string>() == "exception" && d["approves"]!.GetValue<bool>());
 
         // Product review: the data owners answer the data-use decisions of their own domains, as named holders, and the team page
         // lists what its members own.
         string owners = Row("Data owners")["teamId"]!.GetValue<string>();
-        JsonNode ownersData = (await host.Send(HttpMethod.Post, "/api/get_team", null, "{\"teamId\":\"" + owners + "\"}", EntraTokens.Bearer(token, "theo"))).Json!["data"]!;
+        JsonNode ownersData = (await host.Send(HttpMethod.Post, "/api/get_team", null, "{\"teamId\":\"" + owners + "\"}", EntraTokens.Bearer(token, "tyler"))).Json!["data"]!;
         Assert.Contains(ownersData["decisionTypes"]!.AsArray(), d => d!["throughOwnerRole"]?["key"]?.GetValue<string>() == "data-owner");
-        Assert.Contains(ownersData["membersOwn"]!.AsArray(), o => o!["subjectKind"]!.GetValue<string>() == "data-domain" && o["member"]!["displayLabel"]!.GetValue<string>() == "Kai Ostrowski");
+        Assert.Contains(ownersData["membersOwn"]!.AsArray(), o => o!["subjectKind"]!.GetValue<string>() == "data-domain" && o["member"]!["displayLabel"]!.GetValue<string>() == "Kevin Shaw");
 
-        // Hugo Brandvold's "member of": the change managers and the Service Desk.
-        JsonNode hugo = (await host.Send(HttpMethod.Post, "/api/list_teams", null, "{\"memberObjectId\":\"00000000-0000-4000-8000-000000001117\"}", EntraTokens.Bearer(token, "theo"))).Json!["data"]!;
-        Assert.Equal(new[] { "Change managers", "Service Desk" }, hugo["items"]!.AsArray().Select(t => t!["team"]!["displayLabel"]!.GetValue<string>()).OrderBy(n => n, StringComparer.Ordinal));
+        // Greg Wilson's "member of": the change managers and the Service Desk.
+        JsonNode greg = (await host.Send(HttpMethod.Post, "/api/list_teams", null, "{\"memberObjectId\":\"00000000-0000-4000-8000-000000001117\"}", EntraTokens.Bearer(token, "tyler"))).Json!["data"]!;
+        Assert.Equal(new[] { "Change managers", "Service Desk" }, greg["items"]!.AsArray().Select(t => t!["team"]!["displayLabel"]!.GetValue<string>()).OrderBy(n => n, StringComparer.Ordinal));
     }
 
     // ---- The measure history of the demo estate (Decisions on time) ----
@@ -611,7 +611,7 @@ public sealed class DemoPersonaTests
         foreach ((string number, (string settledBy, int answers, int late)) in expected)
         {
             string decisionId = records.Query(RowQuery.For("decision")).Single(d => d.Text("recordNumber") == number).Id;
-            HttpCall page = await host.Send(HttpMethod.Post, "/api/get_decision", null, "{\"decisionId\":\"" + decisionId + "\"}", EntraTokens.Bearer(token, "theo"));
+            HttpCall page = await host.Send(HttpMethod.Post, "/api/get_decision", null, "{\"decisionId\":\"" + decisionId + "\"}", EntraTokens.Bearer(token, "tyler"));
             Assert.True(page.Status == 200, number + ": " + page + "\n" + host.Logs);
             JsonNode state = page.Json!["data"]!["approvals"]!;
             Assert.Equal(settledBy, state["settledBy"]!.GetValue<string>());
@@ -632,7 +632,7 @@ public sealed class DemoPersonaTests
     }
 
     // On a local run (Development, the development identity on, directory mode Demo) the directory is the development
-    // personas of appsettings.Development.json. A person with several logins (priya, priya-web and demo-priya) is one
+    // personas of appsettings.Development.json. A person with several logins (emily, emily-web and demo-emily) is one
     // member, and every login adds its groups and teams, so each support team lists the personas the persona file puts in
     // it, as on a demo install. A harness login with no name of its own ("A configuration admin") is in no group.
     [Fact]
@@ -663,10 +663,10 @@ public sealed class DemoPersonaTests
             Assert.Equal(expected, members);
         }
 
-        // Priya Castell signs in as priya, priya-web and demo-priya, and is listed once in the makers' group.
-        string makers = personas.Single(p => p.Name == "priya").Groups[1];
-        Assert.Single(reader.GroupMembers(null!, makers).Value, m => m.DisplayLabel == "Priya Castell");
-        Assert.DoesNotContain(reader.GroupMembers(null!, personas.Single(p => p.Name == "yusuf").Groups[0]).Value, m => m.DisplayLabel.StartsWith("A ", StringComparison.Ordinal));
+        // Emily Carter signs in as emily, emily-web and demo-emily, and is listed once in the makers' group.
+        string makers = personas.Single(p => p.Name == "emily").Groups[1];
+        Assert.Single(reader.GroupMembers(null!, makers).Value, m => m.DisplayLabel == "Emily Carter");
+        Assert.DoesNotContain(reader.GroupMembers(null!, personas.Single(p => p.Name == "ryan").Groups[0]).Value, m => m.DisplayLabel.StartsWith("A ", StringComparison.Ordinal));
     }
 
     private sealed class LocalRun : IHostEnvironment
@@ -694,13 +694,13 @@ public sealed class DemoPersonaTests
         await using ProductTestHost host = ProductTestHost.Start(settings);
         string token = EntraTokens.Token(EntraTokens.WebApp(OperatorId));
 
-        foreach (string persona in new[] { "theo", "tomas", "theo", "nadia" })
+        foreach (string persona in new[] { "tyler", "brian", "tyler", "sarah" })
         {
             HttpCall ok = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, persona));
             Assert.True(ok.Status == 200, persona + ": " + ok + "\n" + host.Logs);
         }
 
-        HttpCall over = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "tomas"));
+        HttpCall over = await host.Send(HttpMethod.Get, "/api/me", null, null, EntraTokens.Bearer(token, "brian"));
         Assert.Equal(429, over.Status);
         Assert.Contains("more than 4 requests a minute", over.Json!["error"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
 

@@ -22,20 +22,20 @@ answer is enough under Balanced; the strict separation overlay asks for two.
 
 ## In the demo
 
-Tomas Rendel plays the change board.
+Brian Cooper plays the change board.
 
-- **S-16:** Tomas proposed an exception about the Desk Booking calendar connector update (a normal change, with no
+- **S-16:** Brian proposed an exception about the Desk Booking calendar connector update (a normal change, with no
   rollback rehearsal before the vendor's old API closes), and the Change board's approval request waits for an answer. The
-  Teams page shows it waiting on the board. Marcus Oyelaran (`marcus`), another member of the board and an architect,
+  Teams page shows it waiting on the board. Marcus Reed (`marcus`), another member of the board and an architect,
   answers it on the decision page, so the member who asked is not the one who answers.
 
-Tomas is also business owner of Parts Catalog API, so he answers its change as owner.
+Brian is also business owner of Parts Catalog API, so he answers its change as owner.
 
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Tomas Rendel (`tomas`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Brian Cooper (`brian`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 8 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

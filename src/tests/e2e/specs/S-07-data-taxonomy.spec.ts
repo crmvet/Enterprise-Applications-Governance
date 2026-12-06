@@ -7,7 +7,7 @@ const NEVER = 'Data rule never: the AI use rule is never, set on People / Payrol
 
 scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', step => {
   step('S-07.1 The domain tree', async ({ demo }) => {
-    await demo.open('data', 'hana');
+    await demo.open('data', 'jennifer');
     await demo.see('Domain tree');
     await demo.count('Domains', 25);
     await demo.count('Locations', 22);
@@ -29,7 +29,7 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
   });
 
   step("S-07.2 The data owner's card", async ({ demo }) => {
-    await demo.open('work', 'kai');
+    await demo.open('work', 'kevin');
     await demo.see('Data approvals asked of you');
     await demo.see(STATEMENT.visitDataUse);
     await demo.click({ text: 'Answer', near: STATEMENT.visitDataUse, scope: 'main' });
@@ -39,15 +39,15 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
     await demo.see('AI use: Decision');
     await demo.see('0 of 2 approvals');
     await demo.see(/WHO IS ASKED/i);
-    await demo.see(/Kai Ostrowski.{0,80}Data owner/, { what: 'Kai Ostrowski is asked as data owner' });
+    await demo.see(/Kevin Shaw.{0,80}Data owner/, { what: 'Kevin Shaw is asked as data owner' });
     await demo.see('Any security reviewer');
-    await demo.see(/Lena Okoro.{0,120}Data steward.{0,120}Consulted/, { what: 'Lena Okoro, the data steward, is consulted' });
+    await demo.see(/Laura Bennett.{0,120}Data steward.{0,120}Consulted/, { what: 'Laura Bennett, the data steward, is consulted' });
   });
 
   step('S-07.3 The data owner approves', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
-    await demo.open('work', 'kai');
-    await demo.act('Kai approves the data use on its decision page', async () => {
+    await demo.open('work', 'kevin');
+    await demo.act('Kevin approves the data use on its decision page', async () => {
       await demo.click({ text: 'Answer', near: STATEMENT.visitDataUse, scope: 'main' });
       await demo.answer('Only open findings of one site go to the approved model, and the inspector checks each draft.', {
         preview: true,
@@ -59,11 +59,11 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
 
   step('S-07.4 The security reviewer approves', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
-    await demo.as('noor');
-    const d = await decisionByStatement('noor', STATEMENT.visitDataUse);
+    await demo.as('nicole');
+    const d = await decisionByStatement('nicole', STATEMENT.visitDataUse);
     if (!d) throw new Error('the Visit Report Agent data-use decision is not on the decision log');
     await demo.open(`records/decision/${String(d.decision.decisionId).toLowerCase()}`);
-    await demo.act('Noor, the security reviewer, approves the data use', async () => {
+    await demo.act('Nicole, the security reviewer, approves the data use', async () => {
       await demo.answer('The model stays in the region, and a person checks every draft.', {
         answerShows: ['The engine accepted the decision.', '1 request that is no longer needed was canceled.'],
       });
@@ -80,15 +80,15 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
       demo.check(String(r.error?.message ?? '').includes(NEVER), 'the refusal names the never rule, where it is set and the domain that inherits it', String(r.error?.message));
       demo.check(/G16/.test(JSON.stringify(r.error ?? {})), 'the refusal carries guideline G16', JSON.stringify(r.error ?? {}));
     });
-    await demo.open('ai-activity?view=refused', 'priya');
+    await demo.open('ai-activity?view=refused', 'emily');
     await demo.see(/save_data_use|A rule refused it/, { what: 'AI activity, Refused lists the call' });
   });
 
   step('S-07.6 A person meets the same rule', async ({ demo }) => {
     // The refusal is the proof: nothing is written, so the step declares no write (wave 4b QA; S-07.11 declares a use).
-    await demo.open('data/uses', 'priya');
+    await demo.open('data/uses', 'emily');
     await demo.see('Data uses');
-    await demo.act('Priya declares the same use on the web page: refused before and at the save', async () => {
+    await demo.act('Emily declares the same use on the web page: refused before and at the save', async () => {
       await demo.sheet({
         open: { text: 'Declare a use', scope: 'main' },
         fill: async () => {
@@ -112,18 +112,18 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
   });
 
   step('S-07.7 An AI draft waits to be confirmed', async ({ demo }) => {
-    await demo.open('data/uses', 'priya');
+    await demo.open('data/uses', 'emily');
     if (!demo.seeded("Mileage Claims' draft use from Claude Code")) return;
     // The record number is a 24 px link box (inline-flex, WCAG 2.5.8), so the page's text puts a space before ", a draft".
     await demo.see(/Mileage Claims.{0,300}DU-0031 ?, a draft/, { what: 'Mileage Claims has the draft use DU-0031' });
-    await demo.see(/DU-0031.{0,300}Drafted by Claude Code for Priya Castell/, { what: 'drafted by Claude Code for Priya Castell' });
+    await demo.see(/DU-0031.{0,300}Drafted by Claude Code for Emily Carter/, { what: 'drafted by Claude Code for Emily Carter' });
     await demo.see(/DU-0031.{0,400}People \/ Payroll \/ Paychecks/, { what: 'it touches People / Payroll / Paychecks' });
     await demo.see('Decision needed');
     await demo.see('Confirm');
   });
 
   step('S-07.8 Copies outside production', async ({ demo }) => {
-    await demo.open('data/mapping', 'hana');
+    await demo.open('data/mapping', 'jennifer');
     await demo.count('Copies outside production', 2);
     await demo.see(/Customers \/ Client accounts and contacts.{0,300}Copy of production at Customer Test \(Test\)/, { what: 'a copy of client accounts sits in Customer Test' });
     await demo.see(/Copy of production at Customer Test \(Test\).{0,200}Breaks a rule/, { what: 'the client accounts copy breaks a rule' });
@@ -134,17 +134,17 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
   });
 
   step('S-07.9 Locations', async ({ demo }) => {
-    await demo.open('data/locations', 'hana');
+    await demo.open('data/locations', 'jennifer');
     await demo.see(/PAYR01.{0,80}Production\.? ?No technical owner/, { what: 'PAYR01 has no technical owner' });
     await demo.see(/PAYLIB.{0,300}Bank details/, { what: 'PAYLIB holds Bank details' });
     await demo.see(/PAYLIB.{0,300}Paychecks/, { what: 'PAYLIB holds Paychecks' });
-    await demo.see(/TIMESQL01.{0,200}Technical owner:? ?Felix Arendt/, { what: 'TIMESQL01 has Felix Arendt as technical owner' });
+    await demo.see(/TIMESQL01.{0,200}Technical owner:? ?Frank Miller/, { what: 'TIMESQL01 has Frank Miller as technical owner' });
     const m = await demo.see(/TIMESQL01.{0,300}Not seen for (\d+) days/, { what: 'TIMESQL01 has not been seen for days' });
     if (m) demo.check(Number(m[1]) > 200, 'TIMESQL01 was not seen for more than 200 days', m[0]);
   });
 
   step('S-07.10 Data gaps', async ({ demo }) => {
-    await demo.open('data/gaps', 'hana');
+    await demo.open('data/gaps', 'jennifer');
     await demo.count('All', 31);
     await demo.count('High', 10);
     await demo.count('Medium', 7);
@@ -155,19 +155,19 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
     await demo.count('DC-05 Decision missing', 4);
     await demo.count('DC-08 Copy outside production', 2);
     await demo.count('DC-10 Undeclared data', 13);
-    await demo.see(/Wren Abernathy.{0,200}Client orders|Client orders.{0,200}Wren Abernathy/, { what: 'Wren Abernathy on Client orders' });
-    await demo.see(/Greta Lund.{0,200}Payroll|Payroll.{0,200}Greta Lund/, { what: 'Greta Lund on Payroll' });
+    await demo.see(/Paul Jenkins.{0,200}Client orders|Client orders.{0,200}Paul Jenkins/, { what: 'Paul Jenkins on Client orders' });
+    await demo.see(/Diane Lewis.{0,200}Payroll|Payroll.{0,200}Diane Lewis/, { what: 'Diane Lewis on Payroll' });
     await demo.see('Propose an owner');
   });
 
   step('S-07.11 Declare what Route Planner reads', async ({ demo }) => {
     demo.writes('save_data_use@pages/data/sheets#DataUseSheet');
-    await demo.open(`records/business-application/${await appId('Route Planner')}?tab=data`, 'owen');
+    await demo.open(`records/business-application/${await appId('Route Planner')}?tab=data`, 'mike');
     if (demo.readOnly || (await demo.has({ text: 'Declare it', scope: 'main' }))) {
       await demo.see('Route Planner reads or writes data of another application and declares no data use.');
       await demo.see(/Inspection Scheduler.{0,40}Reads data from/, { what: 'it reads data from Inspection Scheduler' });
     }
-    await demo.act("Owen, technical owner of Route Planner, declares its use of Inspections", async () => {
+    await demo.act("Mike, technical owner of Route Planner, declares its use of Inspections", async () => {
       await demo.sheet({
         open: { text: 'Declare it', scope: 'main' },
         fill: async () => {
@@ -185,7 +185,7 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
       await demo.count('Data uses', 1);
       await demo.see(/Field operations \/ Inspections.{0,200}Reads/, { what: 'the new use reads Field operations / Inspections' });
       await demo.see(/DU-\d{4}/, { what: 'the use has a DU number' });
-      await demo.see(/Data owners from its uses.{0,200}Mateo Brandt/, { what: 'its data owners from its uses: Mateo Brandt' });
+      await demo.see(/Data owners from its uses.{0,200}Jason Brooks/, { what: 'its data owners from its uses: Jason Brooks' });
     });
   });
 });

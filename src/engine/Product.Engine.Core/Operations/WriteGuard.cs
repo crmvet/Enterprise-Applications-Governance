@@ -230,7 +230,8 @@ public sealed class WriteRequest
         JsonTreeNode? parent = null,
         ChangeAuthorizationFact? changeAuthorization = null,
         string? draftReason = null,
-        ChangeManagementMode? applicationChangeMode = null)
+        ChangeManagementMode? applicationChangeMode = null,
+        string? engineOperation = null)
     {
         if (string.IsNullOrEmpty(entity))
         {
@@ -273,6 +274,7 @@ public sealed class WriteRequest
         ChangeAuthorization = changeAuthorization;
         DraftReason = string.IsNullOrEmpty(draftReason) ? null : draftReason;
         ApplicationChangeMode = applicationChangeMode;
+        EngineOperation = string.IsNullOrEmpty(engineOperation) ? null : engineOperation;
     }
 
     // ---- What the caller sends ----
@@ -358,6 +360,12 @@ public sealed class WriteRequest
     // this build.
     public ChangeManagementMode? ApplicationChangeMode { get; }
 
+    // For the engine's own create of a row that no effect of a caller's write plans: the engine operation that writes it.
+    // Only "state-snapshot" (EngineKeys.StateSnapshotOperation): the daily State Snapshot (O28) the engine takes after the
+    // due-state refresh (wave 8, W8-01-2). The adapter sets it next to the engine-nested marker; null for every other
+    // write. A proposal of this build.
+    public string? EngineOperation { get; }
+
     // The Request Hash of this request: SHA-256 over the canonical form of what the caller sends.
     public string RequestHash()
     {
@@ -409,7 +417,8 @@ public sealed class WriteRequest
             "parent",
             "changeAuthorization",
             "draftReason",
-            "applicationChangeMode");
+            "applicationChangeMode",
+            "engineOperation");
 
         EffectKind? nested = wire.Has("nestedEffect") ? wire.Contract("nestedEffect", EngineContract.EffectKinds) : null;
         ConfigurationSetKind? setKind = wire.Has("configurationSetKind") ? wire.Contract("configurationSetKind", EngineContract.ConfigurationSetKinds) : null;
@@ -442,7 +451,8 @@ public sealed class WriteRequest
             wire.OptionalRawObject("parent"),
             ChangeAuthorizationFact.FromJson(wire.OptionalObject("changeAuthorization", ChangeAuthorizationFact.WireMembers)),
             wire.OptionalString("draftReason"),
-            applicationMode);
+            applicationMode,
+            wire.OptionalString("engineOperation"));
     }
 }
 
@@ -779,6 +789,26 @@ public static partial class WriteGuardOperation
             if (_request.NestedEffect.HasValue && !Nested)
             {
                 throw OperationStop.Input(ReasonCodes.InputMalformed, "input.nestedEffect is given, but the actor is not engine-nested. Only the engine's own writes name an effect.");
+            }
+
+            // The engine operation of a row no caller's write plans (wave 8, W8-01-2): only state-snapshot, only on a State
+            // Snapshot, only beside the engine-nested marker.
+            if (_request.EngineOperation != null)
+            {
+                if (!Nested)
+                {
+                    throw OperationStop.Input(ReasonCodes.InputMalformed, "input.engineOperation is given, but the actor is not engine-nested. Only the engine's own writes name an engine operation.");
+                }
+
+                if (!string.Equals(_request.EngineOperation, EngineKeys.StateSnapshotOperation, StringComparison.Ordinal))
+                {
+                    throw OperationStop.Input(ReasonCodes.InputContractValueUnknown, "input.engineOperation is \"" + _request.EngineOperation + "\", which is not " + EngineKeys.StateSnapshotOperation + ".");
+                }
+
+                if (!string.Equals(_request.Entity, "state-snapshot", StringComparison.Ordinal))
+                {
+                    throw OperationStop.Input(ReasonCodes.InputMalformed, "input.engineOperation " + EngineKeys.StateSnapshotOperation + " writes only a State Snapshot, and this write is on " + _request.Entity + ".");
+                }
             }
 
             if (_request.PriorRequestHash != null && _request.IdempotencyKey == null)
@@ -1214,6 +1244,31 @@ public static partial class WriteGuardOperation
             _trace.Add(new RuleTrace("Role", held, RuleTraceRole.Matched));
         }
 
+        // ---- O28 State Snapshot (wave 8, W8-01-2) ----
+
+        // Only a create reaches this point: class A (AppendOnly) refuses every update and delete. The one writer is the
+        // engine's own nested write of the state-snapshot operation, run after the daily due-state refresh; the seed of a
+        // Demo or Development store writes its history rows through the store's seed path, which no request reaches. A
+        // person, an AI client, and an engine write of any other operation are refused: a figure anyone could write would
+        // make the trend a claim, not a record. Same shape as the upgrade draft's rule (config.upgrade-engine-only).
+        private void StateSnapshot()
+        {
+            bool engine = Nested && Effect == null && _actor.ActorKind == ActorKindMeaning.Engine
+                && string.Equals(_request.EngineOperation, EngineKeys.StateSnapshotOperation, StringComparison.Ordinal);
+            if (engine)
+            {
+                return;
+            }
+
+            string why = !Nested ? "is not the engine's own write"
+                : _actor.ActorKind != ActorKindMeaning.Engine ? "acts for " + EngineContract.ActorKindMeanings.ToWire(_actor.ActorKind) + ", not as the engine"
+                : "is an engine write of another operation";
+            Refuse(
+                ReasonCodes.SnapshotEngineOnly,
+                "Only the engine's daily check writes a State Snapshot, once a day, and never changes it. This write " + why + ".",
+                _request.RowId);
+        }
+
         // ---- O24 Audit Entry (G-07) ----
 
         // Only a create reaches this point: class A (AppendOnly) refuses every update and delete.
@@ -1232,6 +1287,12 @@ public static partial class WriteGuardOperation
             if (Op == WriteOperation.Delete)
             {
                 Delete();
+                return;
+            }
+
+            if (string.Equals(_entity.Key, "state-snapshot", StringComparison.Ordinal))
+            {
+                StateSnapshot();
                 return;
             }
 

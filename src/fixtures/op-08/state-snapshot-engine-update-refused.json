@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "state-snapshot-engine-update-refused",
+  "description": "Class A: a State Snapshot is written once and never changes, by the engine either. An engine update of a stored snapshot is refused.",
+  "tags": [
+    "state-snapshot"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-12-05T06:05:00Z",
+    "actor": {
+      "principalId": "00000000-0000-0000-0000-00000000e000",
+      "principalKind": "managed-identity",
+      "actorKind": "engine",
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "state-snapshot",
+    "operation": "update",
+    "rowId": "fixture-snapshot-1",
+    "after": {
+      "registeredApplications": 31
+    },
+    "engineOperation": "state-snapshot"
+  },
+  "facts": {
+    "before": {
+      "snapshotDay": "2026-12-05"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "payload": {
+      "allowed": false,
+      "refusals": [
+        {
+          "code": "record.append-only"
+        }
+      ]
+    },
+    "reasons": [
+      {
+        "code": "record.append-only",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

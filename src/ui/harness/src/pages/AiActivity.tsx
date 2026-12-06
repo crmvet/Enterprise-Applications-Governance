@@ -525,7 +525,7 @@ function DraftRow({ item, session, submittedHere, onSubmitted }: { item: AiActiv
   );
 }
 
-// The draft's stamp as the AI mark reads it ("Drafted by Claude Code for Priya Castell"), from the activity item.
+// The draft's stamp as the AI mark reads it ("Drafted by Claude Code for Emily Carter"), from the activity item.
 function draftStamp(item: AiActivityItem): StampedBy | null {
   if (!item.onBehalfOf) return null;
   return { actorKind: 'ai-client-for-person', principal: item.onBehalfOf, onBehalfOf: item.onBehalfOf, clientAppLabel: item.clientApp, stampedOn: item.occurredOn };

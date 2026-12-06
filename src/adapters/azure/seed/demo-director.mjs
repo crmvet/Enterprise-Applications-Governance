@@ -20,9 +20,9 @@
 //     acceptance, autonomy level, portfolio (one keep, one replace), exception, design and a flagged agent, and an
 //     exception about a normal change, which waits on the Change board (the Teams page);
 //   - the data taxonomy (D-37; docs/architecture/data-taxonomy.md): data-use decisions about declared uses, each asking the
-//     domain's data owner by name (Visit Report Agent's use of safety findings with AI waits for Kai Ostrowski and the
-//     security reviewer, the 9:30 step), the copy decision on Finance Test's masked copy (Clara Voss) and the retention
-//     decision on Legacy Timesheet App's timesheets (Hana Lindqvist);
+//     domain's data owner by name (Visit Report Agent's use of safety findings with AI waits for Kevin Shaw and the
+//     security reviewer, the 9:30 step), the copy decision on Finance Test's masked copy (Allison Kelly) and the retention
+//     decision on Legacy Timesheet App's timesheets (Jennifer Hughes);
 //   - a configuration change the configuration admin drafts and submits (the AI use rule of Workplace / Visitor log
 //     becomes never), for the second configuration admin to answer;
 //   - the daily due-state refresh, run now by the platform admin as the timer runs it: it opens the next access check
@@ -44,11 +44,11 @@
 //     test flow to dismiss). The Timesheets canvas app is not in the list, so its vanished claim waits on the Retirement
 //     tracker;
 //   - the AI client's work for the AI activity page (local runs only, through the MCP endpoint as Claude Code acting for
-//     Priya Castell): a draft she takes forward as drafted, a draft she changes before she submits it, a draft she
+//     Emily Carter): a draft she takes forward as drafted, a draft she changes before she submits it, a draft she
 //     withdraws, a draft left waiting, a deployment made from the AI tool with only an AI code approval (flagged), and
 //     three attempts the server refuses and records: an approve tool that does not exist, an approval answer (served
 //     only to a person) and a risk acceptance outside her decision rights. Then its data work: a draft data use on
-//     Mileage Claims, a draft mapping for Nadia Ferreira (data owner of Customers), and an AI use of bank details on
+//     Mileage Claims, a draft mapping for Sarah Mitchell (data owner of Customers), and an AI use of bank details on
 //     Expense Assistant that the never rule refuses when it is saved (G-25). In a demo install Claude Code works live.
 // It answers no approval but the two of that tier decision, which the review needs before the demo starts, and it never
 // accepts a decision itself: the engine does, on the people's answers, and the people in the demo answer every other
@@ -59,7 +59,7 @@
 //   dev   The local server with the development identity (README.md, "Run it locally"): each request names the
 //         development persona demo-<name> in X-Product-Dev-Identity (Product.Azure.Server/appsettings.Development.json
 //         has one for each persona of seed/demo-personas.json). The AI draft goes to the MCP endpoint as the persona
-//         priya, which is Claude Code acting for Priya Castell. Loopback URLs only. The default for a loopback URL.
+//         emily, which is Claude Code acting for Emily Carter. Loopback URLs only. The default for a loopback URL.
 //   demo  A demo install (D-39): each request carries the demo operator's own bearer token for the web app and names
 //         the persona in X-Product-Demo-Persona. The token is read from an environment variable (PRODUCT_DEMO_TOKEN
 //         unless --token-env names another) and is never printed. Claude Code's part goes to the MCP endpoint with a
@@ -89,10 +89,10 @@
 //                         (default PRODUCT_DEMO_MCP_TOKEN); without it Claude Code's steps are skipped
 //   --personas <file>     the persona file (default seed/demo-personas.json next to this script)
 //   --dev-prefix <text>   dev mode: what goes before a persona's name to name its development persona (default demo-)
-//   --ai-persona <name>   dev mode: the development persona of the AI client, for Claude Code's work (default priya,
-//                         Claude Code acting for Priya Castell; the steps take forward or withdraw its drafts as priya)
+//   --ai-persona <name>   dev mode: the development persona of the AI client, for Claude Code's work (default emily,
+//                         Claude Code acting for Emily Carter; the steps take forward or withdraw its drafts as emily)
 //   --ai-owner-persona <name>  dev mode: the development persona of the AI client that drafts a data mapping for the data
-//                         owner of Customers (default nadia, Claude Code acting for Nadia Ferreira)
+//                         owner of Customers (default sarah, Claude Code acting for Sarah Mitchell)
 //   --timeout <seconds>   how long to wait for one answer (default 180). A local server answers in well under a second;
 //                         the default leaves room for a slow connection between a server and a demo install's database
 //   --days-back <n>       dev mode only: the director's own "now" is n whole days before the real clock (0 to 30,
@@ -152,8 +152,8 @@ const aiToken = mode === 'demo' ? (process.env[aiTokenVariable] ?? '').trim() : 
 // Claude Code's part runs in dev mode, and in demo mode when the operator's MCP token is given.
 const aiWorks = mode === 'dev' || !!aiToken;
 const devPrefix = opt('--dev-prefix', 'demo-');
-const aiPersona = opt('--ai-persona', 'priya');
-const aiOwnerPersona = opt('--ai-owner-persona', 'nadia');
+const aiPersona = opt('--ai-persona', 'emily');
+const aiOwnerPersona = opt('--ai-owner-persona', 'sarah');
 const timeoutSeconds = Number(opt('--timeout', '180'));
 if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 5 || timeoutSeconds > 3600) usage('--timeout takes a whole number of seconds from 5 to 3600.');
 const checkOnly = flag('--check');
@@ -289,29 +289,29 @@ const ago = (hours, minutes = 0) => new Date(Math.floor((now().getTime() - (hour
 // the business owner the requester names (document 25, B25-10); the Accept gate counts them, so the platform admin's
 // triage answer registers the application and makes them its business owner.
 const INTAKES = [
-  { key: 'intake-parts', who: 'lena', owner: 'nadia', title: 'Spare parts returns from field vans', need: 'Technicians return unused parts by email, and the stores team cannot see what is coming back or when.', kind: 'power-platform-app', horizon: 'next', benefit: 'Fewer lost parts, and a stores team that can plan the returns.', tier: 'tier-2', submit: true },
-  { key: 'intake-weather', who: 'priya', owner: 'nadia', title: 'Weather alerts for outdoor jobs', need: 'Planners check the forecast by hand before they send crews to roof and mast jobs, and some checks are missed.', kind: 'power-platform-app', horizon: 'now', benefit: 'No crew is sent up a mast in high wind.', tier: 'tier-2', submit: true },
-  { key: 'intake-first-aid', who: 'lena', title: 'Depot first-aid kit checks', need: 'Monthly first-aid kit checks are on paper, and nobody sees which kits are short until someone needs one.', kind: 'power-platform-app', horizon: 'later', submit: false },
-  { key: 'intake-toolbox-ai', who: 'priya', ai: true, title: 'Toolbox talk sign-off', need: 'Crew leaders read the morning safety briefing aloud and collect signatures on paper, and the sheets get lost.', kind: 'power-platform-app', horizon: 'next', submit: false },
+  { key: 'intake-parts', who: 'laura', owner: 'sarah', title: 'Spare parts returns from field vans', need: 'Technicians return unused parts by email, and the stores team cannot see what is coming back or when.', kind: 'power-platform-app', horizon: 'next', benefit: 'Fewer lost parts, and a stores team that can plan the returns.', tier: 'tier-2', submit: true },
+  { key: 'intake-weather', who: 'emily', owner: 'sarah', title: 'Weather alerts for outdoor jobs', need: 'Planners check the forecast by hand before they send crews to roof and mast jobs, and some checks are missed.', kind: 'power-platform-app', horizon: 'now', benefit: 'No crew is sent up a mast in high wind.', tier: 'tier-2', submit: true },
+  { key: 'intake-first-aid', who: 'laura', title: 'Depot first-aid kit checks', need: 'Monthly first-aid kit checks are on paper, and nobody sees which kits are short until someone needs one.', kind: 'power-platform-app', horizon: 'later', submit: false },
+  { key: 'intake-toolbox-ai', who: 'emily', ai: true, title: 'Toolbox talk sign-off', need: 'Crew leaders read the morning safety briefing aloud and collect signatures on paper, and the sheets get lost.', kind: 'power-platform-app', horizon: 'next', submit: false },
 ];
 
 // Demand (A-DEMAND, the Demand page): the PMO's score, size band and horizon on four requests, stored as reported.
-// Priya Castell's "Weather alerts for outdoor jobs" stays unscored: the PMO scores it in the live demo.
+// Emily Carter's "Weather alerts for outdoor jobs" stays unscored: the PMO scores it in the live demo.
 const SCORES = [
-  { key: 'score-mileage', who: 'mateo', title: 'Mileage claims from the phone', score: 72, size: 'small', horizon: 'now', benefit: 'Finance stops checking every route by hand, about two days a month.' },
-  { key: 'score-rebates', who: 'mateo', title: 'Supplier rebate tracking', score: 86, size: 'medium', horizon: 'next', benefit: 'Rebates worth about 40,000 dollars a year are claimed instead of missed.' },
-  { key: 'score-translate', who: 'mateo', title: 'Translate customer messages', score: 64, size: 'medium', horizon: 'now' },
-  { key: 'score-parts', who: 'mateo', title: 'Spare parts returns from field vans', score: 58, size: 'small', horizon: 'next' },
+  { key: 'score-mileage', who: 'jason', title: 'Mileage claims from the phone', score: 72, size: 'small', horizon: 'now', benefit: 'Finance stops checking every route by hand, about two days a month.' },
+  { key: 'score-rebates', who: 'jason', title: 'Supplier rebate tracking', score: 86, size: 'medium', horizon: 'next', benefit: 'Rebates worth about 40,000 dollars a year are claimed instead of missed.' },
+  { key: 'score-translate', who: 'jason', title: 'Translate customer messages', score: 64, size: 'medium', horizon: 'now' },
+  { key: 'score-parts', who: 'jason', title: 'Spare parts returns from field vans', score: 58, size: 'small', horizon: 'next' },
 ];
 
-// Claude Code's work for Priya Castell (dev mode only, through the MCP endpoint). Each item shows one thing a person does
+// Claude Code's work for Emily Carter (dev mode only, through the MCP endpoint). Each item shows one thing a person does
 // with an AI draft: take it forward as drafted, change it first, or withdraw it (the AI activity page, D-28).
 const AI_TAKEN_FORWARD = {
-  key: 'ai-chg-rp-21', who: 'priya', app: 'Route Planner', title: 'Route Planner 2.1: depot closures', start: [12, 18], end: [12, 19], target: 'Field Ops Prod',
+  key: 'ai-chg-rp-21', who: 'emily', app: 'Route Planner', title: 'Route Planner 2.1: depot closures', start: [12, 18], end: [12, 19], target: 'Field Ops Prod',
   description: 'Plans routes around depots that close for the holidays, read from the depot calendar.',
 };
 const AI_EDITED = {
-  key: 'ai-tier-rp', who: 'priya', app: 'Route Planner', type: 'tier', outcome: 'raise', tierKey: 'tier-2',
+  key: 'ai-tier-rp', who: 'emily', app: 'Route Planner', type: 'tier', outcome: 'raise', tierKey: 'tier-2',
   statement: 'Raise Route Planner to tier 2: version 2.0 writes crew assignments into Crew Roster.',
   drafted: {
     context: 'Route Planner 2.0 writes the crew of each job into Crew Roster.',
@@ -322,16 +322,16 @@ const AI_EDITED = {
     reason: 'A wrong assignment now reaches the crews, so Route Planner needs the same change and access controls as Crew Roster.',
   },
 };
-// A change Claude Code drafted that Priya withdraws, and a decision it drafted that waits for her. Both are records the
+// A change Claude Code drafted that Emily withdraws, and a decision it drafted that waits for her. Both are records the
 // whole estate can read, so the AI lead sees them too (an intake draft, such as "Toolbox talk sign-off", is private to
 // its requester until it is submitted).
 const AI_WITHDRAWN = {
-  key: 'ai-chg-rp-skip', who: 'priya', app: 'Route Planner', title: 'Route Planner 2.0: skip closed depots', start: [10, 18], end: [10, 19], target: 'Field Ops Prod',
+  key: 'ai-chg-rp-skip', who: 'emily', app: 'Route Planner', title: 'Route Planner 2.0: skip closed depots', start: [10, 18], end: [10, 19], target: 'Field Ops Prod',
   description: 'Leaves depots that are closed for the day out of the morning routes.',
   reason: 'Route Planner 2.1 plans around closed depots from the depot calendar, so this change is not needed.',
 };
 const AI_WAITING = {
-  key: 'ai-tier-ssr', who: 'priya', app: 'Shift Swap Requests', type: 'tier', outcome: 'confirm',
+  key: 'ai-tier-ssr', who: 'emily', app: 'Shift Swap Requests', type: 'tier', outcome: 'confirm',
   statement: 'Confirm tier 1 for Shift Swap Requests: it only swaps shifts inside one crew, and a supervisor approves each swap.',
   context: 'Shift Swap Requests is in build. It reads and writes shifts in Crew Roster for one crew at a time.',
   reason: 'A supervisor approves every swap, and the app holds no data of its own.',
@@ -340,7 +340,7 @@ const AI_WAITING = {
 // only an AI review of the code. The engine flags it: another path, an AI-only code approval, and no change covers it
 // unless the Route Planner 2.0 test window happens to.
 const AI_DEPLOYMENT = {
-  key: 'ai-dep-rp-rc1', who: 'priya', app: 'Route Planner', target: 'Field Ops Test', artifactName: 'route-planner', artifactKind: 'code-package', version: '2.0.0-rc.1',
+  key: 'ai-dep-rp-rc1', who: 'emily', app: 'Route Planner', target: 'Field Ops Test', artifactName: 'route-planner', artifactKind: 'code-package', version: '2.0.0-rc.1',
   hoursAgo: 3, minutes: 6, pullRequest: 'https://git.example.org/field-ops/route-planner/pull/212',
 };
 // A deployment a person records by hand in the web app (Record a deployment, route person-in-app): the change manager
@@ -348,16 +348,16 @@ const AI_DEPLOYMENT = {
 // of this write failed its output schema; the fix lets the person-in-app route through, and this step keeps it covered.
 // Tool Policy serves record_deployment to the maker, the application owner and the change manager, not the platform admin.
 const HAND_DEPLOYMENT = {
-  key: 'hand-dep-is-351', who: 'hugo', app: 'Inspection Scheduler', target: 'Field Ops Dev', artifactName: 'inspection-scheduler', artifactKind: 'managed-solution', version: '3.5.1.0',
+  key: 'hand-dep-is-351', who: 'greg', app: 'Inspection Scheduler', target: 'Field Ops Dev', artifactName: 'inspection-scheduler', artifactKind: 'managed-solution', version: '3.5.1.0',
   hoursAgo: 5, minutes: 12,
 };
 // Attempts the server refuses and records (document 25, B25-13), each shown on the AI activity page with its rule: no
 // tool approves (AN-01); answer_approval is served only to a person (D-38); and a risk acceptance needs a decision right
-// that Priya Castell holds on none of Asset Register's owner roles.
+// that Emily Carter holds on none of Asset Register's owner roles.
 const AI_REFUSALS = [
-  { key: 'approve', who: 'priya', tool: 'approve_decision', label: 'asks for a tool that would approve', input: async () => ({ statement: 'Toolbox talk sign-off' }) },
+  { key: 'approve', who: 'emily', tool: 'approve_decision', label: 'asks for a tool that would approve', input: async () => ({ statement: 'Toolbox talk sign-off' }) },
   {
-    key: 'answer', who: 'priya', tool: 'answer_approval', label: 'tries to answer the approval of her change "Retire the old export flow"',
+    key: 'answer', who: 'emily', tool: 'answer_approval', label: 'tries to answer the approval of her change "Retire the old export flow"',
     input: async p => {
       const request = (await all(p, 'list_approvals', { view: 'asked-by-me' })).find(a => a.subject?.label === 'Retire the old export flow' || String(a.decision?.statement ?? '').includes('Retire the old export flow'));
       if (!request) throw new Error('No approval request on "Retire the old export flow" to try.');
@@ -365,7 +365,7 @@ const AI_REFUSALS = [
     },
   },
   {
-    key: 'risk', who: 'priya', tool: 'save_decision_proposal', label: 'proposes a risk acceptance on Asset Register, which she does not own',
+    key: 'risk', who: 'emily', tool: 'save_decision_proposal', label: 'proposes a risk acceptance on Asset Register, which she does not own',
     input: async p => ({
       decisionTypeKey: 'risk-acceptance', subjectKind: 'business-application', subjectId: (await application(p, 'Asset Register')).businessApplicationId,
       statement: 'Accept that warranty dates are typed in by hand until the supplier feed is ready.',
@@ -382,21 +382,21 @@ const AI_REFUSALS = [
 // there; its submit asks nobody, since the change tool authorizes it.
 const CHANGES = [
   {
-    key: 'chg-is-export', who: 'priya', app: 'Inspection Scheduler', title: 'Retire the old export flow', start: [9, 18], end: [9, 19], target: 'Field Ops Prod', description: 'The inspector workload view replaces the spreadsheet export, so the old export flow is turned off and removed.', submit: true,
+    key: 'chg-is-export', who: 'emily', app: 'Inspection Scheduler', title: 'Retire the old export flow', start: [9, 18], end: [9, 19], target: 'Field Ops Prod', description: 'The inspector workload view replaces the spreadsheet export, so the old export flow is turned off and removed.', submit: true,
     note: 'Nobody has opened the spreadsheet export since the workload view went live in release 3.5, and the inspectors tested the view last week.',
     evidence: { linkKindKey: 'evidence-url', url: 'https://dev.example.org/field-ops/_wiki/wikis/ops/retire-the-old-export-flow', label: 'Plan to retire the old export flow' },
   },
-  { key: 'chg-cp-sign-in', who: 'priya', app: 'Contractor Portal', title: 'Contractor Portal sign-in page update', start: [10, 22], end: [11, 1], target: 'Customer Prod', description: 'Brings the in-portal sign-in fix of November 19 into the release pipeline.', submit: true,
+  { key: 'chg-cp-sign-in', who: 'emily', app: 'Contractor Portal', title: 'Contractor Portal sign-in page update', start: [10, 22], end: [11, 1], target: 'Customer Prod', description: 'Brings the in-portal sign-in fix of November 19 into the release pipeline.', submit: true,
     linked: { externalChangeNumber: 'CHG0031742', externalChangeUrl: 'https://itsm.example.org/change/CHG0031742' } },
-  { key: 'chg-ar-72', who: 'priya', app: 'Asset Register', title: 'Asset Register 7.2: warranty dates', start: [22, 18], end: [22, 21], target: 'Field Ops Prod', description: 'Shows warranty end dates and warns 90 days before.', submit: true },
-  { key: 'chg-cr-53', who: 'priya', app: 'Crew Roster', title: 'Crew Roster 5.3: skills matrix', start: [16, 18], end: [16, 20], target: 'Field Ops Prod', description: 'Adds a skills matrix so planners can see who can do which job.', submit: true },
-  { key: 'chg-fml-tires', who: 'priya', app: 'Fleet Maintenance Log', title: 'Fleet Maintenance Log: tire check reminders', start: [14, 18], end: [14, 19], target: 'Field Ops Prod', description: 'Reminds drivers to log a tire check every two weeks, and shows overdue checks to the depot lead.', submit: true },
-  { key: 'chg-so-go-live', who: 'hugo', app: 'Supplier Onboarding', title: 'Supplier Onboarding go-live', start: [8, 17], end: [8, 20], target: 'Finance Prod', description: 'Go live for all new suppliers. Waits for the runbook and the owner acceptance.', submit: true },
-  { key: 'chg-pca-25', who: 'hugo', app: 'Parts Catalog API', title: 'Parts Catalog API 2.5: supplier stock levels', start: [16, 20], end: [16, 22], target: 'Integration Prod', description: 'Adds supplier stock levels to the part lookup.', submit: true },
-  { key: 'chg-db-calendar', who: 'hugo', app: 'Desk Booking', title: 'Desk Booking calendar connector update', start: [17, 6], end: [17, 8], target: 'Desk Booking tenant', description: 'Moves the calendar connector to the vendor\'s new API.', submit: true },
-  { key: 'chg-im-113', who: 'hugo', app: 'Invoice Matching', title: 'Invoice Matching 1.13', start: [51, 15], end: [51, 17], target: 'Finance Prod', description: 'Matches invoices in other currencies.', submit: true },
-  { key: 'chg-ea-pilot', who: 'hugo', app: 'Expense Assistant', title: 'Expense Assistant pilot in test', start: [15, 9], end: [15, 12], target: 'Finance Test', description: 'Pilot with the finance team in test.', submit: false },
-  { key: 'chg-cfb-pilot', who: 'priya', app: 'Customer Feedback Bot', title: 'Customer Feedback Bot pilot', start: [22, 9], end: [23, 17], target: null, description: 'Two-day pilot with one region. The target is not chosen yet.', submit: false,
+  { key: 'chg-ar-72', who: 'emily', app: 'Asset Register', title: 'Asset Register 7.2: warranty dates', start: [22, 18], end: [22, 21], target: 'Field Ops Prod', description: 'Shows warranty end dates and warns 90 days before.', submit: true },
+  { key: 'chg-cr-53', who: 'emily', app: 'Crew Roster', title: 'Crew Roster 5.3: skills matrix', start: [16, 18], end: [16, 20], target: 'Field Ops Prod', description: 'Adds a skills matrix so planners can see who can do which job.', submit: true },
+  { key: 'chg-fml-tires', who: 'emily', app: 'Fleet Maintenance Log', title: 'Fleet Maintenance Log: tire check reminders', start: [14, 18], end: [14, 19], target: 'Field Ops Prod', description: 'Reminds drivers to log a tire check every two weeks, and shows overdue checks to the depot lead.', submit: true },
+  { key: 'chg-so-go-live', who: 'greg', app: 'Supplier Onboarding', title: 'Supplier Onboarding go-live', start: [8, 17], end: [8, 20], target: 'Finance Prod', description: 'Go live for all new suppliers. Waits for the runbook and the owner acceptance.', submit: true },
+  { key: 'chg-pca-25', who: 'greg', app: 'Parts Catalog API', title: 'Parts Catalog API 2.5: supplier stock levels', start: [16, 20], end: [16, 22], target: 'Integration Prod', description: 'Adds supplier stock levels to the part lookup.', submit: true },
+  { key: 'chg-db-calendar', who: 'greg', app: 'Desk Booking', title: 'Desk Booking calendar connector update', start: [17, 6], end: [17, 8], target: 'Desk Booking tenant', description: 'Moves the calendar connector to the vendor\'s new API.', submit: true },
+  { key: 'chg-im-113', who: 'greg', app: 'Invoice Matching', title: 'Invoice Matching 1.13', start: [51, 15], end: [51, 17], target: 'Finance Prod', description: 'Matches invoices in other currencies.', submit: true },
+  { key: 'chg-ea-pilot', who: 'greg', app: 'Expense Assistant', title: 'Expense Assistant pilot in test', start: [15, 9], end: [15, 12], target: 'Finance Test', description: 'Pilot with the finance team in test.', submit: false },
+  { key: 'chg-cfb-pilot', who: 'emily', app: 'Customer Feedback Bot', title: 'Customer Feedback Bot pilot', start: [22, 9], end: [23, 17], target: null, description: 'Two-day pilot with one region. The target is not chosen yet.', submit: false,
     linked: { externalChangeNumber: 'CHG0031755', externalChangeUrl: 'https://itsm.example.org/change/CHG0031755' } },
 ];
 
@@ -404,19 +404,19 @@ const CHANGES = [
 // approval requests wait for the people the rules ask.
 const DECISIONS = [
   {
-    key: 'dec-is-risk', who: 'nadia', type: 'risk-acceptance', app: 'Inspection Scheduler', outcome: 'accept',
+    key: 'dec-is-risk', who: 'sarah', type: 'risk-acceptance', app: 'Inspection Scheduler', outcome: 'accept',
     statement: 'Accept that inspection photos stay on devices for up to 7 days while offline.',
     context: 'Inspectors work where there is no signal. The app keeps photos on the device until it can upload them, for up to 7 days, so a lost device could expose them.',
     reason: 'The devices are managed and encrypted, and losing a week of offline inspections would cost more than the small exposure.',
   },
   {
-    key: 'dec-sdp-risk', who: 'noor', type: 'risk-acceptance', app: 'Service Desk Portal', outcome: 'accept',
+    key: 'dec-sdp-risk', who: 'nicole', type: 'risk-acceptance', app: 'Service Desk Portal', outcome: 'accept',
     statement: 'Accept that call recordings are kept for 90 days until the vendor fixes early deletion.',
     context: 'The portal should delete call recordings after 30 days, but the vendor\'s deletion job fails. The fix ships in the vendor\'s next release.',
     reason: 'Only the service desk can play the recordings, access is logged, and the vendor has a release date.',
   },
   {
-    key: 'dec-ids-risk', who: 'hugo', type: 'risk-acceptance', app: 'Identity Directory Sync', outcome: 'accept',
+    key: 'dec-ids-risk', who: 'greg', type: 'risk-acceptance', app: 'Identity Directory Sync', outcome: 'accept',
     statement: 'Accept a shared service account for the directory sync until its managed identity is ready.',
     context: 'The sync still signs in with a shared service account. Moving it to a managed identity waits for the platform upgrade in January.',
     reason: 'The account is excluded from interactive sign-in, its secret rotates monthly, and the upgrade has a date.',
@@ -424,25 +424,25 @@ const DECISIONS = [
   // The data-use decisions about whole applications that wave 2 proposed here (Visit Report Agent and Field Knowledge
   // MCP Server) are now decisions about declared data uses, in DATA_DECISIONS below (data taxonomy slice 5).
   {
-    key: 'dec-fkms-go-live', who: 'hugo', type: 'go-live', app: 'Field Knowledge MCP Server', outcome: 'go',
+    key: 'dec-fkms-go-live', who: 'greg', type: 'go-live', app: 'Field Knowledge MCP Server', outcome: 'go',
     statement: 'Go live with the read-only tools for the field service desk.',
     context: 'The server passed its test release, and the service desk wants AI clients to look up the safety rules.',
     reason: 'The tools only read, every call is logged with the client and the person, and support is ready.',
   },
   {
-    key: 'dec-cfb-autonomy', who: 'dmitri', type: 'autonomy-level', app: 'Customer Feedback Bot', outcome: 'agree',
+    key: 'dec-cfb-autonomy', who: 'daniel', type: 'autonomy-level', app: 'Customer Feedback Bot', outcome: 'agree',
     statement: 'Agree the assist level: the bot drafts answers and a service agent sends them.',
     context: 'The bot is about to start its pilot. It reads customer feedback and drafts an answer for each message.',
     reason: 'A person reads and sends every answer, so the bot never speaks to a customer on its own.',
   },
   {
-    key: 'dec-sdp-portfolio', who: 'mateo', type: 'portfolio', app: 'Service Desk Portal', outcome: 'keep',
+    key: 'dec-sdp-portfolio', who: 'jason', type: 'portfolio', app: 'Service Desk Portal', outcome: 'keep',
     statement: 'Keep Service Desk Portal and renew the vendor contract for two years.',
     context: 'The vendor contract ends in March. Two other portals were compared on cost and on the work to move.',
     reason: 'Moving would cost more than two years of the contract, and the portal meets the service desk\'s needs.',
   },
   {
-    key: 'dec-im-exception', who: 'elif', type: 'exception', app: 'Invoice Matching', subject: { kind: 'deployment-record', artifactVersion: '1.12.1' }, outcome: 'grant',
+    key: 'dec-im-exception', who: 'rachel', type: 'exception', app: 'Invoice Matching', subject: { kind: 'deployment-record', artifactVersion: '1.12.1' }, outcome: 'grant',
     statement: 'Grant an exception for the 1.12.1 hotfix, whose code was approved only by an AI reviewer.',
     context: 'The hotfix stopped duplicate payments on a Saturday. No person was on call to review the code, so only the AI reviewer approved it before release.',
     options: [
@@ -454,9 +454,9 @@ const DECISIONS = [
   },
   {
     // Work for the Change board on the Teams page (wave 4): an exception about a normal change. Under Balanced only the
-    // change board holds the decision right and the approval of an exception about a change, so Tomas Rendel proposes it
+    // change board holds the decision right and the approval of an exception about a change, so Brian Cooper proposes it
     // and the Change board's card waits (first to respond, with a typed reason).
-    key: 'dec-db-exception', who: 'tomas', type: 'exception', app: 'Desk Booking', subject: { kind: 'change-request', title: 'Desk Booking calendar connector update' }, outcome: 'grant',
+    key: 'dec-db-exception', who: 'brian', type: 'exception', app: 'Desk Booking', subject: { kind: 'change-request', title: 'Desk Booking calendar connector update' }, outcome: 'grant',
     statement: 'Grant an exception: the Desk Booking calendar connector update goes ahead without a rollback rehearsal in test.',
     context: 'The vendor closes its old calendar API on the day of the window, and its test tenant will not be ready before then, so the rollback cannot be rehearsed first.',
     options: [
@@ -467,7 +467,7 @@ const DECISIONS = [
     exception: { standard: 'Every normal change rehearses its rollback in a test environment before its window.', reviewIn: 30 },
   },
   {
-    key: 'dec-cta-design', who: 'elif', type: 'design', app: 'Claims Triage Agent', subject: { kind: 'review', reviewType: 'architecture' }, outcome: 'approve',
+    key: 'dec-cta-design', who: 'rachel', type: 'design', app: 'Claims Triage Agent', subject: { kind: 'review', reviewType: 'architecture' }, outcome: 'approve',
     statement: 'Route claims with a Copilot Studio agent and keep claim photos in the claims system.',
     context: 'The agent sorts incoming claims by type and urgency. Claim photos can show people and homes.',
     options: [
@@ -479,14 +479,14 @@ const DECISIONS = [
   },
   {
     // A way out proposed (the Retirement page's first column): the business owner answers.
-    key: 'dec-csm-portfolio', who: 'mateo', type: 'portfolio', app: 'Crew Shift Mobile', outcome: 'replace',
+    key: 'dec-csm-portfolio', who: 'jason', type: 'portfolio', app: 'Crew Shift Mobile', outcome: 'replace',
     statement: 'Replace Crew Shift Mobile with the phone view of Crew Roster 5.3.',
     context: 'Crew Roster 5.3 adds a phone view of each crew member\'s shifts, which is what Crew Shift Mobile shows today.',
     reason: 'One app for shifts is cheaper to run, and crews already sign in to Crew Roster.',
   },
   {
     // A decision on a flagged agent (the Agents page): the AI lead decides, and the business owner is consulted.
-    key: 'dec-oba-flagged', who: 'owen', type: 'flagged-agent', app: 'Onboarding Buddy Agent', outcome: 'keep',
+    key: 'dec-oba-flagged', who: 'mike', type: 'flagged-agent', app: 'Onboarding Buddy Agent', outcome: 'keep',
     statement: 'Keep Onboarding Buddy Agent, shared with the pilot group only until its go-live gate is met.',
     context: 'The agent was shared with all staff while it is still in build. Its owner has since limited it to the 40 new starters of the pilot.',
     reason: 'New starters use it every day, and the pilot group is small enough to watch until the agent goes live.',
@@ -494,7 +494,7 @@ const DECISIONS = [
   {
     // A priority waiting (the Demand page): the PMO proposes it, and the sponsor answers, or the business owner when
     // there is no sponsor.
-    key: 'dec-rebates-priority', who: 'mateo', type: 'priority', subject: { kind: 'intake-request', title: 'Supplier rebate tracking' }, outcome: 'fund',
+    key: 'dec-rebates-priority', who: 'jason', type: 'priority', subject: { kind: 'intake-request', title: 'Supplier rebate tracking' }, outcome: 'fund',
     statement: 'Fund supplier rebate tracking this quarter.',
     context: 'The request scored highest on the demand board. Rebates under volume agreements are worked out in spreadsheets, and some are never claimed.',
     reason: 'The unclaimed rebates alone pay for the build within a year.',
@@ -502,20 +502,20 @@ const DECISIONS = [
 ];
 
 const ARCHITECTURE_REVIEW = {
-  key: 'review-cta', who: 'priya', app: 'Claims Triage Agent',
+  key: 'review-cta', who: 'emily', app: 'Claims Triage Agent',
   reason: 'Please review the routing design and where claim photos are kept before the build goes further.',
   evidence: [{ linkKindKey: 'evidence-url', url: 'https://git.example.org/customer-services/claims-triage-agent/docs/adr/0002-routing.md', label: 'ADR 2: claim routing' }],
 };
 
 // Documents recorded as drafts by an owner of the application, for its owners to confirm.
 const DOCUMENTS = [
-  { key: 'doc-cp-support', who: 'priya', app: 'Contractor Portal', type: 'support-guide', url: 'https://wiki.example.org/customer-services/contractor-portal/support-guide' },
-  { key: 'doc-ids-support', who: 'noor', app: 'Identity Directory Sync', type: 'support-guide', url: 'https://wiki.example.org/platforms/identity-directory-sync/support-guide' },
+  { key: 'doc-cp-support', who: 'emily', app: 'Contractor Portal', type: 'support-guide', url: 'https://wiki.example.org/customer-services/contractor-portal/support-guide' },
+  { key: 'doc-ids-support', who: 'nicole', app: 'Identity Directory Sync', type: 'support-guide', url: 'https://wiki.example.org/platforms/identity-directory-sync/support-guide' },
 ];
 
 // Owners: a business owner for the application that has none, and a leave with its successor.
 const OWNERSHIP = [
-  { key: 'own-sft', who: 'owen', app: 'Safety Findings Tracker', successor: 'lena', reason: 'Safety Findings Tracker has had no business owner since the end of September. Lena Okoro covers it as deputy and agreed to take it on.' },
+  { key: 'own-sft', who: 'mike', app: 'Safety Findings Tracker', successor: 'laura', reason: 'Safety Findings Tracker has had no business owner since the end of September. Laura Bennett covers it as deputy and agreed to take it on.' },
 ];
 // The gap check (UC-10, demo 3:30): the Power Platform inventory, as the platform admin's own tool exported it. The list
 // is the whole inventory in one final page: every registered component the gap check covers, read from the register,
@@ -525,19 +525,19 @@ const OWNERSHIP = [
 // component a claim creates, open it where it lives (document 23, B23-10). Afterwards the maker claims one item into
 // her application and the platform admin dismisses one; two stay open for the live demo.
 const GAP_CHECK = {
-  key: 'gap-check-2', who: 'owen', estateKey: 'power-platform-inventory',
+  key: 'gap-check-2', who: 'mike', estateKey: 'power-platform-inventory',
   sourceNote: 'Exported from the Power Platform admin center for the demo: every environment, in one list.',
   items: [
-    { externalId: 'demo-flow-visit-photos', componentKindKey: 'cloud-flow', labelAsSeen: 'Copy visit photos to SharePoint', targetAsSeen: 'Default environment', suggestedTo: 'priya', url: 'https://flows.example.org/default/demo-flow-visit-photos' },
+    { externalId: 'demo-flow-visit-photos', componentKindKey: 'cloud-flow', labelAsSeen: 'Copy visit photos to SharePoint', targetAsSeen: 'Default environment', suggestedTo: 'emily', url: 'https://flows.example.org/default/demo-flow-visit-photos' },
     { externalId: 'demo-flow-test-reminder', componentKindKey: 'cloud-flow', labelAsSeen: 'Test reminder flow (personal)', targetAsSeen: 'Default environment', url: 'https://flows.example.org/default/demo-flow-test-reminder' },
-    { externalId: 'demo-flow-photo-resize', componentKindKey: 'cloud-flow', labelAsSeen: 'Resize inspection photos', targetAsSeen: 'Field Ops Prod', suggestedTo: 'priya', url: 'https://flows.example.org/field-ops-prod/demo-flow-photo-resize' },
+    { externalId: 'demo-flow-photo-resize', componentKindKey: 'cloud-flow', labelAsSeen: 'Resize inspection photos', targetAsSeen: 'Field Ops Prod', suggestedTo: 'emily', url: 'https://flows.example.org/field-ops-prod/demo-flow-photo-resize' },
     { externalId: 'demo-app-canteen-copy', componentKindKey: 'canvas-app', labelAsSeen: 'Canteen menu (old copy)', targetAsSeen: 'Default environment', url: 'https://apps.example.org/default/demo-app-canteen-copy' },
   ],
   // The registered component the list leaves out: it vanished with the removal change.
   vanishes: { app: 'Legacy Timesheet App', labelAsSeen: 'Timesheets' },
-  claim: { key: 'claim-photo-resize', who: 'priya', labelAsSeen: 'Resize inspection photos', app: 'Inspection Scheduler' },
+  claim: { key: 'claim-photo-resize', who: 'emily', labelAsSeen: 'Resize inspection photos', app: 'Inspection Scheduler' },
   dismiss: {
-    key: 'dismiss-canteen-copy', who: 'owen', labelAsSeen: 'Canteen menu (old copy)',
+    key: 'dismiss-canteen-copy', who: 'mike', labelAsSeen: 'Canteen menu (old copy)',
     reason: 'A copy of the canteen menu app its maker kept for testing. It holds no data and no one uses it, so it is not a business application.',
   },
 };
@@ -546,7 +546,7 @@ const COVERED_KINDS = ['canvas-app', 'model-driven-app', 'code-app', 'cloud-flow
 
 // A deployment target the platform admin registers in the web app (Places). record_deployment takes it at once.
 const NEW_TARGET = {
-  key: 'target-people-test', who: 'owen', labelAsSeen: 'People Test', targetKindKey: 'power-platform-environment', targetStageKey: 'test', changePathKey: 'pipeline-only',
+  key: 'target-people-test', who: 'mike', labelAsSeen: 'People Test', targetKindKey: 'power-platform-environment', targetStageKey: 'test', changePathKey: 'pipeline-only',
   linkKindKey: 'power-platform-resource', externalId: 'people-test', url: 'https://make.example.org/environments/people-test',
   description: 'The test environment for the people apps, before People Prod.',
 };
@@ -555,12 +555,12 @@ const NEW_TARGET = {
 // she accepted (the review then shows the Design gate met), and the change manager closes the Legacy Timesheet App
 // removal change that ran in its window, with the check that the app is gone as evidence.
 const REVIEW_DONE = {
-  key: 'review-qb-done', who: 'elif', app: 'Quote Builder', reviewType: 'architecture', decisionType: 'design',
+  key: 'review-qb-done', who: 'rachel', app: 'Quote Builder', reviewType: 'architecture', decisionType: 'design',
   statement: 'Build Quote Builder as a code app that reads prices from Parts Catalog API and keeps no copy of them.',
   evidence: [{ linkKindKey: 'evidence-url', url: 'https://git.example.org/customer/quote-builder/docs/adr/0001-prices.md', label: 'ADR 1: prices from Parts Catalog API' }],
 };
 const CHANGE_DONE = {
-  key: 'change-lta-remove-done', who: 'hugo', app: 'Legacy Timesheet App', title: 'Remove the Timesheets canvas app', resultKey: 'succeeded',
+  key: 'change-lta-remove-done', who: 'greg', app: 'Legacy Timesheet App', title: 'Remove the Timesheets canvas app', resultKey: 'succeeded',
   evidence: [{ linkKindKey: 'evidence-url', url: 'https://wiki.example.org/people/legacy-timesheet-app/removal-check', label: 'Removal check: the app no longer opens in People Prod' }],
 };
 
@@ -572,21 +572,21 @@ const CHANGE_DONE = {
 // director answers, because the review exists only once a tier decision is accepted; every other approval waits for the
 // people in the demo. The application is in no other scenario, so no other count moves with it.
 const TRIGGERED_TIER = {
-  key: 'tier-ccf-trigger', who: 'dmitri', app: 'Contract Clause Finder', outcome: 'raise', tierKey: 'tier-3',
+  key: 'tier-ccf-trigger', who: 'daniel', app: 'Contract Clause Finder', outcome: 'raise', tierKey: 'tier-3',
   answers: [['data-change', 'reads-only'], ['sensitivity', 'restricted'], ['reach', 'department'], ['failure-impact', 'team-slowed']],
   statement: 'Raise Contract Clause Finder to tier 3: the supplier contracts it reads hold restricted commercial terms.',
   context: 'Contract Clause Finder reads every supplier contract to find its payment, liability and renewal clauses. Its tier answers suggest tier 3.',
   reason: 'The contracts hold restricted commercial terms, so a wrong summary or a leak hits the business.',
   answeredBy: [
-    { who: 'owen', reason: 'Agreed: restricted contract terms need the tier 3 controls.' },
-    { who: 'noor', reason: 'The contract text is restricted data. Tier 3 is right, and the architecture review checks where the text goes.' },
+    { who: 'mike', reason: 'Agreed: restricted contract terms need the tier 3 controls.' },
+    { who: 'nicole', reason: 'The contract text is restricted data. Tier 3 is right, and the architecture review checks where the text goes.' },
   ],
 };
 
 const LEAVE = {
-  key: 'leave-wren', who: 'owen', person: 'Wren Abernathy', knownFrom: 'Claims Triage Agent', leavesIn: 24,
+  key: 'leave-wren', who: 'mike', person: 'Paul Jenkins', knownFrom: 'Claims Triage Agent', leavesIn: 24,
   note: 'Moves to the partner team at the end of the year.',
-  successor: { key: 'own-cta', app: 'Claims Triage Agent', successor: 'nadia', reason: 'Wren Abernathy leaves at the end of the year. Nadia Ferreira, the deputy, takes over the claims agent.' },
+  successor: { key: 'own-cta', app: 'Claims Triage Agent', successor: 'sarah', reason: 'Paul Jenkins leaves at the end of the year. Sarah Mitchell, the deputy, takes over the claims agent.' },
 };
 
 // ---- The data taxonomy (D-37; docs/architecture/data-taxonomy.md; slice 5) ----
@@ -597,30 +597,30 @@ const LEAVE = {
 // subject: the use (application, domain, location, AI) or the mapping (domain, location, origin) the decision is about.
 const DATA_DECISIONS = [
   {
-    // The 9:30 step: restricted data to AI, so the data owner of Safety findings (Kai Ostrowski) and the security
-    // reviewer are both asked: 0 of 2 approvals until Kai and then Noor Safadi approve in the demo.
-    key: 'data-vra-safety', who: 'elif', type: 'data-use', outcome: 'allow',
+    // The 9:30 step: restricted data to AI, so the data owner of Safety findings (Kevin Shaw) and the security
+    // reviewer are both asked: 0 of 2 approvals until Kevin and then Nicole Adams approve in the demo.
+    key: 'data-vra-safety', who: 'rachel', type: 'data-use', outcome: 'allow',
     use: { app: 'Visit Report Agent', domain: 'safety-findings', location: 'Field Ops Prod', ai: true },
     statement: 'Allow Visit Report Agent to send the open safety findings of a site to the approved AI model.',
     context: 'The agent drafts visit reports from inspector notes. Adding the open safety findings makes the drafts complete, but the findings can hold injury details.',
     reason: 'The approved model keeps the data in the region and does not train on it, and the inspector checks every draft before it leaves the team.',
   },
   {
-    key: 'data-mcp-assets', who: 'hugo', type: 'data-use', outcome: 'allow',
+    key: 'data-mcp-assets', who: 'greg', type: 'data-use', outcome: 'allow',
     use: { app: 'Field Knowledge MCP Server', domain: 'assets', location: 'Field Data Lake', ai: true },
     statement: 'Allow AI clients to read asset data from the Field Data Lake through the MCP server.',
     context: 'The service desk asks AI clients where an asset is and when it was last serviced. The server reads the asset replica in the lake.',
     reason: 'The tools only read, every call is logged with the client and the person, and site security details are left out of the answers.',
   },
   {
-    key: 'data-cta-cases', who: 'owen', type: 'data-use', outcome: 'allow',
+    key: 'data-cta-cases', who: 'mike', type: 'data-use', outcome: 'allow',
     use: { app: 'Claims Triage Agent', domain: 'client-cases', location: 'Customer Prod', ai: true },
     statement: 'Allow Claims Triage Agent to send damage claims to the approved AI model to route them.',
     context: 'The agent reads each new damage claim and routes it to the right team with a short summary.',
     reason: 'Claims stay in the region, the model does not train on them, and a person in the team checks each routing.',
   },
   {
-    key: 'data-oba-personnel', who: 'owen', type: 'data-use', outcome: 'allow',
+    key: 'data-oba-personnel', who: 'mike', type: 'data-use', outcome: 'allow',
     use: { app: 'Onboarding Buddy Agent', domain: 'personnel-records', location: 'People Hub tenant', ai: true },
     statement: 'Allow Onboarding Buddy Agent to read a new starter\'s manager, team and training plan with AI.',
     context: 'The agent answers new starters\' questions about their first weeks. It needs to know who their manager is and which training is booked.',
@@ -628,8 +628,8 @@ const DATA_DECISIONS = [
   },
   {
     // A copy outside production: Finance Test holds a masked copy of supplier contracts, so the copy rule (masked-only)
-    // asks for a decision by the data owner of Contracts, Clara Voss.
-    key: 'data-copy-fint', who: 'owen', type: 'data-use', outcome: 'allow',
+    // asks for a decision by the data owner of Contracts, Allison Kelly.
+    key: 'data-copy-fint', who: 'mike', type: 'data-use', outcome: 'allow',
     mapping: { domain: 'supplier-contracts', location: 'Finance Test', origin: 'masked-copy' },
     statement: 'Allow the masked copy of supplier contracts in Finance Test for the invoice matching tests.',
     context: 'The invoice matching tests need contracts with real payment terms. Supplier names and bank details are masked before the copy is made.',
@@ -637,8 +637,8 @@ const DATA_DECISIONS = [
   },
   {
     // Retention of the data Legacy Timesheet App wrote on its system of record (P09). The data owner of Timesheets
-    // (inherited from People: Hana Lindqvist) decides; the business owner is consulted.
-    key: 'data-lta-retention', who: 'owen', type: 'data-retention', outcome: 'archive',
+    // (inherited from People: Jennifer Hughes) decides; the business owner is consulted.
+    key: 'data-lta-retention', who: 'mike', type: 'data-retention', outcome: 'archive',
     use: { app: 'Legacy Timesheet App', domain: 'timesheets', location: 'Timesheets', ai: false },
     statement: 'Archive the timesheet entries of the old app and keep them for seven years.',
     context: 'People Hub holds every new time entry. The old entries in the Timesheets database are read-only and payroll audits can still ask for them.',
@@ -646,19 +646,19 @@ const DATA_DECISIONS = [
   },
 ];
 
-// Claude Code's data work (dev mode, through the MCP endpoint). A draft use on Mileage Claims for Priya Castell, who
-// builds it (docs/architecture/data-taxonomy.md, In the AI build loop), and a draft mapping for Nadia Ferreira, data owner of Customers: an AI client's row is a
+// Claude Code's data work (dev mode, through the MCP endpoint). A draft use on Mileage Claims for Emily Carter, who
+// builds it (docs/architecture/data-taxonomy.md, In the AI build loop), and a draft mapping for Sarah Mitchell, data owner of Customers: an AI client's row is a
 // draft that a person confirms (G-21). And the never rule (D-41, question 7, as the product owner changed it): Claude Code tries to
-// declare Expense Assistant's AI use of bank details for Priya, and the save is refused with the rule's name (G-25).
+// declare Expense Assistant's AI use of bank details for Emily, and the save is refused with the rule's name (G-25).
 const AI_DATA_USE = {
-  key: 'ai-du-mc', who: 'priya', app: 'Mileage Claims', domain: 'paychecks', location: 'PAYLIB', access: 'write',
+  key: 'ai-du-mc', who: 'emily', app: 'Mileage Claims', domain: 'paychecks', location: 'PAYLIB', access: 'write',
   purpose: 'Writes approved mileage payments into the next pay run.',
 };
 const AI_DATA_MAPPING = {
-  key: 'ai-map-cases-sfdc', who: 'nadia', domain: 'client-cases', location: 'Sales CRM production org', origin: 'replica', containers: ['Case'],
+  key: 'ai-map-cases-sfdc', who: 'sarah', domain: 'client-cases', location: 'Sales CRM production org', origin: 'replica', containers: ['Case'],
 };
 const AI_NEVER = {
-  key: 'never', who: 'priya', tool: 'save_data_use', label: 'tries to declare Expense Assistant\'s use of bank details with AI',
+  key: 'never', who: 'emily', tool: 'save_data_use', label: 'tries to declare Expense Assistant\'s use of bank details with AI',
   input: async p => ({
     applicationId: (await application(p, 'Expense Assistant')).businessApplicationId, domainKey: 'bank-details',
     locationId: (await dataLocation(p, 'PAYLIB')).dataLocationId, access: 'read', reachesAi: true,
@@ -668,10 +668,10 @@ const AI_NEVER = {
 
 // A configuration change the configuration admin drafts and submits (P11): the AI use rule of Workplace / Visitor log
 // becomes never. It tightens the taxonomy, so the data owner of Workplace is consulted by name. In the demo the second
-// configuration admin persona, Jonah Pereira, accepts it; Balanced lets one admin accept, and Regulated and
+// configuration admin persona, Chris Walker, accepts it; Balanced lets one admin accept, and Regulated and
 // strict-separation require a second (docs/architecture/data-taxonomy.md).
 const CONFIGURATION_CHANGE = {
-  key: 'cfg-visitor-log-ai', who: 'yusuf',
+  key: 'cfg-visitor-log-ai', who: 'ryan',
   proposalRationale: 'Visitor names and the people they visit must not go to AI tools. Set the AI use rule of Workplace / Visitor log to never, so a data use that would send them is refused when it is saved.',
   operations: [{ op: 'upsert', entity: 'data-domain', key: 'visitor-log', values: { aiUseRule: 'never' } }],
 };
@@ -680,11 +680,11 @@ const CONFIGURATION_CHANGE = {
 // check of Identity Directory Sync came due again five days before the day the estate is told from (its Next Due On),
 // so the run opens the next one, due that day. The day is read from the done review, never written here: the kit moves
 // the estate's dates to the day the store is made (seed/estate-dates.mjs).
-const DUE_STATE_REFRESH = { key: 'refresh', who: 'owen', app: 'Identity Directory Sync', reviewType: 'access-check' };
+const DUE_STATE_REFRESH = { key: 'refresh', who: 'mike', app: 'Identity Directory Sync', reviewType: 'access-check' };
 
 // A security review request for an agent (the Agents page, tool 94): a request, never a decision.
 const SECURITY_REVIEW = {
-  key: 'security-review-cfb', who: 'dmitri', app: 'Customer Feedback Bot', dueIn: 10,
+  key: 'security-review-cfb', who: 'daniel', app: 'Customer Feedback Bot', dueIn: 10,
   reason: 'The bot starts its pilot next month and reads customer feedback. Please review what it sends to the model and who can see its answers.',
 };
 
@@ -1597,7 +1597,7 @@ async function pendingWork() {
 
 function printPending(rows) {
   console.log('\nPending work by persona (My work and Approvals):');
-  // The label column fits the longest label, with two spaces after it ("Marcus Oyelaran, architect and change board" ran
+  // The label column fits the longest label, with two spaces after it ("Marcus Reed, architect and change board" ran
   // into its figures in a fixed 38-character column; fix round 3 of wave 5).
   const width = Math.max(0, ...rows.map(r => String(r.label).length)) + 2;
   for (const r of rows) {
@@ -1627,7 +1627,7 @@ async function main() {
   }
 
   if (!checkOnly) {
-    await readRoleLabels(persona('owen'));
+    await readRoleLabels(persona('mike'));
     const section = title => { if (!asJson) console.log('\n' + title); };
     section('Intake requests');
     for (const spec of INTAKES) await intakeStep(spec);
@@ -1656,7 +1656,7 @@ async function main() {
     await targetStep(NEW_TARGET);
     await handDeploymentStep(HAND_DEPLOYMENT);
     await gapCheckStep(GAP_CHECK);
-    // Last, so the approval request on Priya's change exists for Claude Code to try to answer.
+    // Last, so the approval request on Emily's change exists for Claude Code to try to answer.
     section('Claude Code for ' + persona(AI_TAKEN_FORWARD.who).person);
     await aiTakenForwardStep(AI_TAKEN_FORWARD);
     await aiEditedStep(AI_EDITED);

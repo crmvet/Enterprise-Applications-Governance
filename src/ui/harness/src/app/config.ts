@@ -7,11 +7,11 @@
 //     "apiBase": "/api",                                   same origin by default; an absolute https URL is allowed
 //     "auth": { "mode": "entra", "authority": "https://login.microsoftonline.com/<tenant id>",
 //               "clientId": "<the web app's client ID>", "apiScope": "api://<API app ID>/api.access" },
-//     "demo": false,                                      true on a demo install: the page shows a demo badge
-//     "development": { "personas": [ { "name": "nadia-web", "label": "Nadia Ferreira, business owner" } ] },
-//     "demoPersonas": [ { "name": "nadia", "label": "Nadia Ferreira, application owner" } ]
+//     "demo": false,                                      true on a demo install (no data label, D-51)
+//     "development": { "personas": [ { "name": "sarah-web", "label": "Sarah Mitchell, business owner" } ] },
+//     "demoPersonas": [ { "name": "sarah", "label": "Sarah Mitchell, application owner" } ]
 //   }
-// "demo" is optional (false when missing). A demo install holds the fictional demo estate (D-33), so every page says so.
+// "demo" is optional (false when missing). A demo install holds the fictional demo estate (D-33); the page shows no data label (D-51).
 // "demoPersonas" is optional (empty when missing). The host lists them only in the Demo environment (D-39): the demo
 // operator may then act as any of them, and the page sends the chosen name in X-Product-Demo-Persona. Their IDs stay on
 // the server. Everywhere else the list is empty, the switch is hidden, and the server ignores the header.

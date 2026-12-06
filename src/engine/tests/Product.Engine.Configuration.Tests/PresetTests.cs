@@ -54,8 +54,9 @@ public sealed class PresetTests
         // settings measure-targets and signal-thresholds (document 24, B24-22). Wave 4b added 1: the setting
         // review-request-due-days (document 24, B24-23). Wave 5 added 1: the link kind itsm-authorization that a linked
         // change's authorization fact carries (document 25, B25-26), and 4 for the evidence of Microsoft's own tools (document 21, C37):
-        // the link kinds purview-audit-record and defender-finding, and the tool values purview and defender.
-        Assert.Equal(656, built.Content.Rows.Count);
+        // the link kinds purview-audit-record and defender-finding, and the tool values purview and defender. Wave 8 added 1:
+        // the setting health-thresholds (W8-05-7).
+        Assert.Equal(657, built.Content.Rows.Count);
 
         // Nine gate policy rows become 27: one per tier, change type and target stage (V23).
         ContentRow[] gates = built.Content.RowsFor("gate-policy").ToArray();

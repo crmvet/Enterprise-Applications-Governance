@@ -3,14 +3,16 @@
 // and S-04.5 (Weather alerts for outdoor jobs registered); played alone, the counts that depend on them follow.
 import { appId, decisionByStatement, hasApp, portfolioId } from '../lib/api';
 import { scenario } from '../lib/demo';
-import { crewSubmitted, STATEMENT, waitingFor, WEATHER } from '../lib/story';
+import { crewSubmitted, parkingSubmitted, STATEMENT, waitingFor, WEATHER } from '../lib/story';
 
 scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio and retirement', step => {
   step('S-09.1 The demand board', async ({ demo }) => {
-    await demo.open('demand', 'mateo');
+    await demo.open('demand', 'jason');
+    // S-02 submits two requests that join the board unscored: the crew tracker (S-02.7) and the parking permits (S-02.9).
     const crew = await crewSubmitted();
-    await demo.count('On the table', crew ? 7 : 6);
-    await demo.count('To score', crew ? 3 : 2);
+    const parking = await parkingSubmitted();
+    await demo.count('On the table', crew && parking ? 8 : crew || parking ? 7 : 6);
+    await demo.count('To score', crew && parking ? 4 : crew || parking ? 3 : 2);
     await demo.count('Priority waiting', 1);
     await demo.count('Scored', 4);
     await demo.see('Priorities waiting');
@@ -21,8 +23,8 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
 
   step('S-09.2 Score the request', async ({ demo }) => {
     demo.writes('score_intake_request@pages/intake/sheets#ScoreSheet');
-    await demo.open('demand', 'mateo');
-    await demo.act(`Mateo scores "${WEATHER}"`, async () => {
+    await demo.open('demand', 'jason');
+    await demo.act(`Jason scores "${WEATHER}"`, async () => {
       await demo.sheet({
         open: { text: 'Score', near: WEATHER, scope: 'main' },
         fill: async () => {
@@ -39,8 +41,8 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
 
   step('S-09.3 Propose the priority', async ({ demo }) => {
     demo.writes('save_decision_proposal@pages/work-approvals/decisionSheets#NewProposalSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
-    await demo.open('demand', 'mateo');
-    await demo.act('Mateo proposes priority "fund" and sends it for approval', async () => {
+    await demo.open('demand', 'jason');
+    await demo.act('Jason proposes priority "fund" and sends it for approval', async () => {
       await demo.proposeAndSubmit({
         open: { text: 'Propose priority', near: WEATHER, scope: 'main' },
         fill: async () => {
@@ -62,22 +64,22 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
 
   step('S-09.4 The business owner funds it', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
-    await demo.as('nadia');
-    if (!(await waitingFor('nadia')).includes(STATEMENT.weatherPriority)) {
-      demo.missing('no priority card waits for Nadia on this store (S-09.3)');
+    await demo.as('sarah');
+    if (!(await waitingFor('sarah')).includes(STATEMENT.weatherPriority)) {
+      demo.missing('no priority card waits for Sarah on this store (S-09.3)');
       await demo.open('approvals?view=mine');
       return;
     }
     await demo.openCard(STATEMENT.weatherPriority);
     await demo.see('You are asked as Business owner of the application.');
-    await demo.act('Nadia funds the request', async () => {
+    await demo.act('Sarah funds the request', async () => {
       await demo.answer('Fund it: the planners need it before the storms.', { answerShows: ['The engine accepted the decision.'] });
       await demo.decisionIs('accepted', 'the engine accepts the priority: the Commit gate');
     });
   });
 
   step('S-09.5 The gate passed on Application 360', async ({ demo }) => {
-    await demo.as('nadia');
+    await demo.as('sarah');
     if (!(await hasApp(WEATHER))) {
       demo.note(`"${WEATHER}" is registered once S-03.3 and S-04.5 have run.`);
       await demo.open('applications');
@@ -94,7 +96,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
   });
 
   step('S-09.6 The portfolio review pack', async ({ demo }) => {
-    await demo.open(`portfolios/${await portfolioId('Field operations')}`, 'mateo');
+    await demo.open(`portfolios/${await portfolioId('Field operations')}`, 'jason');
     await demo.count('Review pack', 15);
     await demo.see(/Crew Shift Mobile.{0,300}No accepted decision/, { what: 'Crew Shift Mobile has no accepted decision' });
     await demo.see(/Crew Shift Mobile.{0,400}Proposed:? ?Replace/, { what: 'Crew Shift Mobile: proposed Replace' });
@@ -103,7 +105,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
   });
 
   step('S-09.7 Applications on their way out', async ({ demo }) => {
-    await demo.open('retirement', 'mateo');
+    await demo.open('retirement', 'jason');
     await demo.count('Retire proposed', 1);
     await demo.count('On the way out', 1);
     await demo.see(/Crew Shift Mobile.{0,300}Retire proposed/, { what: 'Crew Shift Mobile: retire proposed' });
@@ -113,7 +115,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
 
   step('S-09.8 Confirm the component retired', async ({ demo }) => {
     demo.writes('link_component@pages/pmo-portfolio/sheets#RetireComponentSheet');
-    await demo.open(`retirement/${await appId('Legacy Timesheet App')}`, 'owen');
+    await demo.open(`retirement/${await appId('Legacy Timesheet App')}`, 'mike');
     const done = /6\. Gap check confirmation:? ?Done/i.test(await demo.text('main'));
     if (!done) {
       for (const [n, label] of [[1, 'Portfolio decision: retire'], [2, 'Dependants told'], [3, 'Data retention decision'], [4, 'Removal change'], [5, 'Removal evidence']] as const) {
@@ -121,7 +123,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
       }
       await demo.see('What is left: 6. gap check confirmation; 7. retirement complete.');
     }
-    await demo.act('Owen confirms the Timesheets canvas app retired', async () => {
+    await demo.act('Mike confirms the Timesheets canvas app retired', async () => {
       await demo.sheet({
         open: { text: 'Confirm retired', scope: 'main' },
         submit: 'Confirm retired',
@@ -135,8 +137,8 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
 
   step('S-09.9 Propose retirement complete', async ({ demo }) => {
     demo.writes('save_decision_proposal@pages/pmo-portfolio/sheets#ProposeDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
-    await demo.open(`retirement/${await appId('Legacy Timesheet App')}`, 'owen');
-    await demo.act('Owen proposes retirement complete and submits it', async () => {
+    await demo.open(`retirement/${await appId('Legacy Timesheet App')}`, 'mike');
+    await demo.act('Mike proposes retirement complete and submits it', async () => {
       await demo.proposeAndSubmit({
         open: { text: 'Propose retirement complete', scope: 'main' },
         fill: async () => {
@@ -144,19 +146,19 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
           await demo.fill('Reason', 'Every step of the tracker is done.', 'dialog');
         },
         preview: 'Check first',
-        previewShows: ['The decider would be Rosa Tamaki.', /WILL BE ASKED ONCE SUBMITTED:? ?Business owner of the application \(the first answer counts\)/],
+        previewShows: ['The decider would be Karen Webb.', /WILL BE ASKED ONCE SUBMITTED:? ?Business owner of the application \(the first answer counts\)/],
         submit: 'Propose',
         what: 'Propose retirement complete',
       });
-      const d = await decisionByStatement('owen', STATEMENT.retired);
+      const d = await decisionByStatement('mike', STATEMENT.retired);
       if (!d) throw new Error('the retirement complete decision is not on the decision log');
       await demo.open(`records/decision/${String(d.decision.decisionId).toLowerCase()}`);
-      await demo.see('Waiting on Rosa Tamaki, or deputy Nadia Ferreira');
+      await demo.see('Waiting on Karen Webb, or deputy Sarah Mitchell');
     });
   });
 
   step('S-09.10 Retention on Data gaps', async ({ demo }) => {
-    await demo.open(`data/gaps?app=${await appId('Legacy Timesheet App')}`, 'owen');
+    await demo.open(`data/gaps?app=${await appId('Legacy Timesheet App')}`, 'mike');
     // The application is retiring once S-09.9 proposed retirement complete; before that no retention gap is open. A
     // read-only run cannot know which earlier writes its store holds, so it checks the page only (review, fix round 1).
     if (demo.readOnly) {
@@ -164,7 +166,7 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
       await demo.see('DC-13');
       return;
     }
-    if (!(await decisionByStatement('owen', STATEMENT.retired))) {
+    if (!(await decisionByStatement('mike', STATEMENT.retired))) {
       demo.note('DC-13 opens once S-09.9 has proposed retirement complete.');
       await demo.count('DC-13 Retention open', 0);
       return;
@@ -176,25 +178,25 @@ scenario('S-09', 'PMO, business owner and platform admin: demand, the portfolio 
 
   step('S-09.11 The deputy accepts retirement complete', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
-    await demo.as('nadia');
-    if (!(await waitingFor('nadia')).includes(STATEMENT.retired)) {
-      demo.missing('no retirement complete card waits for Nadia on this store (S-09.9)');
+    await demo.as('sarah');
+    if (!(await waitingFor('sarah')).includes(STATEMENT.retired)) {
+      demo.missing('no retirement complete card waits for Sarah on this store (S-09.9)');
       await demo.open('approvals?view=mine');
       return;
     }
     await demo.openCard(STATEMENT.retired);
-    await demo.act('Nadia, deputy business owner of Legacy Timesheet App, accepts retirement complete', async () => {
+    await demo.act('Sarah, deputy business owner of Legacy Timesheet App, accepts retirement complete', async () => {
       await demo.answer('Confirmed with the HR team: nobody uses it.', { answerShows: ['The engine accepted the decision.'] });
       await demo.decisionIs('accepted', 'the engine accepts retirement complete');
-      await demo.see(/PROPOSED BY Owen Achterberg/i, { what: 'the decision page still names Owen Achterberg as the proposer' });
+      await demo.see(/PROPOSED BY Mike Donovan/i, { what: 'the decision page still names Mike Donovan as the proposer' });
       await demo.open(`retirement/${await appId('Legacy Timesheet App')}`);
       await demo.see('Retired');
       await demo.see(/Stage:? ?Retire/, { what: 'the stage is Retire' });
       // Step 3 follows the retention rule (DC-13, fix round 1): it is done only when the data owner of each domain the
-      // application writes has decided; until Hana Lindqvist answers the archive decision it is what is left.
+      // application writes has decided; until Jennifer Hughes answers the archive decision it is what is left.
       await demo.see(/Every step is done\. Legacy Timesheet App is retired, with the evidence on record\.|What is left: 3\. data retention decision\. The application is retired, and these steps still have nothing on record\./, { what: 'the tracker says the application is retired, and names the retention decision if it is still open' });
       // Who decides retention from now on, apart from who decided the record above (fix round 2).
-      await demo.see(/Each domain's retention is its data owner's to decide: People \/ Timesheets, Hana Lindqvist/, { what: 'step 3 names the data owner who decides each domain from now on' });
+      await demo.see(/Each domain's retention is its data owner's to decide: People \/ Timesheets, Jennifer Hughes/, { what: 'step 3 names the data owner who decides each domain from now on' });
     });
   });
 });

@@ -8,7 +8,7 @@ import { scenario } from '../lib/demo';
 
 scenario('S-01', 'PMO: the portfolio at a glance', step => {
   step('S-01.1 The whole register', async ({ demo }) => {
-    await demo.as('mateo');
+    await demo.as('jason');
     await demo.open('overview');
     await demo.see('Portfolio overview');
     await demo.see('All portfolios. 48 applications in the register.');
@@ -21,7 +21,7 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
   });
 
   step('S-01.2 One portfolio', async ({ demo }) => {
-    await demo.as('mateo');
+    await demo.as('jason');
     await demo.open('overview');
     await demo.select('All portfolios', 'Field operations');
     const field = await portfolioId('Field operations');
@@ -42,13 +42,13 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
     await demo.count('Data gaps', 5);
     await demo.notSee(/all portfolios/i, { scope: 'main', what: 'no tile counts all portfolios any more' });
     await demo.api('the portfolio summary of Field operations', async () => {
-      const s = await apiData('mateo', 'get_portfolio_summary', { portfolioId: field });
+      const s = await apiData('jason', 'get_portfolio_summary', { portfolioId: field });
       demo.check(s.ownerGaps === 2, 'get_portfolio_summary: two owner gaps in Field operations', JSON.stringify({ ownerGaps: s.ownerGaps }));
     });
   });
 
   step('S-01.3 The owner gaps', async ({ demo }) => {
-    await demo.as('mateo');
+    await demo.as('jason');
     const field = await portfolioId('Field operations');
     await demo.open(`overview?portfolio=${field}`);
     await demo.click({ text: 'Owner gaps', prefix: true, scope: 'main' });
@@ -60,7 +60,7 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
   });
 
   step('S-01.4 The reviews overdue', async ({ demo }) => {
-    await demo.as('mateo');
+    await demo.as('jason');
     const field = await portfolioId('Field operations');
     await demo.open(`overview?portfolio=${field}`);
     await demo.click({ text: 'Reviews overdue', prefix: true, scope: 'main' });
@@ -72,7 +72,7 @@ scenario('S-01', 'PMO: the portfolio at a glance', step => {
   });
 
   step('S-01.5 What needs attention', async ({ demo }) => {
-    await demo.as('mateo');
+    await demo.as('jason');
     await demo.open('overview');
     await demo.see(/FLAGGED DEPLOYMENTS/i, { what: 'the Overview has its flagged deployments' });
     if (demo.seeded('route-planner 2.0.0-rc.1, made from Claude Code')) {

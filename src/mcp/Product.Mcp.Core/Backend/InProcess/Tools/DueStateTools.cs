@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Product.Engine.Core;
 using Product.Engine.Core.Canonical;
+using Product.Engine.Core.Contract;
 using Product.Engine.Runtime;
 using Product.Engine.Runtime.Ports;
 using Product.Mcp.Core.Json;
@@ -21,15 +23,57 @@ internal static partial class ToolHandlers
     internal static RuntimeOutcome RunDueStateRefreshFirst(InProcessBackend backend, BackendSession session, ToolInvocation invocation)
     {
         bool dryRun = Js.Flag(invocation.Arguments, "validateOnly") == true;
-        return backend.Runtime.RefreshDueStates(
+        RuntimeOutcome refreshed = backend.Runtime.RefreshDueStates(
             InProcessBackend.Identity(session.Caller),
             new DueStateRefreshRequest(DueStateRefreshRequest.PersonTrigger, dryRun) { CorrelationId = invocation.CorrelationId });
+
+        // The day's State Snapshot follows the refresh on this trigger too (wave 8, W8-01-3), as the engine itself. Once a
+        // day: a second run on the same UTC day writes nothing. A snapshot that cannot be taken never changes the
+        // refresh's answer; the next run takes it. It is not silent either (wave 8 security review S8-04): as the host's
+        // timer logs a warning, the tool's answer carries one, so a refusal or a store error is told apart from a day the
+        // daily check did not run.
+        if (refreshed.Succeeded && !dryRun
+            && SnapshotNotTaken(() => backend.TakeStateSnapshot(DueStateRefreshRequest.PersonTrigger, invocation.CorrelationId)) is Reason notTaken)
+        {
+            SnapshotWarnings.Add(refreshed, notTaken);
+        }
+
+        return refreshed;
+    }
+
+    // The warnings of the person trigger's snapshots, by the refresh answer they follow, for the tool's second step.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RuntimeOutcome, Reason> SnapshotWarnings = new();
+
+    // The warning for a State Snapshot that was not taken, or null when it was (or the day's row was there already): the
+    // outcome and its first reason code, or the kind of error the store raised. Never the exception's message, which
+    // may carry store detail.
+    internal static Reason? SnapshotNotTaken(Func<RuntimeOutcome> take)
+    {
+        string? why;
+        try
+        {
+            RuntimeOutcome snapshot = take();
+            why = snapshot.Succeeded ? null : snapshot.Outcome + ", " + (snapshot.Reasons.Count == 0 ? "no reason" : snapshot.Reasons[0].Code);
+        }
+        catch (Exception e) when (!(e is OutOfMemoryException))
+        {
+            why = "error, " + e.GetType().Name;
+        }
+
+        return why == null
+            ? null
+            : new Reason(Product.Engine.Core.Reasons.ReasonCodes.DueStateItemFailed, ReasonSeverity.Warning,
+                "The day's State Snapshot was not taken (" + why + "). The refresh's answer stands, and the next run takes the snapshot.", "State Snapshot", null);
     }
 
     private static JsonTreeNode RunDueStateRefresh(ToolScope s)
     {
         RuntimeOutcome run = s.Prepared ?? throw new InvalidOperationException("run_due_state_refresh reads the refresh its first step ran.");
         s.Call.Report(run.Reasons);
+        if (SnapshotWarnings.TryGetValue(run, out Reason? notTaken))
+        {
+            s.Call.Report(new[] { notTaken });
+        }
         JsonTreeNode report = run.Payload ?? Js.EmptyObject;
         bool dryRun = Js.Flag(report, "dryRun") == true;
         JsonTreeNode counts = Js.Member(report, "counts") ?? Js.EmptyObject;

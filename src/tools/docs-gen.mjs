@@ -61,7 +61,7 @@ const served = tool => {
 };
 const whereServed = tool => (!served(tool) ? 'Not served yet (ships disabled)' : personOnly(tool) ? 'Web app only' : 'Web app and AI clients');
 
-// The demo personas who play a role: a persona's label ends with the role's label ("Lena Okoro, requester").
+// The demo personas who play a role: a persona's label ends with the role's label ("Laura Bennett, requester").
 function personasOf(roleKey) {
   const label = (roleRow.get(roleKey)?.label ?? roleKey).toLowerCase();
   return personas.personas

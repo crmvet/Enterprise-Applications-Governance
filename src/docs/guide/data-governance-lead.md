@@ -27,9 +27,9 @@ domains; the lead makes sure there is a data owner to ask ([concepts.md](../conc
 
 ## In the demo
 
-Hana Lindqvist plays the data governance lead. She is also data owner of People.
+Jennifer Hughes plays the data governance lead. She is also data owner of People.
 
-- **S-07:** Data, Domains as Hana: Commercial shows no owner, and Payroll shows "AI never" and no deputy. The other
+- **S-07:** Data, Domains as Jennifer: Commercial shows no owner, and Payroll shows "AI never" and no deputy. The other
   tabs show the copy that breaks its rule in Customer Test, a location with no technical owner and one not seen since
   May, and a leaver who still holds data roles.
 - **S-09:** the retention of Legacy Timesheet App's timesheet entries waits for her, as data owner of People.
@@ -38,8 +38,8 @@ Hana Lindqvist plays the data governance lead. She is also data owner of People.
 ## What the role may call
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
-- **Demo persona:** Hana Lindqvist (`hana`).
-- **Reads:** 55 of the 61 read tools. It gets none of the reads kept to a few roles.
+- **Demo persona:** Jennifer Hughes (`jennifer`).
+- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
 
 The shipped Tool Policy lets this role call 12 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 

@@ -32,28 +32,34 @@ public sealed class ReadSpeedTests
     // The reads the pages make, as the people who make them.
     internal static readonly (string Name, Persona Persona, string Tool, string Arguments)[] Reads =
     {
-        ("Overview: get_portfolio_summary", Personas.Mateo, "get_portfolio_summary", "{\"includeOwnerGaps\":true}"),
-        ("My work (owner): get_my_queue", Personas.Nadia, "get_my_queue", "{}"),
-        ("My work (platform admin): get_my_queue", Personas.Owen, "get_my_queue", "{}"),
-        ("Applications: find_applications", Personas.Priya, "find_applications", "{}"),
-        ("Applications by owner: find_applications", Personas.Priya, "find_applications", "{\"ownerObjectId\":\"" + Personas.NadiaId + "\"}"),
+        ("Overview: get_portfolio_summary", Personas.Jason, "get_portfolio_summary", "{\"includeOwnerGaps\":true}"),
+        ("My work (owner): get_my_queue", Personas.Sarah, "get_my_queue", "{}"),
+        ("My work (platform admin): get_my_queue", Personas.Mike, "get_my_queue", "{}"),
+        ("Applications: find_applications", Personas.Emily, "find_applications", "{}"),
+        ("Applications by owner: find_applications", Personas.Emily, "find_applications", "{\"ownerObjectId\":\"" + Personas.SarahId + "\"}"),
+
+        // Wave 8, W8-05-17: the health board's one read, one pass over the store and then grouping by row, so its reads stay
+        // the same however many applications, portfolios and teams the estate holds.
+        ("Health: get_health", Personas.Mike, "get_health", "{}"),
     };
 
     // The other list reads the pages make, checked for the same answers with the batching on and off.
     private static readonly (Persona Persona, string Tool, string Arguments)[] MoreReads =
     {
-        (Personas.Mateo, "get_portfolio_summary", "{\"portfolioId\":\"" + Personas.FieldOperations + "\",\"includeOwnerGaps\":true}"),
-        (Personas.Nadia, "get_my_queue", "{\"kinds\":[\"approval\",\"review\"]}"),
-        (Personas.Priya, "find_applications", "{\"text\":\"portal\",\"top\":50}"),
-        (Personas.Priya, "find_applications", "{\"usesAi\":true,\"buildPathKeys\":[\"fusion\",\"pro\"]}"),
-        (Personas.Owen, "list_data_uses", "{\"top\":100}"),
-        (Personas.Owen, "list_data_uses", "{\"domainKey\":\"people\",\"states\":[\"allowed\",\"needed\"]}"),
-        (Personas.Owen, "list_data_mappings", "{\"top\":100}"),
-        (Personas.Owen, "get_data_domain", "{\"domainKey\":\"payroll\"}"),
-        (Personas.Owen, "get_pipeline_map", "{}"),
-        (Personas.Owen, "get_deployments", "{\"portfolioId\":\"" + Personas.FieldOperations + "\",\"latestOnly\":false,\"top\":100}"),
-        (Personas.Owen, "get_change_schedule", "{\"portfolioId\":\"" + Personas.FieldOperations + "\",\"from\":\"2026-11-01\",\"to\":\"2027-01-31\",\"top\":100}"),
-        (Personas.Owen, "list_documents", "{\"top\":100}"),
+        (Personas.Jason, "get_portfolio_summary", "{\"portfolioId\":\"" + Personas.FieldOperations + "\",\"includeOwnerGaps\":true}"),
+        (Personas.Sarah, "get_my_queue", "{\"kinds\":[\"approval\",\"review\"]}"),
+        (Personas.Emily, "find_applications", "{\"text\":\"portal\",\"top\":50}"),
+        (Personas.Emily, "find_applications", "{\"usesAi\":true,\"buildPathKeys\":[\"fusion\",\"pro\"]}"),
+        (Personas.Mike, "list_data_uses", "{\"top\":100}"),
+        (Personas.Mike, "list_data_uses", "{\"domainKey\":\"people\",\"states\":[\"allowed\",\"needed\"]}"),
+        (Personas.Mike, "list_data_mappings", "{\"top\":100}"),
+        (Personas.Mike, "get_data_domain", "{\"domainKey\":\"payroll\"}"),
+        (Personas.Mike, "get_pipeline_map", "{}"),
+        (Personas.Mike, "get_deployments", "{\"portfolioId\":\"" + Personas.FieldOperations + "\",\"latestOnly\":false,\"top\":100}"),
+        (Personas.Mike, "get_change_schedule", "{\"portfolioId\":\"" + Personas.FieldOperations + "\",\"from\":\"2026-11-01\",\"to\":\"2027-01-31\",\"top\":100}"),
+        (Personas.Mike, "list_documents", "{\"top\":100}"),
+        (Personas.Mike, "get_health", "{\"row\":\"estate\",\"signal\":\"owners-leaving\"}"),
+        (Personas.Jason, "get_health", "{\"portfolio\":\"" + Personas.FieldOperations + "\"}"),
     };
 
     // The most database reads each heavy read may make (document 25, B25-23). The same ceiling holds on the demo estate
@@ -65,6 +71,7 @@ public sealed class ReadSpeedTests
         ["My work (platform admin): get_my_queue"] = 34,
         ["Applications: find_applications"] = 8,
         ["Applications by owner: find_applications"] = 8,
+        ["Health: get_health"] = 60,
     };
 
     [Fact]
@@ -73,7 +80,7 @@ public sealed class ReadSpeedTests
         foreach (int size in new[] { 0, 480 })
         {
             using SpeedWorld world = SpeedWorld.Create(size);
-            world.Call(Personas.Priya, "whoami", "{}");
+            world.Call(Personas.Emily, "whoami", "{}");
             foreach ((string name, Persona persona, string tool, string arguments) in Reads)
             {
                 int from = world.Store.Trace.Count;
@@ -91,22 +98,23 @@ public sealed class ReadSpeedTests
     // the first page worked out (InProcessBackend.CachedList), so it costs a few reads, not the whole list again.
     private static readonly (string Name, Persona Persona, string Tool, string Arguments, long Ceiling)[] ListReads =
     {
-        ("Measures: get_measures", Personas.Mateo, "get_measures", "{}", 30),
-        ("Owners by person: list_owner_assignments", Personas.Owen, "list_owner_assignments", "{\"principalObjectId\":\"" + Personas.NadiaId + "\",\"top\":100}", 15),
-        ("Approvals (mine): list_approvals", Personas.Nadia, "list_approvals", "{\"view\":\"mine\",\"top\":100}", 15),
-        ("Decision log: get_decision_log", Personas.Owen, "get_decision_log", "{\"top\":100}", 18),
-        ("Data uses: list_data_uses", Personas.Owen, "list_data_uses", "{\"top\":100}", 24),
-        ("Data mapping: list_data_mappings", Personas.Owen, "list_data_mappings", "{\"top\":100}", 18),
-        ("Data gaps: get_data_gaps", Personas.Owen, "get_data_gaps", "{\"top\":100}", 24),
-        ("Data locations: find_data_locations", Personas.Owen, "find_data_locations", "{\"top\":100}", 16),
-        ("Data domains: find_data_domains", Personas.Owen, "find_data_domains", "{\"top\":100}", 14),
+        ("Measures: get_measures", Personas.Jason, "get_measures", "{}", 30),
+        ("Owners by person: list_owner_assignments", Personas.Mike, "list_owner_assignments", "{\"principalObjectId\":\"" + Personas.SarahId + "\",\"top\":100}", 15),
+        ("Approvals (mine): list_approvals", Personas.Sarah, "list_approvals", "{\"view\":\"mine\",\"top\":100}", 15),
+        ("Decision log: get_decision_log", Personas.Mike, "get_decision_log", "{\"top\":100}", 18),
+        ("Data uses: list_data_uses", Personas.Mike, "list_data_uses", "{\"top\":100}", 24),
+        ("Data mapping: list_data_mappings", Personas.Mike, "list_data_mappings", "{\"top\":100}", 18),
+        ("Data gaps: get_data_gaps", Personas.Mike, "get_data_gaps", "{\"top\":100}", 24),
+        ("Data locations: find_data_locations", Personas.Mike, "find_data_locations", "{\"top\":100}", 16),
+        ("Data domains: find_data_domains", Personas.Mike, "find_data_domains", "{\"top\":100}", 14),
+        ("Health: get_health", Personas.Jason, "get_health", "{}", 60),
     };
 
     [Fact]
     public void TheListReadsKeepAFewDatabaseReadsAPageAtTwoThousandApplications()
     {
         using SpeedWorld world = SpeedWorld.Create(2000);
-        world.Call(Personas.Priya, "whoami", "{}");
+        world.Call(Personas.Emily, "whoami", "{}");
         foreach ((string name, Persona persona, string tool, string arguments, long ceiling) in ListReads)
         {
             string? token = null;
@@ -174,7 +182,7 @@ public sealed class ReadSpeedTests
                 Line(world.Applications + " applications, " + world.RowCount + " rows (seeded in " + world.SeedMilliseconds.ToString("F0", CultureInfo.InvariantCulture) + " ms), read batching " + (batch ? "on" : "off") + ":");
 
                 // The first call loads the configuration snapshot into the runtime's cache; every read after it is warm.
-                world.Call(Personas.Priya, "whoami", "{}");
+                world.Call(Personas.Emily, "whoami", "{}");
                 foreach ((string name, Persona persona, string tool, string arguments) in Reads)
                 {
                     var runs = new List<(long Reads, double Milliseconds)>();
@@ -216,7 +224,7 @@ public sealed class ReadSpeedTests
         public double SeedMilliseconds { get; }
 
         // size 0 seeds the demo estate as it is.
-        public static SpeedWorld Create(int size, Action<EngineRuntime>? configure = null)
+        public static SpeedWorld Create(int size, Action<EngineRuntime>? configure = null, DateTime? asOf = null)
         {
             string folder = TestPaths.NewScratchFolder();
             MeasuredSqliteStore store = MeasuredSqliteStore.Open(Path.Combine(folder, "product.db"));
@@ -227,7 +235,7 @@ public sealed class ReadSpeedTests
             store.SeedVersion(ProductSeeding.CompileVersion(DemoSeed.Catalog, DemoSeed.Preset, null, DemoSeed.Binding, ProductSeeding.PrincipalKinds(rows), DemoSeed.ValidatedOn));
             int seeded = store.SeedAll(rows);
             clock.Stop();
-            var engineClock = new ManualClock(AsOf);
+            var engineClock = new ManualClock(asOf ?? AsOf);
             var runtime = new EngineRuntime(store, store, DemoSeed.Catalog, clock: engineClock);
             configure?.Invoke(runtime);
             var backend = new InProcessBackend(runtime, store, store, DemoSeed.Catalog, new InMemoryRateLimitStore(), ContractSet.Embedded, new InProcessBackendOptions

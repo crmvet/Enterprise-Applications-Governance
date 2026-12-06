@@ -15,7 +15,9 @@ public sealed class MigrationTransactionTests
     [Fact]
     public void ThePromotedIndexesScriptRunsInOneTransactionAndNoEarlierScriptChanges()
     {
-        Assert.Equal(new[] { EntityCatalog.IndexedReadsMigration }, SqlServerMigrations.All.Where(SqlServerMigrations.RunsInOneTransaction).Select(m => m.Version).ToArray());
+        // Wave 8 (W8-01-5): 0012 drops and recreates the policy too, so it runs in one transaction as well.
+        Assert.Equal(new[] { EntityCatalog.IndexedReadsMigration, EntityCatalog.StateSnapshotMigration }, SqlServerMigrations.All.Where(SqlServerMigrations.RunsInOneTransaction).Select(m => m.Version).ToArray());
+        Assert.Contains(SqlServerMigrations.OneTransactionMarker, SqlServerSchemaScript.GenerateStateSnapshot(EntityCatalog.Embedded), StringComparison.Ordinal);
         SqlMigration promoted = SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.IndexedReadsMigration);
         Assert.Contains("\n" + SqlServerMigrations.OneTransactionMarker + "\n", promoted.Text.Replace("\r\n", "\n"), StringComparison.Ordinal);
         Assert.Contains(SqlServerMigrations.OneTransactionMarker, SqlServerSchemaScript.GeneratePromotedIndexes(EntityCatalog.Embedded), StringComparison.Ordinal);

@@ -6,10 +6,10 @@
   },
   "development": {
     "personas": [
-      { "name": "nadia-web", "label": "Nadia Ferreira, business owner" },
-      { "name": "priya-web", "label": "Priya Castell, maker" },
-      { "name": "owen-web", "label": "Owen Achterberg, platform admin" },
-      { "name": "mateo-web", "label": "Mateo Brandt, planner" },
+      { "name": "sarah-web", "label": "Sarah Mitchell, business owner" },
+      { "name": "emily-web", "label": "Emily Carter, maker" },
+      { "name": "mike-web", "label": "Mike Donovan, platform admin" },
+      { "name": "jason-web", "label": "Jason Brooks, planner" },
       { "name": "config-admin-web", "label": "A configuration admin" }
     ]
   }

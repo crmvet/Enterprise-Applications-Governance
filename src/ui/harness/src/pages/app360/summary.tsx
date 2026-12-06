@@ -158,7 +158,7 @@ export function OwnersPanelActions() {
 export function OwnerRowActions({ assignment }: { assignment: OwnerAssignment }) {
   const ctx = useApp360();
   // The holders of this application who have a leave on record (one read for every row: the client keeps it), so a
-  // person who has one is offered "Change the leave date", as on Owners (wave 4b QA walk: Ines was offered a second
+  // person who has one is offered "Change the leave date", as on Owners (wave 4b QA walk: Megan was offered a second
   // "Record a leave"). Only a platform admin lists the leavers (wave 6: the application owner's read was refused); anyone
   // else reads their own rows, where the server shows their own leave date. Hooks run before the return below, so the
   // read guards a missing context itself.
@@ -176,7 +176,7 @@ export function OwnerRowActions({ assignment }: { assignment: OwnerAssignment })
   if (!mayPropose && !mayLeave) return null;
   const leavesOn = dataOf(leavers)?.items.find(i => sameId(i.principal.objectId, assignment.principal.objectId) && i.holder.leavesOn)?.holder.leavesOn ?? null;
   const name = assignment.principal.displayLabel;
-  // The role in each name, so two rows of one person read apart (QA walk): "End Ines Varga's assignment as data owner deputy".
+  // The role in each name, so two rows of one person read apart (QA walk): "End Megan Ward's assignment as data owner deputy".
   const as = `${assignment.label.charAt(0).toLowerCase()}${assignment.label.slice(1)}${assignment.isDeputy ? ' deputy' : ''}`;
   const deputy = assignment.isDeputy ? null : deputiesOf(ctx.owners, assignment.ownerRoleKey, ctx.today)[0] ?? null;
   const ending = { assignmentId: assignment.ownerAssignmentId, principal: assignment.principal, isDeputy: assignment.isDeputy };

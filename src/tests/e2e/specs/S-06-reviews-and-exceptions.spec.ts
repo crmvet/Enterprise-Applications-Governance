@@ -9,7 +9,7 @@ import { STATEMENT } from '../lib/story';
 const TRIGGERED_APP = 'Contract Clause Finder';
 const OPENED_BY = 'Opened by the rules: Sensitive data: Restricted';
 
-async function openReview(demo: Demo, persona: 'elif' | 'marcus' = 'elif') {
+async function openReview(demo: Demo, persona: 'rachel' | 'marcus' = 'rachel') {
   await demo.open('reviews?state=due&type=architecture', persona);
   await demo.click({ text: 'Architecture review', role: 'link', near: 'Claims Triage Agent', scope: 'main' });
   await demo.see('Architecture review: Claims Triage Agent');
@@ -17,7 +17,7 @@ async function openReview(demo: Demo, persona: 'elif' | 'marcus' = 'elif') {
 
 scenario('S-06', 'Architect: reviews and exceptions', step => {
   step('S-06.1 The architecture queue', async ({ demo }) => {
-    await demo.open('reviews?state=due&type=architecture', 'elif');
+    await demo.open('reviews?state=due&type=architecture', 'rachel');
     // Claims Triage Agent's review, which a person asked for, and Contract Clause Finder's, which the rules opened (S-06.7).
     await demo.count('Due reviews', 2);
     await demo.see(/Architecture review.{0,200}Claims Triage Agent/, { what: 'the architecture review of Claims Triage Agent is due' });
@@ -25,7 +25,7 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
     if (!demo.phone) {
       await demo.see('Asked for by a person');
       await demo.see('Customer services');
-      await demo.see(/Technical owner:? ?Marcus Oyelaran/, { what: 'its technical owner is Marcus Oyelaran' });
+      await demo.see(/Technical owner:? ?Marcus Reed/, { what: 'its technical owner is Marcus Reed' });
     }
     await demo.see('Due');
     await demo.see('Yours');
@@ -42,7 +42,7 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
 
   step('S-06.3 Approve the design decision', async ({ demo }) => {
     demo.writes('answer_approval@components/actions#AnswerSheet');
-    // Marcus Oyelaran, a second architect, answers: Elif proposed it (wave 4b product review).
+    // Marcus Reed, a second architect, answers: Rachel proposed it (wave 4b product review).
     await openReview(demo, 'marcus');
     await demo.click({ text: STATEMENT.design, prefix: true, role: 'link', scope: 'main' });
     await demo.at(/\/records\/decision\//, 'the design decision opens');
@@ -50,7 +50,7 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
     await demo.see("Copy the photos into the agent's own store. Why not: A second copy of personal photos to protect and delete.");
     await demo.see(/A custom model in a code app\.? ?Why not:/, { what: 'the second option and why not' });
     await demo.notSee('You proposed this decision', { what: 'Marcus did not propose it, so the page does not say he did' });
-    await demo.act('Marcus approves the design decision Elif proposed', async () => {
+    await demo.act('Marcus approves the design decision Rachel proposed', async () => {
       await demo.answer('The agent routes only; a person decides each claim. Photos stay in the claims system.', {
         preview: true,
         answerShows: ['The engine accepted the decision.'],
@@ -62,7 +62,7 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
   step('S-06.4 Complete the review', async ({ demo }) => {
     demo.writes('complete_review@pages/owners-reviews/ReviewSheets#CompleteReviewSheet');
     await openReview(demo);
-    await demo.act('Elif completes the review', async () => {
+    await demo.act('Rachel completes the review', async () => {
       await demo.see(/People accept the decision:? ?Done/, { what: 'the outcome decision is accepted' });
       await demo.sheet({
         open: { text: 'Complete the review', prefix: true, scope: 'main' },
@@ -76,14 +76,14 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
   });
 
   step('S-06.5 A review done before the demo', async ({ demo }) => {
-    await demo.open('reviews?state=done&type=architecture', 'elif');
+    await demo.open('reviews?state=done&type=architecture', 'rachel');
     await demo.see(/Architecture review.{0,200}Quote Builder/, { what: "Quote Builder's architecture review is done" });
     if (!demo.readOnly) await demo.see(/Architecture review.{0,200}Claims Triage Agent/, { what: "Claims Triage Agent's review is done beside it" });
     await demo.see('Done');
   });
 
   step('S-06.6 The exceptions register', async ({ demo }) => {
-    await demo.open('decisions?view=exceptions', 'elif');
+    await demo.open('decisions?view=exceptions', 'rachel');
     await demo.count('Exceptions register', 4);
     await demo.see(/Desk Booking.{0,300}Proposed/, { what: 'the Desk Booking calendar connector update is proposed' });
     await demo.see(/1\.12\.1 hotfix.{0,300}Proposed/, { what: 'the 1.12.1 hotfix exception is proposed' });
@@ -96,8 +96,8 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
   });
 
   step('S-06.7 A review the rules opened', async ({ demo }) => {
-    await demo.open('reviews?state=due&type=architecture', 'elif');
-    const review = (await apiAll<any>('elif', 'list_reviews', { state: 'due', reviewTypeKeys: ['architecture'], businessApplicationId: await appId(TRIGGERED_APP) }))
+    await demo.open('reviews?state=due&type=architecture', 'rachel');
+    const review = (await apiAll<any>('rachel', 'list_reviews', { state: 'due', reviewTypeKeys: ['architecture'], businessApplicationId: await appId(TRIGGERED_APP) }))
       .find(r => r.trigger === 'tier-answer-trigger');
     if (!review) {
       demo.missing(`no architecture review the rules opened on ${TRIGGERED_APP} on this store (the demo director raises its tier)`);
@@ -111,7 +111,7 @@ scenario('S-06', 'Architect: reviews and exceptions', step => {
     const number = String(review.openedBy?.recordNumber ?? '');
     demo.check(/^DEC-\d+$/.test(number), 'the review names the decision whose acceptance opened it', JSON.stringify(review.openedBy ?? null));
     await demo.see(`The engine opened it when ${number} was accepted.`, { what: 'the engine opened it when the tier decision was accepted' });
-    await demo.open('work', 'elif');
+    await demo.open('work', 'rachel');
     await demo.see(`Architecture review: ${TRIGGERED_APP}`, { scope: 'main', what: 'My work lists the review' });
     await demo.see(`${OPENED_BY}. This review is due, and you may propose the design decision it records.`, { scope: 'main', what: 'My work says the rules opened it' });
   });

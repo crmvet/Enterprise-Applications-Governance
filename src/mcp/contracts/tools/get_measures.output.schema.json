@@ -555,7 +555,8 @@
         "index",
         "value",
         "numerator",
-        "denominator"
+        "denominator",
+        "source"
       ],
       "properties": {
         "index": {
@@ -593,6 +594,14 @@
               "type": "null"
             }
           ]
+        },
+        "source": {
+          "enum": [
+            "records",
+            "snapshot",
+            null
+          ],
+          "description": "Where the window's value comes from (wave 8, W8-01-6): records for every window of a flow measure and the newest window of a coverage measure, snapshot for an earlier window of a coverage measure read from the daily State Snapshot of its last day (else the latest inside it), null when nothing holds one, such as a window before the install or a day the daily check did not run."
         }
       },
       "additionalProperties": false

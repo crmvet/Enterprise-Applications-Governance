@@ -152,7 +152,7 @@ export interface SubjectReturned {
   label: string | null;
   status: StatusValue | null;
   returnedTo: PrincipalRef | null;
-  // The same in one sentence, such as "The request goes back to Lena Okoro as a draft."
+  // The same in one sentence, such as "The request goes back to Laura Bennett as a draft."
   text: string;
   recordUrl: string | null;
 }
@@ -2466,6 +2466,9 @@ export interface WhoAmI {
   toolsets: Key[];
   // The tool names the person may call, built per request from the Tool Policy rows and the person's roles.
   tools: string[];
+  // Wave 8 (W8-05-12): the portfolios whose Accountable Principal (O01) the person is, so the shell lands an accountable
+  // person on the health board of their first portfolio without a second read. Optional: an older server leaves it out.
+  accountablePortfolioIds?: Id[];
 }
 
 // ---- find_records (tool 75): a record by its number, for the global search ----
@@ -3070,6 +3073,161 @@ export interface Measures {
   } | null;
 }
 
+// ---- get_reporting (wave 8, W8-02-1, tool 104) ----
+// One read for the Reporting page: every figure at one moment, each bucket with its web app route (link, under /app/)
+// and its bucket string (sent back with its figure for the drill rows). Counts only: no names but the applications of
+// the dependency network, which every role reads already. Matches get_reporting.output.schema.json (strict). Every
+// array of points holds one item per window, index 0 oldest; the newest window ends on asOf. The envelope's summary
+// names the figures that moved most.
+
+export interface GetReportingInput {
+  // 7, 30 or 90; default 30.
+  windowDays?: number;
+  // A portfolio ID: every figure narrows to it.
+  portfolio?: Id;
+  // A drill: the rows behind one bucket of one figure, page by page. Needs figure and bucket.
+  figure?: ReportingFigureKey;
+  bucket?: string;
+  top?: number;
+  skipToken?: string;
+}
+
+export type ReportingFigureKey = 'composition' | 'coverage' | 'approvalFlow' | 'aiWork' | 'flags' | 'reviews' | 'dependencies';
+
+// records: counted from rows now or from the window's events; snapshot: the daily State Snapshot of the window's last
+// day, else the latest inside it; null: nothing holds a value (before the install, a day the daily check did not run,
+// or an earlier window of an estate-only figure under a portfolio filter). Drawn as a gap, never as 0.
+export type ReportingSource = 'records' | 'snapshot' | null;
+
+export interface ReportingWindow {
+  index: number;
+  from: IsoDate;
+  to: IsoDate;
+}
+
+export type ReportingFlagKey = 'missing-approval' | 'outside-window' | 'other-path' | 'ai-only-code-approval';
+
+export interface ReportingCoveragePoint {
+  index: number;
+  value: number | null;
+  numerator: number | null;
+  denominator: number | null;
+  source: ReportingSource;
+}
+
+export interface ReportingCoverageSeries {
+  key: 'owner-coverage' | 'documents-current' | 'share-registered';
+  label: string;
+  unit: 'percent';
+  healthyDirection: 'up' | 'down';
+  scope: 'estate' | 'portfolio';
+  target: number | null;
+  targetSource: 'not-set' | 'configuration';
+  targetBand: { from: number; to: number } | null;
+  points: ReportingCoveragePoint[];
+  bucket: string;
+  link: string;
+}
+
+export interface ReportingApprovalPoint {
+  index: number;
+  asked: number;
+  answered: number;
+  answeredOnTime: number;
+  overdue: number | null;
+  overdueSource: ReportingSource;
+}
+
+export interface ReportingAiPoint {
+  index: number;
+  aiDrafts: number;
+  takenForwardByPerson: number;
+  decidedByPerson: number;
+  // Approval records whose approver is an AI actor kind: always 0 on a real store, because the guard refuses one.
+  aiApprovals: number;
+  aiCallsRefused: number;
+}
+
+export type ReportingFlagPoint = { index: number; flagged: number } & Record<ReportingFlagKey, number>;
+
+export interface ReportingReviewPoint {
+  index: number;
+  overdue: number | null;
+  overdueSource: ReportingSource;
+  opened: number;
+  done: number;
+}
+
+export interface ReportingDependencyApp {
+  id: Id;
+  name: string;
+  portfolio: { portfolioId: Id; name: string } | null;
+  // Links ending on it, and links starting at it.
+  dependants: number;
+  dependencies: number;
+  bucket: string;
+  link: string;
+}
+
+export interface Reporting {
+  asOf: IsoDate;
+  dayBasis: 'caller' | 'utc';
+  windowDays: 7 | 30 | 90;
+  windows: ReportingWindow[];
+  portfolio: { portfolioId: Id; name: string } | null;
+  // Intake requests the caller may not read, left out of every count.
+  hiddenIntakes: number;
+  composition: {
+    total: number;
+    cells: Array<{ bucket: string; tier: LabelledKey | null; stage: LabelledKey | null; count: number; link: string }>;
+    // In tier rank and lifecycle order.
+    byTier: Array<{ tier: LabelledKey | null; count: number; link: string }>;
+    byStage: Array<{ stage: LabelledKey | null; count: number; link: string }>;
+    link: string;
+  };
+  coverage: {
+    series: ReportingCoverageSeries[];
+    registeredApplications: number;
+  };
+  approvalFlow: {
+    points: ReportingApprovalPoint[];
+    open: number;
+    answeredLink: string;
+    openLink: string;
+  };
+  aiWork: {
+    points: ReportingAiPoint[];
+    aiApprovalsTotal: number;
+    refusedCallsScope: 'estate';
+    link: string;
+  };
+  flags: {
+    newest: Array<{ flag: { key: ReportingFlagKey; label: string }; count: number; bucket: string; link: string }>;
+    points: ReportingFlagPoint[];
+    link: string;
+  };
+  reviews: {
+    points: ReportingReviewPoint[];
+    open: number;
+    link: string;
+  };
+  dependencies: {
+    // The non-archived applications in scope, by portfolio name, then name.
+    applications: ReportingDependencyApp[];
+    // From the dependant to the application it depends on.
+    links: Array<{ from: Id; to: Id; type: LabelledKey | null }>;
+    betweenPortfolios: Array<{ fromPortfolio: Id | null; toPortfolio: Id | null; count: number }>;
+    link: string;
+  };
+  rows: {
+    figure: string;
+    bucket: string;
+    items: Array<{ entity: string; recordId: string; label: string; value: number | null; note: string | null; recordUrl: string | null }>;
+    totalCount: number;
+    skipToken?: string;
+  } | null;
+}
+
 export interface GetAdminStatusInput {
   days?: number;
   includeToolPolicy?: boolean;
@@ -3174,6 +3332,174 @@ export type SecurityReviewResult = Omit<WriteResult, 'status'> & {
   existingReviewReturned: boolean;
   evidenceLinkIds: Id[];
 };
+
+// ---- get_health (wave 8, W8-05, tool 105) ----
+// The health board's one read: the estate, every portfolio and every support team as rows, the nine signals as columns,
+// each cell judged green, yellow or red against the configured thresholds (grey when none is configured, estate only
+// for a figure that belongs to no application), the verdict, the five items that most need a person, and for the side
+// panel one cell's items, 20 at a time. Every status carries its reason in words. Every item names its fix: an existing
+// write tool, opened through its existing sheet, or the page where that action sits.
+
+export type HealthStatus = 'green' | 'yellow' | 'red' | 'grey';
+export type HealthCellStatus = HealthStatus | 'estate-only';
+export type HealthSignalKey =
+  | 'owner-coverage' | 'deputies' | 'reviews-overdue' | 'approvals-expiring' | 'documents-current'
+  | 'share-registered' | 'flags-open' | 'owners-leaving' | 'slide-back-signals';
+
+export interface GetHealthInput {
+  // A portfolio ID: the board narrows to it, the portfolios below it and the teams that hold an application in it.
+  portfolio?: Id;
+  // The side panel: one cell's items. Both together.
+  row?: string;
+  signal?: HealthSignalKey;
+  top?: number;
+  skipToken?: string;
+}
+
+export interface HealthThresholds {
+  green: number | null;
+  red: number | null;
+  greenSource: 'health-thresholds' | 'measure-targets' | null;
+  redSource: 'health-thresholds' | null;
+}
+
+export interface HealthSignal {
+  key: HealthSignalKey;
+  label: string;
+  unit: 'percent' | 'count';
+  healthyDirection: 'up' | 'down';
+  scope: 'all' | 'estate';
+  thresholds: HealthThresholds;
+  link: string;
+}
+
+export interface HealthChange {
+  direction: 'up' | 'down' | 'same';
+  amount: number;
+  unit: 'points' | 'count';
+  better: boolean | null;
+  words: string;
+}
+
+export interface HealthCell {
+  signal: HealthSignalKey;
+  value: number | null;
+  numerator: number | null;
+  denominator: number | null;
+  count: number;
+  hidden: number;
+  status: HealthCellStatus;
+  statusReason: string;
+  change: HealthChange | null;
+  link: string;
+}
+
+export interface HealthRow {
+  // estate, portfolio:<id>, no-portfolio or team:<objectId>.
+  id: string;
+  kind: 'estate' | 'portfolio' | 'no-portfolio' | 'team';
+  refId: string | null;
+  name: string;
+  parentPortfolioId: Id | null;
+  depth: number;
+  applications: number;
+  status: HealthStatus;
+  cells: HealthCell[];
+}
+
+export type HealthFixKey =
+  | 'assign-holder' | 'name-deputy' | 'name-successor' | 'confirm-leave'
+  | 'propose-outcome' | 'complete-review' | 'ask-again'
+  | 'link-document' | 'confirm-document'
+  | 'claim' | 'dismiss' | 'run-gap-check'
+  | 'correct-deployment' | 'propose-exception'
+  | 'record-signal-decision';
+
+// The facts a fix opens its sheet with. Each action fills the ones its sheet needs.
+export interface HealthFixArgs {
+  businessApplicationId?: Id | null;
+  applicationName?: string | null;
+  ownerRoleKey?: Key;
+  isDeputy?: boolean;
+  mode?: 'add' | 'replace';
+  endingAssignmentId?: Id | null;
+  endingPrincipal?: PrincipalRef | null;
+  suggestedPrincipal?: PrincipalRef | null;
+  leavingPrincipal?: PrincipalRef | null;
+  leavesOn?: IsoDate | null;
+  reviewId?: Id;
+  reviewTypeLabel?: string;
+  decisionType?: LabelledKey;
+  approvalRecordId?: Id;
+  renewState?: 'expired' | 'early';
+  asked?: string;
+  expiresOn?: IsoDateTime | null;
+  decisionNumber?: string | null;
+  decisionStatement?: string;
+  documentTypeKey?: Key;
+  documentTypeLabel?: string;
+  documentLinkId?: Id | null;
+  documentState?: string;
+  url?: string | null;
+  claimId?: Id;
+  deploymentRecordId?: Id;
+  finishedOn?: IsoDateTime | null;
+  signalKey?: string;
+}
+
+export interface HealthFixAction {
+  key: HealthFixKey;
+  tool: string;
+  label: string;
+  // The page where the action sits, when the panel opens no sheet for it.
+  route: string | null;
+  // Who may take this action, in words, for a person whose roles do not give them the tool.
+  whoCan: string;
+  args: HealthFixArgs;
+}
+
+export interface HealthItem {
+  entity: string;
+  id: string;
+  label: string;
+  note: string | null;
+  ageDays: number | null;
+  ageUnit?: 'days' | 'hours';
+  recordUrl: string | null;
+  applicationId: Id | null;
+  // A fix proposed already: the decision waits for approval, so the item shows it in place of the fix.
+  pending: { decisionId: Id; decisionNumber: string | null; words: string } | null;
+  fix: { actions: HealthFixAction[] } | null;
+}
+
+export interface HealthReddestItem extends HealthItem {
+  row: string;
+  rowName: string;
+  signal: HealthSignalKey;
+  signalLabel: string;
+  status: HealthCellStatus;
+}
+
+export interface HealthCounts {
+  green: number;
+  yellow: number;
+  red: number;
+  grey: number;
+}
+
+export interface Health {
+  asOf: IsoDate;
+  dayBasis: 'caller' | 'utc';
+  windowDays: number;
+  configurationVersion: number;
+  portfolio: { portfolioId: Id; name: string } | null;
+  scopeNotes: string[];
+  signals: HealthSignal[];
+  rows: HealthRow[];
+  verdict: { estate: HealthStatus; portfolios: HealthCounts; teams: HealthCounts; sentence: string };
+  reddest: HealthReddestItem[];
+  items: { row: string; signal: HealthSignalKey; items: HealthItem[]; totalCount: number; skipToken: string | null; note: string | null } | null;
+}
 
 // =====================================================================================================================
 // Wave 3: the data taxonomy (D-37; tools 76 to 85, toolset data), the due-state refresh (tool 86), and the
@@ -4380,6 +4706,9 @@ export interface ReadToolData {
   list_data_uses: DataUseList;
   list_data_mappings: DataMappingList;
   get_demo_freshness: DemoFreshness;
+  // ---- wave 8 ----
+  get_reporting: Reporting;
+  get_health: Health;
 }
 
 export interface WriteToolData {
@@ -4538,6 +4867,9 @@ export interface ReadToolInput {
   list_data_uses: ListDataUsesInput;
   list_data_mappings: ListDataMappingsInput;
   get_demo_freshness: GetDemoFreshnessInput;
+  // ---- wave 8 ----
+  get_reporting: GetReportingInput;
+  get_health: GetHealthInput;
   // The original pages' reads whose inputs gained filters (B24-21, B24-22), typed from wave 4 on.
   find_applications: FindApplicationsInput;
   get_change_schedule: GetChangeScheduleInput;

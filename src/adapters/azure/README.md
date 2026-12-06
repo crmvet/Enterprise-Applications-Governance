@@ -130,33 +130,33 @@ In a demo install one person, the demo operator, shows every role. The host runs
 `Product:WebApp:DemoPersonas` names the fictional personas: a name, a label, the persona's fictional object ID and its
 fictional groups. `Product:WebApp:DemoPersonasFile` names a JSON file with a `personas` list instead (one or the other,
 not both). The shipped `seed/demo-personas.json` has one persona per human role, a second configuration admin so a
-configuration change one admin proposes is answered by another person, and Marcus Oyelaran, a second architect and change
-board member who answers what Elif Dunmore and Tomas Rendel propose: seventeen, played by people of the demo estate, and
+configuration change one admin proposes is answered by another person, and Marcus Reed, a second architect and change
+board member who answers what Rachel Foster and Brian Cooper propose: seventeen, played by people of the demo estate, and
 `seed/demo-binding.patch.json` binds each persona's groups to its role:
 
 | Persona | Who | Product role |
 |---|---|---|
-| `lena` | Lena Okoro | requester |
-| `priya` | Priya Castell | maker (and requester) |
-| `nadia` | Nadia Ferreira | application-owner |
-| `kai` | Kai Ostrowski | data-owner |
-| `elif` | Elif Dunmore | architect |
-| `hugo` | Hugo Brandvold | change-manager |
-| `tomas` | Tomas Rendel | change-board |
-| `marcus` | Marcus Oyelaran | architect and change-board |
-| `mateo` | Mateo Brandt | pmo |
-| `dmitri` | Dmitri Halloran | ai-lead |
-| `noor` | Noor Safadi | security-reviewer |
-| `owen` | Owen Achterberg | platform-admin |
-| `yusuf` | Yusuf Brennan | configuration-admin |
-| `bianca` | Bianca Ferro | auditor |
-| `theo` | Theo Marsh | reader |
-| `hana` | Hana Lindqvist | data-governance-lead |
-| `jonah` | Jonah Pereira | configuration-admin (the second one) |
+| `laura` | Laura Bennett | requester |
+| `emily` | Emily Carter | maker (and requester) |
+| `sarah` | Sarah Mitchell | application-owner |
+| `kevin` | Kevin Shaw | data-owner |
+| `rachel` | Rachel Foster | architect |
+| `greg` | Greg Wilson | change-manager |
+| `brian` | Brian Cooper | change-board |
+| `marcus` | Marcus Reed | architect and change-board |
+| `jason` | Jason Brooks | pmo |
+| `daniel` | Daniel Ross | ai-lead |
+| `nicole` | Nicole Adams | security-reviewer |
+| `mike` | Mike Donovan | platform-admin |
+| `ryan` | Ryan Sullivan | configuration-admin |
+| `amanda` | Amanda Price | auditor |
+| `tyler` | Tyler Grant | reader |
+| `jennifer` | Jennifer Hughes | data-governance-lead |
+| `chris` | Chris Walker | configuration-admin (the second one) |
 
 - **Teams.** A persona may also name `teams`: fictional groups of the demo estate that bind no role, such as the support
-  teams that hold support owner roles. Priya Castell is in Field Apps Support, Jonah Pereira in Finance Apps Support,
-  Hugo Brandvold and Theo Marsh in Service Desk, and Owen Achterberg in Platform Team. The demo's directory lists the
+  teams that hold support owner roles. Emily Carter is in Field Apps Support, Chris Walker in Finance Apps Support,
+  Greg Wilson and Tyler Grant in Service Desk, and Mike Donovan in Platform Team. The demo's directory lists the
   persona among each team's members (the Teams page: `list_teams` and `get_team`, document 24, B24-20), but a request as
   the persona carries only its role groups, so a team never gives a persona a role. The development personas carry the
   same `Teams` for a local run.
@@ -245,7 +245,9 @@ runner offers no card for it afterwards. The runner pulls work:
    a claim (default 50). The claim's answer
    counts what it did (`refresh`, with `movedRecords` for the moves). Each item carries a title and details the product
    builds (text people wrote is escaped; a moved request says, in fixed words, that it is asked again because the person
-   first asked can no longer answer it), the record link, who to ask (for an owner role, the people the engine recorded
+   first asked can no longer answer it; since wave 8 an accepted ownership decision also moves the application's open
+   approvals of that owner role to the role's new holder in the same call (W8-06-1), and the replacement of a request
+   the deputy covered names no Moved From, so its card carries no "asked again" line), the record link, who to ask (for an owner role, the people the engine recorded
    it asked, less anyone who can no longer act and those whose approval already counts for the same requirement; for a
    product role, the role groups bound to it) and the configuration keys to answer with.
 3. It sends one first-to-respond card per request, reports it as sent, and posts the first answer to the approval
@@ -452,7 +454,7 @@ its project folder, and the store goes in a `data` folder under the folder the p
 refuses a store that already has a version in force, so delete the file to start over. It also keeps the seed bundle
 version 1 came from (the preset and overlays, never the binding patch) in the store's `SeedBundle` table, so
 `upgrade-configuration` can compare it with the presets of a later build. It runs only in the Development
-environment, or in the environment named `Demo` for a demo install with the demo badge on (`infra/README.md`, "After
+environment, or in the environment named `Demo` for a demo install with `PRODUCT_DEMO` on (`infra/README.md`, "After
 deployment").
 
 Options: `--preset <key>`, `--overlay <key>` (repeatable), `--binding <file>`, `--rows <file>`, `--validated-on <date>`,
@@ -475,14 +477,14 @@ fictional persona in the `X-Product-Dev-Identity` header; the personas live in
 
 | Persona | Who | Product roles (through the demo's role groups) |
 |---|---|---|
-| `priya` | Priya Castell, a maker in field operations | maker, requester |
-| `nadia` | Nadia Ferreira, business owner of Inspection Scheduler | application-owner |
-| `owen` | Owen Achterberg | platform-admin |
-| `mateo` | Mateo Brandt, a planner | reader |
+| `emily` | Emily Carter, a maker in field operations | maker, requester |
+| `sarah` | Sarah Mitchell, business owner of Inspection Scheduler | application-owner |
+| `mike` | Mike Donovan | platform-admin |
+| `jason` | Jason Brooks, a planner | reader |
 | `config-admin` | A configuration admin | configuration-admin, requester |
 | `agent` | An agent user (Entra Agent ID) in the owners group | none: it signs in, but `whoami` answers `not_authorized` |
-| `nadia-web`, `priya-web`, `owen-web`, `mateo-web`, `config-admin-web` | The same people signed in to the product's web app (a fictional web app client ID) | the same roles, as the person entry |
-| `demo-lena`, `demo-priya`, `demo-nadia` and the rest: `demo-` and each name of `seed/demo-personas.json` | The seventeen demo personas (one per human role, a second configuration admin, and Marcus Oyelaran, architect and change board, as in "The demo persona switch" above) signed in to the web app | each persona's role, as the person entry. The demo director acts as them. The web app offers all of them except `demo-nadia`, `demo-priya` and `demo-owen`, which are the same people and roles as `nadia-web`, `priya-web` and `owen-web` (`demo-mateo` is Mateo Brandt as PMO; `mateo-web` is a reader) |
+| `sarah-web`, `emily-web`, `mike-web`, `jason-web`, `config-admin-web` | The same people signed in to the product's web app (a fictional web app client ID) | the same roles, as the person entry |
+| `demo-laura`, `demo-emily`, `demo-sarah` and the rest: `demo-` and each name of `seed/demo-personas.json` | The seventeen demo personas (one per human role, a second configuration admin, and Marcus Reed, architect and change board, as in "The demo persona switch" above) signed in to the web app | each persona's role, as the person entry. The demo director acts as them. The web app offers all of them except `demo-sarah`, `demo-emily` and `demo-mike`, which are the same people and roles as `sarah-web`, `emily-web` and `mike-web` (`demo-jason` is Jason Brooks as PMO; `jason-web` is a reader) |
 | `runner` | The approval runner, app-only, app role `Approval.Write` | the approval outcome endpoint only |
 | `pipeline` | The release pipeline, app-only, app role `Deployment.Record` | the record endpoint only |
 | `change-tool` | The change tool's step of a portfolio in linked change mode, app-only, app role `ChangeAuthorization.Record` | `/api/change-authorizations` only, once the configuration holds its Workload Grant for `authorization-reporter` |
@@ -491,13 +493,13 @@ Try it from a second terminal (bash quoting shown):
 
 ```
 curl -s http://127.0.0.1:5080/health/ready
-curl -s http://127.0.0.1:5080/mcp -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: priya' \
+curl -s http://127.0.0.1:5080/mcp -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: emily' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami","arguments":{}}}'
 curl -s http://127.0.0.1:5080/api/deployments -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: pipeline' \
   -d '{"idempotencyKey":"local-release-1","businessApplicationId":"00000000-0000-4000-8000-000000000511","artifactName":"InspectionScheduler_managed","artifactVersion":"3.0.0","artifactKindKey":"solution","deploymentTargetId":"00000000-0000-4000-8000-000000000522","finishedOn":"2026-11-23T08:00:00Z","resultMeaning":"succeeded","codeApprovalKind":"person"}'
 ```
 
-`whoami` answers that Priya acts through Claude Code as `ai-client-for-person` with the roles maker and requester. The
+`whoami` answers that Emily acts through Claude Code as `ai-client-for-person` with the roles maker and requester. The
 record call answers 201 the first time and 200 with the same record when it is sent again.
 
 ### Open the web app
@@ -511,7 +513,7 @@ npm run build:app
 
 With the server running, open `http://127.0.0.1:5080/app/`. `appsettings.Development.json` switches the web app on and
 points `Product:WebApp:RootPath` at `src/ui/harness/dist/app`. With the development identity on, the page offers the
-`*-web` personas and the `demo-*` personas instead of Microsoft Entra sign-in; pick one, for example Nadia Ferreira, and
+`*-web` personas and the `demo-*` personas instead of Microsoft Entra sign-in; pick one, for example Sarah Mitchell, and
 the Overview opens on the demo estate. `GET /api/me` answers `person` for her, with the same roles as through Claude Code. To work on the pages
 with live reload, run `npm run dev:app` in `src/ui/harness` and open `http://127.0.0.1:4319/app/`: the Vite dev server
 proxies `/api` to the local server.
@@ -532,64 +534,64 @@ node seed/demo-director.mjs --base http://127.0.0.1:5080
 ```
 
 It acts as each persona with the development persona `demo-<name>` (the table above), and does Claude Code's work
-through the MCP endpoint as `priya`, Claude Code acting for Priya Castell (and as `nadia` for the one mapping it drafts
+through the MCP endpoint as `emily`, Claude Code acting for Emily Carter (and as `sarah` for the one mapping it drafts
 for her, `--ai-owner-persona`). What it makes, so that every page of the web
 app has rows to show:
 
-- **Intake requests.** Lena Okoro and Priya Castell each file one, answer its tier questions (tier 2) and submit it, so
-  the platform admin has two to triage; Lena keeps a second one as a draft, and Claude Code drafts one for Priya.
-- **Demand.** Mateo Brandt (PMO) scores four requests and proposes the priority of the top one, "Supplier rebate
-  tracking", so the Demand page has scored rows and a priority waiting for its business owner. Priya's own request,
+- **Intake requests.** Laura Bennett and Emily Carter each file one, answer its tier questions (tier 2) and submit it, so
+  the platform admin has two to triage; Laura keeps a second one as a draft, and Claude Code drafts one for Emily.
+- **Demand.** Jason Brooks (PMO) scores four requests and proposes the priority of the top one, "Supplier rebate
+  tracking", so the Demand page has scored rows and a priority waiting for its business owner. Emily's own request,
   "Weather alerts for outdoor jobs", stays unscored for the live demo.
-- **Change requests** for the coming weeks, drafted and submitted by Priya Castell (maker) and Hugo Brandvold (change
+- **Change requests** for the coming weeks, drafted and submitted by Emily Carter (maker) and Greg Wilson (change
   manager): the business owner of a tier 1 or 2 application is asked, and the change manager for Contractor Portal and
   Asset Register (tier 3). Two more stay drafts.
 - **Decision proposals,** each by a persona who holds the decision right, and submitted: risk acceptances on Inspection
   Scheduler, Service Desk Portal and Identity Directory Sync, the go-live of Field Knowledge MCP Server, the Customer
   Feedback Bot autonomy level, two portfolio decisions (keep
   Service Desk Portal; replace Crew Shift Mobile, which puts it on the Retirement page as proposed), an exception for
-  the Invoice Matching 1.12.1 hotfix, a design decision on the architecture review Priya requests for Claims Triage
+  the Invoice Matching 1.12.1 hotfix, a design decision on the architecture review Emily requests for Claims Triage
   Agent, a decision on the flagged agent Onboarding Buddy Agent, which the AI lead answers, and an exception about the
-  Desk Booking calendar connector update (a normal change), which Tomas Rendel proposes and the Change board answers
+  Desk Booking calendar connector update (a normal change), which Brian Cooper proposes and the Change board answers
   (the Teams page shows it waiting on the Change board).
-- **A security review request.** Dmitri Halloran (AI lead) requests Customer Feedback Bot's security review before its
+- **A security review request.** Daniel Ross (AI lead) requests Customer Feedback Bot's security review before its
   pilot (tool 94); it is due for the security reviewer.
 - **Data decisions** (the data taxonomy, D-37), each about a declared use or a copy and sent to the domain's data owner
-  by name: Visit Report Agent's use of safety findings with AI (Elif Dunmore proposes; Kai Ostrowski and the security
-  reviewer are asked, the demo's 0 of 2), Field Knowledge MCP Server's AI use of asset data (Hugo Brandvold; Ravi Holm),
-  Claims Triage Agent's AI use of client cases (Owen Achterberg; Nadia Ferreira), Onboarding Buddy Agent's AI use of
-  personnel records (Owen; Hana Lindqvist and the security reviewer), the masked copy of supplier contracts in Finance
-  Test (Owen; Clara Voss), and the retention of Legacy Timesheet App's timesheet entries (Owen; Hana Lindqvist, with the
+  by name: Visit Report Agent's use of safety findings with AI (Rachel Foster proposes; Kevin Shaw and the security
+  reviewer are asked, the demo's 0 of 2), Field Knowledge MCP Server's AI use of asset data (Greg Wilson; Steve Harris),
+  Claims Triage Agent's AI use of client cases (Mike Donovan; Sarah Mitchell), Onboarding Buddy Agent's AI use of
+  personnel records (Mike; Jennifer Hughes and the security reviewer), the masked copy of supplier contracts in Finance
+  Test (Mike; Allison Kelly), and the retention of Legacy Timesheet App's timesheet entries (Mike; Jennifer Hughes, with the
   business owner consulted).
-- **A configuration change.** Yusuf Brennan drafts and submits "the AI use rule of Workplace / Visitor log becomes
-  never": the configuration admin role is asked (Jonah Pereira answers in the demo, not Yusuf) and the data owner of
-  Workplace, Hugo Brandvold, is consulted by name.
-- **Owners.** Owen Achterberg proposes Lena Okoro as business owner of Safety Findings Tracker, records that Wren
-  Abernathy leaves in about three weeks (owner checks open on her applications), and proposes Nadia Ferreira, her
+- **A configuration change.** Ryan Sullivan drafts and submits "the AI use rule of Workplace / Visitor log becomes
+  never": the configuration admin role is asked (Chris Walker answers in the demo, not Ryan) and the data owner of
+  Workplace, Greg Wilson, is consulted by name.
+- **Owners.** Mike Donovan proposes Laura Bennett as business owner of Safety Findings Tracker, records that Paul
+  Jenkins leaves in about three weeks (owner checks open on her applications), and proposes Sarah Mitchell, her
   deputy, as her successor on Claims Triage Agent.
 - **Documents to confirm.** The missing support guides of Contractor Portal and Identity Directory Sync, recorded as
   drafts by an owner, for the other owners to confirm.
-- **Work finished before the demo.** Elif Dunmore completes Quote Builder's architecture review with the design
-  decision the estate holds as accepted, so the review shows the Design gate met. Hugo Brandvold closes the Legacy
+- **Work finished before the demo.** Rachel Foster completes Quote Builder's architecture review with the design
+  decision the estate holds as accepted, so the review shows the Design gate met. Greg Wilson closes the Legacy
   Timesheet App removal change, whose window has passed, as succeeded, with a link to the removal check as evidence.
-- **Places.** Owen Achterberg registers the deployment target People Test (test, pipeline only).
-- **The daily due-state refresh.** Owen Achterberg runs it now (tool 86, the run the timer makes each day): it opens the
+- **Places.** Mike Donovan registers the deployment target People Test (test, pipeline only).
+- **The daily due-state refresh.** Mike Donovan runs it now (tool 86, the run the timer makes each day): it opens the
   next access check of Identity Directory Sync, whose done check came due again on November 23, and sends the day's
   notices. A second run the same day changes and sends nothing.
-- **A gap check.** Owen Achterberg compares the recorded Power Platform inventory as one final page: every registered
+- **A gap check.** Mike Donovan compares the recorded Power Platform inventory as one final page: every registered
   component the gap check covers, read from the register, plus four items no application holds. The run is finished:
   four new claims, and one vanished claim for the Timesheets canvas app, which the list leaves out because the removal
-  change took it away (the Retirement tracker shows it). Priya claims one item into Inspection Scheduler and Owen
-  dismisses one with a reason; the photo copy flow suggested to Priya and a personal test flow stay open for the demo.
-- **Claude Code's work for Priya** (local runs only; the AI activity page): a Route Planner change she submits as
+  change took it away (the Retirement tracker shows it). Emily claims one item into Inspection Scheduler and Mike
+  dismisses one with a reason; the photo copy flow suggested to Emily and a personal test flow stay open for the demo.
+- **Claude Code's work for Emily** (local runs only; the AI activity page): a Route Planner change she submits as
   drafted, a Route Planner tier decision whose context and reason she changes before she submits it (the platform
   admin is asked), a change she withdraws, a Shift Swap Requests tier decision left waiting for her, a deployment of
   Route Planner 2.0.0-rc.1 to Field Ops Test recorded from Claude Code with only an AI code approval (flagged: another
   path, AI-only code approval, missing approval), and three attempts the server refuses and records with their rule:
   an approve tool that does not exist (`not_found`), an approval answer, which is served only to a person
-  (`ai_cannot_do_this`), and a risk acceptance on Asset Register, which Priya does not own (`not_authorized`). Then its
-  data work: a draft data use on Mileage Claims for Priya to confirm, a draft mapping (client cases, a replica in the
-  Sales CRM org) for Nadia Ferreira, and Expense Assistant's AI use of bank details, refused when it is saved because
+  (`ai_cannot_do_this`), and a risk acceptance on Asset Register, which Emily does not own (`not_authorized`). Then its
+  data work: a draft data use on Mileage Claims for Emily to confirm, a draft mapping (client cases, a replica in the
+  Sales CRM org) for Sarah Mitchell, and Expense Assistant's AI use of bank details, refused when it is saved because
   Payroll's AI use rule is never (`rule_violation`, reason `data.rule-never`, which names the rule and where it is set).
 
 The estate itself holds the facts this work builds on (`seed/demo-estate.gen.mjs`, sections 16 and 17): the data
@@ -598,30 +600,30 @@ accepted ownership decisions, the accepted decisions of the allowed uses, and On
 on its way out (the replace and retention decisions, and the removal change authorized for a window that has passed),
 Quote Builder's accepted design decision and due architecture review, two standing exceptions with their standard and
 review date (Contractor Portal, and Travel Requests with its review overdue), and the two answers on the Invoice
-Matching 1.12 authorization: the Finance Approvals Agent's, stored as a recommendation only, and Clara Voss's, which
+Matching 1.12 authorization: the Finance Approvals Agent's, stored as a recommendation only, and Allison Kelly's, which
 counts.
 
 Then each role has work waiting in My work and Approvals:
 
 | Persona | Waiting for them |
 |---|---|
-| `lena`, requester | Two answers as deputy business owner: the owner change that names her business owner of Safety Findings Tracker, and the Fleet Maintenance Log change. Her draft, and her intake waiting on the platform admin |
-| `priya`, maker | Claude Code's waiting drafts (the "Toolbox talk sign-off" intake and the Shift Swap Requests tier decision), her draft change and her old intake draft, the Contractor Portal support guide to confirm, the photo copy flow the gap check suggests she claims, and her six changes, her Route Planner tier decision and her intake waiting on others |
-| `nadia`, application owner | Three answers: the Inspection Scheduler change, the owner change that makes her business owner of Claims Triage Agent, and the Inspection Scheduler risk acceptance she proposed herself, which Balanced lets her answer at tier 2 (D-40). The support guide to confirm |
-| `kai`, data owner | Visit Report Agent's use of safety findings with AI, as data owner of Safety findings: the demo's 0 of 2 card, which the security reviewer answers second |
-| `elif`, architect | The Identity Directory Sync risk acceptance Hugo proposed, her own exception and design decision (tier 2), the two intake consultations, the Claims Triage Agent architecture review, and a support guide to confirm |
-| `hugo`, change manager | The two tier 3 changes (a typed reason is needed) and the two Service Desk Portal decisions. His own Identity Directory Sync risk acceptance and Field Knowledge MCP Server go-live are listed too, and the tier 3 separation rule keeps his answer from counting, so the demo can show that refusal |
-| `tomas`, change board | The Parts Catalog API 2.5 change (he is its business owner), the Desk Booking exception he proposed, on the Change board's card, and his old intake draft |
+| `laura`, requester | Two answers as deputy business owner: the owner change that names her business owner of Safety Findings Tracker, and the Fleet Maintenance Log change. Her draft, and her intake waiting on the platform admin |
+| `emily`, maker | Claude Code's waiting drafts (the "Toolbox talk sign-off" intake and the Shift Swap Requests tier decision), her draft change and her old intake draft, the Contractor Portal support guide to confirm, the photo copy flow the gap check suggests she claims, and her six changes, her Route Planner tier decision and her intake waiting on others |
+| `sarah`, application owner | Three answers: the Inspection Scheduler change, the owner change that makes her business owner of Claims Triage Agent, and the Inspection Scheduler risk acceptance she proposed herself, which Balanced lets her answer at tier 2 (D-40). The support guide to confirm |
+| `kevin`, data owner | Visit Report Agent's use of safety findings with AI, as data owner of Safety findings: the demo's 0 of 2 card, which the security reviewer answers second |
+| `rachel`, architect | The Identity Directory Sync risk acceptance Greg proposed, her own exception and design decision (tier 2), the two intake consultations, the Claims Triage Agent architecture review, and a support guide to confirm |
+| `greg`, change manager | The two tier 3 changes (a typed reason is needed) and the two Service Desk Portal decisions. His own Identity Directory Sync risk acceptance and Field Knowledge MCP Server go-live are listed too, and the tier 3 separation rule keeps his answer from counting, so the demo can show that refusal |
+| `brian`, change board | The Parts Catalog API 2.5 change (he is its business owner), the Desk Booking exception he proposed, on the Change board's card, and his old intake draft |
 | `marcus`, architect and change board | The Desk Booking exception on the Change board's card and Claims Triage Agent's design decision, which he answers in S-16.4 and S-06.3, the architects' requests and consultations |
-| `mateo`, PMO | The Field Knowledge MCP Server go-live as deputy business owner, and the two intake consultations. His Crew Shift Mobile portfolio decision and the rebate priority wait on others |
-| `dmitri`, AI lead | The Onboarding Buddy Agent decision, and his autonomy proposal for Customer Feedback Bot, waiting on the security reviewer |
-| `noor`, security reviewer | The Customer Feedback Bot autonomy level, the Visit Report Agent and Onboarding Buddy Agent data uses (restricted data to AI), the Service Desk Portal portfolio decision, the two intake consultations, her own risk acceptance there (deputy business owner, tier 2), and Customer Feedback Bot's security review |
-| `owen`, platform admin | The two intake requests to triage and the Route Planner tier decision, his two owner changes waiting on Lena and Nadia and the sponsors, and the Onboarding Buddy Agent decision waiting on the AI lead |
-| `yusuf`, configuration admin | His configuration change, waiting on another configuration admin, and the reviews and documents of his applications |
-| `jonah`, configuration admin | Yusuf's configuration change to answer: a configuration admin other than its proposer accepts it |
-| `hana`, data governance lead | The Onboarding Buddy Agent data use and the timesheet retention, as data owner of People |
-| `bianca`, auditor | Nothing of her own: under Balanced an auditor answers no approval and holds no decision right. My work shows the open approvals across the estate |
-| `theo`, reader | The owner gap of the application he owns |
+| `jason`, PMO | The Field Knowledge MCP Server go-live as deputy business owner, and the two intake consultations. His Crew Shift Mobile portfolio decision and the rebate priority wait on others |
+| `daniel`, AI lead | The Onboarding Buddy Agent decision, and his autonomy proposal for Customer Feedback Bot, waiting on the security reviewer |
+| `nicole`, security reviewer | The Customer Feedback Bot autonomy level, the Visit Report Agent and Onboarding Buddy Agent data uses (restricted data to AI), the Service Desk Portal portfolio decision, the two intake consultations, her own risk acceptance there (deputy business owner, tier 2), and Customer Feedback Bot's security review |
+| `mike`, platform admin | The two intake requests to triage and the Route Planner tier decision, his two owner changes waiting on Laura and Sarah and the sponsors, and the Onboarding Buddy Agent decision waiting on the AI lead |
+| `ryan`, configuration admin | His configuration change, waiting on another configuration admin, and the reviews and documents of his applications |
+| `chris`, configuration admin | Ryan's configuration change to answer: a configuration admin other than its proposer accepts it |
+| `jennifer`, data governance lead | The Onboarding Buddy Agent data use and the timesheet retention, as data owner of People |
+| `amanda`, auditor | Nothing of her own: under Balanced an auditor answers no approval and holds no decision right. My work shows the open approvals across the estate |
+| `tyler`, reader | The owner gap of the application he owns |
 
 - **Run it again at any time.** Every step first reads whether its work is there (by title or statement, on the same
   application, as the same persona) and does only what is missing, so a second run creates nothing and a run after a
@@ -655,22 +657,22 @@ Then each role has work waiting in My work and Approvals:
   seven submitted changes and their proposed authorizations, and the three draft changes with no creator are gone
   (their IDs and record numbers stay unused, so the rest keep theirs), and the three intake requests still in triage
   are accepted by the platform admin. Accepted decisions now name a decider their rules ask: the security reviewer for
-  the three autonomy levels, Kai Ostrowski for the end of his own ownership, and the business owner for the normal
-  changes at tiers 1 and 2. Kai Ostrowski is the data owner of Visit Report Agent (deputy Mateo Brandt) and Clara Voss
-  of Contract Clause Finder, so the earlier data-use decisions of Mateo Brandt (DEC-0106) and Clara Voss (DEC-0124) fit
+  the three autonomy levels, Kevin Shaw for the end of his own ownership, and the business owner for the normal
+  changes at tiers 1 and 2. Kevin Shaw is the data owner of Visit Report Agent (deputy Jason Brooks) and Allison Kelly
+  of Contract Clause Finder, so the earlier data-use decisions of Jason Brooks (DEC-0106) and Allison Kelly (DEC-0124) fit
   the data-use rule (`seed/demo-estate.gen.mjs`, header and sections 7, 8 and 15). Legacy Timesheet App is no longer
   retired: its retirement decision (DEC-0122) is gone too, so the live demo proposes it (section 16).
 
 ### Try the approval runner
 
-Start the server with `--Product:ApprovalRunner:Enabled=true` as well. When Priya submits an intake, the engine opens an
+Start the server with `--Product:ApprovalRunner:Enabled=true` as well. When Emily submits an intake, the engine opens an
 Approval Record and its outbox row. Ask Claude Code for it (see "Connect Claude Code" below), or send the two MCP calls
 yourself, the second with the `recordId` the first answers:
 
 ```
-curl -s http://127.0.0.1:5080/mcp -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: priya' \
+curl -s http://127.0.0.1:5080/mcp -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: emily' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"save_intake_draft","arguments":{"title":"Field inspections app","need":"Inspectors book visits on paper.","proposedKindKey":"power-platform-app"}}}'
-curl -s http://127.0.0.1:5080/mcp -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: priya' \
+curl -s http://127.0.0.1:5080/mcp -H 'Content-Type: application/json' -H 'X-Product-Dev-Identity: emily' \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"submit_record","arguments":{"subjectKind":"intake-request","subjectId":"<recordId>"}}}'
 ```
 
@@ -687,7 +689,7 @@ curl -s http://127.0.0.1:5080/engine/v1/approval-records/<approvalRecordId>/outc
 ```
 
 `<respondedOn>` is the time of the answer in UTC, such as `2026-11-23T10:00:00.000Z`, after the request and, when the
-record has one, before its Expires On. The answer records Owen Achterberg (a platform admin) as the approver; the same
+record has one, before its Expires On. The answer records Mike Donovan (a platform admin) as the approver; the same
 call again returns the first result. The intake's decision is not accepted yet (`decisionAccepted` is false): the new
 intake has no business owner, and the answer's warnings name the gate that is not ready.
 
@@ -695,7 +697,7 @@ To try a rule that needs two answers, seed another file with a copy of `seed/dem
 operation to `bindingOperations`,
 `{"op":"upsert","entity":"approval-rule","key":"change-auth-owner","values":{"minimumCount":2}}`, and a copy of
 `seed/walkthrough-world.json` with a second business owner for Inspection Scheduler (an `owner-assignment` row for
-Ines Varga, `00000000-0000-4000-8000-000000000215`): `seed --environment Development --binding <file> --rows <file>
+Megan Ward, `00000000-0000-4000-8000-000000000215`): `seed --environment Development --binding <file> --rows <file>
 --Product:Store:Sqlite:ConnectionString="Data Source=<file>"`, and start the server with the same store setting. A
 change to Inspection Scheduler then opens two requests, each asking both owners. The second answer from the same person
 does not count, and the engine opens a new request that asks only the other owner; the decision is accepted when two
@@ -710,9 +712,9 @@ recorded, fictional Microsoft Graph and Power Platform responses, with no sign-i
 ### Connect Claude Code
 
 With the server running, `claude mcp add --transport http product-local http://127.0.0.1:5080/mcp --header
-"X-Product-Dev-Identity: priya"` registers it as an MCP server that signs in as Priya Castell. Then ask Claude Code, for
+"X-Product-Dev-Identity: emily"` registers it as an MCP server that signs in as Emily Carter. Then ask Claude Code, for
 example, "Which applications does Field operations have, and who owns Inspection Scheduler?" Claude Code gets the
-tools Priya's roles allow, every write it makes is stamped as an AI client acting for Priya, and it can never approve.
+tools Emily's roles allow, every write it makes is stamped as an AI client acting for Emily, and it can never approve.
 [`../../docs/mcp.md`](../../docs/mcp.md) covers the rest: the sign-in against a real tenant, the persona header on a
 demo install, the tool list, what an AI client may do and the refusals.
 
@@ -770,8 +772,9 @@ built elsewhere, start them from `src/`, for example
   built (`ENGINE-CHANGES-NEEDED.md`, item 15).
 - The `ChangeAuthorization.Record` app role on a real app registration: the host takes it and the tests sign the change
   tool's step in with the test token issuer and the development identity, but no tenant has the role assigned yet.
-- A flow that sends the reminders and escalations the daily due-state refresh records. The template does not set
-  `Product:DueStateRefresh:HourUtc` yet, so the Functions timer runs no refresh on a deployed install until it is set.
+- A flow that sends the reminders and escalations the daily due-state refresh records. The template sets
+  `Product:DueStateRefresh:HourUtc` only when `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC` names an hour (wave 8; the demo
+  kit's sandbox rebuild sets 6), so the Functions timer runs no refresh on an install that names none.
 - The bootstrap of version 1 through the API in a real subscription, the engine endpoints of document 25, section 12.2
   other than the approval outcome and the runner's routes, the separate approval writer database principal, ledger
   digest storage and the private data tier option.

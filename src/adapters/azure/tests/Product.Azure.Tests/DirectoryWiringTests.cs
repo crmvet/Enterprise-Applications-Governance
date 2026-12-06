@@ -19,7 +19,7 @@ public sealed class DirectoryWiringTests
         await using ProductTestHost host = ProductTestHost.Start(new HostSettings { Inventory = false });
         Assert.Null(host.Services.GetService<IDirectoryReader>());
         Assert.Null(host.Services.GetService<IInventoryReader>());
-        JsonNode holders = await host.Call(Personas.Owen, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode holders = await host.Call(Personas.Mike, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
         Assert.Equal("upstream_unavailable", holders["error"]!["code"]!.GetValue<string>());
     }
 
@@ -32,10 +32,10 @@ public sealed class DirectoryWiringTests
         await using ProductTestHost host = ProductTestHost.Start(settings);
 
         Assert.IsType<GraphDirectoryReader>(host.Services.GetService<IDirectoryReader>());
-        JsonNode viaAi = await host.Call(Personas.Owen, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
+        JsonNode viaAi = await host.Call(Personas.Mike, "get_role_holders", "{\"roleKey\":\"platform-admin\"}");
         Assert.True(viaAi["ok"]!.GetValue<bool>(), viaAi.ToJsonString());
 
-        HttpCall viaWeb = await host.Post("/api/get_role_holders", Personas.OwenWeb, "{\"roleKey\":\"platform-admin\"}");
+        HttpCall viaWeb = await host.Post("/api/get_role_holders", Personas.MikeWeb, "{\"roleKey\":\"platform-admin\"}");
         Assert.True(viaWeb.Status == 200, viaWeb.ToString());
         Assert.Equal(viaAi["data"]!["members"]!.AsArray().Count, viaWeb.Json!["data"]!["members"]!.AsArray().Count);
 

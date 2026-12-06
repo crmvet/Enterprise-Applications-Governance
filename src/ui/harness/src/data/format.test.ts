@@ -4,12 +4,12 @@ import { test } from 'node:test';
 import { addDays, configureDisplayZone, dayKey, dayStartMs, externalHref, fmtDate, fmtDateTime, fmtDayMonth, fmtMonth, fmtWeekday, fmtWindow, forSomeoneElse, humanizeDates, inDays, inWindowDays, todayInZone, utcDayRange, zoneLabel } from './format';
 
 test('on whose behalf: only someone other than who acted', () => {
-  const nadia = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira' };
-  assert.equal(forSomeoneElse(nadia, nadia), null);
-  assert.equal(forSomeoneElse({ objectId: nadia.objectId.toUpperCase() }, nadia), null);
-  assert.equal(forSomeoneElse({ objectId: '00000000-0000-4000-8000-0000000000ac' }, nadia), nadia);
-  assert.equal(forSomeoneElse(null, nadia), nadia);
-  assert.equal(forSomeoneElse(nadia, null), null);
+  const sarah = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell' };
+  assert.equal(forSomeoneElse(sarah, sarah), null);
+  assert.equal(forSomeoneElse({ objectId: sarah.objectId.toUpperCase() }, sarah), null);
+  assert.equal(forSomeoneElse({ objectId: '00000000-0000-4000-8000-0000000000ac' }, sarah), sarah);
+  assert.equal(forSomeoneElse(null, sarah), sarah);
+  assert.equal(forSomeoneElse(sarah, null), null);
 });
 
 test('engine dates read as the page shows dates; IDs and addresses stay as they are', () => {

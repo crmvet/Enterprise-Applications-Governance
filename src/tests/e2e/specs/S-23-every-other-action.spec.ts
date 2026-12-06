@@ -6,7 +6,7 @@
 // skipped. A step that stands on a record an earlier step writes finds it first: when it is not on the store,
 // demo.missing() skips the step on a read-only run and fails it on a local writing run (wave 5). S-23.32 to S-23.35 play
 // work sent back by a rejection (a change goes back to its draft, a configuration draft is discarded and revised),
-// S-23.36 evidence links to a Defender finding and a Purview audit record, and S-23.37, the last step of the suite, a
+// S-23.36 evidence links to a Defender finding and a Purview audit record, and S-23.37, the last step of the suite before S-25 (which needs no answer of Greg Wilson's), a
 // leave that moves the open approvals that wait only on the person who leaves.
 import { apiAll, apiData, appId, day, decisionByStatement, hasApp, intakeByTitle, mcpCall, portfolioId } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
@@ -16,7 +16,7 @@ import { CREW, STATEMENT, waitingFor } from '../lib/story';
 // What Claude Code drafts in S-23.1. All fictional.
 const TIER_LAKE = 'Confirm tier 2 for Warehouse Stock Count: it posts the stock counts that the stores order from.';
 const TIER_MILEAGE = 'Confirm tier 2 for Customer Feedback Bot: it answers customers in writing on the company\'s behalf.';
-// The director's draft for Priya (a local run; a demo install rebuilt by the kit has it too).
+// The director's draft for Emily (a local run; a demo install rebuilt by the kit has it too).
 const TIER_HUB = 'Confirm tier 1 for Shift Swap Requests: it only swaps shifts inside one crew, and a supervisor approves each swap.';
 const LAKE_CHANGE = 'Field Data Lake 1.4: fleet table refresh';
 const KEY_CABINET = 'Depot key cabinet';
@@ -30,7 +30,7 @@ const EVIDENCE_LABEL = 'Invoice Matching audit sample, November';
 const LAKE_STATEMENT = `Authorize the change: ${LAKE_CHANGE}`;
 const LAKE_REJECTION = 'Too broad: Asset Register does not need this refresh, and the window falls in the month-end close. Take Asset Register off and move it to the week after.';
 const IMPORT_REJECTION = 'Agree the mapping plan with the data owner of Workplace first, then import the subdomain.';
-// The director's go-live proposal on Field Knowledge MCP Server, whose business owner is Hugo Brandvold (deputy Mateo Brandt).
+// The director's go-live proposal on Field Knowledge MCP Server, whose business owner is Greg Wilson (deputy Jason Brooks).
 const FKMS_GO_LIVE = 'Go live with the read-only tools for the field service desk.';
 // S-23.36: evidence in Microsoft's own tools (wave 5). The hosts are the two Microsoft portals the link kinds' URL
 // patterns name; the paths, the IDs and the labels are fictional.
@@ -57,16 +57,16 @@ async function decisionId(persona: Parameters<typeof decisionByStatement>[0], st
 
 // A change by its title, in the weeks around today.
 async function changeByTitle(title: string) {
-  return (await apiAll<any>('hugo', 'get_change_schedule', { from: day(-60), to: day(90) })).find(c => c.title === title) ?? null;
+  return (await apiAll<any>('greg', 'get_change_schedule', { from: day(-60), to: day(90) })).find(c => c.title === title) ?? null;
 }
 
 // A data location by its name.
 async function locationByName(name: string) {
-  return (await apiAll<any>('owen', 'find_data_locations', { text: name })).find(l => l.label === name) ?? null;
+  return (await apiAll<any>('mike', 'find_data_locations', { text: name })).find(l => l.label === name) ?? null;
 }
 
 // The page of the newest configuration draft a configuration admin keeps open (draft or submitted).
-async function newestDraftOf(persona: 'yusuf'): Promise<string> {
+async function newestDraftOf(persona: 'ryan'): Promise<string> {
   const data = await apiData<any>(persona, 'list_configuration_changes', { view: 'drafts', top: 50 });
   const mine = (data.drafts ?? []).filter((d: any) => ['draft', 'submitted'].includes(d.state?.key)).sort((a: any, b: any) => String(b.createdOn ?? b.performedBy?.stampedOn ?? '').localeCompare(String(a.createdOn ?? a.performedBy?.stampedOn ?? '')));
   if (!mine.length) throw new Error('no open configuration draft');
@@ -76,17 +76,17 @@ async function newestDraftOf(persona: 'yusuf'): Promise<string> {
 // The newest configuration draft of the Desk bookings import (S-23.20, revised in S-23.35): the one whose rationale holds
 // the import's reason, newest number first.
 async function importDraft(): Promise<any | null> {
-  const data = await apiData<any>('yusuf', 'list_configuration_changes', { view: 'drafts', top: 50 });
+  const data = await apiData<any>('ryan', 'list_configuration_changes', { view: 'drafts', top: 50 });
   const drafts = [...(data.drafts ?? [])].sort((a: any, b: any) => String(b.recordNumber ?? '').localeCompare(String(a.recordNumber ?? '')));
   for (const d of drafts) {
-    const detail = await apiData<any>('yusuf', 'get_configuration_draft', { configurationDraftId: d.configurationDraftId }).catch(() => null);
+    const detail = await apiData<any>('ryan', 'get_configuration_draft', { configurationDraftId: d.configurationDraftId }).catch(() => null);
     if (String(detail?.proposalRationale ?? '').includes(IMPORT_RATIONALE)) return d;
   }
   return null;
 }
 
 // The approval request of the import's configuration change that asks the persona, by its decision's statement.
-async function importDecision(persona: 'jonah'): Promise<{ statement: string } | null> {
+async function importDecision(persona: 'chris'): Promise<{ statement: string } | null> {
   const draft = await importDraft();
   const id = String(draft?.decision?.decisionId ?? '').toLowerCase();
   if (!id) return null;
@@ -129,7 +129,7 @@ async function answerEveryQuestion(demo: Demo) {
 
 scenario('S-23', 'Every other action: drafts, answers, rules and records', step => {
   step('S-23.1 Claude Code drafts the rest', async ({ demo }) => {
-    await demo.mcp('Claude Code drafts two tier decisions, a change and two data uses for Priya, and two locations with their mappings for Owen', async () => {
+    await demo.mcp('Claude Code drafts two tier decisions, a change and two data uses for Emily, and two locations with their mappings for Mike', async () => {
       for (const [app, statement] of [['Warehouse Stock Count', TIER_LAKE], ['Customer Feedback Bot', TIER_MILEAGE]] as const) {
         const r = await mcpCall('save_decision_proposal', {
           decisionTypeKey: 'tier', subjectKind: 'business-application', subjectId: await appId(app), statement, proposedOutcomeKey: 'confirm',
@@ -153,28 +153,28 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       }
       for (const label of [KEY_CABINET, CANTEEN_MENU]) {
         const slug = label.toLowerCase().replace(/ /g, '-');
-        const r = await mcpCall('save_data_location', { items: [{ platformKey: 'sharepoint', targetStageKey: 'production', labelAsSeen: label, linkKindKey: 'sharepoint-location', url: `https://fieldops.example.org/sites/${slug}` }] }, 'owen');
-        demo.check(r.ok, `Claude Code drafts the location ${label} for Owen`, String(r.summary ?? JSON.stringify(r.error)));
+        const r = await mcpCall('save_data_location', { items: [{ platformKey: 'sharepoint', targetStageKey: 'production', labelAsSeen: label, linkKindKey: 'sharepoint-location', url: `https://fieldops.example.org/sites/${slug}` }] }, 'mike');
+        demo.check(r.ok, `Claude Code drafts the location ${label} for Mike`, String(r.summary ?? JSON.stringify(r.error)));
         const location = await locationByName(label);
-        const m = await mcpCall('save_data_mapping', { items: [{ domainKey: label === KEY_CABINET ? 'assets' : 'crew-schedules', locationId: location?.dataLocationId, origin: 'system-of-record' }] }, 'owen');
-        demo.check(m.ok, `Claude Code drafts the mapping at ${label} for Owen`, String(m.summary ?? JSON.stringify(m.error)));
+        const m = await mcpCall('save_data_mapping', { items: [{ domainKey: label === KEY_CABINET ? 'assets' : 'crew-schedules', locationId: location?.dataLocationId, origin: 'system-of-record' }] }, 'mike');
+        demo.check(m.ok, `Claude Code drafts the mapping at ${label} for Mike`, String(m.summary ?? JSON.stringify(m.error)));
       }
     });
-    await demo.open('ai-activity?view=waiting', 'priya');
+    await demo.open('ai-activity?view=waiting', 'emily');
     if (demo.readOnly) demo.note('Read only: Claude Code drafts nothing here, so its tier decision for Warehouse Stock Count is not waiting.');
     else if (demo.seeded('Claude Code drafted the rest')) await demo.see(TIER_LAKE);
   });
 
   step('S-23.2 Edit the AI draft and accept it', async ({ demo }) => {
-    const id = await decisionId('priya', TIER_LAKE);
+    const id = await decisionId('emily', TIER_LAKE);
     if (!id) {
       demo.missing('Claude Code drafted no tier decision for Warehouse Stock Count on this store (S-23.1)');
-      await demo.open('ai-activity?view=waiting', 'priya');
+      await demo.open('ai-activity?view=waiting', 'emily');
       return;
     }
-    await demo.open(`records/decision/${id}`, 'priya');
+    await demo.open(`records/decision/${id}`, 'emily');
     await demo.see('An AI draft, not submitted yet');
-    await demo.act('Priya changes the reason of the AI draft, then accepts and submits it', async () => {
+    await demo.act('Emily changes the reason of the AI draft, then accepts and submits it', async () => {
       demo.writes('save_decision_proposal@pages/work-approvals/decisionSheets#EditProposalSheet', 'submit_record@pages/work-approvals/parts#SubmitSheet');
       await demo.sheet({
         open: { text: 'Edit', scope: 'main' },
@@ -193,13 +193,13 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.3 Accept and submit from AI activity', async ({ demo }) => {
-    await demo.open('ai-activity?view=waiting', 'priya');
-    if (!(await decisionId('priya', TIER_MILEAGE))) {
+    await demo.open('ai-activity?view=waiting', 'emily');
+    if (!(await decisionId('emily', TIER_MILEAGE))) {
       demo.missing('Claude Code drafted no tier decision for Customer Feedback Bot on this store (S-23.1)');
       return;
     }
     await demo.see(TIER_MILEAGE);
-    await demo.act('Priya accepts and submits the Customer Feedback Bot draft from AI activity', async () => {
+    await demo.act('Emily accepts and submits the Customer Feedback Bot draft from AI activity', async () => {
       demo.writes('submit_record@pages/work-approvals/parts#SubmitSheet');
       await demo.sheet({
         open: { text: 'Accept and submit', near: TIER_MILEAGE, scope: 'main' },
@@ -212,13 +212,13 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.4 Accept and submit from My work', async ({ demo }) => {
-    await demo.open('work', 'priya');
-    if (!(await decisionId('priya', TIER_HUB))) {
+    await demo.open('work', 'emily');
+    if (!(await decisionId('emily', TIER_HUB))) {
       demo.missing('Claude Code drafted no tier decision for Shift Swap Requests on this store (the director)');
       return;
     }
     await demo.see(TIER_HUB);
-    await demo.act('Priya accepts and submits the Shift Swap Requests draft from My work', async () => {
+    await demo.act('Emily accepts and submits the Shift Swap Requests draft from My work', async () => {
       demo.writes('submit_record@pages/work-approvals/parts#SubmitSheet');
       await demo.sheet({
         open: { text: 'Accept and submit', near: TIER_HUB, scope: 'main' },
@@ -236,11 +236,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
     const change = await changeByTitle(LAKE_CHANGE);
     if (!change) {
       demo.missing(`Claude Code drafted no change "${LAKE_CHANGE}" on this store (S-23.1)`);
-      await demo.open('changes', 'priya');
+      await demo.open('changes', 'emily');
       return;
     }
-    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'priya');
-    await demo.act(`Priya accepts and submits "${LAKE_CHANGE}"`, async () => {
+    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'emily');
+    await demo.act(`Emily accepts and submits "${LAKE_CHANGE}"`, async () => {
       demo.writes('submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
       await demo.sheet({
         open: { text: 'Accept and submit', scope: 'main' },
@@ -253,17 +253,17 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.6 Confirm the AI-drafted use, send it, withdraw the other', async ({ demo }) => {
-    const uses = await apiAll<any>('priya', 'list_data_uses', {});
+    const uses = await apiAll<any>('emily', 'list_data_uses', {});
     const first = uses.find(u => u.status?.meaning === 'draft' && /Mileage Claims/.test(JSON.stringify(u)) && /Personnel records/.test(JSON.stringify(u)));
     const second = uses.find(u => u.status?.meaning === 'draft' && /Customer Self-Service Hub/.test(JSON.stringify(u)) && /Client orders/.test(JSON.stringify(u)));
     if (!first || !second) {
-      demo.missing('Claude Code drafted no data uses for Priya on this store (S-23.1)');
-      await demo.open('data/uses', 'priya');
+      demo.missing('Claude Code drafted no data uses for Emily on this store (S-23.1)');
+      await demo.open('data/uses', 'emily');
       return;
     }
-    await demo.open(`records/data-use/${String(first.dataUseId).toLowerCase()}`, 'priya');
+    await demo.open(`records/data-use/${String(first.dataUseId).toLowerCase()}`, 'emily');
     await demo.see('Check and confirm');
-    await demo.act('Priya confirms the use of Mileage Claims, which sends its decision, then withdraws the other draft', async () => {
+    await demo.act('Emily confirms the use of Mileage Claims, which sends its decision, then withdraws the other draft', async () => {
       demo.writes('save_data_use@pages/data/sheets#DataUseSheet', 'withdraw_record@pages/work-approvals/parts#WithdrawSheet');
       await demo.sheet({
         open: { text: 'Check and confirm', scope: 'main' },
@@ -288,13 +288,13 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
     const cabinet = await locationByName(KEY_CABINET);
     const menu = await locationByName(CANTEEN_MENU);
     if (!cabinet || !menu) {
-      demo.missing('Claude Code drafted no data locations for Owen on this store (S-23.1)');
-      await demo.open('data/locations', 'owen');
+      demo.missing('Claude Code drafted no data locations for Mike on this store (S-23.1)');
+      await demo.open('data/locations', 'mike');
       return;
     }
-    await demo.open(`records/data-location/${String(cabinet.dataLocationId).toLowerCase()}`, 'owen');
+    await demo.open(`records/data-location/${String(cabinet.dataLocationId).toLowerCase()}`, 'mike');
     await demo.see('Check and confirm');
-    await demo.act(`Owen confirms ${KEY_CABINET} and its mapping, and withdraws ${CANTEEN_MENU} and its mapping`, async () => {
+    await demo.act(`Mike confirms ${KEY_CABINET} and its mapping, and withdraws ${CANTEEN_MENU} and its mapping`, async () => {
       demo.writes('save_data_location@pages/data/sheets#DataLocationSheet', 'save_data_mapping@pages/data/sheets#DataMappingSheet', 'withdraw_record@pages/work-approvals/parts#WithdrawSheet');
       const location = await demo.sheet({
         open: { text: 'Check and confirm', scope: 'main' },
@@ -320,9 +320,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       await demo.settle();
       demo.check(!(await demo.has({ text: 'Check and confirm', scope: 'main' })), 'the mapping record no longer offers "Check and confirm"');
       await demo.notSee('Not yet: a draft', { scope: 'main', what: 'the mapping record shows the day it was confirmed' });
-      // AI activity counts both as taken forward by Owen, not waiting.
+      // AI activity counts both as taken forward by Mike, not waiting.
       await demo.api('AI activity counts the confirmed location as taken forward', async () => {
-        const items = await apiAll<any>('owen', 'get_ai_activity', { view: 'drafts', mineOnly: true });
+        const items = await apiAll<any>('mike', 'get_ai_activity', { view: 'drafts', mineOnly: true });
         const row = items.find(i => i.record?.label === KEY_CABINET);
         demo.check(row?.state === 'decided' && row?.takenForward?.actorKind === 'person', `AI activity: ${KEY_CABINET} is taken forward by a person`, JSON.stringify(row ?? null).slice(0, 400));
       });
@@ -354,13 +354,13 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.8 A named deputy declines', async ({ demo }) => {
-    await demo.open('approvals?view=mine', 'hugo');
-    const handOver = (await apiAll<any>('hugo', 'list_approvals', { view: 'mine' })).find(a => /technical owner of Inspection Scheduler/.test(String(a.decision?.statement ?? '')));
+    await demo.open('approvals?view=mine', 'greg');
+    const handOver = (await apiAll<any>('greg', 'list_approvals', { view: 'mine' })).find(a => /technical owner of Inspection Scheduler/.test(String(a.decision?.statement ?? '')));
     if (!handOver) {
-      demo.missing('no hand-over of Inspection Scheduler asks Hugo on this store (S-04.10)');
+      demo.missing('no hand-over of Inspection Scheduler asks Greg on this store (S-04.10)');
       return;
     }
-    await demo.act('Hugo, asked by name as the new deputy, rejects the hand-over', async () => {
+    await demo.act('Greg, asked by name as the new deputy, rejects the hand-over', async () => {
       demo.writes('answer_approval@components/actions#AnswerSheet');
       await demo.openCard(String(handOver.decision.statement));
       await demo.answer('I cannot take the deputy role this quarter.', {
@@ -378,13 +378,13 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.9 A consulted architect gives advice', async ({ demo }) => {
-    const crew = await intakeByTitle('elif', CREW);
-    await demo.open(crew ? `records/intake-request/${String(crew.intakeRequestId).toLowerCase()}` : 'intake', 'elif');
+    const crew = await intakeByTitle('rachel', CREW);
+    await demo.open(crew ? `records/intake-request/${String(crew.intakeRequestId).toLowerCase()}` : 'intake', 'rachel');
     if (!crew) {
       demo.missing(`no request "${CREW}" on this store (S-02.7)`);
       return;
     }
-    await demo.act('Elif gives her advice on the crew overtime tracker', async () => {
+    await demo.act('Rachel gives her advice on the crew overtime tracker', async () => {
       demo.writes('answer_approval@components/actions#AnswerSheet');
       await demo.openCard(`Accept the intake request: ${CREW}`);
       await demo.answer('Build it in the existing Crew Roster environment, beside the shift data it reads.', {
@@ -395,16 +395,16 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.10 Supersede a decision and add evidence', async ({ demo }) => {
-    const risk = await decisionByStatement('nadia', STATEMENT.photosRisk);
+    const risk = await decisionByStatement('sarah', STATEMENT.photosRisk);
     if (!risk) throw new Error('no risk acceptance about inspection photos (the director makes it)');
     const id = String(risk.decision.decisionId).toLowerCase();
-    await demo.open(`records/decision/${id}`, 'nadia');
+    await demo.open(`records/decision/${id}`, 'sarah');
     if (risk.decision.status?.meaning !== 'accepted') {
       demo.missing('the risk acceptance about inspection photos is not accepted on this store (S-04.4)');
       return;
     }
     await demo.see('Supersede');
-    await demo.act('Nadia proposes a stricter risk acceptance that supersedes hers and links the evidence', async () => {
+    await demo.act('Sarah proposes a stricter risk acceptance that supersedes hers and links the evidence', async () => {
       demo.writes('save_decision_proposal@pages/work-approvals/decisionSheets#SupersedeSheet', 'save_link@pages/work-approvals/decisionSheets#EvidenceSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Supersede', scope: 'main' },
@@ -433,8 +433,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.11 Ask again before a request runs out', async ({ demo }) => {
-    await demo.open(`changes/new?app=${await appId('Inspection Scheduler')}`, 'priya');
-    await demo.act('Priya submits an emergency change, then asks the change manager again before the two days run out', async () => {
+    await demo.open(`changes/new?app=${await appId('Inspection Scheduler')}`, 'emily');
+    await demo.act('Emily submits an emergency change, then asks the change manager again before the two days run out', async () => {
       demo.writes('renew_approval_request@pages/demo-admin/AskAgain#AskAgainSheet', 'save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
       await demo.sheet({
         open: { text: 'Plan the change', scope: 'main' },
@@ -463,8 +463,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.12 Tier answers and a tier decision on Application 360', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=tier`, 'nadia');
-    await demo.act('Nadia answers the tier questions of Contractor Portal again; Owen proposes the tier decision', async () => {
+    await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=tier`, 'sarah');
+    await demo.act('Sarah answers the tier questions of Contractor Portal again; Mike proposes the tier decision', async () => {
       demo.writes('answer_tier_questions@pages/app360/sheets#TierAnswersSheet', 'save_decision_proposal@pages/app360/sheets#ProposeDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       const again = await demo.has({ text: 'Answer again', scope: 'main' });
       await demo.sheet({
@@ -476,11 +476,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         answerShows: ['The answers suggest Tier 3. This is a suggestion; only an accepted tier decision sets the tier.'],
       });
       // Under Balanced the builder or the platform admin proposes a tier decision.
-      await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=tier`, 'owen');
+      await demo.open(`records/business-application/${await appId('Contractor Portal')}?tab=tier`, 'mike');
       await demo.proposeAndSubmit({
         open: { text: 'Propose a tier decision', scope: 'main' },
         fill: async () => {
-          await demo.fill('Context', 'The answers Nadia saved say the portal holds contractor identities and personal data.', 'dialog');
+          await demo.fill('Context', 'The answers Sarah saved say the portal holds contractor identities and personal data.', 'dialog');
           await demo.fill('Reason', 'Contractors sign in from their own companies now, so the portal keeps tier 3.', 'dialog');
         },
         submit: 'Propose',
@@ -493,11 +493,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   step('S-23.13 Propose the design decision', async ({ demo }) => {
     if (!(await hasApp('Weather alerts for outdoor jobs'))) {
       demo.missing('Weather alerts for outdoor jobs is not registered on this store (S-04.5)');
-      await demo.open('intake?view=triage', 'elif');
+      await demo.open('intake?view=triage', 'rachel');
       return;
     }
-    await demo.open(`records/business-application/${await appId('Weather alerts for outdoor jobs')}?tab=lifecycle`, 'elif');
-    await demo.act('Elif proposes the design decision of the weather alerts application', async () => {
+    await demo.open(`records/business-application/${await appId('Weather alerts for outdoor jobs')}?tab=lifecycle`, 'rachel');
+    await demo.act('Rachel proposes the design decision of the weather alerts application', async () => {
       demo.writes('save_decision_proposal@pages/app360/sheets#ProposeDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose the design decision', scope: 'main' },
@@ -517,16 +517,16 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.14 Hand over the data owner role', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Field Knowledge MCP Server')}?tab=data`, 'kai');
+    await demo.open(`records/business-application/${await appId('Field Knowledge MCP Server')}?tab=data`, 'kevin');
     await demo.see('Hand over');
-    await demo.act('Kai hands the data owner role of Field Knowledge MCP Server to Mateo Brandt', async () => {
+    await demo.act('Kevin hands the data owner role of Field Knowledge MCP Server to Jason Brooks', async () => {
       demo.writes('propose_owner_change@pages/app360/sheets#HandOverSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Hand over', scope: 'main' },
         fill: async () => {
-          await demo.person('New data owner', 'Mateo Brandt', 'dialog');
-          await demo.person('New deputy', 'Ravi Holm', 'dialog');
-          await demo.fill('Reason', 'Mateo runs the field knowledge base from next month; Ravi stands in for him.', 'dialog');
+          await demo.person('New data owner', 'Jason Brooks', 'dialog');
+          await demo.person('New deputy', 'Steve Harris', 'dialog');
+          await demo.fill('Reason', 'Jason runs the field knowledge base from next month; Steve stands in for him.', 'dialog');
         },
         preview: 'Check first',
         submit: 'Propose the hand-over',
@@ -536,9 +536,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
     });
   });
   step('S-23.15 It holds no business data', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Site Access Badges')}?tab=data`, 'owen');
+    await demo.open(`records/business-application/${await appId('Site Access Badges')}?tab=data`, 'mike');
     await demo.see('It holds no business data');
-    await demo.act('Owen marks that Site Access Badges holds no business data', async () => {
+    await demo.act('Mike marks that Site Access Badges holds no business data', async () => {
       demo.writes('save_application_draft@pages/data-records/App360DataPanel#NoBusinessDataSheet');
       await demo.sheet({
         open: { text: 'It holds no business data', scope: 'main' },
@@ -549,16 +549,16 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       await demo.open(`records/business-application/${await appId('Site Access Badges')}?tab=data`);
       demo.check(!(await demo.has({ text: 'It holds no business data', scope: 'main' })), 'the Data tab no longer offers "It holds no business data"');
       await demo.api('the application holds no business data', async () => {
-        const card = await apiData<any>('owen', 'get_application_card', { businessApplicationId: await appId('Site Access Badges'), sections: ['data'] });
+        const card = await apiData<any>('mike', 'get_application_card', { businessApplicationId: await appId('Site Access Badges'), sections: ['data'] });
         demo.check(card.data?.holdsNoBusinessData === true, 'Site Access Badges holds no business data', JSON.stringify({ holds: card.data?.holdsNoBusinessData ?? null }));
       });
     });
   });
 
   step('S-23.16 Data decisions from Data gaps', async ({ demo }) => {
-    await demo.open('data/gaps', 'owen');
+    await demo.open('data/gaps', 'mike');
     await demo.see('DC-05');
-    await demo.act('Owen proposes a data-use decision and a retention decision from Data gaps', async () => {
+    await demo.act('Mike proposes a data-use decision and a retention decision from Data gaps', async () => {
       demo.writes('save_decision_proposal@pages/data/sheets#DataDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose a decision', scope: 'main', prefix: true },
@@ -592,9 +592,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.17 A copy outside production', async ({ demo }) => {
-    await demo.open('data/mapping', 'hana');
+    await demo.open('data/mapping', 'jennifer');
     await demo.see('Copies outside production');
-    await demo.act('Hana changes the copy at Customer Test to a masked copy; Owen proposes its copy decision', async () => {
+    await demo.act('Jennifer changes the copy at Customer Test to a masked copy; Mike proposes its copy decision', async () => {
       demo.writes('save_data_mapping@pages/data/sheets#DataMappingSheet', 'save_decision_proposal@pages/data/sheets#DataDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.sheet({
         open: { text: 'Change the copy', near: 'Customer Test', scope: 'main', prefix: true },
@@ -604,7 +604,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         answerShows: ['1 mapping is saved. 1 copy outside production needs a decision or breaks the copy rule.'],
       });
       // Under Balanced the platform admin proposes a copy decision.
-      await demo.open('data/mapping', 'owen');
+      await demo.open('data/mapping', 'mike');
       await demo.proposeAndSubmit({
         open: { text: 'Propose a copy decision', near: 'Customer Test', scope: 'main', prefix: true },
         fill: async () => {
@@ -621,14 +621,14 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.18 Change and end a data use; confirm a stale location', async ({ demo }) => {
-    const use = (await apiAll<any>('owen', 'list_data_uses', {})).find(u => /Route Planner/.test(JSON.stringify(u)) && /Inspections/.test(JSON.stringify(u)) && !u.endedOn);
+    const use = (await apiAll<any>('mike', 'list_data_uses', {})).find(u => /Route Planner/.test(JSON.stringify(u)) && /Inspections/.test(JSON.stringify(u)) && !u.endedOn);
     if (!use) {
       demo.missing('no use of Route Planner on Field operations / Inspections on this store (S-07.11)');
-      await demo.open('data/uses', 'owen');
+      await demo.open('data/uses', 'mike');
       return;
     }
-    await demo.open(`records/data-use/${String(use.dataUseId).toLowerCase()}`, 'owen');
-    await demo.act('Owen changes the purpose of the Route Planner use and ends it; Hana confirms TIMESQL01 seen', async () => {
+    await demo.open(`records/data-use/${String(use.dataUseId).toLowerCase()}`, 'mike');
+    await demo.act('Mike changes the purpose of the Route Planner use and ends it; Jennifer confirms TIMESQL01 seen', async () => {
       demo.writes('save_data_location@pages/data/sheets#DataLocationSheet', 'save_data_use@pages/data/sheets#DataUseSheet');
       await demo.sheet({
         open: { text: 'Change', scope: 'main' },
@@ -647,10 +647,10 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       });
       await demo.see('The product lists open uses only, and this one has ended or was withdrawn.', { scope: 'main', what: 'the record says the use has ended' });
       await demo.api('the ended use keeps the new purpose', async () => {
-        const ended = (await apiAll<any>('owen', 'list_data_uses', { dataUseIds: [use.dataUseId] }))[0] ?? null;
+        const ended = (await apiAll<any>('mike', 'list_data_uses', { dataUseIds: [use.dataUseId] }))[0] ?? null;
         demo.check(ended?.purpose === ROUTE_PURPOSE && !!ended?.endedOn, 'the ended use keeps the purpose saved a moment before', JSON.stringify({ purpose: ended?.purpose, endedOn: ended?.endedOn }));
       });
-      await demo.open('data/locations', 'hana');
+      await demo.open('data/locations', 'jennifer');
       await demo.sheet({
         open: { text: 'Confirm seen', near: 'TIMESQL01', scope: 'main' },
         submit: 'Confirm seen',
@@ -661,14 +661,14 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.19 Propose a data domain owner', async ({ demo }) => {
-    await demo.open('records/data-domain/commercial', 'hana');
-    await demo.act('Hana proposes Clara Voss as data owner of Commercial', async () => {
+    await demo.open('records/data-domain/commercial', 'jennifer');
+    await demo.act('Jennifer proposes Allison Kelly as data owner of Commercial', async () => {
       demo.writes('propose_owner_change@pages/data/sheets#ProposeDataOwnerSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: (await demo.has({ text: 'Name one here', scope: 'main' })) ? 'Name one here' : 'Propose an owner', scope: 'main' },
         fill: async () => {
-          await demo.person('New holder', 'Clara Voss', 'dialog');
-          await demo.fill('Reason', 'Clara leads the sales desk that writes every proposal.', 'dialog');
+          await demo.person('New holder', 'Allison Kelly', 'dialog');
+          await demo.fill('Reason', 'Allison leads the sales desk that writes every proposal.', 'dialog');
         },
         submit: 'Propose',
         what: 'Propose the data owner',
@@ -678,9 +678,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.20 Import data domains, change the draft, submit it', async ({ demo }) => {
-    await demo.open('configuration', 'yusuf');
+    await demo.open('configuration', 'ryan');
     await demo.see('Import data domains');
-    await demo.act('Yusuf imports a Desk bookings subdomain, changes the draft and submits it', async () => {
+    await demo.act('Ryan imports a Desk bookings subdomain, changes the draft and submits it', async () => {
       demo.writes('import_data_taxonomy@pages/configuration/importSheet#ImportDomainsSheet', 'propose_configuration_change@pages/configuration/sheets#DraftBuilderSheet', 'submit_record@pages/work-approvals/parts#SubmitSheet');
       await demo.sheet({
         open: { text: 'Import data domains', scope: 'main' },
@@ -693,7 +693,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         what: 'Import the data domains',
         answerShows: ['The configuration draft is stored: 1 domain added, 0 changed, 0 unchanged.'],
       });
-      await demo.open(await newestDraftOf('yusuf'));
+      await demo.open(await newestDraftOf('ryan'));
       await demo.sheet({
         open: { text: 'Change the draft', scope: 'main' },
         fill: () => demo.fill('Why the change is wanted', `${IMPORT_RATIONALE} Desk Booking moves its rows there once it is in force.`, 'dialog'),
@@ -708,8 +708,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.21 Propose a rule change from a page, then withdraw it', async ({ demo }) => {
-    await demo.open('roles?role=reader', 'yusuf');
-    await demo.act('Yusuf proposes a binding change from Roles and access, then withdraws the draft', async () => {
+    await demo.open('roles?role=reader', 'ryan');
+    await demo.act('Ryan proposes a binding change from Roles and access, then withdraws the draft', async () => {
       demo.writes('propose_configuration_change@pages/configuration/sheets#DraftBuilderSheet', 'withdraw_record@pages/work-approvals/parts#WithdrawSheet');
       await demo.sheet({
         open: { text: 'Propose a binding change', scope: 'main' },
@@ -718,7 +718,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         what: 'Propose the binding change',
         answerShows: ['The configuration draft is stored. Nothing is in force until a person accepts its decision on the decision page. 1 row changes.'],
       });
-      await demo.open(await newestDraftOf('yusuf'));
+      await demo.open(await newestDraftOf('ryan'));
       // The binding is named by its role, and a row proposed as it is reads "Keep" (QA walk, fix round 2).
       await demo.see('Keep the group binding of Reader as it is.', { scope: 'main', what: 'the draft names the binding by its role' });
       await demo.sheet({
@@ -736,8 +736,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.22 Agents: decide on a flagged agent, request a security review', async ({ demo }) => {
-    await demo.open('agents?view=flagged', 'dmitri');
-    await demo.act('Dmitri proposes a decision on a flagged agent and requests a security review', async () => {
+    await demo.open('agents?view=flagged', 'daniel');
+    await demo.act('Daniel proposes a decision on a flagged agent and requests a security review', async () => {
       demo.writes('request_security_review@pages/ai-audit/agentSheets#SecurityReviewSheet', 'save_decision_proposal@pages/ai-audit/agentSheets#AgentDecisionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Decide on a flagged agent', scope: 'main' },
@@ -767,15 +767,15 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.23 Reviews: propose the outcome and add evidence', async ({ demo }) => {
-    const reviews = await apiAll<any>('elif', 'list_reviews', { businessApplicationId: await appId('Contractor Portal') });
+    const reviews = await apiAll<any>('rachel', 'list_reviews', { businessApplicationId: await appId('Contractor Portal') });
     const review = reviews.find(r => r.reviewType?.key === 'architecture' && r.status?.meaning === 'due');
     if (!review) {
       demo.missing('no architecture review of Contractor Portal is due on this store (S-22.3)');
-      await demo.open('reviews?state=due&type=architecture', 'elif');
+      await demo.open('reviews?state=due&type=architecture', 'rachel');
       return;
     }
-    await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`, 'elif');
-    await demo.act('Elif proposes the outcome of the Contractor Portal review and adds evidence', async () => {
+    await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`, 'rachel');
+    await demo.act('Rachel proposes the outcome of the Contractor Portal review and adds evidence', async () => {
       demo.writes('save_decision_proposal@pages/owners-reviews/ReviewSheets#ProposeOutcomeSheet', 'save_link@pages/owners-reviews/ReviewSheets#AddEvidenceSheet', 'submit_record@pages/owners-reviews/OwnerSheets#SubmitDecisionSheet');
       await demo.proposeAndSubmit({
         open: { text: 'Propose the outcome', scope: 'main' },
@@ -809,11 +809,11 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.24 Documents: confirm current, mark stale, update the link', async ({ demo }) => {
-    await demo.open('documents?view=drafts', 'nadia');
-    await demo.act('Nadia confirms a draft current, marks a runbook stale and updates its link', async () => {
+    await demo.open('documents?view=drafts', 'sarah');
+    await demo.act('Sarah confirms a draft current, marks a runbook stale and updates its link', async () => {
       demo.writes('confirm_document_checked@pages/Records#CheckedSheet', 'confirm_document_checked@pages/guide-log-docs/DocumentSheets#ConfirmDocumentSheet', 'record_document_link@pages/Records#DocumentLinkSheet');
       await demo.sheet({ open: { text: 'Confirm current', scope: 'main' }, submit: 'Confirm current', what: 'Confirm the draft current', answerShows: [/The check is recorded, as reported\./] });
-      const status = await apiData<any>('nadia', 'get_documentation_status', { businessApplicationId: await appId('Inspection Scheduler') });
+      const status = await apiData<any>('sarah', 'get_documentation_status', { businessApplicationId: await appId('Inspection Scheduler') });
       const runbook = (status.applications?.[0]?.documents ?? []).find((d: any) => d.documentTypeKey === 'runbook');
       if (!runbook) throw new Error('Inspection Scheduler has no runbook link');
       await demo.open(`records/document-link/${String(runbook.documentLinkId).toLowerCase()}`);
@@ -823,8 +823,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.25 Decision log and Measures proposals', async ({ demo }) => {
-    await demo.open('decisions', 'mateo');
-    await demo.act('Mateo proposes a portfolio decision from the decision log and sends it for approval; Mateo records a decision about a slide-back signal; Elif proposes an exception', async () => {
+    await demo.open('decisions', 'jason');
+    await demo.act('Jason proposes a portfolio decision from the decision log and sends it for approval; Jason records a decision about a slide-back signal; Rachel proposes an exception', async () => {
       demo.writes('save_decision_proposal@pages/guide-log-docs/DecisionSheets#ProposeDecisionSheet', 'save_decision_proposal@pages/guide-log-docs/DecisionSheets#ProposeExceptionSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose a decision', scope: 'main' },
@@ -841,7 +841,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         what: 'Propose the portfolio decision',
         sendShows: ['Submitted. 1 approval is asked.'],
       });
-      await demo.open('measures', 'mateo');
+      await demo.open('measures', 'jason');
       await demo.proposeAndSubmit({
         open: { text: 'Record a decision about signal', scope: 'main', prefix: true },
         fill: async () => {
@@ -857,7 +857,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         what: 'Record a decision about a signal',
         sendShows: ['Submitted. 1 approval is asked.'],
       });
-      await demo.open('decisions', 'elif');
+      await demo.open('decisions', 'rachel');
       await demo.proposeAndSubmit({
         open: { text: 'Propose an exception', scope: 'main' },
         fill: async () => {
@@ -880,8 +880,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.26 Portfolio and retirement decisions', async ({ demo }) => {
-    await demo.open(`portfolios/${await portfolioId('Field operations')}`, 'mateo');
-    await demo.act('Mateo proposes a portfolio decision from the review pack, and the retirement steps of the first-aid kit checks', async () => {
+    await demo.open(`portfolios/${await portfolioId('Field operations')}`, 'jason');
+    await demo.act('Jason proposes a portfolio decision from the review pack, and the retirement steps of the first-aid kit checks', async () => {
       demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'save_decision_proposal@pages/pmo-portfolio/sheets#ProposeDecisionSheet', 'save_link@pages/changes-records/parts#SaveLinkSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp');
       await demo.proposeAndSubmit({
         open: { text: 'Propose', near: 'No portfolio decision', scope: 'main' },
@@ -913,7 +913,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
         what: 'Propose the retirement decision',
         sendShows: ['Submitted. 1 approval is asked.'],
       });
-      await demo.open(`retirement/${firstAid}`, 'hugo');
+      await demo.open(`retirement/${firstAid}`, 'greg');
       if (!(await demo.has({ text: 'Draft the removal change', scope: 'main' }))) throw new Error('the retirement tracker offers no "Draft the removal change"');
       {
         await demo.sheet({
@@ -947,8 +947,8 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.27 A new intake draft, then withdraw it', async ({ demo }) => {
-    await demo.open('intake/new', 'lena');
-    await demo.act(`Lena saves "${NEW_REQUEST}" as a draft and withdraws it`, async () => {
+    await demo.open('intake/new', 'laura');
+    await demo.act(`Laura saves "${NEW_REQUEST}" as a draft and withdraws it`, async () => {
       demo.writes('save_intake_draft@pages/intake/Wizard#Wizard', 'withdraw_record@pages/intake/sheets#WithdrawSheet');
       await demo.fill('Title', NEW_REQUEST, 'page');
       await demo.fill('The need', 'Crews pre-order lunch from the depot canteen before they leave for the day.', 'page');
@@ -965,7 +965,7 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.28 The approval outbox: send again, close', async ({ demo }) => {
-    await demo.open('admin', 'owen');
+    await demo.open('admin', 'mike');
     if (demo.readOnly) {
       demo.skip('read only: the kit would fail two approval cards');
       return;
@@ -974,14 +974,14 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       demo.missing('the approval outbox needs a failed card, which only the kit makes on a local run (pass --kit-folder)');
       return;
     }
-    const open = (await apiAll<any>('owen', 'list_approvals', { view: 'open' }))[0];
-    const pending = open ? await apiData<any>('owen', 'get_decision', { decisionId: open.decision.decisionId }) : null;
-    const settled = await decisionByStatement('owen', STATEMENT.exportChange);
+    const open = (await apiAll<any>('mike', 'list_approvals', { view: 'open' }))[0];
+    const pending = open ? await apiData<any>('mike', 'get_decision', { decisionId: open.decision.decisionId }) : null;
+    const settled = await decisionByStatement('mike', STATEMENT.exportChange);
     if (!pending || !settled) throw new Error('no open approval request or settled decision to fail a card for');
     kitLocal('fail-card', ['--decision', String(pending.decision.recordNumber)]);
     kitLocal('fail-card', ['--decision', String(settled.decision.recordNumber), '--settled']);
     await demo.open('admin');
-    await demo.act('Owen sends one failed card again and closes the card of a settled request', async () => {
+    await demo.act('Mike sends one failed card again and closes the card of a settled request', async () => {
       demo.writes('retry_approval_card@pages/admin/AdminPage#CardSheet');
       await demo.sheet({
         open: { text: `Send again: ${pending.decision.statement}`, scope: 'main', prefix: true },
@@ -1003,12 +1003,12 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.29 Confirm a draft document on its record', async ({ demo }) => {
-    const status = await apiData<any>('noor', 'get_documentation_status', { businessApplicationId: await appId('Identity Directory Sync') });
+    const status = await apiData<any>('nicole', 'get_documentation_status', { businessApplicationId: await appId('Identity Directory Sync') });
     const guide = (status.applications?.[0]?.documents ?? []).find((d: any) => d.documentTypeKey === 'support-guide');
     if (!guide) throw new Error('Identity Directory Sync has no support guide link');
-    await demo.open(`records/document-link/${String(guide.documentLinkId).toLowerCase()}`, 'noor');
+    await demo.open(`records/document-link/${String(guide.documentLinkId).toLowerCase()}`, 'nicole');
     await demo.see('Confirm it is current', { scope: 'main', what: 'the draft support guide offers "Confirm it is current"' });
-    await demo.act('Noor, its document owner, confirms the support guide of Identity Directory Sync current', async () => {
+    await demo.act('Nicole, its document owner, confirms the support guide of Identity Directory Sync current', async () => {
       demo.writes('record_document_link@pages/Records#ConfirmCurrentSheet');
       await demo.sheet({
         open: { text: 'Confirm it is current', scope: 'main' },
@@ -1025,9 +1025,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.30 Confirm a draft document on Application 360', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Supplier Price Agent')}`, 'dmitri');
+    await demo.open(`records/business-application/${await appId('Supplier Price Agent')}`, 'daniel');
     await demo.see('Confirm it is current', { scope: 'main', what: 'the draft decision record offers "Confirm it is current"' });
-    await demo.act('Dmitri, its document owner, confirms the architecture decision record of Supplier Price Agent current', async () => {
+    await demo.act('Daniel, its document owner, confirms the architecture decision record of Supplier Price Agent current', async () => {
       demo.writes('record_document_link@pages/app360/sheets#DocumentCurrentSheet');
       await demo.sheet({
         open: { text: 'Confirm it is current', scope: 'main' },
@@ -1042,9 +1042,9 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.31 Add evidence on the evidence pack', async ({ demo }) => {
-    await demo.open(`evidence/business-application/${await appId('Invoice Matching')}`, 'owen');
+    await demo.open(`evidence/business-application/${await appId('Invoice Matching')}`, 'mike');
     await demo.see('Add evidence', { scope: 'main', what: 'the evidence pack offers "Add evidence"' });
-    await demo.act('Owen adds an audit sample to the evidence pack of Invoice Matching', async () => {
+    await demo.act('Mike adds an audit sample to the evidence pack of Invoice Matching', async () => {
       demo.writes('save_link@pages/changes-records/parts#SaveLinkSheet');
       await demo.sheet({
         open: { text: 'Add evidence', scope: 'main' },
@@ -1064,18 +1064,18 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.32 The change manager sends a change back', async ({ demo }) => {
-    await demo.open('approvals?view=mine', 'hugo');
-    if (!(await waitingFor('hugo')).includes(LAKE_STATEMENT)) {
-      demo.missing(`no authorization of "${LAKE_CHANGE}" asks Hugo on this store (S-23.5)`);
+    await demo.open('approvals?view=mine', 'greg');
+    if (!(await waitingFor('greg')).includes(LAKE_STATEMENT)) {
+      demo.missing(`no authorization of "${LAKE_CHANGE}" asks Greg on this store (S-23.5)`);
       return;
     }
-    await demo.act(`Hugo rejects the authorization of "${LAKE_CHANGE}", which sends the change back to Priya`, async () => {
+    await demo.act(`Greg rejects the authorization of "${LAKE_CHANGE}", which sends the change back to Emily`, async () => {
       demo.writes('answer_approval@components/actions#AnswerSheet');
       await demo.openCard(LAKE_STATEMENT);
       await demo.answer(LAKE_REJECTION, {
         answer: 'reject',
         preview: true,
-        answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the change goes back to Priya Castell as a draft\./],
+        answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the change goes back to Emily Carter as a draft\./],
       });
       await demo.api(`"${LAKE_CHANGE}" is a draft again`, async () => {
         const change = await changeByTitle(LAKE_CHANGE);
@@ -1087,16 +1087,16 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   step('S-23.33 Revise the sent-back change and submit it again', async ({ demo }) => {
     const change = await changeByTitle(LAKE_CHANGE);
     if (!change || change.status?.meaning !== 'draft') {
-      demo.missing(`"${LAKE_CHANGE}" is not sent back to Priya on this store (S-23.32)`);
-      await demo.open('changes', 'priya');
+      demo.missing(`"${LAKE_CHANGE}" is not sent back to Emily on this store (S-23.32)`);
+      await demo.open('changes', 'emily');
       return;
     }
-    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'priya');
+    await demo.open(`records/change-request/${String(change.changeRequestId).toLowerCase()}`, 'emily');
     await demo.see('Sent back to its draft', { scope: 'main' });
-    await demo.see(LAKE_REJECTION, { scope: 'main', what: 'the alert gives the reason Hugo typed' });
-    await demo.see('Drafted by Claude Code for Priya Castell', { scope: 'main' });
+    await demo.see(LAKE_REJECTION, { scope: 'main', what: 'the alert gives the reason Greg typed' });
+    await demo.see('Drafted by Claude Code for Emily Carter', { scope: 'main' });
     await demo.see(/Affected applications\s*1\b.{0,200}Asset Register/, { scope: 'main', what: 'the change lists Asset Register as affected' });
-    await demo.act(`Priya takes Asset Register off "${LAKE_CHANGE}", moves its window a week later and submits it again`, async () => {
+    await demo.act(`Emily takes Asset Register off "${LAKE_CHANGE}", moves its window a week later and submits it again`, async () => {
       demo.writes('save_change_request_draft@pages/changes-records/ChangeDraftSheet#ChangeDraftSheet', 'submit_record@pages/changes-records/ChangeActions#SubmitChangeSheet');
       await demo.sheet({
         open: { text: 'Edit the draft', scope: 'main' },
@@ -1123,19 +1123,19 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.34 A configuration admin rejects the import', async ({ demo }) => {
-    await demo.open('approvals?view=mine', 'jonah');
-    const asked = await importDecision('jonah');
+    await demo.open('approvals?view=mine', 'chris');
+    const asked = await importDecision('chris');
     if (!asked) {
-      demo.missing('no configuration change of the Desk bookings import asks Jonah on this store (S-23.20)');
+      demo.missing('no configuration change of the Desk bookings import asks Chris on this store (S-23.20)');
       return;
     }
-    await demo.act('Jonah rejects the Desk bookings import, which discards the draft', async () => {
+    await demo.act('Chris rejects the Desk bookings import, which discards the draft', async () => {
       demo.writes('answer_approval@components/actions#AnswerSheet');
       await demo.openCard(asked.statement);
       await demo.answer(IMPORT_REJECTION, {
         answer: 'reject',
         preview: true,
-        answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the configuration draft is discarded\. Yusuf Brennan can revise it as a new draft\./],
+        answerShows: [/The decision is now rejected\./, /The engine rejected the decision, and the configuration draft is discarded\. Ryan Sullivan can revise it as a new draft\./],
       });
       const draft = await importDraft();
       if (!draft) throw new Error('no configuration draft of the Desk bookings import');
@@ -1149,12 +1149,12 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
     const draft = await importDraft();
     if (!draft || draft.state?.key !== 'discarded') {
       demo.missing('no discarded draft of the Desk bookings import on this store (S-23.34)');
-      await demo.open('configuration?view=drafts', 'yusuf');
+      await demo.open('configuration?view=drafts', 'ryan');
       return;
     }
-    await demo.open(`records/configuration-draft/${String(draft.configurationDraftId).toLowerCase()}`, 'yusuf');
+    await demo.open(`records/configuration-draft/${String(draft.configurationDraftId).toLowerCase()}`, 'ryan');
     await demo.see('Revise as a new draft', { scope: 'main' });
-    await demo.act('Yusuf revises the discarded import as a new draft', async () => {
+    await demo.act('Ryan revises the discarded import as a new draft', async () => {
       demo.writes('propose_configuration_change@pages/configuration/sheets#DraftBuilderSheet');
       const revises = `Revises ${draft.recordNumber}.`;
       await demo.sheet({
@@ -1179,16 +1179,16 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
 
   step('S-23.36 Link a Defender finding and a Purview audit record', async ({ demo }) => {
     // The security review of Customer Feedback Bot that the AI lead asked for (the director; S-08.6 shows it).
-    const review = (await apiAll<any>('noor', 'list_reviews', { state: 'due', reviewTypeKeys: ['security-review'], businessApplicationId: await appId('Customer Feedback Bot') }))[0];
+    const review = (await apiAll<any>('nicole', 'list_reviews', { state: 'due', reviewTypeKeys: ['security-review'], businessApplicationId: await appId('Customer Feedback Bot') }))[0];
     if (!review) {
       demo.missing('no security review of Customer Feedback Bot is due on this store (S-08.6)');
-      await demo.open('reviews?state=due&type=security-review', 'noor');
+      await demo.open('reviews?state=due&type=security-review', 'nicole');
       return;
     }
-    await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`, 'noor');
+    await demo.open(`records/review/${String(review.reviewId).toLowerCase()}`, 'nicole');
     await demo.see('Security review: Customer Feedback Bot', { scope: 'main' });
-    await demo.see('Add evidence', { scope: 'main', what: 'Noor may add evidence to the review' });
-    await demo.act('Noor links a Defender finding and a Purview audit record to the security review', async () => {
+    await demo.see('Add evidence', { scope: 'main', what: 'Nicole may add evidence to the review' });
+    await demo.act('Nicole links a Defender finding and a Purview audit record to the security review', async () => {
       demo.writes('save_link@pages/owners-reviews/ReviewSheets#AddEvidenceSheet');
       for (const link of MICROSOFT_EVIDENCE) {
         await demo.sheet({
@@ -1212,61 +1212,61 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
   });
 
   step('S-23.37 A leave today moves the approvals that wait only on the leaver', async ({ demo }) => {
-    await demo.open('owners', 'mateo');
-    const goLive = await decisionByStatement('mateo', FKMS_GO_LIVE);
+    await demo.open('owners', 'jason');
+    const goLive = await decisionByStatement('jason', FKMS_GO_LIVE);
     if (!goLive || goLive.decision?.status?.meaning !== 'proposed') {
       demo.missing('the go-live decision of Field Knowledge MCP Server is not waiting on this store (the director proposes it)');
       return;
     }
-    await demo.act('Mateo reports that Hugo leaves today; Owen confirms the leave, and the open approvals that waited only on Hugo move', async () => {
+    await demo.act('Jason reports that Greg leaves today; Mike confirms the leave, and the open approvals that waited only on Greg move', async () => {
       demo.writes('record_owner_leave@pages/owners-reviews/OwnerSheets#RecordLeaveSheet');
       await demo.sheet({
         open: { text: 'Record a leave', scope: 'main' },
         fill: async () => {
           await demo.click({ text: 'Choose the person', role: 'combobox', prefix: true, scope: 'dialog' });
-          await demo.click({ text: 'Hugo Brandvold', role: 'option', prefix: true });
+          await demo.click({ text: 'Greg Wilson', role: 'option', prefix: true });
           await demo.setValue('Leave date', day(0), 'dialog');
-          await demo.fill('Note', 'Hugo leaves the company today. His last day was agreed with his manager.', 'dialog');
+          await demo.fill('Note', 'Greg leaves the company today. His last day was agreed with his manager.', 'dialog');
         },
         submit: 'Record the leave',
         confirm: 'Record the leave',
-        what: 'Mateo reports the leave',
+        what: 'Jason reports the leave',
         // The engine's summary says it once (QA of wave 5: the page said it a second time).
-        answerShows: ['The leave is reported, not confirmed: nothing moves until Hugo Brandvold or a platform admin confirms it.'],
+        answerShows: ['The leave is reported, not confirmed: nothing moves until Greg Wilson or a platform admin confirms it.'],
       });
-      await demo.open('owners?view=leavers', 'owen');
-      await demo.see(/Hugo Brandvold.{0,200}Leave reported, not confirmed/, { scope: 'main', what: 'Owners, Leavers: Hugo\'s leave is reported, not confirmed' });
+      await demo.open('owners?view=leavers', 'mike');
+      await demo.see(/Greg Wilson.{0,200}Leave reported, not confirmed/, { scope: 'main', what: 'Owners, Leavers: Greg\'s leave is reported, not confirmed' });
       // What the confirmation would move, as the engine checks it (validateOnly): the write must move the same requests.
-      const hugo = String((await apiData<any>('hugo', 'whoami', {})).principal?.objectId ?? '');
-      const check = await apiData<any>('owen', 'record_owner_leave', { principalObjectId: hugo, leavesOn: day(0), kind: 'leave', validateOnly: true });
+      const greg = String((await apiData<any>('greg', 'whoami', {})).principal?.objectId ?? '');
+      const check = await apiData<any>('mike', 'record_owner_leave', { principalObjectId: greg, leavesOn: day(0), kind: 'leave', validateOnly: true });
       const wouldMove = (check.movedApprovals ?? []).length;
       const answer = await demo.sheet({
-        open: { text: 'Confirm the leave', near: 'Hugo Brandvold', scope: 'main' },
+        open: { text: 'Confirm the leave', near: 'Greg Wilson', scope: 'main' },
         preview: 'Check first',
         previewShows: [/open approvals? would move to someone who can answer/],
         submit: 'Confirm the leave',
         confirm: 'Confirm the leave',
-        what: 'Owen confirms the leave',
+        what: 'Mike confirms the leave',
         answerShows: [/open approvals? moved to someone who can answer (it|them)\./, 'Nothing is approved by this: the people asked now still decide.'],
       });
       const moved = Number(/(\d+) open approvals? moved/.exec(answer.text)?.[1] ?? 0);
-      // N moved: the open approvals that waited only on Hugo (4 on a fresh store, after every earlier scenario).
-      demo.check(moved >= 1 && moved === wouldMove, `Owen's answer: ${wouldMove} open approvals moved, as the check said`, answer.text);
-      demo.note(`${moved} open approvals moved from Hugo Brandvold to someone who can answer them.`);
-      await demo.open('work', 'mateo');
-      await demo.see('Hugo Brandvold can no longer answer, and you are the deputy business owner.', { scope: 'main' });
+      // N moved: the open approvals that waited only on Greg (4 on a fresh store, after every earlier scenario).
+      demo.check(moved >= 1 && moved === wouldMove, `Mike's answer: ${wouldMove} open approvals moved, as the check said`, answer.text);
+      demo.note(`${moved} open approvals moved from Greg Wilson to someone who can answer them.`);
+      await demo.open('work', 'jason');
+      await demo.see('Greg Wilson can no longer answer, and you are the deputy business owner.', { scope: 'main' });
       await demo.open(`records/decision/${String(goLive.decision.decisionId).toLowerCase()}`);
       await demo.see('Moved', { scope: 'main', what: 'the go-live request reads Moved' });
-      await demo.open(`records/decision/${String(goLive.decision.decisionId).toLowerCase()}`, 'hugo');
+      await demo.open(`records/decision/${String(goLive.decision.decisionId).toLowerCase()}`, 'greg');
       await demo.see('You can no longer answer this request', { scope: 'main' });
-      // Hugo's own list sets apart the requests he can no longer answer, and each says what happens to it, in the
+      // Greg's own list sets apart the requests he can no longer answer, and each says what happens to it, in the
       // engine's words: a request moves only when someone else can answer it, and a consent never moves.
-      await demo.open('approvals?view=mine', 'hugo');
-      await demo.see('Asked of you, but you can no longer answer', { what: "Hugo's kept requests sit apart" });
+      await demo.open('approvals?view=mine', 'greg');
+      await demo.see('Asked of you, but you can no longer answer', { what: "Greg's kept requests sit apart" });
       await demo.see(/If nobody else who was asked can answer it, the engine asks someone who can\. If there is nobody, the request stays open\.|A consent is never asked of anyone else, so it stays open\./, { what: "the leaver's line says what happens to the request" });
       await demo.notSee('else it asked', { scope: 'main', what: 'the old words are gone' });
       // The auditor reads the move on the audit trail of the go-live decision (one entry per moved request).
-      await demo.open(`audit?record=${String(goLive.decision.decisionId).toLowerCase()}`, 'bianca');
+      await demo.open(`audit?record=${String(goLive.decision.decisionId).toLowerCase()}`, 'amanda');
       await demo.see('Approval moved', { scope: 'main', what: 'the audit trail of the go-live decision lists "Approval moved"' });
     });
   });

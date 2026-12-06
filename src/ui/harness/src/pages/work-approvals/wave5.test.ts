@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import type { QueueItem } from '../../data/contracts';
 import { askedPeopleText, cancelReasonText, cannotActOf, groupQueue, MOVE_LINE, moveMark, queueWhy } from './logic';
 
-const MATEO = { objectId: '00000000-0000-4000-8000-000000000303', displayLabel: 'Mateo Brandt' };
-const LENA = { objectId: '00000000-0000-4000-8000-000000000301', displayLabel: 'Lena Okoro' };
+const MATEO = { objectId: '00000000-0000-4000-8000-000000000303', displayLabel: 'Jason Brooks' };
+const LENA = { objectId: '00000000-0000-4000-8000-000000000301', displayLabel: 'Laura Bennett' };
 
 test('a request that moved, one asked again in its place, and one nobody can answer', () => {
   const pending = { meaning: 'pending' };
@@ -25,8 +25,8 @@ test('a moved request was canceled because nobody it asked could answer it', () 
 });
 
 test('who an owner-role request asked, as the engine recorded it', () => {
-  assert.equal(askedPeopleText({ askedPrincipal: null, askedPeople: [MATEO] }), 'Asked of Mateo Brandt');
-  assert.equal(askedPeopleText({ askedPrincipal: null, askedPeople: [MATEO, LENA] }), 'Asked of Mateo Brandt and Lena Okoro');
+  assert.equal(askedPeopleText({ askedPrincipal: null, askedPeople: [MATEO] }), 'Asked of Jason Brooks');
+  assert.equal(askedPeopleText({ askedPrincipal: null, askedPeople: [MATEO, LENA] }), 'Asked of Jason Brooks and Laura Bennett');
   assert.equal(askedPeopleText({ askedPrincipal: LENA, askedPeople: [LENA] }), null);
   assert.equal(askedPeopleText({ askedPrincipal: null }), null);
 });
@@ -46,7 +46,7 @@ test('a draft a rejection sent back comes first among the drafts', () => {
   const groups = groupQueue([draft('a', null), draft('b', back), draft('c', null)]);
   assert.deepEqual(groups.drafts.map(d => d.subjectId), ['b', 'a', 'c']);
   // The sent-back line names the day of the rejection, as the Intake list does (fix round 3 of wave 5).
-  const owen = { objectId: '00000000-0000-4000-8000-000000000302', displayLabel: 'Owen Achterberg' };
-  assert.equal(queueWhy(draft('b', { ...back, recordNumber: 'DEC-0204', decidedOn: '2026-11-28T10:00:00Z', rejectedBy: [owen] })), 'Sent back: Owen Achterberg rejected DEC-0204 on 28 Nov 2026. Change it and submit it again.');
+  const mike = { objectId: '00000000-0000-4000-8000-000000000302', displayLabel: 'Mike Donovan' };
+  assert.equal(queueWhy(draft('b', { ...back, recordNumber: 'DEC-0204', decidedOn: '2026-11-28T10:00:00Z', rejectedBy: [mike] })), 'Sent back: Mike Donovan rejected DEC-0204 on 28 Nov 2026. Change it and submit it again.');
   assert.equal(queueWhy(draft('a', null)), 'Not submitted yet.');
 });

@@ -16,7 +16,7 @@ but without the demo director:
 - the Release build of `Product.Azure.Server`, in Development, on a free port on 127.0.0.1;
 - a fresh SQLite store in a temporary folder, seeded with the fictional demo estate through the server's own `seed`
   command (`adapters/azure/seed/demo-binding.patch.json` and `demo-estate.json`);
-- the development identity header `X-Product-Dev-Identity: priya`: Claude Code acting for Priya Castell, a fictional
+- the development identity header `X-Product-Dev-Identity: emily`: Claude Code acting for Emily Carter, a fictional
   demo persona.
 
 Then the TypeScript SDK client connects twice: once with the protocol version the SDK asks for by default, and once

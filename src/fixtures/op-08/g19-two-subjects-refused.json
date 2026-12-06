@@ -156,7 +156,7 @@
       "businessApplication": "fixture-app-1",
       "subjectDataDomain": "people",
       "ownerRole": "data-owner",
-      "principal": "fixture-person-kai",
+      "principal": "fixture-person-kevin",
       "isDeputy": false,
       "startOn": "2026-11-24"
     },

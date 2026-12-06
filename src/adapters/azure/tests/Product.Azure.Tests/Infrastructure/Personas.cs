@@ -116,13 +116,13 @@ internal static class Personas
     public const string ArchitectGroup = "00000000-0000-4000-8000-000000000108";
     public const string SecurityReviewerGroup = "00000000-0000-4000-8000-000000000114";
 
-    public const string PriyaId = "00000000-0000-4000-8000-000000000211";
-    public const string NadiaId = "00000000-0000-4000-8000-000000000212";
-    public const string OwenId = "00000000-0000-4000-8000-000000000213";
-    public const string MateoId = "00000000-0000-4000-8000-000000000214";
+    public const string EmilyId = "00000000-0000-4000-8000-000000000211";
+    public const string SarahId = "00000000-0000-4000-8000-000000000212";
+    public const string MikeId = "00000000-0000-4000-8000-000000000213";
+    public const string JasonId = "00000000-0000-4000-8000-000000000214";
     public const string AllRolesId = "00000000-0000-4000-8000-000000000221";
-    public const string HugoId = "00000000-0000-4000-8000-000000000222";
-    public const string NoorId = "00000000-0000-4000-8000-000000000223";
+    public const string GregId = "00000000-0000-4000-8000-000000000222";
+    public const string NicoleId = "00000000-0000-4000-8000-000000000223";
     public const string RunnerId = "00000000-0000-4000-8000-000000000301";
     public const string PipelineId = "00000000-0000-4000-8000-000000000302";
     public const string UnknownWorkloadId = "00000000-0000-4000-8000-000000000303";
@@ -138,21 +138,21 @@ internal static class Personas
     public const string RoutePlanner = "00000000-0000-4000-8000-000000000512";
     public const string FieldOpsProd = "00000000-0000-4000-8000-000000000522";
 
-    public static readonly Persona Priya = new("t-priya", PriyaId, groups: new[] { RequesterGroup, MakerGroup }, mockToken: "mock-priya-castell");
-    public static readonly Persona Nadia = new("t-nadia", NadiaId, groups: new[] { OwnerGroup }, mockToken: "mock-nadia-ferreira");
-    public static readonly Persona Owen = new("t-owen", OwenId, groups: new[] { PlatformAdminGroup }, mockToken: "mock-owen-achterberg");
-    public static readonly Persona Mateo = new("t-mateo", MateoId, groups: new[] { ReaderGroup }, mockToken: "mock-mateo-brandt");
+    public static readonly Persona Emily = new("t-emily", EmilyId, groups: new[] { RequesterGroup, MakerGroup }, mockToken: "mock-emily-carter");
+    public static readonly Persona Sarah = new("t-sarah", SarahId, groups: new[] { OwnerGroup }, mockToken: "mock-sarah-mitchell");
+    public static readonly Persona Mike = new("t-mike", MikeId, groups: new[] { PlatformAdminGroup }, mockToken: "mock-mike-donovan");
+    public static readonly Persona Jason = new("t-jason", JasonId, groups: new[] { ReaderGroup }, mockToken: "mock-jason-brooks");
     public static readonly Persona Pipeline = new("t-pipeline", PipelineId, "service-principal", appOnly: true, appRoles: new[] { "Deployment.Record" }, scopes: Array.Empty<string>(), mockToken: "mock-release-pipeline-app-only");
     public static readonly Persona Runner = new("t-runner", RunnerId, "service-principal", appOnly: true, appRoles: new[] { "Approval.Write" }, scopes: Array.Empty<string>());
 
     // The change tool's step: an app-only token with the ChangeAuthorization.Record app role (linked change mode).
     public static readonly Persona ChangeTool = new("t-change-tool", ChangeToolId, "service-principal", appOnly: true, appRoles: new[] { "ChangeAuthorization.Record" }, scopes: Array.Empty<string>(), clientAppId: ChangeToolClientId);
 
-    // Hugo Brandvold, the change manager, through Claude Code and through the web app; Noor Safadi, the security reviewer,
+    // Greg Wilson, the change manager, through Claude Code and through the web app; Nicole Adams, the security reviewer,
     // through the web app.
-    public static readonly Persona Hugo = new("t-hugo", HugoId, groups: new[] { ChangeManagerGroup });
-    public static readonly Persona HugoWeb = new("t-hugo-web", HugoId, groups: new[] { ChangeManagerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
-    public static readonly Persona NoorWeb = new("t-noor-web", NoorId, groups: new[] { SecurityReviewerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona Greg = new("t-greg", GregId, groups: new[] { ChangeManagerGroup });
+    public static readonly Persona GregWeb = new("t-greg-web", GregId, groups: new[] { ChangeManagerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona NicoleWeb = new("t-nicole-web", NicoleId, groups: new[] { SecurityReviewerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
 
     // Every role group, so every tool the Tool Policy serves is listed.
     public static readonly Persona AllRoles = new("t-all-roles", AllRolesId, groups: new[] { RequesterGroup, MakerGroup, OwnerGroup, ChangeManagerGroup, PlatformAdminGroup, ConfigurationAdminGroup, ReaderGroup, ArchitectGroup });
@@ -161,22 +161,22 @@ internal static class Personas
     public static readonly Persona Agent = new("t-agent", AgentUserId, "agent-user", groups: new[] { OwnerGroup });
 
     // The same people signed in to the product's own web app: tokens for the api.access scope that the web app asked for.
-    public static readonly Persona NadiaWeb = new("t-nadia-web", NadiaId, groups: new[] { OwnerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
-    public static readonly Persona OwenWeb = new("t-owen-web", OwenId, groups: new[] { PlatformAdminGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
-    public static readonly Persona PriyaWeb = new("t-priya-web", PriyaId, groups: new[] { RequesterGroup, MakerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
-    public static readonly Persona MateoWeb = new("t-mateo-web", MateoId, groups: new[] { ReaderGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona SarahWeb = new("t-sarah-web", SarahId, groups: new[] { OwnerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona MikeWeb = new("t-mike-web", MikeId, groups: new[] { PlatformAdminGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona EmilyWeb = new("t-emily-web", EmilyId, groups: new[] { RequesterGroup, MakerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
+    public static readonly Persona JasonWeb = new("t-jason-web", JasonId, groups: new[] { ReaderGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
 
     // The agent user with a token the web app asked for: an agent identity holds no role on any entry.
     public static readonly Persona AgentWeb = new("t-agent-web", AgentUserId, "agent-user", groups: new[] { OwnerGroup }, scopes: new[] { "api.access" }, clientAppId: WebApp);
 
-    // Priya through an AI client that is not a Known Client.
-    public static readonly Persona PriyaOtherClient = new("t-priya-other-client", PriyaId, groups: new[] { RequesterGroup, MakerGroup }, clientAppId: OtherClient);
+    // Emily through an AI client that is not a Known Client.
+    public static readonly Persona EmilyOtherClient = new("t-emily-other-client", EmilyId, groups: new[] { RequesterGroup, MakerGroup }, clientAppId: OtherClient);
 
-    // Priya's claims from another tenant.
-    public static readonly Persona OtherTenantPriya = new("t-other-tenant", PriyaId, groups: new[] { RequesterGroup, MakerGroup }, tenantId: OtherTenant);
+    // Emily's claims from another tenant.
+    public static readonly Persona OtherTenantEmily = new("t-other-tenant", EmilyId, groups: new[] { RequesterGroup, MakerGroup }, tenantId: OtherTenant);
 
-    // Priya with a token for another API (no product scope).
-    public static readonly Persona NoScope = new("t-no-scope", PriyaId, groups: new[] { RequesterGroup, MakerGroup }, scopes: new[] { "User.Read" });
+    // Emily with a token for another API (no product scope).
+    public static readonly Persona NoScope = new("t-no-scope", EmilyId, groups: new[] { RequesterGroup, MakerGroup }, scopes: new[] { "User.Read" });
 
     // An app-only identity with the workload app roles but no Workload Grant in the configuration.
     public static readonly Persona UnknownWorkload = new("t-unknown-workload", UnknownWorkloadId, "service-principal", appOnly: true, appRoles: new[] { "Approval.Write", "Deployment.Record", "ChangeAuthorization.Record" }, scopes: Array.Empty<string>());
@@ -187,7 +187,7 @@ internal static class Personas
     // The same pipeline given the ChangeAuthorization.Record app role: it holds no grant for the authorization reporter role.
     public static readonly Persona PipelineAsChangeTool = new("t-pipeline-as-change-tool", PipelineId, "service-principal", appOnly: true, appRoles: new[] { "ChangeAuthorization.Record" }, scopes: Array.Empty<string>());
 
-    public static readonly Persona[] All = { Priya, Nadia, Owen, Mateo, Pipeline, Runner, AllRoles, Agent, OtherTenantPriya, NoScope, UnknownWorkload, PipelineAsRunner, NadiaWeb, OwenWeb, PriyaWeb, MateoWeb, AgentWeb, PriyaOtherClient, ChangeTool, Hugo, HugoWeb, NoorWeb, PipelineAsChangeTool };
+    public static readonly Persona[] All = { Emily, Sarah, Mike, Jason, Pipeline, Runner, AllRoles, Agent, OtherTenantEmily, NoScope, UnknownWorkload, PipelineAsRunner, SarahWeb, MikeWeb, EmilyWeb, JasonWeb, AgentWeb, EmilyOtherClient, ChangeTool, Greg, GregWeb, NicoleWeb, PipelineAsChangeTool };
 
     // The persona that signs a transcript token in.
     public static Persona ForMockToken(string token)

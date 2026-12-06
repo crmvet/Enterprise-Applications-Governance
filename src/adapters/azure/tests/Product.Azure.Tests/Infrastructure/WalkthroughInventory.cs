@@ -21,7 +21,7 @@ internal sealed class WalkthroughInventory : IInventoryReader
                 new InventoryItem(SchedulerCanvas, "microsoft.powerapps/canvasapps", "Inspection Scheduler", "Field Ops Prod", "canvas-app"),
                 new InventoryItem(RoutePlannerApp, "microsoft.powerapps/apps", "Route Planner", "Field Ops Prod", "model-driven-app"),
                 new InventoryItem(FieldInspectionsCanvas, "microsoft.powerapps/canvasapps", "Field Inspections", "Field Ops Prod", "canvas-app"),
-                new InventoryItem(OvertimeCanvas, "microsoft.powerapps/canvasapps", "Crew Overtime Tracker", "Field Ops Prod", "canvas-app", Personas.PriyaId),
+                new InventoryItem(OvertimeCanvas, "microsoft.powerapps/canvasapps", "Crew Overtime Tracker", "Field Ops Prod", "canvas-app", Personas.EmilyId),
             },
             null,
             "Power Platform administrator"));

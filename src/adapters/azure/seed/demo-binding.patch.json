@@ -1,5 +1,5 @@
 {
-  "description": "Fictional demo client binding for local runs, tests and demo installs. Every ID is a patterned placeholder. All fifteen human product roles bound to fictional role groups (the eight groups of the MCP test harness, 101 to 108, and seven more, 110 to 116, for the data owner, change board, PMO, AI lead, security reviewer, auditor and data governance lead), so each demo persona of seed/demo-personas.json holds its role. Three workload identities hold their workload roles through Workload Grants (the approval runner, the build pipeline and the change tool's step of the linked portfolio), and Claude Code is on the Known Client list with the harness client ID. The draftOperations add the Known Client, the measure targets the demo sponsor agreed (playbook chapter 19; document 24, B24-22), one row that narrows the change management mode to linked for the portfolio Customer services, which keeps its own change tool (D-08; document 28, Q2), and the demo configuration patch of the data taxonomy (D-37): the 25-row business data domain tree of docs/architecture/data-taxonomy.md, and People's match to the Fabric domain \"HR\". seed/demo-estate.gen.mjs writes the data domain and vocabulary mapping operations; edit them there. Compiled with the balanced preset as version 1 by the local server's seed command.",
+  "description": "Fictional demo client binding for local runs, tests and demo installs. Every ID is a patterned placeholder. All fifteen human product roles bound to fictional role groups (the eight groups of the MCP test harness, 101 to 108, and seven more, 110 to 116, for the data owner, change board, PMO, AI lead, security reviewer, auditor and data governance lead), so each demo persona of seed/demo-personas.json holds its role. Three workload identities hold their workload roles through Workload Grants (the approval runner, the build pipeline and the change tool's step of the linked portfolio), and Claude Code is on the Known Client list with the harness client ID. The draftOperations add the Known Client, the measure targets the demo sponsor agreed (playbook chapter 19; document 24, B24-22), the health board thresholds (wave 8, W8-05-15: green from the targets or 0, red per signal), one row that narrows the change management mode to linked for the portfolio Customer services, which keeps its own change tool (D-08; document 28, Q2), and the demo configuration patch of the data taxonomy (D-37): the 25-row business data domain tree of docs/architecture/data-taxonomy.md, and People's match to the Fabric domain \"HR\". seed/demo-estate.gen.mjs writes the data domain and vocabulary mapping operations; edit them there. Compiled with the balanced preset as version 1 by the local server's seed command.",
   "bindingOperations": [
     {
       "op": "upsert",
@@ -251,6 +251,24 @@
           "documents-current": 90,
           "ai-work-accepted": 100,
           "slide-back-signals": 0
+        }
+      }
+    },
+    {
+      "op": "upsert",
+      "entity": "setting",
+      "key": "health-thresholds",
+      "values": {
+        "value": {
+          "owner-coverage": { "red": 75 },
+          "deputies": { "green": 0, "red": 3 },
+          "reviews-overdue": { "green": 0, "red": 3 },
+          "approvals-expiring": { "green": 0, "red": 2 },
+          "documents-current": { "red": 75 },
+          "share-registered": { "red": 80 },
+          "flags-open": { "green": 0, "red": 3 },
+          "owners-leaving": { "green": 0, "red": 1 },
+          "slide-back-signals": { "red": 3 }
         }
       }
     },

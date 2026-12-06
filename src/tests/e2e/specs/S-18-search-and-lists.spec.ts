@@ -19,7 +19,7 @@ async function search(demo: Demo, text: string) {
 
 scenario('S-18', 'Reader: search, filters and what a reader may do', step => {
   step('S-18.1 Search by name', async ({ demo }) => {
-    await demo.open('overview', 'theo');
+    await demo.open('overview', 'tyler');
     await search(demo, 'invoice');
     await demo.see('Results for "invoice"');
     await demo.count('Applications', 1);
@@ -31,25 +31,25 @@ scenario('S-18', 'Reader: search, filters and what a reader may do', step => {
   });
 
   step('S-18.2 Search for a person', async ({ demo }) => {
-    await demo.open('overview', 'theo');
-    await search(demo, 'Wren');
+    await demo.open('overview', 'tyler');
+    await search(demo, 'Paul');
     await demo.count('People', 1);
-    await demo.click({ text: 'Wren Abernathy', role: 'link', scope: 'main' });
+    await demo.click({ text: 'Paul Jenkins', role: 'link', scope: 'main' });
     await demo.count('Owner roles now', 7);
     await demo.see('On 7 applications');
     await demo.count('Deputy roles', 4);
     await demo.see('Owns now');
     await demo.see(/Claims Triage Agent.{0,300}Business owner/, { what: 'she owns Claims Triage Agent as business owner' });
     await demo.see(/Claims Triage Agent.{0,400}Data owner/, { what: 'and as data owner' });
-    await demo.see(/Claims Triage Agent.{0,500}Nadia Ferreira/, { what: 'with Nadia Ferreira as deputy' });
+    await demo.see(/Claims Triage Agent.{0,500}Sarah Mitchell/, { what: 'with Sarah Mitchell as deputy' });
     await demo.see('Member of');
   });
 
   step('S-18.3 Search by record number', async ({ demo }) => {
-    await demo.as('theo');
+    await demo.as('tyler');
     // The decision log names no record number, so the number comes from the decision itself (wave 5: the linked change
     // of Customer services opens no authorization decision, so the numbers after it moved down by one).
-    const hotfix = await decisionByStatement('theo', STATEMENT.hotfix);
+    const hotfix = await decisionByStatement('tyler', STATEMENT.hotfix);
     const number = hotfix?.decision?.recordNumber ?? 'DEC-0220';
     await demo.open('overview');
     await search(demo, number);
@@ -62,7 +62,7 @@ scenario('S-18', 'Reader: search, filters and what a reader may do', step => {
   });
 
   step('S-18.4 Filter the register', async ({ demo }) => {
-    await demo.open('applications?ai=yes', 'theo');
+    await demo.open('applications?ai=yes', 'tyler');
     await demo.see('Uses AI');
     await demo.see('Clear all');
     await demo.see('14 applications match these filters.');
@@ -73,7 +73,7 @@ scenario('S-18', 'Reader: search, filters and what a reader may do', step => {
   });
 
   step('S-18.5 A reader changes nothing', async ({ demo }) => {
-    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}`, 'theo');
+    await demo.open(`records/business-application/${await appId('Inspection Scheduler')}`, 'tyler');
     for (const act of ['Hand over', 'Propose', 'Confirm it is still true']) {
       demo.check(!(await demo.has({ text: act, prefix: true, scope: 'main' })), `the reader gets no "${act}" button`);
     }
@@ -85,7 +85,7 @@ scenario('S-18', 'Reader: search, filters and what a reader may do', step => {
   });
 
   step('S-18.6 Search inside a list', async ({ demo }) => {
-    await demo.open('teams', 'theo');
+    await demo.open('teams', 'tyler');
     await demo.fill('Search the teams by team or role name', 'change');
     await demo.at(/[?&]q=change/, 'the search goes into the address as q=change');
     await demo.count('All', 2);

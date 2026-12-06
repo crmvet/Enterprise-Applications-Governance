@@ -623,7 +623,7 @@ export class Demo {
     return fn();
   }
 
-  // True when the demo director did Claude Code's work for Priya (a local run); otherwise the check is skipped.
+  // True when the demo director did Claude Code's work for Emily (a local run); otherwise the check is skipped.
   seeded(what: string) {
     if (this.aiSeeded) return true;
     this.info.annotations.push({ type: 'skipped', description: `${what} (Claude Code's work is live on a Demo install, not seeded)` });

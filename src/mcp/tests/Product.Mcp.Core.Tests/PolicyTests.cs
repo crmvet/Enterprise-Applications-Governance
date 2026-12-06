@@ -76,15 +76,17 @@ public sealed class PolicyTests
         h.Fails(McpHarness.TokenOwner, "dismiss_claim", "{\"claimId\":\"" + McpHarness.Expense + "\",\"reason\":\"x\"}", McpErrorCodes.NotAuthorized);
     }
 
-    // Tool 103, record_change_authorization (linked change mode), is served only to a person: the catalog holds 103 tools,
-    // and an AI client is served the same 93 R1 tools as before it, for any role (no tool an AI client is served approves
-    // or attests).
+    // Tool 103, record_change_authorization (linked change mode), is served only to a person, and an AI client is not
+    // served it, for any role (no tool an AI client is served approves or attests). Wave 8 adds tool 104, get_reporting, and
+    // tool 105, get_health, reads an AI client may make: the catalog holds 105 tools and an AI client is served 95.
     [Fact]
-    public void TheCatalogHolds103ToolsAndAnAiClientIsServedTheSame93()
+    public void TheCatalogHolds105ToolsAndAnAiClientIsServed95()
     {
-        Assert.Equal(103, ContractSet.Embedded.Tools.Count);
-        Assert.Equal(93, ContractSet.Embedded.Tools.Count(t => t.IsR1 && !t.IsPersonOnly));
-        Assert.Equal(103, ContractSet.Embedded.SeedPolicyRows.Count);
+        Assert.Equal(105, ContractSet.Embedded.Tools.Count);
+        Assert.Equal(95, ContractSet.Embedded.Tools.Count(t => t.IsR1 && !t.IsPersonOnly));
+        Assert.Equal(105, ContractSet.Embedded.SeedPolicyRows.Count);
+        Assert.False(ContractSet.Embedded.Tools.Single(t => t.Name == "get_reporting").IsPersonOnly);
+        Assert.False(ContractSet.Embedded.Tools.Single(t => t.Name == "get_health").IsPersonOnly);
         McpHarness h = McpHarness.Create();
         foreach (string token in new[] { McpHarness.TokenOwner, McpHarness.TokenAdmin, McpHarness.TokenConfigAdmin })
         {
@@ -207,7 +209,8 @@ public sealed class PolicyTests
         List<string> portfolio = ListTools(h, McpHarness.TokenOwner, "portfolio");
         // save_portfolio is served only to a person in the web app, so the MCP endpoint never lists it.
         Assert.Equal(ContractSet.Embedded.Tools.Count(c => c.ToolsetKey == "portfolio" && !c.IsPersonOnly), portfolio.Count);
-        Assert.Equal(13, portfolio.Count);
+        // Wave 8: get_reporting and get_health join the portfolio toolset.
+        Assert.Equal(15, portfolio.Count);
         Assert.All(portfolio, t => Assert.Equal("portfolio", ContractSet.Embedded.Tools.Single(c => c.Name == t).ToolsetKey));
         Assert.Contains("get_documentation_status", ListTools(h, McpHarness.TokenOwner, "portfolio, documentation"));
 

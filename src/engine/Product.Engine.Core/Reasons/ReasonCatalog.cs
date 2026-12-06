@@ -259,6 +259,9 @@ public static class ReasonCatalog
             // (document 25, B25-26).
             Proposed(ReasonCodes.EngineEffectOnly, Error, RefusedRule, "OP-08",
                 "This row or column changes only as an engine effect, never from a request."),
+            // Wave 8 (W8-01-2): a figure a person could write would make the trend a claim, not a record.
+            Proposed(ReasonCodes.SnapshotEngineOnly, Error, RefusedRule, "OP-08",
+                "Only the engine's daily check writes a state snapshot, once a day, and never changes it."),
             Proposed(ReasonCodes.AiForcedDraft, Info, Outcome, "OP-08",
                 "An AI actor created this row, so the engine set it to draft or proposed and marked it AI created."),
             Proposed(ReasonCodes.RecordDeleteNotAllowed, Error, RefusedRule, "OP-08",
@@ -412,6 +415,8 @@ public static class ReasonCatalog
                 "Nobody this approval request asked can answer it any more, so the engine canceled it and asked someone who can."),
             Proposed(ReasonCodes.ApprovalNoOneElseToAsk, Warning, Outcome, "Runtime",
                 "Nobody this approval request asked can answer it, and nobody else can either, so it stays open until a successor is named."),
+            Proposed(ReasonCodes.ApprovalKeptWithDeputy, Info, Outcome, "Runtime",
+                "The owner role this approval request asks has a new holder whose answer would not count, so the request stays with the deputy who covered it."),
             Proposed(ReasonCodes.LeaveConfirmedKept, Warning, Outcome, "Runtime",
                 "A confirmed leave is on record, so this report changes nothing; only a platform admin moves a confirmed leave date later."),
             Proposed(ReasonCodes.DeploymentTargetRetired, Error, RefusedRule, "Runtime",

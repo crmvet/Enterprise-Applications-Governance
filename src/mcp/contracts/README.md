@@ -2,7 +2,7 @@
 
 The MCP tool contracts, from document 24. Every schema is JSON Schema draft 2020-12.
 
-It holds the response envelope, the error codes, the tool index, the input and output schemas for all 103 tools,
+It holds the response envelope, the error codes, the tool index, the input and output schemas for all 105 tools,
 the three R1 resources, the Tool Policy seed rows (proposed C41) and the record endpoint contract for pipelines and
 the change tool's step.
 
@@ -14,13 +14,13 @@ the change tool's step.
 | `envelope.schema.json` | The response envelope: success, failure, error, the write result, performed by, engine stamp |
 | `errors.json` | The 12 fixed error codes: meaning, retryable, HTTP status, client action, engine reason examples |
 | `errors.schema.json` | Schema for `errors.json` |
-| `tools.json` | Index of all 103 tools: number, name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations, contract files |
+| `tools.json` | Index of all 105 tools: number, name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations, contract files |
 | `tools.schema.json` | Schema for `tools.json` |
 | `tools/<tool>.input.schema.json` | One per tool: the tool's arguments |
 | `tools/<tool>.output.schema.json` | One per tool: the envelope, with `data` typed for that tool |
 | `resources.json`, `resources.schema.json` | The three R1 resources (`guideline://G{n}`, `configuration://in-force`, `playbook://chapter/{n}`; document 24, section 6.12) |
 | `resources/<resource>.content.schema.json` | One per resource: the JSON a read returns |
-| `tool-policy.seed.json` | 103 Tool Policy seed rows, one per tool. Checked with `config/schema/config-bundle.schema.json#/$defs/entityFile` (C41, a proposal) |
+| `tool-policy.seed.json` | 105 Tool Policy seed rows, one per tool. Checked with `config/schema/config-bundle.schema.json#/$defs/entityFile` (C41, a proposal) |
 | `record-endpoint.json`, `record-endpoint.schema.json` | The record endpoint for pipeline record steps and the change tool's step in linked change mode: paths, app-only auth (an app role and a workload role per endpoint), fail-soft, idempotency, HTTP statuses |
 | `record-endpoint/<request or response>.schema.json` | Requests and responses for deployments, corrections and change authorizations |
 
@@ -112,6 +112,24 @@ day, which the product's web app sends with every request and which counts withi
 the caller sent no day that counts (an AI client sends none), so they end on the UTC day. `asOf` is the newest
 window's end. An event counts by its UTC day, and one whose UTC day is after the reader's day falls in the newest
 window. The two signal ages count from the same day, and a moment after it reads "today".
+
+**The health board** (wave 8, W8-05; D-51). New tool: `get_health` (tool 105, portfolio toolset, read only, any role;
+AI clients may read it): nine signals (owner coverage, deputies, overdue reviews, approvals expiring, documents current,
+unregistered apps, flags not followed up, owners leaving, slide-back signals) for the estate, each portfolio and each
+support team. Each cell's `status` is green, yellow, red or grey by the new setting `health-thresholds` (green and red per
+signal, checked by V38) and, for green, the measure targets; with no bound it is grey, never a colour. `reddest` holds the
+five items that most need a person, and `row` with `signal` lists one cell's items, paged, each naming the existing
+write tool that fixes it and who may use it. Changed contract: `whoami` gains the required `accountablePortfolioIds`.
+
+**The Reporting page and the daily state history** (wave 8, W8-01 and W8-02). New tool: `get_reporting` (tool 104,
+portfolio toolset, read only, any role; AI clients may read it), the page's one read: the portfolio by tier and stage,
+owner coverage, documents current and share registered over six windows against their targets, the approval flow, AI
+drafts against person decisions with AI approvals (counted from the stored actor kind, always 0), flagged deployments by
+flag type, overdue reviews and the dependency network. Every bucket carries `link`, the web app route of the records
+behind it, and a drill (`figure` with `bucket`) lists them, paged. A `portfolio` narrows every figure; a figure that
+belongs to no application says `scope` estate. Changed contract: each `get_measures` trend point gains the required
+`source` (`records`, `snapshot` or null): an earlier window of a coverage measure reads the daily State Snapshot (O28)
+of its last day, else the latest inside it, else none.
 
 **The gap check compares owners** (wave 7; document 23, the matched step; document 25, OP-13). Changed contracts:
 `run_gap_check` (descriptions only) and `get_application_owners` (the words of `microsoftOwnerDiffers` and

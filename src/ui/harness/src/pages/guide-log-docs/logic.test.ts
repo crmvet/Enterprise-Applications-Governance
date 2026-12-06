@@ -37,16 +37,17 @@ import {
 const APP_IM = '00000000-0000-4000-8000-00000000a001';
 const APP_IS = '00000000-0000-4000-8000-00000000a002';
 const PF_FO = '00000000-0000-4000-8000-00000000b001';
-const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Nadia Ferreira', principalKind: 'user' as const };
-const PRIYA = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Priya Castell', principalKind: 'user' as const };
+const NADIA = { objectId: '00000000-0000-4000-8000-000000000212', displayLabel: 'Sarah Mitchell', principalKind: 'user' as const };
+const PRIYA = { objectId: '00000000-0000-4000-8000-000000000211', displayLabel: 'Emily Carter', principalKind: 'user' as const };
 const TODAY = '2026-11-24';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Demo story
 // ---------------------------------------------------------------------------------------------------------------------
 
-test('the guide lists the 23 scenarios in order, S-01 to S-23, each with personas, steps, links and use cases', () => {
-  assert.equal(STORY_STEPS.length, 23);
+// Wave 8 adds S-24 (Reporting) and S-25 (Health) to the deep dive (review round 2, R2-06).
+test('the guide lists the 25 scenarios in order, S-01 to S-25, each with personas, steps, links and use cases', () => {
+  assert.equal(STORY_STEPS.length, 25);
   STORY_STEPS.forEach((s, i) => {
     assert.equal(s.number, i + 1);
     assert.equal(s.id, `S-${String(i + 1).padStart(2, '0')}`);
@@ -64,7 +65,7 @@ test('each step carries the step ID of its scenario, in order, as the presenter 
   }
 });
 
-test('S-01 to S-16 are the 15-minute story with a time each; S-17 to S-23 are the deep dive', () => {
+test('S-01 to S-16 are the 15-minute story with a time each; S-17 to S-25 are the deep dive', () => {
   assert.equal(DEMO_MINUTES, 15);
   assert.deepEqual(STORY_STEPS.filter(s => s.time !== null).map(s => s.id), STORY_STEPS.slice(0, 16).map(s => s.id));
   assert.ok(STORY_STEPS.slice(16).every(s => s.time === null));
@@ -76,10 +77,10 @@ test('the data step opens the data pages by domain key, and every screen group i
   assert.ok(routes.some(r => r.page === 'data' && r.tab === 'gaps'));
   for (const page of ['data', 'configuration', 'roles', 'guidelines', 'measures', 'admin', 'teams', 'search', 'decisions', 'documents', 'intake-new', 'retirement', 'demand', 'agents', 'audit']) assert.ok(routes.some(r => r.page === page), page);
   assert.ok(routes.some(r => r.page === 'teams' && r.roleKey === 'change-board'));
-  assert.deepEqual(STORY_STEPS[9].personas.map(p => p.name), ['yusuf', 'jonah']);
+  assert.deepEqual(STORY_STEPS[9].personas.map(p => p.name), ['ryan', 'chris']);
 });
 
-test('Marcus Oyelaran answers the design decision and the change board exception (wave 4b product review)', () => {
+test('Marcus Reed answers the design decision and the change board exception (wave 4b product review)', () => {
   assert.ok(STORY_STEPS[5].personas.some(p => p.name === 'marcus'));
   assert.ok(STORY_STEPS[15].personas.some(p => p.name === 'marcus'));
   assert.match(STORY_STEPS[5].points[2].text, /Marcus/);
@@ -96,11 +97,11 @@ test('the guide says what its data holds, never that a link opens the exact page
   const story = STORY_STEPS.filter(s => s.time !== null);
   const deepDive = STORY_STEPS.filter(s => s.time === null);
   const text = guideSubtitle(story, deepDive);
-  assert.equal(text, 'Govern AI development of your apps, on fictional data: the 15-minute story (S-01 to S-16) and the deep-dive scenarios (S-17 to S-23). Each scenario names the persona to act as and links to the pages it uses.');
+  assert.equal(text, 'Govern AI development of your apps: the 15-minute story (S-01 to S-16) and the deep-dive scenarios (S-17 to S-25). Each scenario names the persona to act as and links to the pages it uses.');
   assert.doesNotMatch(text, /opens the exact page|opens its page/);
   assert.doesNotMatch(text, /[\u2013\u2014]/);
   // With no deep-dive scenario, the line leaves that part out.
-  assert.equal(guideSubtitle(story, []), 'Govern AI development of your apps, on fictional data: the 15-minute story (S-01 to S-16). Each scenario names the persona to act as and links to the pages it uses.');
+  assert.equal(guideSubtitle(story, []), 'Govern AI development of your apps: the 15-minute story (S-01 to S-16). Each scenario names the persona to act as and links to the pages it uses.');
 });
 
 test('story text keeps to the style: no em or en dashes', () => {
@@ -167,7 +168,7 @@ test('coverage lists each use case once with its steps in order, processes first
   assert.deepEqual(coverage.find(c => c.useCase === 'P10')?.steps, [2, 7, 8, 15, 21, 23]);
   assert.deepEqual(coverage.find(c => c.useCase === 'A-DEPENDENCIES')?.steps, [5, 17, 22]);
   // Each wave 3 screen has its own scenario.
-  assert.deepEqual(coverage.find(c => c.useCase === 'A-MEASURES')?.steps, [13, 23]);
+  assert.deepEqual(coverage.find(c => c.useCase === 'A-MEASURES')?.steps, [13, 23, 24, 25]);
   assert.deepEqual(coverage.find(c => c.useCase === 'A-ADMIN')?.steps, [14]);
   assert.ok(keys.indexOf('P01') < keys.indexOf('UC-01'));
   assert.ok(keys.indexOf('UC-14') < keys.indexOf('A-AGENTS'));
@@ -178,7 +179,8 @@ test('the scenario in the address is a known place in the guide, or nothing', ()
   assert.equal(stepOf('3'), 3);
   assert.equal(stepOf('22'), 22);
   assert.equal(stepOf('23'), 23);
-  assert.equal(stepOf('24'), null);
+  assert.equal(stepOf('25'), 25);
+  assert.equal(stepOf('26'), null);
   assert.equal(stepOf('0'), null);
   assert.equal(stepOf(undefined), null);
 });
@@ -286,10 +288,10 @@ test('approvals read in words, and a proposal nobody was asked about is not aske
 
 test('the person proposed a decision, or an AI client drafted it for them', () => {
   const mine = decision({ proposedBy: NADIA });
-  const forPriya = decision({ proposedBy: PRIYA, isAiCreated: true, performedBy: aiStamp });
+  const forEmily = decision({ proposedBy: PRIYA, isAiCreated: true, performedBy: aiStamp });
   assert.equal(proposedBy(mine, NADIA.objectId.toUpperCase()), true);
   assert.equal(proposedBy(mine, PRIYA.objectId), false);
-  assert.equal(proposedBy(forPriya, PRIYA.objectId), true);
+  assert.equal(proposedBy(forEmily, PRIYA.objectId), true);
   assert.equal(proposedBy(mine, null), false);
 });
 

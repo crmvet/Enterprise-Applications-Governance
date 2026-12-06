@@ -83,7 +83,7 @@ test('expiry and who is asked read in words', () => {
   assert.equal(expiryWords(-73, 'expired'), 'Expired 3 days ago');
   assert.equal(expiryWords(0, 'expires-soon'), 'Expires within the hour');
   assert.equal(expiryWords(20, 'expires-soon'), 'Expires in 20 hours');
-  assert.equal(askedWords({ askedPerson: { objectId: 'x', displayLabel: 'Kai Ostrowski' }, askedRole: null, askedOwnerRole: null, isConsultation: false }), 'Kai Ostrowski');
+  assert.equal(askedWords({ askedPerson: { objectId: 'x', displayLabel: 'Kevin Shaw' }, askedRole: null, askedOwnerRole: null, isConsultation: false }), 'Kevin Shaw');
   assert.equal(askedWords({ askedPerson: null, askedRole: { key: 'change-manager', label: 'Change manager' }, askedOwnerRole: null, isConsultation: false }), 'the change manager');
   assert.equal(askedWords({ askedPerson: null, askedRole: { key: 'ai-lead', label: 'AI lead' }, askedOwnerRole: null, isConsultation: true }), 'the AI lead, for advice');
   assert.equal(askedWords({ askedPerson: null, askedRole: null, askedOwnerRole: { key: 'business-owner', label: 'Business owner' }, isConsultation: false }), 'the business owner');
@@ -100,13 +100,13 @@ test('the demo commands: the development sign-in on a local run, the operator to
 });
 
 test('a story persona is played by the install persona of the same name, or the local run\'s demo- or -web persona', () => {
-  const demo = [{ name: 'kai' }, { name: 'priya' }];
-  const local = [{ name: 'priya-web' }, { name: 'demo-kai' }, { name: 'demo-mateo' }, { name: 'mateo-web' }];
-  assert.equal(storyPersonaName('kai', demo), 'kai');
-  assert.equal(storyPersonaName('kai', local), 'demo-kai');
-  assert.equal(storyPersonaName('priya', local), 'priya-web');
-  assert.equal(storyPersonaName('mateo', local), 'demo-mateo');
-  assert.equal(storyPersonaName('noor', local), null);
+  const demo = [{ name: 'kevin' }, { name: 'emily' }];
+  const local = [{ name: 'emily-web' }, { name: 'demo-kevin' }, { name: 'demo-jason' }, { name: 'jason-web' }];
+  assert.equal(storyPersonaName('kevin', demo), 'kevin');
+  assert.equal(storyPersonaName('kevin', local), 'demo-kevin');
+  assert.equal(storyPersonaName('emily', local), 'emily-web');
+  assert.equal(storyPersonaName('jason', local), 'demo-jason');
+  assert.equal(storyPersonaName('nicole', local), null);
 });
 
 test('the freshness filter keeps the expired or the soon requests', () => {

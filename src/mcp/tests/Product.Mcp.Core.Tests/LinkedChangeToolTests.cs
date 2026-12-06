@@ -61,7 +61,7 @@ public sealed class LinkedChangeToolTests
             + (withNumber ? ",\"externalChangeNumber\":\"" + ChangeNumber + "\",\"externalChangeUrl\":\"" + ChangeUrl + "\"" : string.Empty) + "}";
     }
 
-    // Priya's step in S-05.7 on the harness: the owner drafts the change through Claude Code and submits it.
+    // Emily's step in S-05.7 on the harness: the owner drafts the change through Claude Code and submits it.
     private static string SubmittedLinkedChange(McpHarness h)
     {
         string change = McpHarness.Text(McpHarness.Data(h.Ok(McpHarness.TokenOwner, "save_change_request_draft", ChangeArguments(CaseDesk))), "recordId");

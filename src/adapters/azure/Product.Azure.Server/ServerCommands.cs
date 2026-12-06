@@ -66,7 +66,7 @@ Commands:
         (Dictionary<string, List<string>> options, string[] configurationArgs) = Parse(args, "--preset", "--overlay", "--binding", "--rows", "--validated-on");
         (IConfiguration configuration, IHostEnvironment environment) = Configuration(configurationArgs);
         // Seeding writes fictional rows past the engine, so it runs only in Development, or in an environment named Demo
-        // for a demo install whose web app shows the demo badge (Product:WebApp:Demo, D-33). Never for a real install.
+        // for a demo install that holds the fictional demo estate (Product:WebApp:Demo, D-33; no data label since D-51). Never for a real install.
         if (!environment.IsDevelopment() && !environment.IsEnvironment(DemoEnvironment))
         {
             output.WriteLine("seed is refused in the " + environment.EnvironmentName + " environment; it runs only in Development, or in " + DemoEnvironment + " for a demo install. A real install gets version 1 through the bootstrap.");
@@ -199,8 +199,8 @@ Commands:
 
     /// <summary>
     /// Runs the engine's due-state refresh once, as the engine itself, against the store the server is configured for
-    /// (document 23, S2; document 25, B25-18). The Functions app runs the same refresh from its timer.
-    /// Returns the process exit code.
+    /// (document 23, S2; document 25, B25-18), then takes the day's State Snapshot (wave 8, W8-01-3) unless it is a dry
+    /// run. The Functions app runs the same refresh from its timer. Returns the process exit code.
     /// </summary>
     public static int RefreshDueStates(string[] args, TextWriter output)
     {
@@ -210,7 +210,8 @@ Commands:
         using IProductStore store = ServerStore.Create(configuration, environment);
         var runtime = new Product.Engine.Runtime.EngineRuntime((Product.Engine.Runtime.Ports.IRecordStore)store, (Product.Engine.Runtime.Ports.IConfigurationStore)store, catalog);
         int max = int.TryParse(configuration["Product:DueStateRefresh:MaxItems"], NumberStyles.None, CultureInfo.InvariantCulture, out int configured) && configured > 0 ? configured : Product.Engine.Runtime.DueStateRefreshRequest.DefaultMaxItems;
-        Product.Engine.Runtime.RuntimeOutcome outcome = DueStateRefreshRunner.RunOnce(runtime, Product.Engine.Runtime.DueStateRefreshRequest.CommandTrigger, dryRun, max, null);
+        var backend = new Product.Mcp.Core.Backend.InProcess.InProcessBackend(runtime, (Product.Engine.Runtime.Ports.IRecordStore)store, (Product.Engine.Runtime.Ports.IConfigurationStore)store, catalog, new CounterRateLimitStore((ICounterStore)store));
+        Product.Engine.Runtime.RuntimeOutcome outcome = DueStateRefreshRunner.RunOnce(runtime, Product.Engine.Runtime.DueStateRefreshRequest.CommandTrigger, dryRun, max, null, backend);
         if (!outcome.Succeeded)
         {
             output.WriteLine("The due-state refresh did not run: " + outcome.Outcome + (outcome.Reasons.Count == 0 ? "." : " (" + outcome.Reasons[0].Code + ": " + outcome.Reasons[0].Message + ")"));

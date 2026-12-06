@@ -38,8 +38,9 @@ public sealed class SqlScriptTests
     {
         string[] files = Directory.GetFiles(Paths.Sql, "*.sql").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray()!;
         Assert.Equal(files, SqlServerMigrations.All.Select(m => m.Name));
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, SqlServerMigrations.All.Select(m => m.Version));
-        Assert.Equal(11, SqlServerMigrations.RequiredVersion);
+        // Wave 8 (W8-01-5): 0012 creates O28 State Snapshot's table, so the host requires schema version 12.
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, SqlServerMigrations.All.Select(m => m.Version));
+        Assert.Equal(12, SqlServerMigrations.RequiredVersion);
         foreach (SqlMigration migration in SqlServerMigrations.All)
         {
             Assert.Equal(Normalize(File.ReadAllText(Path.Combine(Paths.Sql, migration.Name))), Normalize(migration.Text));
@@ -92,14 +93,18 @@ public sealed class SqlScriptTests
     {
         string first = SqlServerSchemaScript.GenerateTables(EntityCatalog.Embedded);
         string taxonomy = SqlServerSchemaScript.GenerateDataTaxonomy(EntityCatalog.Embedded);
-        string tables = first + taxonomy;
+        // Wave 8 (W8-01-5): 0012 creates O28 State Snapshot's table, so the tables come from three scripts.
+        string snapshot = SqlServerSchemaScript.GenerateStateSnapshot(EntityCatalog.Embedded);
+        string tables = first + taxonomy + snapshot;
         Assert.Equal(EntityCatalog.Embedded.Entities.Count, Count(tables, "    CREATE TABLE "));
         Assert.Equal(69, Count(first, "    CREATE TABLE "));
         Assert.Equal(new[] { "C47", "C48", "C49", "C50", "O25", "O26", "O27" }, SqlServerSchemaScript.TablesOf(EntityCatalog.Embedded, 8).Select(e => e.ModelId));
+        Assert.Equal(new[] { "O28" }, SqlServerSchemaScript.TablesOf(EntityCatalog.Embedded, 12).Select(e => e.ModelId));
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 1, first.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 8, taxonomy.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
+            Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 12, snapshot.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
         }
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
@@ -149,11 +154,15 @@ public sealed class SqlScriptTests
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 1, first.Contains(filter + ",\n", StringComparison.Ordinal) || first.Contains(filter + "\n", StringComparison.Ordinal));
         }
 
-        string security = SqlServerSchemaScript.GenerateDataTaxonomy(EntityCatalog.Embedded);
+        // Wave 8 (W8-01-5): the newest script, 0012, holds the policy over every table. 0008 holds it over the tables that
+        // exist once it has run, never a table a later migration creates.
+        string taxonomy = SqlServerSchemaScript.GenerateDataTaxonomy(EntityCatalog.Embedded);
+        string security = SqlServerSchemaScript.GenerateStateSnapshot(EntityCatalog.Embedded);
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
             string filter = "ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON " + e.QualifiedTable;
             Assert.True(security.Contains(filter + ",\n", StringComparison.Ordinal) || security.Contains(filter + "\n", StringComparison.Ordinal), filter);
+            Assert.Equal(SqlServerSchemaScript.TableMigration(e) <= 8, taxonomy.Contains(filter + ",\n", StringComparison.Ordinal) || taxonomy.Contains(filter + "\n", StringComparison.Ordinal));
             if (e.Storage == EntityStorage.Temporal)
             {
                 Assert.Contains("ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON " + e.QualifiedHistoryTable, security);
@@ -497,6 +506,44 @@ public sealed class SqlScriptTests
         string taxonomy = Normalize(SqlServerMigrations.All.Single(m => m.Version == 8).Text);
         Assert.Equal(Policy(taxonomy), Policy(script));
         Assert.Contains("history_table_id", script);
+        Assert.Contains("ledger_view_id", script);
+        Assert.Contains("IF @deny IS NOT NULL EXEC sys.sp_executesql @deny;", script);
+    }
+
+    // 0012 (wave 8, W8-01-5): O28 State Snapshot's table, created as an append-only ledger table with its promoted Snapshot
+    // Day and that column's unique index (never a column added to an existing ledger table), the policy dropped first and
+    // created again over every table with the new table's filter predicate, the app's delete denied and its history reads
+    // denied again. In one transaction, like 0011. No block predicate: the ledger table refuses an update on its own.
+    [Fact]
+    public void TheStateSnapshotScriptCreatesItsLedgerTableAndKeepsTheSecurityOf0011()
+    {
+        SqlMigration migration = SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.StateSnapshotMigration);
+        string script = Normalize(migration.Text);
+        Assert.Equal(SqlServerSchemaScript.StateSnapshotFile, migration.Name);
+        Assert.True(SqlServerMigrations.RunsInOneTransaction(migration));
+        Assert.Empty(SqlServerMigrations.VariablesOf(script));
+        Assert.Equal(1, Count(script, "    CREATE TABLE "));
+        Assert.Contains("    CREATE TABLE [ops].[StateSnapshot]\n", script);
+        Assert.Contains("WITH (LEDGER = ON (APPEND_ONLY = ON));", script);
+        Assert.Contains("[SnapshotDay] nvarchar(10) COLLATE Latin1_General_BIN2 NULL", script);
+        Assert.Contains("CONSTRAINT [CK_StateSnapshot_Columns] CHECK (ISJSON([Columns]) = 1)", script);
+        Assert.Contains("CREATE UNIQUE INDEX [UX_StateSnapshot_SnapshotDay] ON [ops].[StateSnapshot] ([SnapshotDay]) WHERE [SnapshotDay] IS NOT NULL;", script);
+        Assert.Contains("CREATE INDEX [IX_StateSnapshot_Key] ON [ops].[StateSnapshot] ([Key]);", script);
+        Assert.Contains("DENY DELETE ON [ops].[StateSnapshot] TO [product_app];", script);
+        Assert.DoesNotContain("ALTER TABLE ", script);
+        Assert.DoesNotContain("BLOCK PREDICATE [security].[fn_ConfigWriter]([Id]) ON [ops].[StateSnapshot]", script);
+
+        string drop = "IF OBJECT_ID(N'[security].[" + SqlServerSchemaScript.PolicyName + "]', N'SP') IS NOT NULL DROP SECURITY POLICY [security].[" + SqlServerSchemaScript.PolicyName + "];";
+        Assert.True(script.IndexOf(drop, StringComparison.Ordinal) < script.IndexOf("    CREATE TABLE ", StringComparison.Ordinal));
+        Assert.Equal(1, Count(script, "CREATE SECURITY POLICY "));
+        Assert.True(script.IndexOf("CREATE SECURITY POLICY ", StringComparison.Ordinal) > script.IndexOf("    CREATE TABLE ", StringComparison.Ordinal));
+        Assert.Contains("ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON [ops].[StateSnapshot],", script);
+
+        // The policy of 0011 with the new table's filter, and nothing else changed.
+        string promoted = Normalize(SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.IndexedReadsMigration).Text);
+        string useHistory = "    ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON [ops].[DataUseHistory],\n";
+        Assert.Equal(Policy(promoted).Replace(useHistory, useHistory + "    ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON [ops].[StateSnapshot],\n"), Policy(script));
+        Assert.DoesNotContain("[ops].[StateSnapshot]", promoted);
         Assert.Contains("ledger_view_id", script);
         Assert.Contains("IF @deny IS NOT NULL EXEC sys.sp_executesql @deny;", script);
     }

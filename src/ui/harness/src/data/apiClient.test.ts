@@ -178,7 +178,7 @@ test('a tool name the product does not use is refused without a request', async 
 test('me reads the roles, and the name and actor kind when the host sends them', async () => {
   const { client, sent } = setup(() => json(200, {
     objectId: '00000000-0000-4000-8000-000000000212',
-    name: 'Nadia Ferreira',
+    name: 'Sarah Mitchell',
     actorKind: 'person',
     roles: [{ roleKey: 'application-owner', label: 'Application owner', viaGroup: { objectId: '00000000-0000-4000-8000-000000000103', displayLabel: 'Application owners' } }],
     configurationSetKey: 'balanced',
@@ -191,7 +191,7 @@ test('me reads the roles, and the name and actor kind when the host sends them',
   assert.equal(sent[0].init.method, 'GET');
   assert.equal(answer.ok, true);
   if (answer.ok) {
-    assert.equal(answer.value.name, 'Nadia Ferreira');
+    assert.equal(answer.value.name, 'Sarah Mitchell');
     assert.equal(answer.value.actorKind, 'person');
     assert.equal(answer.value.roles.length, 1);
     assert.equal(answer.value.roles[0].viaGroup?.displayLabel, 'Application owners');
@@ -260,7 +260,7 @@ test('a write posts its input to <apiBase>/<tool> the same way, and a refusal co
 });
 
 test('the demo persona header goes to the API base on every call and never replaces a sign-in header', async () => {
-  let persona: string | null = 'nadia';
+  let persona: string | null = 'sarah';
   const { client, sent } = setup(
     () => json(200, success),
     {},
@@ -272,8 +272,8 @@ test('the demo persona header goes to the API base on every call and never repla
   persona = null;
   await client.info();
   const headers = sent.map(s => s.init.headers as Record<string, string>);
-  assert.equal(headers[0]['X-Product-Demo-Persona'], 'nadia');
-  assert.equal(headers[1]['X-Product-Demo-Persona'], 'nadia');
+  assert.equal(headers[0]['X-Product-Demo-Persona'], 'sarah');
+  assert.equal(headers[1]['X-Product-Demo-Persona'], 'sarah');
   assert.equal(headers[2]['X-Product-Demo-Persona'], undefined);
   for (const h of headers) assert.equal(h.Authorization, 'Bearer token-for-the-api');
   for (const s of sent) assert.ok(s.url.startsWith(`${BASE}/`), s.url);
@@ -282,14 +282,14 @@ test('the demo persona header goes to the API base on every call and never repla
 test('me names the demo persona the request ran as, and null without one', async () => {
   const { client } = setup(() => json(200, {
     objectId: '00000000-0000-4000-8000-000000000212',
-    name: 'Nadia Ferreira',
+    name: 'Sarah Mitchell',
     actorKind: 'person',
-    demoPersona: { name: 'nadia', label: 'Nadia Ferreira, application owner' },
+    demoPersona: { name: 'sarah', label: 'Sarah Mitchell, application owner' },
     roles: [],
   }));
   const answer = await client.me();
-  assert.equal(answer.ok && answer.value.demoPersona?.name, 'nadia');
-  assert.equal(answer.ok && answer.value.demoPersona?.label, 'Nadia Ferreira, application owner');
+  assert.equal(answer.ok && answer.value.demoPersona?.name, 'sarah');
+  assert.equal(answer.ok && answer.value.demoPersona?.label, 'Sarah Mitchell, application owner');
   const plain = setup(() => json(200, { objectId: '00000000-0000-4000-8000-000000000212', roles: [], demoPersona: null }));
   const none = await plain.client.me();
   assert.equal(none.ok && none.value.demoPersona, null);

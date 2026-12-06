@@ -186,8 +186,8 @@ person recorded as the decider, and it runs only in the Development environment 
 
 ## A demo install
 
-A demo install shows the product on fictional data, never real data. Every page carries a "Demo, fictional data" ("Demo data" on a phone)
-badge, and one person, the demo operator, can act as each of the fictional demo personas.
+A demo install runs the product on the fictional demo estate, never on real data, with the persona switch: one person,
+the demo operator, can act as each of the fictional demo personas. The web app shows no data label (D-51).
 
 1. **Before `azd up`:** `azd env set PRODUCT_DEMO true` and `azd env set PRODUCT_DEMO_PERSONAS true`, with the web app
    registration in place. The app then runs in the environment named `Demo` and reads the fictional persona file the
@@ -226,20 +226,23 @@ a domain the tenant has verified:
   `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1`) from `src/adapters/azure`. After the code is deployed,
   `azd deploy` and `azd up` run the migrations once more (the post-deploy hook).
 - `azd provision` reapplies the infrastructure and runs the migrations again; they are idempotent. Each build needs a
-  database schema version (version 11 today) and refuses an Azure SQL schema older than that, so run the migrations
+  database schema version (version 12 today) and refuses an Azure SQL schema older than that, so run the migrations
   before a new build that needs a newer schema. Migration 0010 adds the `SeedBundle` table. Migration 0011 adds the
   promoted columns the store reads by, in one transaction, and every run of the migrations from then on fills them from
   the rows, the run that applies 0011 included, so the post-deploy run fills the rows an older build wrote while the new
-  code was being deployed (by hand: `azd hooks run postprovision` after the deploy).
+  code was being deployed (by hand: `azd hooks run postprovision` after the deploy). Migration 0012 (wave 8) creates
+  the State Snapshot table, an append-only ledger table, in one transaction; it ran on Azure SQL on 2026-12-06
+  ([the SQL README](../adapters/azure/sql/README.md)).
 - **A configuration upgrade** after a new build: `upgrade-configuration --dry-run` on the local server compares the
   seed the version in force came from with this build's presets, and writes nothing
   ([admin.md](admin.md#configuration-and-presets), "Upgrade the configuration").
 - The template writes the full set of app settings on every provision, so a setting added in the portal is lost at
   the next provision. Add settings to `infra/modules/function-app-settings.bicep`.
 - **The daily check.** The Functions timer `due-state-refresh` fires at five past every hour and runs the engine's
-  daily due-state refresh in the hour `Product:DueStateRefresh:HourUtc` names. The template does not set that hour
-  yet, so a deployed install runs no daily refresh on its own; a platform admin runs it from the Admin page
-  ([admin.md](admin.md#the-daily-check)).
+  daily due-state refresh in the hour `Product:DueStateRefresh:HourUtc` names, then takes the day's state snapshot for
+  the Reporting page. The template sets that hour only when `azd env set PRODUCT_DUE_STATE_REFRESH_HOUR_UTC <0 to 23>`
+  names one; without it a deployed install runs no daily check on its own, and a platform admin runs it from the Admin
+  page ([admin.md](admin.md#the-daily-check)). An install has trends from its first daily check on.
 - `azd down` deletes the resource group. Add `--purge` to purge the Key Vault too.
 
 ## A local run

@@ -60,6 +60,9 @@ public sealed class V38Settings : ValidationRule, IContentRule
         // The measure targets and the slide-back signal thresholds (document 24, B24-22; MeasureSettings).
         new(MeasureSettings.TargetsSetting, "json"),
         new(MeasureSettings.ThresholdsSetting, "json"),
+
+        // The health board's green and red bounds (wave 8, W8-05-7; MeasureSettings).
+        new(MeasureSettings.HealthThresholdsSetting, "json"),
     };
 
     private static readonly HashSet<string> Nullable = new(StringComparer.Ordinal) { "guideline-hub-base-url", "audit-retention-days" };
@@ -73,6 +76,7 @@ public sealed class V38Settings : ValidationRule, IContentRule
         "review-request-due-days",
         MeasureSettings.TargetsSetting,
         MeasureSettings.ThresholdsSetting,
+        MeasureSettings.HealthThresholdsSetting,
     };
 
     private V38Settings()
@@ -123,26 +127,34 @@ public sealed class V38Settings : ValidationRule, IContentRule
         }
     }
 
-    // measure-targets and signal-thresholds hold the product's own keys and numbers (MeasureSettings), so a typo in a
-    // measure or signal key is refused when the draft is validated, not silently ignored when the Measures page reads it.
+    // measure-targets, signal-thresholds and health-thresholds hold the product's own keys and numbers (MeasureSettings), so
+    // a typo in a measure or signal key is refused when the draft is validated, not silently ignored when the Measures page
+    // or the health board reads it.
     private void CheckMeasures(ContentRow row, ValidationIssues issues)
     {
         bool targets = string.Equals(row.KeyPath, MeasureSettings.TargetsSetting, StringComparison.Ordinal);
         bool thresholds = string.Equals(row.KeyPath, MeasureSettings.ThresholdsSetting, StringComparison.Ordinal);
+        bool health = string.Equals(row.KeyPath, MeasureSettings.HealthThresholdsSetting, StringComparison.Ordinal);
         JsonTreeNode? value = JsonNodes.Get(row.Node, "value");
-        if ((!targets && !thresholds) || value == null || value.Kind == JsonTreeKind.Null)
+        if ((!targets && !thresholds && !health) || value == null || value.Kind == JsonTreeKind.Null)
         {
             return;
         }
 
         if (value.Kind != JsonTreeKind.Object)
         {
-            issues.Add(Issue("Setting " + Q(row.KeyPath) + " holds an object keyed by " + (targets ? "measure" : "signal") + ". Give it an object, such as {} for none.", row.Entity, row.KeyPath, row.Pointer));
+            issues.Add(Issue("Setting " + Q(row.KeyPath) + " holds an object keyed by " + (targets ? "measure" : health ? "health signal" : "signal") + ". Give it an object, such as {} for none.", row.Entity, row.KeyPath, row.Pointer));
             return;
         }
 
         IEnumerable<string> problems;
-        if (targets)
+        if (health)
+        {
+            problems = value.Members.SelectMany(m => m.Value.Kind != JsonTreeKind.Object
+                ? new[] { "gives `" + m.Key + "` no object of bounds. Give it one, such as {\"green\": 0, \"red\": 3}" }
+                : MeasureSettings.HealthThresholdProblems(m.Key, m.Value.Members.Select(p => new KeyValuePair<string, decimal?>(p.Key, NumberOrNull(p.Value))).ToList()));
+        }
+        else if (targets)
         {
             problems = MeasureSettings.TargetProblems(value.Members.Select(m => new KeyValuePair<string, decimal?>(m.Key, NumberOrNull(m.Value))).ToList())
                 .Concat(value.Members.Where(m => m.Value.Kind != JsonTreeKind.Null && m.Value.Kind != JsonTreeKind.Number).Select(m => "gives `" + m.Key + "` a target that is not a number. Give it a number, or null for no target"));

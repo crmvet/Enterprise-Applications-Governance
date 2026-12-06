@@ -208,7 +208,8 @@ public sealed partial class EngineRuntime
             RowFact(facts.One("parent")),
             spec.Nested ? null : spec.ChangeAuthorization,
             spec.Nested ? spec.DraftReason : null,
-            ApplicationModeOf(call, snapshot, spec));
+            ApplicationModeOf(call, snapshot, spec),
+            spec.Nested ? spec.EngineOperation : null);
 
         EvaluationContext context = call.Context(snapshot, spec.Nested);
         EvaluationResult<WritePlan?> result = WriteGuardOperation.Evaluate(snapshot.Snapshot, context, request);

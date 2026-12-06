@@ -28,7 +28,7 @@ public sealed class EngineRefusalTests
 
         // The approval runner writes the platform admin's answer: the engine counts it. It does not accept the intake
         // decision yet, because the accept gate also needs a business owner, and it says so in the warnings.
-        string answer = Answer(Personas.OwenId, "2026-11-23T09:30:00Z", "approval-approved");
+        string answer = Answer(Personas.MikeId, "2026-11-23T09:30:00Z", "approval-approved");
         HttpCall first = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", Personas.Runner, answer);
         Assert.True(first.Status == 200, first.ToString() + "\n" + host.Logs);
         Assert.True(first.Json!["data"]!["countsTowardRequirement"]!.GetValue<bool>(), first.Body);
@@ -37,7 +37,7 @@ public sealed class EngineRefusalTests
         Assert.Contains(first.Json["warnings"]!.AsArray(), w => w!["code"]?.GetValue<string>() == "gate.not-ready");
 
         // A second, different answer to the same card: the card is final, so the engine's write guard refuses it.
-        string changed = Answer(Personas.OwenId, "2026-11-23T09:45:00Z", "approval-rejected");
+        string changed = Answer(Personas.MikeId, "2026-11-23T09:45:00Z", "approval-rejected");
         string before = Dump(host);
         HttpCall second = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", Personas.Runner, changed);
         Assert.False(second.Json!["ok"]!.GetValue<bool>(), second.Body);
@@ -62,16 +62,16 @@ public sealed class EngineRefusalTests
     {
         await using ProductTestHost host = ProductTestHost.Start();
         (string approvalId, string decisionId) = await SubmitIntake(host);
-        string answer = Answer(Personas.OwenId, "2026-11-23T09:30:00Z", "approval-approved");
+        string answer = Answer(Personas.MikeId, "2026-11-23T09:30:00Z", "approval-approved");
         string before = Dump(host);
 
         // MCP: no tool approves.
-        JsonNode approve = await host.Call(Personas.Owen, "approve_decision", "{\"decisionId\":\"" + decisionId + "\"}");
+        JsonNode approve = await host.Call(Personas.Mike, "approve_decision", "{\"decisionId\":\"" + decisionId + "\"}");
         Assert.Equal("not_found", approve["error"]!["code"]!.GetValue<string>());
 
         // The approval route takes only an app-only token with Approval.Write: a person through an AI client, an agent
         // user and a pipeline are refused by policy before the engine runs.
-        foreach (Persona persona in new[] { Personas.Owen, Personas.Priya, Personas.Agent, Personas.Pipeline })
+        foreach (Persona persona in new[] { Personas.Mike, Personas.Emily, Personas.Agent, Personas.Pipeline })
         {
             HttpCall refused = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", persona, answer);
             Assert.True(refused.Status == 403, persona.Name + ": " + refused);
@@ -80,7 +80,7 @@ public sealed class EngineRefusalTests
 
         // The engine's own table door, as an AI client for the platform admin: refused with the AI and outcome writer
         // reasons, mapped to ai_cannot_do_this.
-        CallerIdentity ai = CallerIdentity.AiClient(Personas.OwenId, new[] { Personas.PlatformAdminGroup }, "Claude Code", clientAppVerified: true);
+        CallerIdentity ai = CallerIdentity.AiClient(Personas.MikeId, new[] { Personas.PlatformAdminGroup }, "Claude Code", clientAppVerified: true);
         RuntimeOutcome byAi = host.Get<EngineRuntime>().Write(ai, WriteCommand.Update("approval-record", approvalId, answer));
         Assert.False(byAi.Succeeded);
         Assert.Contains(byAi.Reasons, r => r.Code == "approval.outcome-writer");
@@ -122,7 +122,7 @@ public sealed class EngineRefusalTests
         (string approvalId, string decisionId) = await SubmitIntake(host);
 
         // The approval runner relays an answer whose responder was an AI client acting for the platform admin.
-        string fromAi = "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.OwenId + "\",\"approverActorKind\":\"ai-client\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:30:00Z\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\"}";
+        string fromAi = "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.MikeId + "\",\"approverActorKind\":\"ai-client\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:30:00Z\",\"approverHoldsRequiredRole\":true,\"channel\":\"teams\"}";
         HttpCall call = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", Personas.Runner, fromAi);
 
         // Stored as a recommendation only, with the engine's reason as a warning: it does not count toward the
@@ -144,12 +144,12 @@ public sealed class EngineRefusalTests
         await using ProductTestHost host = ProductTestHost.Start();
         (string approvalId, _) = await SubmitIntake(host);
 
-        HttpCall extra = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", Personas.Runner, "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.OwenId + "\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:30:00Z\",\"actorKind\":\"approval-runner\"}");
+        HttpCall extra = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", Personas.Runner, "{\"outcome\":\"approval-approved\",\"approver\":\"" + Personas.MikeId + "\",\"approverPrincipalKind\":\"user\",\"respondedOn\":\"2026-11-23T09:30:00Z\",\"actorKind\":\"approval-runner\"}");
         Assert.Equal(400, extra.Status);
         Assert.Equal("validation", extra.Json!["error"]!["code"]!.GetValue<string>());
         HttpCall missing = await host.Post("/engine/v1/approval-records/" + approvalId + "/outcome", Personas.Runner, "{\"outcome\":\"approval-approved\"}");
         Assert.Equal(400, missing.Status);
-        HttpCall notFound = await host.Post("/engine/v1/approval-records/00000000-0000-4000-9000-0000000000ff/outcome", Personas.Runner, Answer(Personas.OwenId, "2026-11-23T09:30:00Z", "approval-approved"));
+        HttpCall notFound = await host.Post("/engine/v1/approval-records/00000000-0000-4000-9000-0000000000ff/outcome", Personas.Runner, Answer(Personas.MikeId, "2026-11-23T09:30:00Z", "approval-approved"));
         Assert.Equal(404, notFound.Status);
     }
 
@@ -160,7 +160,7 @@ public sealed class EngineRefusalTests
         string body = Deployment("release-200-prod", "2.0.0");
 
         Assert.Equal(401, (await host.Post("/api/deployments", null, body)).Status);
-        foreach (Persona persona in new[] { Personas.Priya, Personas.Owen, Personas.Runner, Personas.Agent })
+        foreach (Persona persona in new[] { Personas.Emily, Personas.Mike, Personas.Runner, Personas.Agent })
         {
             HttpCall refused = await host.Post("/api/deployments", persona, body);
             Assert.True(refused.Status == 403, persona.Name + ": " + refused);
@@ -212,13 +212,13 @@ public sealed class EngineRefusalTests
         EngineRuntime runtime = host.Get<EngineRuntime>();
         string key = "run-9" + (char)0xD83D;
         string dump = Dump(host);
-        CallerIdentity ai = CallerIdentity.AiClient(Personas.PriyaId, new[] { Personas.RequesterGroup, Personas.MakerGroup }, "Claude Code", clientAppVerified: true);
+        CallerIdentity ai = CallerIdentity.AiClient(Personas.EmilyId, new[] { Personas.RequesterGroup, Personas.MakerGroup }, "Claude Code", clientAppVerified: true);
         CallerIdentity pipeline = CallerIdentity.Workload(Personas.PipelineId, clientApp: "release pipeline");
         var report = new DeploymentReport(key, Personas.InspectionScheduler, "InspectionScheduler_managed", "9.0.0", new DateTime(2026, 11, 23, 8, 52, 0, DateTimeKind.Utc));
 
         foreach ((string path, string field, RuntimeOutcome refused) in new[]
         {
-            ("write", EngineRuntime.IdempotencyKeyField, runtime.Write(ai, WriteCommand.Create("intake-request", "{\"requester\":\"" + Personas.PriyaId + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}", key))),
+            ("write", EngineRuntime.IdempotencyKeyField, runtime.Write(ai, WriteCommand.Create("intake-request", "{\"requester\":\"" + Personas.EmilyId + "\",\"title\":\"Fixture\",\"need\":\"Fixture need\"}", key))),
             ("check", EngineRuntime.ClientRequestIdField, runtime.Compose(ai, new ComposeRequest("save_intake_draft") { IdempotencyKey = key, DryRun = true }, call => null)),
             ("deployment report", EngineRuntime.IdempotencyKeyField, runtime.RecordDeployment(pipeline, report)),
             ("own-record read", EngineRuntime.IdempotencyKeyField, runtime.OwnDeploymentRecordId(pipeline, key)),
@@ -238,13 +238,13 @@ public sealed class EngineRefusalTests
         Assert.Equal(dump, Dump(host));
     }
 
-    // Priya, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
+    // Emily, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
     private static async Task<(string ApprovalId, string DecisionId)> SubmitIntake(ProductTestHost host)
     {
-        JsonNode draft = await host.Call(Personas.Priya, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
+        JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");
         Assert.True(draft["ok"]!.GetValue<bool>(), draft.ToJsonString() + "\n" + host.Logs);
         string intake = draft["data"]!["recordId"]!.GetValue<string>();
-        JsonNode submitted = await host.Call(Personas.Priya, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
+        JsonNode submitted = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
         Assert.True(submitted["ok"]!.GetValue<bool>(), submitted.ToJsonString());
         // The triage card; Balanced also opens three consultation cards on an intake (document 21, B21-9).
         JsonNode card = Assert.Single(submitted["data"]!["approvalsRequested"]!.AsArray(), c => !c!["isConsultation"]!.GetValue<bool>())!;

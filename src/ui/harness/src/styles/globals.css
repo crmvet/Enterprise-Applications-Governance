@@ -66,6 +66,11 @@
   --danger: #b10e1c;
   --danger-soft: #fdf3f4;
   --danger-line: #eeacb2;
+  /* Wave 8, W8-05-13: the health board's yellow, a status of its own. Fluent's warning orange stays for attention
+     elsewhere, so "Yellow" never shows in orange. #7a5c00 on #fff8db is about 5.9 to 1. */
+  --caution: #7a5c00;
+  --caution-soft: #fff8db;
+  --caution-line: #e8d48a;
   --info: #115ea3;
   --info-soft: #ebf3fc;
   --info-line: #b4d6fa;
@@ -135,6 +140,9 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-line: var(--danger-line);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-caution-line: var(--caution-line);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-info-line: var(--info-line);

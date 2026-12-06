@@ -3,7 +3,7 @@
 //   Data uses         the summary line ("Reads 3 domains, writes 1. Highest class: Restricted. Sensitivity answer:
 //                     Internal (below the data)"), banners for DC-09 (the sensitivity answer is below the data), DC-10
 //                     (data it reads that no use declares) and DC-11 (a use with no mapping), the other findings, and each
-//                     use with its state and the AI mark "Drafted by Claude Code for Priya Castell"
+//                     use with its state and the AI mark "Drafted by Claude Code for Emily Carter"
 //   Data owners       the data owners its uses lead to, each with where the owner is set, and a domain nobody owns
 //   Where it sits     the locations its uses reach
 //   Retention         while the application retires, the data-retention decision of each use (DC-13)

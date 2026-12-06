@@ -13,7 +13,7 @@ export const STATEMENT = {
   weatherIntake: `Accept the intake request: ${WEATHER}`,
   photosRisk: 'Accept that inspection photos stay on devices for up to 7 days while offline.',
   claimsDataUse: 'Allow Claims Triage Agent to send damage claims to the approved AI model to route them.',
-  ownerChange: 'End Wren Abernathy as business owner, make Nadia Ferreira business owner and end Nadia Ferreira as deputy business owner of Claims Triage Agent.',
+  ownerChange: 'End Paul Jenkins as business owner, make Sarah Mitchell business owner and end Sarah Mitchell as deputy business owner of Claims Triage Agent.',
   visitDataUse: 'Allow Visit Report Agent to send the open safety findings of a site to the approved AI model.',
   design: 'Route claims with a Copilot Studio agent and keep claim photos in the claims system.',
   autonomy: 'Agree the autonomy level Assist for Supplier Price Agent',
@@ -27,8 +27,15 @@ export const STATEMENT = {
 
 // True when the crew overtime tracker was submitted (S-02.7 played on this store).
 export async function crewSubmitted(): Promise<boolean> {
-  const crew = await intakeByTitle('priya', CREW, 'mine');
+  const crew = await intakeByTitle('emily', CREW, 'mine');
   return !!crew && crew.status?.meaning !== 'draft';
+}
+
+// Whether Emily's light path request "Depot parking permits" (S-02.9, the AI draft she submits) is past its draft on
+// this store: a writing run submits it, a read-only run never drafts it. It joins the demand board like the crew tracker.
+export async function parkingSubmitted(): Promise<boolean> {
+  const parking = await intakeByTitle('emily', 'Depot parking permits', 'mine');
+  return !!parking && parking.status?.meaning !== 'draft';
 }
 
 // The approval requests open for a persona, by their decision's statement.

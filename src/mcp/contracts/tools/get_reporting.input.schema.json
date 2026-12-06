@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "get_reporting input",
+  "description": "The Reporting page's one read (wave 8): the portfolio by tier and stage, owner coverage, documents current and share registered over six windows against their targets, the approval flow, AI drafts against person decisions with AI approvals (always 0), flagged deployments by flag type, overdue reviews and the dependency network. Six windows of 7, 30 or 90 days end on the reader's day (dayBasis says which). State figures read the newest window live and each earlier window from the daily State Snapshot; every point names its source. A read for any role. Every bucket links to the records behind it, and a drill (figure and bucket) lists them.",
+  "x-tool": "get_reporting",
+  "type": "object",
+  "properties": {
+    "windowDays": {
+      "type": "integer",
+      "enum": [
+        7,
+        30,
+        90
+      ],
+      "default": 30,
+      "description": "Days in each of the six windows."
+    },
+    "portfolio": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "description": "Narrow every figure to this portfolio and the portfolios below it. A figure that belongs to no application stays the estate's and says so in its scope."
+    },
+    "figure": {
+      "enum": [
+        "composition",
+        "coverage",
+        "approvalFlow",
+        "aiWork",
+        "flags",
+        "reviews",
+        "dependencies"
+      ],
+      "description": "List the records behind one bucket of this figure. Give bucket too."
+    },
+    "bucket": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The bucket to list, as the figure names it: tier/stage for composition, the measure key for coverage, answered or overdue for approvalFlow, ai-drafts or ai-approvals for aiWork, the flag key for flags, overdue for reviews, an application ID for dependencies."
+    },
+    "top": {
+      "$ref": "../common.schema.json#/$defs/top"
+    },
+    "skipToken": {
+      "$ref": "../common.schema.json#/$defs/skipToken"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {},
+    {
+      "windowDays": 90
+    },
+    {
+      "figure": "flags",
+      "bucket": "missing-approval"
+    }
+  ]
+}

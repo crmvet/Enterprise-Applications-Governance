@@ -180,6 +180,13 @@
         "documents-slipping": { "percent": 20 }
       },
       "description": "Playbook chapter 17: the numbers of the slide-back signals that have one. The other signals fire on any row they find, and the configuration signal reads configuration-review-days."
+    },
+    {
+      "key": "health-thresholds",
+      "label": "Health board thresholds",
+      "valueType": "json",
+      "value": {},
+      "description": "Wave 8 (W8-05-7): the green and red bounds the health board colours each signal by, by signal key, such as {\"reviews-overdue\": {\"green\": 0, \"red\": 3}}. Empty until agreed: measure first, then agree. Green falls back to the measure's target for the signals that are measures; a signal with no bound shows its count and no colour."
     }
   ]
 }

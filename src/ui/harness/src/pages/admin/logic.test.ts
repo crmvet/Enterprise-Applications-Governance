@@ -161,7 +161,7 @@ test('binding findings come from the rows and name no key or object ID', () => {
       { principal: PIPELINE, principalKind: 'service-principal', roleKey: 'deployment-recorder', reason: 'Records deployments', decisionId: null, expiresOn: '2026-11-01', assignmentFound: false, isExpired: true },
     ],
     directAssignments: [
-      { principal: { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Hana Lindqvist' }, principalKind: 'user', roleKey: 'auditor', where: 'Entra app role', coveredByGrant: false },
+      { principal: { objectId: '00000000-0000-4000-8000-000000001101', displayLabel: 'Jennifer Hughes' }, principalKind: 'user', roleKey: 'auditor', where: 'Entra app role', coveredByGrant: false },
     ],
     findings: ['The group bound to platform-admin (00000000-0000-4000-8000-000000000105) does not exist in Entra.'],
     auditEntryId: null,
@@ -299,12 +299,12 @@ test('notices: loose items are typed, and whom they went to reads in words', () 
   const good = {
     notice: 'escalate', subjectKind: 'approval', entity: 'approval-record', rowId: '00000000-0000-4000-8000-00000000c001', label: 'DEC-0112 approval',
     businessApplicationId: null, applicationName: null, ruleKey: null, reminderNumber: 2, escalated: true, channel: null, dueOn: null,
-    to: { people: [{ objectId: '00000000-0000-4000-8000-000000001109', displayLabel: 'Dmitri Halloran' }], roles: [], ownerRole: null, toDeputies: true },
+    to: { people: [{ objectId: '00000000-0000-4000-8000-000000001109', displayLabel: 'Daniel Ross' }], roles: [], ownerRole: null, toDeputies: true },
     recordUrl: 'https://eag.example.org/app/records/decision/00000000-0000-4000-8000-00000000d001',
   };
   const items = noticesOf([good, { notice: 'unknown', label: 'x', recordUrl: 'y', to: {} }, { notice: 'remind' }] as AdminStatus['notices']['items']);
   assert.equal(items.length, 1);
-  assert.equal(toWhomText(items[0].to), 'Dmitri Halloran, and the deputies');
+  assert.equal(toWhomText(items[0].to), 'Daniel Ross, and the deputies');
   assert.equal(toWhomText({ people: [], roles: [{ key: 'change-manager', label: 'Change manager' }], ownerRole: { key: 'business-owner', label: 'Business owner' }, toDeputies: false }), 'Change manager, the business owner');
 });
 

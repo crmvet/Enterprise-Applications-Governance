@@ -204,7 +204,7 @@ const asInput = (built: ReturnType<typeof buildPortfolioInput>): PortfolioInput 
 };
 
 test('a new portfolio sends what is filled; only the platform admin sends the parent and the accountable person', () => {
-  const form = { ...formOfPortfolio(null, FINANCE.portfolioId), name: ' Treasury ', levelKey: 'application-group', accountable: { objectId: ME, displayLabel: 'Mateo Brandt' } };
+  const form = { ...formOfPortfolio(null, FINANCE.portfolioId), name: ' Treasury ', levelKey: 'application-group', accountable: { objectId: ME, displayLabel: 'Jason Brooks' } };
   assert.deepEqual(asInput(buildPortfolioInput(form, null, true)), {
     name: 'Treasury', levelKey: 'application-group', parentPortfolioId: FINANCE.portfolioId, accountablePrincipalObjectId: ME,
   });
@@ -214,7 +214,7 @@ test('a new portfolio sends what is filled; only the platform admin sends the pa
 });
 
 test('a change sends only what differs; the PMO never sends the parent or the accountable person', () => {
-  const existing = { ...PAYABLES, level: { key: 'application-group', label: 'Application group' }, accountablePrincipal: { objectId: ME, displayLabel: 'Mateo Brandt' } };
+  const existing = { ...PAYABLES, level: { key: 'application-group', label: 'Application group' }, accountablePrincipal: { objectId: ME, displayLabel: 'Jason Brooks' } };
   const same = formOfPortfolio(existing);
   assert.equal(same.parentPortfolioId, FINANCE.portfolioId);
   const nothing = buildPortfolioInput(same, existing, true);
@@ -226,7 +226,7 @@ test('a change sends only what differs; the PMO never sends the parent or the ac
   const moved = asInput(buildPortfolioInput({ ...same, parentPortfolioId: '', accountable: null, description: 'Supplier invoices.' }, existing, true));
   assert.deepEqual(moved, { portfolioId: existing.portfolioId, description: 'Supplier invoices.', clearParent: true, clearAccountable: true });
 
-  const elsewhere = asInput(buildPortfolioInput({ ...same, parentPortfolioId: PEOPLE.portfolioId, accountable: { objectId: id(5), displayLabel: 'Lena Okoro' } }, existing, true));
+  const elsewhere = asInput(buildPortfolioInput({ ...same, parentPortfolioId: PEOPLE.portfolioId, accountable: { objectId: id(5), displayLabel: 'Laura Bennett' } }, existing, true));
   assert.deepEqual(elsewhere, { portfolioId: existing.portfolioId, parentPortfolioId: PEOPLE.portfolioId, accountablePrincipalObjectId: id(5) });
 
   const loop = buildPortfolioInput({ ...same, parentPortfolioId: existing.portfolioId }, existing, true);
@@ -406,7 +406,7 @@ test('a full retirement marks every step done, with evidence on the removal chan
 });
 
 test('step 3 says a retention gap that two uses share once (QA walk)', () => {
-  const gap = { message: 'Legacy Timesheet App is retiring and writes People / Timesheets on its system of record without an accepted retention decision. Propose a data-retention decision.', domain: { path: 'People / Timesheets' }, principal: { displayLabel: 'Hana Lindqvist' } };
+  const gap = { message: 'Legacy Timesheet App is retiring and writes People / Timesheets on its system of record without an accepted retention decision. Propose a data-retention decision.', domain: { path: 'People / Timesheets' }, principal: { displayLabel: 'Jennifer Hughes' } };
   const picture = retirementSteps({
     decisions: [decision('portfolio', 'retire', 'accepted', '2026-11-01T09:00:00Z')],
     retentionGaps: [gap, { ...gap }],
@@ -426,10 +426,10 @@ test('the list holds every application on its way out, at the point it has reach
   const rows = wayOutRows([
     decision('portfolio', 'replace', 'accepted', '2026-06-15T10:00:00Z'),
     decision('retirement', 'complete', 'accepted', '2026-10-01T09:00:00Z'),
-    decision('portfolio', 'retire', 'proposed', null, { subjectId: OTHER_APP, subjectLabel: 'Purchase Approvals', performedBy: { actorKind: 'person', principal: { objectId: ME, displayLabel: 'Mateo Brandt' }, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: '2026-11-24T09:00:00Z' } }),
+    decision('portfolio', 'retire', 'proposed', null, { subjectId: OTHER_APP, subjectLabel: 'Purchase Approvals', performedBy: { actorKind: 'person', principal: { objectId: ME, displayLabel: 'Jason Brooks' }, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: '2026-11-24T09:00:00Z' } }),
     decision('portfolio', 'keep', 'accepted', '2026-11-02T09:00:00Z', { subjectId: OTHER, subjectLabel: 'Kept App' }),
     decision('portfolio', 'retire', 'accepted', '2026-11-05T09:00:00Z', { subjectId: id(9005), subjectLabel: 'Going App' }),
-    decision('retirement', 'complete', 'proposed', null, { subjectId: id(9005), subjectLabel: 'Going App', performedBy: { actorKind: 'person', principal: { objectId: ME, displayLabel: 'Owen Achterberg' }, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: '2026-11-21T09:00:00Z' } }),
+    decision('retirement', 'complete', 'proposed', null, { subjectId: id(9005), subjectLabel: 'Going App', performedBy: { actorKind: 'person', principal: { objectId: ME, displayLabel: 'Mike Donovan' }, onBehalfOf: null, clientAppLabel: 'Web app', stampedOn: '2026-11-21T09:00:00Z' } }),
   ], [{ businessApplicationId: RETIRED_ONLY.toUpperCase(), name: 'Crew Roster (classic)' }]);
   assert.deepEqual(rows.map(r => `${r.name}:${r.stage}`), [
     'Purchase Approvals:proposed',

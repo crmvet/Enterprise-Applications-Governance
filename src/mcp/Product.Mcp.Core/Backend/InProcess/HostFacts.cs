@@ -17,7 +17,7 @@ public sealed class HostFacts
     // True on a Demo install (D-39): the demo persona switch and the demo guide are on.
     public bool IsDemo { get; set; }
 
-    // True when the install says it holds the fictional demo estate (Product:WebApp:Demo, the badge every page shows). With
+    // True when the install says it holds the fictional demo estate (Product:WebApp:Demo, D-33; the web app shows no data label, D-51). With
     // the Demo environment, or a local Development run, it serves the demo's own reads (get_demo_freshness; B24-22).
     public bool HoldsDemoEstate { get; set; }
 

@@ -92,6 +92,11 @@ public static class ReasonCodes
 
     // ---- OP-08 write guard: proposed codes ----
     public const string EngineEffectOnly = "engine.effect-only";
+
+    // A proposal of wave 8 (W8-01-2): a State Snapshot (O28) is created only by the engine's own nested write of the
+    // state-snapshot operation, after the daily check, or by the seed of a Demo or Development store. Never by a person
+    // or an AI client, and never changed.
+    public const string SnapshotEngineOnly = "snapshot.engine-only";
     public const string AiForcedDraft = "ai.forced-draft";
     public const string RecordDeleteNotAllowed = "record.delete-not-allowed";
     public const string RecordAppendOnly = "record.append-only";
@@ -227,6 +232,11 @@ public static class ReasonCodes
     public const string ApprovalAnswerCannotAct = "approval.answer-cannot-act";
     public const string ApprovalMoved = "approval.moved";
     public const string ApprovalNoOneElseToAsk = "approval.no-one-else-to-ask";
+
+    // When an accepted ownership decision gives an owner role a new holder (W8-06-1), a request the role's deputy covered
+    // stays with the deputy when the approval answer check would refuse every new holder's answer, such as a separation
+    // rule against the decision's proposer (wave 8 security review S8-03, W8-06-7).
+    public const string ApprovalKeptWithDeputy = "approval.kept-with-deputy";
 
     // A confirmed leave stays as it is (security review of wave 5): a report nobody confirms changes nothing, and
     // only a platform admin moves a confirmed date later.

@@ -57,10 +57,15 @@ What it does, in order:
    windows coming up and the same reviews overdue, whatever day the store is made. The demo day is today (the
    calendar day of the machine that makes the store) or `--demo-day <YYYY-MM-DD>` for a store made before the demo.
    `--fixed-dates` seeds the files as written, and the story then ages as real days pass. Only a whole date or date
-   and time moves; names and running text keep their words.
+   and time moves; names and running text keep their words. The estate's six months of fictional history
+   (`seed/demo-history.json`, wave 8: one state snapshot a day from the day after the install to the day before the
+   demo day, and backdated decisions with their approval answers, AI drafts, deployments and reviews, at least 36 days
+   old, plus answered approvals and done reviews 10 to 26 days old that carry the trend into the newest window, on
+   applications no scenario reads) goes into the same rows file after the estate's rows, with the same move, so the Reporting page's earlier
+   windows have values. `--no-history` seeds the estate alone.
 3. **The server.** It starts the server on `http://127.0.0.1:<port>` in the Development environment, with the
-   development identity, the demo flag (`--Product:WebApp:Demo=true`, the "Demo, fictional data" badge and the demo's
-   own reads) and the directory mode Demo (`--Product:Directory:Mode=Demo`: role holders, the binding check and team
+   development identity, the demo flag (`--Product:WebApp:Demo=true`: the demo's own reads; the web
+   app shows no data label, D-51) and the directory mode Demo (`--Product:Directory:Mode=Demo`: role holders, the binding check and team
    members come from the fictional personas; the gap check reads the demo's fictional inventory, in pages of 25 as on every install, and the owner check the
    demo's fictional directory). The server runs detached, so it outlives the command. Its PID, port and
    store are in `<folder>/state.json`, its log in `<folder>/server.log`.
@@ -70,12 +75,12 @@ What it does, in order:
    A fresh store removes the copy an earlier run saved, so after `--no-director` there is nothing for `demo local reset`
    to put back until a director run finishes.
 5. **The summary.** The web app's URL, the MCP endpoint with the Claude Code command to add it, and the personas. The
-   development sign-in page offers each persona by its name and role, such as "Lena Okoro, requester"; the kit and the
+   development sign-in page offers each persona by its name and role, such as "Laura Bennett, requester"; the kit and the
    director call the API as `demo-<name>`.
 
 Options: `--port <n>` (default 5080), `--folder <dir>` (the work folder), `--timeout <s>` (the director's wait for
 one answer, default 180), `--ready-timeout <s>` (default 180), `--rebuild`, `--no-build`, `--no-web-build`,
-`--no-director`, `--keep-store`, `--demo-day <date>`, `--fixed-dates`, `--made-days-ago <n>`.
+`--no-director`, `--keep-store`, `--demo-day <date>`, `--fixed-dates`, `--no-history`, `--made-days-ago <n>`.
 
 ### A store made days ago
 
@@ -213,7 +218,7 @@ not longer expiries:
 
 1. `get_demo_freshness` lists the story's requests that expired, or expire within 48 hours (`--within-hours`, up to
    48: "Ask again" takes a request in its last 48 hours only).
-2. `renew_approval_request` ("Ask again", tool 100) asks each one again, as the platform admin persona `owen`
+2. `renew_approval_request` ("Ask again", tool 100) asks each one again, as the platform admin persona `mike`
    (`--as <persona>`; the proposer of a decision may also ask again). The engine closes the old request and opens a
    new one with the expiry its rule gives. A request asked again already is left as it is.
 3. The director runs again (`--no-director` skips it). It checks before it creates, so it adds only what is missing.
@@ -222,7 +227,10 @@ not longer expiries:
 
 Refresh moves no dates. The estate keeps the dates of the day its store was made for, so a store made days before
 the demo reads that many days older; make it again with `--demo-day` (`demo local up` or `demo sandbox rebuild`) when
-the dates must read as on the demo day.
+the dates must read as on the demo day. The fictional install is 175 days before the estate day, so the 180-day
+configuration review falls 5 days after it: on a store that reads more than 5 days old, refresh ends with a warning
+that the review is late (the Admin page names it and the configuration-not-kept signal fires), because asking again
+cannot move it. The exit code stays the requests' own.
 
 On a local run, refresh first reads the work folder's `state.json` (`--folder`, as `local up` took it, or the kit's
 default folder). When it names the same port and a store made with `--made-days-ago`, or a make that did not finish,
@@ -253,12 +261,14 @@ It writes nothing. It prints a table of the global checks, each persona's pendin
 - **Story requests:** none has expired (`get_demo_freshness`). One that expires within 48 hours makes the check name
   `demo refresh`.
 - **Estate day:** the day the store reads as on. The seeded estate moves with the day the store is made, so the kit
-  reads it from the estate's anchor, Invoice Matching 1.12.1 to Finance Prod (`get_deployments` as `hugo`), which
+  reads it from the estate's anchor, Invoice Matching 1.12.1 to Finance Prod (`get_deployments` as `greg`), which
   finished six days before that day (`seed/estate-dates.mjs`). It is never a failure. It is ok on a store that reads as
   on today. It is a warning on a store made days before: S-01's overdue and stale counts are then higher than the
   script's, so it names the rebuild, `demo local up` or `demo sandbox rebuild` with `--demo-day` when the store is made
-  before the demo day. It is also a warning on a store made for a later demo day (its counts match the script on that
-  day) and when the anchor cannot be read.
+  before the demo day. On a store that reads more than 5 days old it also says the 180-day configuration review is
+  late (the install is 175 days before the estate day, wave 8), which the Admin page, Measures and the health board
+  show. It is also a warning on a store made for a later demo day (its counts match the script on that day) and when
+  the anchor cannot be read.
 - **Pending work by persona:** approvals asked of them (their own proposals counted), waiting on others, drafts (by
   AI), reviews, documents, owner gaps, claims and the length of My work.
 - **Scenarios:** each scenario of `scenarios.json` with its preconditions met or not, and what is missing.
@@ -286,7 +296,7 @@ A precondition is one read the kit makes as a persona, through `POST /api/{tool}
 kit's tests check each tool's contract):
 
 ```json
-{ "label": "Kai is asked about Visit Report Agent's use", "as": "kai", "tool": "list_approvals", "input": { "view": "mine" },
+{ "label": "Kevin is asked about Visit Report Agent's use", "as": "kevin", "tool": "list_approvals", "input": { "view": "mine" },
   "where": { "decision.statement": { "contains": "Visit Report Agent" } }, "count": { "min": 1 } }
 ```
 
@@ -339,12 +349,12 @@ The rebuild of a demo install on Azure, from `src/adapters/azure` (the azd proje
 
 | Step | What it runs |
 |---|---|
-| `files` | Writes the role binding patch and the rows the seed writes into `--folder` (default `src/adapters/azure/.azure/demo-kit`, which git ignores): the demo's own files, plus `--extra-binding` (a file with `bindingOperations`, such as the install's own admin groups) and `--extra-rows` (a file with `rows`, which may not reuse a demo row's ID). The demo's own files get the estate's dates moved to the demo day, as `local up` does (`--demo-day <date>`, default today; `--fixed-dates` keeps them as written); the extras keep theirs. It says how many bindings are the install's own |
+| `files` | Writes the role binding patch and the rows the seed writes into `--folder` (default `src/adapters/azure/.azure/demo-kit`, which git ignores): the demo's own files, plus `--extra-binding` (a file with `bindingOperations`, such as the install's own admin groups) and `--extra-rows` (a file with `rows`, which may not reuse a demo row's ID). The demo's own files get the estate's dates moved to the demo day, as `local up` does (`--demo-day <date>`, default today; `--fixed-dates` keeps them as written); the extras keep theirs. The estate's six months of history (`seed/demo-history.json`) follows the demo rows with the same move, unless `--no-history`. It says how many bindings are the install's own |
 | `reset` | `az sql db delete`: the database, so the provision creates it empty |
-| `provision` | `azd env set PRODUCT_DEMO_PERSONAS true`; `azd provision --no-prompt --no-state` (after a reset the templates are unchanged, and a plain provision would skip the deployment that creates the database). `--client-ip <address>` sets `SQL_CLIENT_IP_ADDRESS` first |
+| `provision` | `azd env set PRODUCT_DEMO_PERSONAS true`; `azd env set PRODUCT_DUE_STATE_REFRESH_HOUR_UTC 6` (the daily check, and so the day's State Snapshot for the Reporting page, at 06:00 UTC); `azd provision --no-prompt --no-state` (after a reset the templates are unchanged, and a plain provision would skip the deployment that creates the database). `--client-ip <address>` sets `SQL_CLIENT_IP_ADDRESS` first |
 | `deploy` | Builds the web app with the project's hook script (`sh ./infra/hooks/build-web-app.sh` on Linux and macOS, `pwsh -NoProfile -File ./infra/hooks/build-web-app.ps1` on Windows), because azd runs the project's prepackage hook around `azd package`, the command it is named for, and a bare `azd deploy` did not run it in wave 5; then `azd deploy --no-prompt`, which runs the template's post-deploy hook: the migrations once more, so a deploy over an existing database migrates it and fills the promoted columns of rows an older build wrote during the deploy. On Linux and macOS both run with umask 022, because the Functions package keeps file modes. Then `/health/ready`, `/app/config.json` (demo true, every persona offered) and `/app/`, whose entry script must be the one in this tree's `ui/harness/dist/app/index.html`; it asks again every 20 seconds for up to 5 minutes, because Flex Consumption may serve an old instance for minutes, and then fails with "The install serves another build of the web app" |
 | `seed` | Builds the Release server and seeds the demo estate in the Demo environment over the install's database, signed in as the person signed in to the Azure CLI |
-| `director` | Starts a local server on loopback (`--local-port`, default 5099) over the install's database, in Development with the development identity, the demo flag and the directory mode Demo, and this tree's web app as its web root (`--Product:WebApp:RootPath=../../ui/harness/dist/app`, which the server reads from `src/adapters/azure`, the folder it starts in), and runs the director through it in dev mode (`--timeout`, default 240). The development personas carry the same fictional object IDs and groups as the demo personas, and no person's token is handled. Claude Code's seeded work is done too, as `priya` over the local MCP endpoint. The rows say "Web app" ("Claude Code" for Claude Code's); only a live persona switch on the install stamps "Web app, demo operator" |
+| `director` | Starts a local server on loopback (`--local-port`, default 5099) over the install's database, in Development with the development identity, the demo flag and the directory mode Demo, and this tree's web app as its web root (`--Product:WebApp:RootPath=../../ui/harness/dist/app`, which the server reads from `src/adapters/azure`, the folder it starts in), and runs the director through it in dev mode (`--timeout`, default 240). The development personas carry the same fictional object IDs and groups as the demo personas, and no person's token is handled. Claude Code's seeded work is done too, as `emily` over the local MCP endpoint. The rows say "Web app" ("Claude Code" for Claude Code's); only a live persona switch on the install stamps "Web app, demo operator" |
 | `check` | The install's health, config.json and web app (`/app/`, as the deploy step reads them), then `demo check` through the same local server, which stops after the last step that uses it. With `--extra-binding`, the check gets the same file (printed as `<extra-binding-file>`), so it names the install's own groups and leaves them out of its counts |
 
 Every value comes from the azd environment (`azd env get-values`: `AZURE_RESOURCE_GROUP`, `AZURE_SQL_SERVER_NAME`,
@@ -417,7 +427,10 @@ missing copy and the incomplete `state.json` after a director failure, a failed 
 and `refresh` on an aged store and an incomplete make. They also model the measure windows as the server counts them:
 the windows end on the reader's own day, and a row whose UTC day is after it, up to the UTC day of now, counts in the
 newest window. The model meets the server's own rule in a test, and the seeded measure history holds on each demo day
-and on a store made 3 days ago. They also test the owners the demo's inventory file lists for the gap check: Send
+and on a store made 3 days ago. They test the history (wave 8): 174 daily snapshots after the install, every event
+after it, nothing left open, the story's direction, the same file on every run, and its seeding after the estate; and
+the health board on each demo day, counted from the estate's rows to the grid `HealthDemoTests` pins, with nothing
+added by the history. They also test the owners the demo's inventory file lists for the gap check: Send
 inspection reminders lists a person who is none of Inspection Scheduler's owners, Desk Booking calendar connector
 lists Desk Booking's business owner, and no step or director owner change names that person there or touches Desk
 Booking, so the comparison gives the same two answers in every run. From `src/`:
@@ -453,7 +466,7 @@ Recorded when the kit was built:
   addresses stay off screens and recordings, and a dry run can be shown or reviewed safely.
 - **The Change board's work in the demo is an exception about a change.** Under Balanced only the change board holds
   the decision right and the approval of an exception about a standard, normal or emergency change, so the director
-  has Tomas Rendel propose one on the Desk Booking calendar connector update, and the Change board's card waits.
+  has Brian Cooper propose one on the Desk Booking calendar connector update, and the Change board's card waits.
 - **The demo check stops before any step on an install that is not a demo, and every real rebuild needs `--yes`.**
   Why: the reset deletes a database and the director writes through the persona switch; a selected production
   environment must never reach either (security review, fix round 1).

@@ -117,7 +117,7 @@ export function groupQueue(items: QueueItem[]): Record<QueueSection, QueueItem[]
 }
 
 // Why a queue item is listed, as the row says it. A draft a rejection sent back says who rejected it and on which day,
-// as the Intake list does ("Sent back: Owen Achterberg rejected DEC-0204 on 28 Nov 2026. Change it and submit it
+// as the Intake list does ("Sent back: Mike Donovan rejected DEC-0204 on 28 Nov 2026. Change it and submit it
 // again."); get_my_queue's own line has no date (fix round 3 of wave 5). Every other item keeps the server's words.
 export function queueWhy(item: Pick<QueueItem, 'kind' | 'why' | 'sentBack'>): string {
   if (item.kind === 'draft' && item.sentBack) return `Sent back: ${sentBackLine(item.sentBack)} Change it and submit it again.`;
@@ -261,7 +261,7 @@ export const MOVE_LINE: Record<Exclude<MoveMark, null>, string> = {
   nobody: 'Nobody can answer this request now. Propose a successor.',
 };
 
-// Who a request asked, as the engine recorded it when it opened the request: "Asked of Mateo Brandt" for an owner role
+// Who a request asked, as the engine recorded it when it opened the request: "Asked of Jason Brooks" for an owner role
 // whose holders or deputies were asked by name. Null for a request that names its person already, and for a product
 // role (Entra decides who holds it).
 export function askedPeopleText(r: { askedPrincipal: PrincipalRef | null; askedPeople?: readonly PrincipalRef[] }): string | null {
@@ -461,13 +461,26 @@ export function decisionVersionText(version: number | null, settled: boolean): {
   };
 }
 
-type CancelFacts = Pick<DecisionApprovalRecord, 'approvalRecordId' | 'askedOwnerRole' | 'askedPrincipal' | 'requestedOn' | 'isConsultation' | 'movedTo'>;
+type CancelFacts = Pick<DecisionApprovalRecord, 'approvalRecordId' | 'askedOwnerRole' | 'askedPrincipal' | 'requestedOn' | 'isConsultation' | 'movedTo' | 'askedPeople'>;
+
+// Who a request asks, for a reason line: the person it names, else the people the engine recorded for its owner role.
+function askedNames(r: Pick<CancelFacts, 'askedPrincipal' | 'askedPeople'>): string | null {
+  if (r.askedPrincipal) return r.askedPrincipal.displayLabel || null;
+  const names = (r.askedPeople ?? []).map(p => p.displayLabel).filter(Boolean);
+  return names.length ? (names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`) : null;
+}
+
+function askedIds(r: Pick<CancelFacts, 'askedPrincipal' | 'askedPeople'>): string {
+  return (r.askedPrincipal ? [r.askedPrincipal] : r.askedPeople ?? []).map(p => p.objectId.toLowerCase()).sort().join(',');
+}
 
 // Why the engine canceled a request, from the decision's status and the requests asked after it (wave 3 verification:
 // after a move re-asked the new data owner, the page said "the decision moved on or was withdrawn"). A request that
 // moved (wave 5, P08) says so first: nobody it asked could answer it any more. A settled or withdrawn decision needs no
 // more answers. A request on a decision still proposed was canceled because the decision was asked again from the
-// start: when its data owner changed, a later request asks the new one.
+// start: when its data owner changed, a later request asks the new one. W8-06-1: when an accepted ownership decision gave
+// an owner role a new holder, the request the role's deputy covered is asked again of the new holder, and the line says
+// the role changed hands.
 export function cancelReasonText(r: CancelFacts, decisionMeaning: string | null | undefined, records: readonly CancelFacts[]): string {
   if (r.movedTo?.length) return 'nobody it asked could answer it any more, so it was asked again of someone who can';
   if (decisionMeaning === 'withdrawn') return 'the decision was withdrawn';
@@ -479,6 +492,10 @@ export function cancelReasonText(r: CancelFacts, decisionMeaning: string | null 
   const who = next.askedPrincipal?.displayLabel || null;
   if (r.askedOwnerRole?.key === 'data-owner' && next.askedPrincipal?.objectId !== r.askedPrincipal?.objectId) {
     return `the data owner changed, so the decision now asks ${who ?? 'the new data owner'}`;
+  }
+  if (r.askedOwnerRole && next.askedOwnerRole?.key === r.askedOwnerRole.key && !r.askedPrincipal && !next.askedPrincipal && askedIds(next) && askedIds(next) !== askedIds(r)) {
+    const role = r.askedOwnerRole.label.toLowerCase();
+    return `the ${role} role has a new holder, so the decision now asks ${askedNames(next) ?? `the new ${role}`}`;
   }
   return `the decision was asked again from the start${who ? `, of ${who}` : ''}`;
 }

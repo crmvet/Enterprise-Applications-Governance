@@ -21,14 +21,14 @@ public sealed class DataMappingKeyHostTests
         await using ProductTestHost host = ProductTestHost.Start(new HostSettings { DraftOperations = Tree });
         string location = await Location(host);
         string draft = await AiDraftMapping(host, "fix-target", location);
-        HttpCall withdrawn = await host.Post("/api/withdraw_record", Personas.OwenWeb, "{\"subjectKind\":\"data-mapping\",\"subjectId\":\"" + draft + "\",\"reason\":\"Not business data.\"}");
+        HttpCall withdrawn = await host.Post("/api/withdraw_record", Personas.MikeWeb, "{\"subjectKind\":\"data-mapping\",\"subjectId\":\"" + draft + "\",\"reason\":\"Not business data.\"}");
         Assert.True(withdrawn.Status == 200, withdrawn.ToString());
         await PersonMapping(host, "fix-source", location);
 
         string move = "{\"fromDomainKey\":\"fix-source\",\"toDomainKey\":\"fix-target\",\"include\":[\"mappings\"],\"reason\":\"Fixture merge\"";
-        HttpCall preview = await host.Post("/api/move_data_references", Personas.OwenWeb, move + ",\"validateOnly\":true}");
+        HttpCall preview = await host.Post("/api/move_data_references", Personas.MikeWeb, move + ",\"validateOnly\":true}");
         Assert.True(preview.Status == 200, preview.ToString());
-        HttpCall moved = await host.Post("/api/move_data_references", Personas.OwenWeb, move + "}");
+        HttpCall moved = await host.Post("/api/move_data_references", Personas.MikeWeb, move + "}");
         Assert.True(moved.Status == 200, moved.ToString());
     }
 
@@ -45,7 +45,7 @@ public sealed class DataMappingKeyHostTests
         string move = "{\"fromDomainKey\":\"fix-source\",\"toDomainKey\":\"fix-target\",\"include\":[\"mappings\"],\"reason\":\"Fixture merge\"";
         foreach (string input in new[] { move + ",\"validateOnly\":true}", move + "}" })
         {
-            HttpCall refused = await host.Post("/api/move_data_references", Personas.OwenWeb, input);
+            HttpCall refused = await host.Post("/api/move_data_references", Personas.MikeWeb, input);
             Assert.True(refused.Status == 400, refused.ToString());
             Assert.Equal("validation", refused.Json!["error"]!["code"]!.GetValue<string>());
             Assert.Equal("toDomainKey", refused.Json["error"]!["field"]!.GetValue<string>());
@@ -55,7 +55,7 @@ public sealed class DataMappingKeyHostTests
     // A registered location the platform admin adds in the web app.
     private static async Task<string> Location(ProductTestHost host)
     {
-        HttpCall saved = await host.Post("/api/save_data_location", Personas.OwenWeb, "{\"items\":[{\"platformKey\":\"sql-server\",\"targetStageKey\":\"production\",\"externalId\":\"FIXKEY01\",\"labelAsSeen\":\"Fixture key store\"}]}");
+        HttpCall saved = await host.Post("/api/save_data_location", Personas.MikeWeb, "{\"items\":[{\"platformKey\":\"sql-server\",\"targetStageKey\":\"production\",\"externalId\":\"FIXKEY01\",\"labelAsSeen\":\"Fixture key store\"}]}");
         Assert.True(saved.Status == 200, saved.ToString());
         return saved.Json!["data"]!["items"]![0]!["dataLocationId"]!.GetValue<string>();
     }
@@ -63,14 +63,14 @@ public sealed class DataMappingKeyHostTests
     // A mapping the platform admin confirms in the web app.
     private static async Task PersonMapping(ProductTestHost host, string domain, string location)
     {
-        HttpCall saved = await host.Post("/api/save_data_mapping", Personas.OwenWeb, "{\"items\":[{\"domainKey\":\"" + domain + "\",\"locationId\":\"" + location + "\",\"origin\":\"system-of-record\"}]}");
+        HttpCall saved = await host.Post("/api/save_data_mapping", Personas.MikeWeb, "{\"items\":[{\"domainKey\":\"" + domain + "\",\"locationId\":\"" + location + "\",\"origin\":\"system-of-record\"}]}");
         Assert.True(saved.Status == 200, saved.ToString());
     }
 
     // A draft mapping an AI client saves for the platform admin.
     private static async Task<string> AiDraftMapping(ProductTestHost host, string domain, string location)
     {
-        JsonNode drafted = await host.Call(Personas.Owen, "save_data_mapping", "{\"items\":[{\"domainKey\":\"" + domain + "\",\"locationId\":\"" + location + "\",\"origin\":\"system-of-record\"}]}");
+        JsonNode drafted = await host.Call(Personas.Mike, "save_data_mapping", "{\"items\":[{\"domainKey\":\"" + domain + "\",\"locationId\":\"" + location + "\",\"origin\":\"system-of-record\"}]}");
         Assert.True(drafted["ok"]!.GetValue<bool>(), drafted.ToJsonString());
         Assert.Equal("draft", drafted["data"]!["items"]![0]!["status"]!["meaning"]!.GetValue<string>());
         return drafted["data"]!["items"]![0]!["dataMappingId"]!.GetValue<string>();

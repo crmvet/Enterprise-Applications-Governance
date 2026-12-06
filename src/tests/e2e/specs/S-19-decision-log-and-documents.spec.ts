@@ -6,7 +6,7 @@ import { decisionStatus, STATEMENT } from '../lib/story';
 
 scenario('S-19', 'Auditor: the decision log and the documents', step => {
   step('S-19.1 Every decision in one line', async ({ demo }) => {
-    await demo.open('decisions', 'bianca');
+    await demo.open('decisions', 'amanda');
     for (const figure of ['Waiting for answers', 'Accepted', 'Rejected or withdrawn', 'Drafted by AI']) await demo.see(figure, { what: `the figure "${figure}"` });
     await demo.see('Decisions');
     await demo.see(/\d+ of \d+ approvals? in/, { what: 'each decision says how many approvals are in' });
@@ -17,7 +17,7 @@ scenario('S-19', 'Auditor: the decision log and the documents', step => {
   });
 
   step('S-19.2 What an AI client drafted', async ({ demo }) => {
-    await demo.open('decisions', 'bianca');
+    await demo.open('decisions', 'amanda');
     await demo.choose('Only those drafted by an AI client');
     if (demo.seeded("the tier decisions Claude Code drafted")) {
       await demo.see('Raise Route Planner to tier 2');
@@ -27,13 +27,13 @@ scenario('S-19', 'Auditor: the decision log and the documents', step => {
   });
 
   step('S-19.3 Exceptions and their review dates', async ({ demo }) => {
-    await demo.open('decisions?view=exceptions', 'bianca');
-    const deskAccepted = (await decisionStatus('bianca', STATEMENT.deskBooking)) === 'accepted';
+    await demo.open('decisions?view=exceptions', 'amanda');
+    const deskAccepted = (await decisionStatus('amanda', STATEMENT.deskBooking)) === 'accepted';
     await demo.count('Standing', deskAccepted ? 3 : 2);
     await demo.count('Review overdue', 1);
     // The page counts the review dates in the next 30 days from the browser's own day, and the Desk Booking exception's
     // review date falls 30 or 31 days out, by the hour of the director's run: it counts only when it is inside the window.
-    const desk = (await apiAll<any>('bianca', 'get_decision_log', { decisionTypeKeys: ['exception'] })).find(d => d.statement === STATEMENT.deskBooking);
+    const desk = (await apiAll<any>('amanda', 'get_decision_log', { decisionTypeKeys: ['exception'] })).find(d => d.statement === STATEMENT.deskBooking);
     // The review date sits on the exception (exception.reviewOn); the window ends 30 days after the browser's own day.
     const local = new Date();
     const end = new Date(local.getFullYear(), local.getMonth(), local.getDate() + 30);
@@ -46,7 +46,7 @@ scenario('S-19', 'Auditor: the decision log and the documents', step => {
   });
 
   step('S-19.4 Documents by state', async ({ demo }) => {
-    await demo.open('documents?state=stale', 'bianca');
+    await demo.open('documents?state=stale', 'amanda');
     // S-04.9 confirmed the runbook of Inspection Scheduler; S-04.5 registered an application with its documents missing.
     const runbookStale = /Inspection Scheduler.{0,200}Runbook|Runbook.{0,200}Inspection Scheduler/.test(await demo.text('main'));
     // S-06.4 met Claims Triage Agent's Design gate, so it moved to the build stage, where its wiki page is required.

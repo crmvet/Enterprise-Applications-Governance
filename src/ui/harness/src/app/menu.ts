@@ -2,10 +2,12 @@
 // belongs to. Groups:
 // Home, Work, Register, Record, AI, Govern, and in a demo install the Demo guide. Wave 3 adds Data under Register and
 // the Govern group: Configuration, Roles and access, Guidelines, Measures and Admin. They sit under More on every width.
-// Wave 4 adds Teams to the Work group, right after Owners.
+// Wave 4 adds Teams to the Work group, right after Owners. Wave 8 adds Reporting to the Home group, right after the
+// Overview, in the bar from 1024 px (W8-02-4), for a person whose roles give them get_reporting, and Health to the Home
+// group right before the Overview, in the bar from 720 px (W8-05-12), for a person whose roles give them get_health.
 //
-// The bar keeps the pages people use every day: My work, Approvals and Applications on every screen; Intake, Changes
-// and Reviews from 720 px; the Overview, Owners and Teams from 1024 px. Everything else sits under More. On a phone More
+// The bar keeps the pages people use every day: My work, Approvals and Applications on every screen; Health, Intake,
+// Changes and Reviews from 720 px; the Overview, Reporting, Owners and Teams from 1024 px. Everything else sits under More. On a phone More
 // opens a side sheet with every page and the search, so the bar fits one row at 360 px.
 //
 // A page whose tools the person's roles cannot call is left out (whoami tools, the Tool Policy): it is never shown and
@@ -13,7 +15,7 @@
 import type { AppRoute } from './routes';
 
 export type MenuKey =
-  | 'work' | 'overview'
+  | 'work' | 'health' | 'overview' | 'reporting'
   | 'approvals' | 'intake' | 'demand' | 'changes' | 'deployments' | 'reviews' | 'documents' | 'owners' | 'teams' | 'gap-check' | 'retirement'
   | 'applications' | 'portfolios' | 'agents' | 'data' | 'places'
   | 'decisions' | 'timeline' | 'audit'
@@ -59,7 +61,11 @@ const ENTRIES: readonly MenuEntry[] = [
   { key: 'work', label: 'My work', short: 'My work', route: { page: 'work' }, bar: 'narrow', group: 'home' },
   { key: 'approvals', label: 'Approvals', short: 'Approvals', route: { page: 'approvals' }, bar: 'narrow', group: 'work' },
   { key: 'applications', label: 'Applications', short: 'Apps', route: { page: 'applications', filter: {} }, bar: 'narrow', group: 'register' },
+  // Wave 8 (W8-05-12): the health board, before the Overview. Every role may call get_health under the shipped Tool Policy.
+  { key: 'health', label: 'Health', short: 'Health', route: { page: 'health' }, bar: 'medium', group: 'home', needsAnyTool: ['get_health'] },
   { key: 'overview', label: 'Overview', short: 'Overview', route: { page: 'overview' }, bar: 'wide', group: 'home' },
+  // Wave 8 (W8-02-4): the reporting dashboard. Every role may call get_reporting under the shipped Tool Policy.
+  { key: 'reporting', label: 'Reporting', short: 'Reporting', route: { page: 'reporting' }, bar: 'wide', group: 'home', needsAnyTool: ['get_reporting'] },
   { key: 'intake', label: 'Intake', short: 'Intake', route: { page: 'intake' }, bar: 'medium', group: 'work' },
   { key: 'changes', label: 'Changes', short: 'Changes', route: { page: 'changes' }, bar: 'medium', group: 'work' },
   { key: 'reviews', label: 'Reviews', short: 'Reviews', route: { page: 'reviews' }, bar: 'medium', group: 'work' },
@@ -132,8 +138,12 @@ export function menuKeyOf(route: AppRoute): MenuKey | null {
       return 'approvals';
     case 'applications':
       return 'applications';
+    case 'health':
+      return 'health';
     case 'overview':
       return 'overview';
+    case 'reporting':
+      return 'reporting';
     case 'intake':
     case 'intake-new':
     case 'intake-edit':

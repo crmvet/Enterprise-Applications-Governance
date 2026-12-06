@@ -35,7 +35,8 @@ public sealed class ContractConformanceTests
     {
         using JsonDocument index = JsonDocument.Parse(File.ReadAllText(Path.Combine(ContractsFolder, "tools.json")));
         string[] indexed = index.RootElement.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        Assert.Equal(103, indexed.Length);
+        // Wave 8 adds tool 104, get_reporting, and tool 105, get_health.
+        Assert.Equal(105, indexed.Length);
         Assert.Equal(indexed, Disk.Tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(Disk.Tools.Select(t => t.Name), ContractSet.Embedded.Tools.Select(t => t.Name));
 
@@ -88,7 +89,7 @@ public sealed class ContractConformanceTests
         await using ProductTestHost core = ProductTestHost.Start();
         await using ProductTestHost sdk = ProductTestHost.Start(Transport("sdk"));
 
-        foreach (Persona persona in new[] { Personas.Priya, Personas.Nadia, Personas.Owen, Personas.Mateo, Personas.AllRoles, Personas.Agent })
+        foreach (Persona persona in new[] { Personas.Emily, Personas.Sarah, Personas.Mike, Personas.Jason, Personas.AllRoles, Personas.Agent })
         {
             JsonArray fromCore = await WireToolsList(core, persona);
             JsonArray fromSdk = await WireToolsList(sdk, persona);

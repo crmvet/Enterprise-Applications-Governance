@@ -19,7 +19,7 @@ import { UsageError } from './args.mjs';
 import { Refused, at, connection, createClient, plain, readPersonas } from './client.mjs';
 import { SCENARIO_FILE, SEED } from './paths.mjs';
 import { count, table } from './print.mjs';
-import { ESTATE_ANCHOR, daysBetween, estateDayFromAnchor, isEstateAnchor, localDayOf } from '../../../adapters/azure/seed/estate-dates.mjs';
+import { ESTATE_ANCHOR, configurationReviewLate, configurationReviewNote, daysBetween, estateDayFromAnchor, isEstateAnchor, localDayOf } from '../../../adapters/azure/seed/estate-dates.mjs';
 
 export function readScenarios(file = SCENARIO_FILE) {
   try {
@@ -297,7 +297,7 @@ async function freshnessCheck(client, persona) {
 }
 
 // The persona the estate day is read as: the change manager, as the end-to-end suite reads it.
-export const ANCHOR_PERSONA = 'hugo';
+export const ANCHOR_PERSONA = 'greg';
 
 const days = n => count(n, 'day', 'days');
 const REBUILD = 'Make the store again for the demo: "demo local up" (a local run) or "demo sandbox rebuild" (a demo install), with --demo-day <the demo day> when it is made before that day.';
@@ -327,10 +327,15 @@ export async function estateDayCheck(client, now = new Date()) {
   const age = daysBetween(estateDay, today);
   if (age === 0) return { ok: true, estateDay, days: 0, today, detail: 'the store reads as on today, ' + today, lines: [] };
   if (age > 0) {
+    // The 180-day configuration review falls 5 days after the estate day (wave 8, W8-03-1): on a store older than that
+    // it is late, and the Admin page, Measures (signal 5) and the health board show it.
+    const review = configurationReviewNote(age);
+    const late = configurationReviewLate(age);
     return {
-      ok: true, warn: true, estateDay, days: age, today,
-      detail: 'the store reads as on ' + estateDay + ', ' + days(age) + ' before today: S-01\'s overdue and stale counts differ from the script',
-      lines: [REBUILD],
+      ok: true, warn: true, estateDay, days: age, today, configurationReviewLate: late,
+      detail: 'the store reads as on ' + estateDay + ', ' + days(age) + ' before today: S-01\'s overdue and stale counts differ from the script'
+        + (late ? ', and the configuration review is late' : ''),
+      lines: [...(review ? [review] : []), REBUILD],
     };
   }
   return {
@@ -374,7 +379,7 @@ export async function check(args, out, { env = process.env, fetchImpl, scenarioF
   const scenarios = (file.scenarios ?? []).filter(s => (!only || s.id === only) && (!played || played.has(s.id)));
   if (only && !scenarios.length) throw new UsageError('No scenario ' + only + ' in the scenario file.');
   const json = args.flag('--json');
-  const admin = args.text('--as', 'owen');
+  const admin = args.text('--as', 'mike');
   const extra = args.text('--extra-binding') ? readExtraBinding(resolve(args.text('--extra-binding'))) : null;
 
   const result = { mode: c.mode, ready: false, checks: {}, pending: [], scenarios: [] };

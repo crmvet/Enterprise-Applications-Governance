@@ -37,7 +37,7 @@ test('what a leave does to the open approvals that wait only on the person', () 
 
 test('the people view keeps whether a leave is confirmed', () => {
   const item = {
-    ownerAssignmentId: 'a1', ownerRoleKey: 'business-owner', label: 'Business owner', principal: { objectId: HUGO, displayLabel: 'Hugo Brandvold' },
+    ownerAssignmentId: 'a1', ownerRoleKey: 'business-owner', label: 'Business owner', principal: { objectId: HUGO, displayLabel: 'Greg Wilson' },
     isDeputy: false, deputyFor: null, startOn: null, endOn: null, ownershipDecisionId: null,
     businessApplicationId: 'app-1', applicationName: 'Field Knowledge MCP Server', state: 'current',
     holder: { directoryState: 'enabled', directoryStateOn: null, leavesOn: '2026-12-15', leaveConfirmed: false },

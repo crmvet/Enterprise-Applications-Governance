@@ -45,27 +45,27 @@ const overlay = (more) => ({ presetKey: 'balanced', overlays: ['data-domains-sta
 // Owner facts (O06 with a domain, location or application subject) and the directory.
 const own = (id, role, principal, subject, extra = {}) => ({ assignmentId: id, ownerRoleKey: role, principalId: principal, startOn: '2026-01-05', ...subject, ...extra });
 const domainOwners = [
-  own('fixture-owner-hana', 'data-owner', 'fixture-person-hana', { dataDomainKey: 'people' }),
-  own('fixture-owner-rosa', 'data-owner', 'fixture-person-rosa', { dataDomainKey: 'people' }, { isDeputy: true, deputyForId: 'fixture-owner-hana' }),
+  own('fixture-owner-jennifer', 'data-owner', 'fixture-person-jennifer', { dataDomainKey: 'people' }),
+  own('fixture-owner-rosa', 'data-owner', 'fixture-person-rosa', { dataDomainKey: 'people' }, { isDeputy: true, deputyForId: 'fixture-owner-jennifer' }),
   own('fixture-owner-greta', 'data-owner', 'fixture-person-greta', { dataDomainKey: 'payroll' }),
   own('fixture-owner-ines', 'data-owner', 'fixture-person-ines', { dataDomainKey: 'field-operations' }),
   own('fixture-owner-ravi', 'data-owner', 'fixture-person-ravi', { dataDomainKey: 'field-operations' }, { isDeputy: true, deputyForId: 'fixture-owner-ines' }),
-  own('fixture-owner-kai', 'data-owner', 'fixture-person-kai', { dataDomainKey: 'safety-findings' }),
-  own('fixture-owner-kai-deputy', 'data-owner', 'fixture-person-ravi', { dataDomainKey: 'safety-findings' }, { isDeputy: true, deputyForId: 'fixture-owner-kai' }),
+  own('fixture-owner-kevin', 'data-owner', 'fixture-person-kevin', { dataDomainKey: 'safety-findings' }),
+  own('fixture-owner-kevin-deputy', 'data-owner', 'fixture-person-ravi', { dataDomainKey: 'safety-findings' }, { isDeputy: true, deputyForId: 'fixture-owner-kevin' }),
   own('fixture-owner-clara', 'data-owner', 'fixture-person-clara', { dataDomainKey: 'contracts' }),
   own('fixture-owner-greta-2', 'data-owner', 'fixture-person-greta', { dataDomainKey: 'contracts' }, { isDeputy: true, deputyForId: 'fixture-owner-clara' }),
-  own('fixture-owner-nadia', 'data-owner', 'fixture-person-nadia', { dataDomainKey: 'customers' }),
-  own('fixture-owner-wren', 'data-owner', 'fixture-person-wren', { dataDomainKey: 'customers' }, { isDeputy: true, deputyForId: 'fixture-owner-nadia' }),
+  own('fixture-owner-sarah', 'data-owner', 'fixture-person-sarah', { dataDomainKey: 'customers' }),
+  own('fixture-owner-wren', 'data-owner', 'fixture-person-wren', { dataDomainKey: 'customers' }, { isDeputy: true, deputyForId: 'fixture-owner-sarah' }),
 ];
 const directory = [
-  { principalId: 'fixture-person-hana', directoryState: 'enabled' },
-  { principalId: 'fixture-person-kai', directoryState: 'enabled' },
+  { principalId: 'fixture-person-jennifer', directoryState: 'enabled' },
+  { principalId: 'fixture-person-kevin', directoryState: 'enabled' },
 ];
 const ownerFacts = { ownerAssignments: domainOwners, principals: directory };
 
 // ---------------------------------------------------------------- OP-15 ----
 write('OP-15', 'own-owner-resolved', {
-  description: 'Safety findings names its own data owner and deputy, so OP-15 resolves Kai at distance 0, with the effective classification and rules and where each comes from.',
+  description: 'Safety findings names its own data owner and deputy, so OP-15 resolves Kevin at distance 0, with the effective classification and rules and where each comes from.',
   snapshot: worked(), context: ctx(), input: { domainKey: 'safety-findings' }, facts: ownerFacts,
   expected: {
     outcome: 'resolved',
@@ -79,7 +79,7 @@ write('OP-15', 'own-owner-resolved', {
   },
 });
 write('OP-15', 'inherited-owner-resolved', {
-  description: 'Timesheets names no owner of its own, so it resolves to Hana, inherited from People one level up, with Rosa as deputy (docs/architecture/data-taxonomy.md, Who answers, the example).',
+  description: 'Timesheets names no owner of its own, so it resolves to Jennifer, inherited from People one level up, with Karen as deputy (docs/architecture/data-taxonomy.md, Who answers, the example).',
   snapshot: worked(), context: ctx(), input: { domainKey: 'timesheets' }, facts: ownerFacts,
   expected: {
     outcome: 'resolved',
@@ -88,7 +88,7 @@ write('OP-15', 'inherited-owner-resolved', {
   },
 });
 write('OP-15', 'never-rule-inherited', {
-  description: 'Bank details inherits AI use never from Payroll, its classification restricted, and Greta as data owner from Payroll (the worked rules, never). Greta has no deputy (DC-03).',
+  description: 'Bank details inherits AI use never from Payroll, its classification restricted, and Diane as data owner from Payroll (the worked rules, never). Diane has no deputy (DC-03).',
   snapshot: worked(), context: ctx(), input: { domainKey: 'bank-details' }, facts: ownerFacts,
   expected: {
     outcome: 'resolved',
@@ -107,32 +107,32 @@ write('OP-15', 'own-owner-missing-dc02', {
   expected: { outcome: 'resolved', payload: { ownerRequired: true, gaps: ['data.own-owner-missing'] }, reasons: [{ code: 'data.own-owner-missing', severity: 'warning', ref: 'timesheets' }], reasonsMatch: 'exact' },
 });
 write('OP-15', 'owner-disabled-deputy-acts-dc04', {
-  description: 'Hana is disabled in the directory, so Rosa, her deputy, acts for People (P08, step 2), and OP-15 reports DC-04.',
+  description: 'Jennifer is disabled in the directory, so Karen, her deputy, acts for People (P08, step 2), and OP-15 reports DC-04.',
   snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
-  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'disabled' }] },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-jennifer', directoryState: 'disabled' }] },
   expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-rosa' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
 });
 // The shared "can act" rule (document 25, B25-26): only a confirmed leave date counts, from that day on.
 write('OP-15', 'owner-confirmed-leave-passed-deputy-acts', {
-  description: 'Hana recorded her own leave for 20 November, so from that day Rosa, her deputy, acts for People. OP-15 names Rosa as the acting data owner and reports DC-04.',
+  description: 'Jennifer recorded her own leave for 20 November, so from that day Karen, her deputy, acts for People. OP-15 names Karen as the acting data owner and reports DC-04.',
   tags: ['owner-leave'],
   snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
-  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'enabled', leavesOn: '2026-11-20' }] },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-jennifer', directoryState: 'enabled', leavesOn: '2026-11-20' }] },
   expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-rosa' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
 });
 write('OP-15', 'owner-leave-still-ahead-holder-acts', {
-  description: 'Hana leaves on 15 December, so she still acts for People today. OP-15 names her as the acting data owner, and DC-04 shows the leave on record.',
+  description: 'Jennifer leaves on 15 December, so she still acts for People today. OP-15 names her as the acting data owner, and DC-04 shows the leave on record.',
   tags: ['owner-leave'],
   snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
-  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'enabled', leavesOn: '2026-12-15' }] },
-  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-hana' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-jennifer', directoryState: 'enabled', leavesOn: '2026-12-15' }] },
+  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-jennifer' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
 });
 write('OP-15', 'owner-unconfirmed-leave-does-not-count', {
-  description: 'Another owner reported a leave for Hana on 20 November, and nobody with the right confirmed it. An unconfirmed leave moves nothing, so Hana still acts for People; DC-04 shows the leave on record.',
+  description: 'Another owner reported a leave for Jennifer on 20 November, and nobody with the right confirmed it. An unconfirmed leave moves nothing, so Jennifer still acts for People; DC-04 shows the leave on record.',
   tags: ['owner-leave'],
   snapshot: worked(), context: ctx(), input: { domainKey: 'people' },
-  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-hana', directoryState: 'enabled', leavesOn: '2026-11-20', leaveConfirmed: false }] },
-  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-hana' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
+  facts: { ownerAssignments: domainOwners, principals: [{ principalId: 'fixture-person-jennifer', directoryState: 'enabled', leavesOn: '2026-11-20', leaveConfirmed: false }] },
+  expected: { outcome: 'resolved', payload: { owners: [{ ownerRoleKey: 'data-owner', actingPrincipalId: 'fixture-person-jennifer' }, { ownerRoleKey: 'data-steward' }], gaps: ['data.owner-inactive'] }, reasons: [{ code: 'data.owner-inactive', severity: 'warning', ref: 'people' }], reasonsMatch: 'exact' },
 });
 write('OP-15', 'ended-assignment-not-counted', {
   description: 'An owner assignment that ended before today no longer holds the role, so Commercial\'s former owner leaves DC-01.',
@@ -155,7 +155,7 @@ write('OP-15', 'owner-fact-two-subjects-invalid-input', {
 // ---------------------------------------------------------------- OP-16 ----
 const app = { applicationId: 'fixture-app-1', tierKey: 'tier-2', applicationKindKey: 'agent', lifecycleStageKey: 'build', portfolioPath: [] };
 write('OP-16', 'restricted-ai-zero-of-two-proposed', {
-  description: 'Restricted data to AI: Visit Report Agent reads Safety findings with AI. The restricted AI group wins, so Kai and the security reviewer are asked: 0 of 2 approvals on the proposed decision.',
+  description: 'Restricted data to AI: Visit Report Agent reads Safety findings with AI. The restricted AI group wins, so Kevin and the security reviewer are asked: 0 of 2 approvals on the proposed decision.',
   tags: ['worked-rule'],
   snapshot: worked(), context: ctx(),
   input: { subjectKind: 'data-use', domainKey: 'safety-findings', reachesAi: true, ...app },
@@ -166,7 +166,7 @@ write('OP-16', 'restricted-ai-zero-of-two-proposed', {
       state: 'proposed', decisionNeeded: true, approvalsNeeded: 2, approvalsGiven: 0, decisionId: 'fixture-decision-dc1',
       governingRule: { name: 'ai', value: 'decision', fromClassification: 'restricted' },
       approvers: [
-        { requirementKey: 'data-use-restricted-ai-owner', ownerRoleKey: 'data-owner', ownerSubject: 'data-domain', principalId: 'fixture-person-kai', isConsultation: false, noOneToAsk: false },
+        { requirementKey: 'data-use-restricted-ai-owner', ownerRoleKey: 'data-owner', ownerSubject: 'data-domain', principalId: 'fixture-person-kevin', isConsultation: false, noOneToAsk: false },
         { requirementKey: 'data-use-restricted-ai-security', roleKey: 'security-reviewer', isConsultation: false, noOneToAsk: false },
       ],
       impliedAnswer: { questionKey: 'sensitivity', answerKey: 'restricted' },
@@ -187,7 +187,7 @@ write('OP-16', 'never-breaks-rule', {
   },
 });
 write('OP-16', 'masked-copy-needs-decision', {
-  description: 'A masked copy: Finance Test holds a masked copy of Supplier contracts. The copy rule of confidential data is masked only, so the copy needs a decision, and the card goes to Clara (DC-08).',
+  description: 'A masked copy: Finance Test holds a masked copy of Supplier contracts. The copy rule of confidential data is masked only, so the copy needs a decision, and the card goes to Allison (DC-08).',
   tags: ['worked-rule'],
   snapshot: worked(), context: ctx(), input: { subjectKind: 'data-mapping', domainKey: 'supplier-contracts', origin: 'masked-copy', locationId: 'fixture-location-finance-test', locationStageKey: 'test' }, facts: ownerFacts,
   expected: {
@@ -213,7 +213,7 @@ write('OP-16', 'internal-read-not-needed', {
   expected: { outcome: 'not-needed', payload: { state: 'not-needed', governingRule: { name: 'use', value: 'allowed', fromClassification: 'internal' } }, reasons: [], reasonsMatch: 'exact' },
 });
 write('OP-16', 'internal-to-ai-needed', {
-  description: 'Internal data that reaches AI needs a decision (D-41, question 6, option A); Ines owns Field operations and answers for Parts catalog below it (DC-05).',
+  description: 'Internal data that reaches AI needs a decision (D-41, question 6, option A); Megan owns Field operations and answers for Parts catalog below it (DC-05).',
   snapshot: worked(), context: ctx(), input: { subjectKind: 'data-use', domainKey: 'parts-catalog', reachesAi: true, ...app }, facts: ownerFacts,
   expected: { outcome: 'needed', payload: { state: 'needed', approvers: [{ requirementKey: 'data-use-domain', principalId: 'fixture-person-ines', inheritedFrom: 'field-operations' }] }, reasons: [{ code: 'data.decision-missing', severity: 'warning' }], reasonsMatch: 'includes' },
 });
@@ -405,7 +405,7 @@ guard('g18-use-on-undeclarable-level-refused', 'Regulated\'s top level is not de
   { presetKey: 'regulated', operations: tree }, owner, { entity: 'data-use', operation: 'create', after: useRow('people') }, null, refused('data.level-not-declarable', 'G-18'));
 
 const ownershipFacts = (subjectKind, subjectColumn, subject, role) => ({
-  before: { statusMeaning: 'proposed', decisionType: 'ownership', subjectKind, [subjectColumn]: subject, outcome: 'assign', proposedChangesJson: { owners: [{ ownerRoleKey: role, addObjectId: 'fixture-person-kai' }] } },
+  before: { statusMeaning: 'proposed', decisionType: 'ownership', subjectKind, [subjectColumn]: subject, outcome: 'assign', proposedChangesJson: { owners: [{ ownerRoleKey: role, addObjectId: 'fixture-person-kevin' }] } },
   acceptance: { basis: 'approvals-satisfied', approvalStatusOutcome: 'satisfied' },
   subject: { owners: [], newRowIds: ['fixture-owner-new'] },
 });
@@ -413,12 +413,12 @@ const runner = { principalId: 'fixture-runner-1', principalKind: 'service-princi
 guard('g19-domain-ownership-writes-domain-subject-allowed', 'An accepted ownership decision about a data domain writes the owner assignment with the domain as its subject and Subject Kind data-domain (docs/architecture/data-taxonomy.md, Appointing owners).', ['G-19'], worked(), runner,
   { entity: 'decision', operation: 'update', rowId: 'fixture-decision-60', after: { status: 'decision-accepted' }, nestedEffect: 'accept-decision' },
   ownershipFacts('data-domain', 'subjectDataDomain', 'safety-findings', 'data-owner'),
-  { outcome: 'allowed', payload: { allowed: true, effects: [{ kind: 'write-audit-entry' }, { kind: 'update-subject', entity: 'Owner Assignment', operation: 'create', rowId: 'fixture-owner-new', columns: { subjectKind: 'data-domain', subjectDataDomain: 'safety-findings', ownerRole: 'data-owner', principal: 'fixture-person-kai' } }, { kind: 'write-audit-entry' }] } }, ['update-subject']);
+  { outcome: 'allowed', payload: { allowed: true, effects: [{ kind: 'write-audit-entry' }, { kind: 'update-subject', entity: 'Owner Assignment', operation: 'create', rowId: 'fixture-owner-new', columns: { subjectKind: 'data-domain', subjectDataDomain: 'safety-findings', ownerRole: 'data-owner', principal: 'fixture-person-kevin' } }, { kind: 'write-audit-entry' }] } }, ['update-subject']);
 guard('g19-owner-role-not-held-on-domain-refused', 'The business owner role is held on applications only, so an owner assignment of it on a data domain is refused.', ['G-19'], worked(), { ...runner, actorKind: 'engine' },
-  { entity: 'owner-assignment', operation: 'create', rowId: 'fixture-owner-x', after: { subjectKind: 'data-domain', subjectDataDomain: 'people', ownerRole: 'business-owner', principal: 'fixture-person-kai', isDeputy: false, startOn: '2026-11-24' }, nestedEffect: 'update-subject' },
+  { entity: 'owner-assignment', operation: 'create', rowId: 'fixture-owner-x', after: { subjectKind: 'data-domain', subjectDataDomain: 'people', ownerRole: 'business-owner', principal: 'fixture-person-kevin', isDeputy: false, startOn: '2026-11-24' }, nestedEffect: 'update-subject' },
   null, refused('data.owner-subject', 'G-19'));
 guard('g19-two-subjects-refused', 'An owner assignment names exactly one subject.', ['G-19'], worked(), { ...runner, actorKind: 'engine' },
-  { entity: 'owner-assignment', operation: 'create', rowId: 'fixture-owner-y', after: { businessApplication: 'fixture-app-1', subjectDataDomain: 'people', ownerRole: 'data-owner', principal: 'fixture-person-kai', isDeputy: false, startOn: '2026-11-24' }, nestedEffect: 'update-subject' },
+  { entity: 'owner-assignment', operation: 'create', rowId: 'fixture-owner-y', after: { businessApplication: 'fixture-app-1', subjectDataDomain: 'people', ownerRole: 'data-owner', principal: 'fixture-person-kevin', isDeputy: false, startOn: '2026-11-24' }, nestedEffect: 'update-subject' },
   null, refused('data.owner-subject', 'G-19'));
 
 const decisionAfter = (outcome) => ({ decisionType: 'data-use', subjectKind: 'data-use', subjectDataUse: 'fixture-use-1', subjectApplication: 'fixture-app-1', statement: 'Fixture data use.', outcome, status: 'decision-proposed' });
@@ -586,13 +586,13 @@ write('OP-17', 'dc02-own-owner-missing', {
   snapshot: worked([upsert('data-domain-level', 'subdomain', { ownerRequired: true })]), context: ctx(), input: {}, facts: clean,
   expected: { outcome: 'checked', payload: { counts: counts({ 'DC-02': 3 }) }, reasons: [], reasonsMatch: 'exact' },
 });
-checks('dc03-no-deputy', 'DC-03: Kai owns Safety findings with a deputy, but the payroll deputy is gone, so Greta has none on Payroll.', { ...clean, ownerAssignments: fullOwners.filter(o => o.assignmentId !== 'fixture-owner-greta-deputy') },
+checks('dc03-no-deputy', 'DC-03: Kevin owns Safety findings with a deputy, but the payroll deputy is gone, so Diane has none on Payroll.', { ...clean, ownerAssignments: fullOwners.filter(o => o.assignmentId !== 'fixture-owner-greta-deputy') },
   { 'DC-03': 1 }, [{ check: 'DC-03', code: 'data.no-deputy', severity: 'medium', subjectKind: 'data-domain', subjectId: 'payroll', principalId: 'fixture-person-greta' }]);
 checks('dc04-owner-inactive', 'DC-04: the deputy of Field operations is disabled in the directory.', { ...clean, principals: [...directory, { principalId: 'fixture-person-ravi', directoryState: 'disabled' }] },
   { 'DC-04': 2 }, null);
 checks('dc05-decision-missing', 'DC-05: a use of Safety findings needs a decision and none is proposed. It reaches no AI, so the finding is medium.',
   { ...clean, uses: [...clean.uses, use('fixture-use-2', 'fixture-app-1', 'safety-findings')], applications: [appFact('fixture-app-1', { sensitivityAnswerKey: 'restricted' })] }, { 'DC-05': 1 },
-  [{ check: 'DC-05', code: 'data.decision-missing', severity: 'medium', subjectKind: 'data-use', subjectId: 'fixture-use-2', principalId: 'fixture-person-kai' }]);
+  [{ check: 'DC-05', code: 'data.decision-missing', severity: 'medium', subjectKind: 'data-use', subjectId: 'fixture-use-2', principalId: 'fixture-person-kevin' }]);
 checks('dc06-no-one-to-ask', 'DC-06: Contracts has no owner on it or above it, so its use has no one to ask (and DC-01 shows the gap).',
   { ...clean, ownerAssignments: fullOwners.filter(o => !o.assignmentId.startsWith('fixture-owner-commercial') && o.dataDomainKey !== 'contracts'), uses: [...clean.uses, use('fixture-use-3', 'fixture-app-1', 'contracts')], applications: [appFact('fixture-app-1', { sensitivityAnswerKey: 'restricted', hasDataDependency: true })] }, { 'DC-01': 3, 'DC-06': 1 }, null);
 checks('dc07-breaks-rule-draft', 'DC-07: a draft use of Bank details with AI breaks the never rule of Payroll. DC-07 reads drafts too, so it shows before anyone confirms it.',
@@ -636,9 +636,9 @@ write('OP-17', 'dc14-rows-on-retired-domain', {
 checks('scope-domain-subtree', 'The domain scope with its subtree keeps only the findings on Field operations and below.',
   { ...clean, principals: [...directory, { principalId: 'fixture-person-ravi', directoryState: 'disabled' }, { principalId: 'fixture-person-greta', directoryState: 'disabled' }] },
   { 'DC-04': 2 }, null, { scope: { domainKey: 'field-operations', includeSubtree: true } });
-checks('scope-person', 'The person scope keeps only the findings about Kai: the uses whose data Kai owns.',
+checks('scope-person', 'The person scope keeps only the findings about Kevin: the uses whose data Kevin owns.',
   { ...clean, uses: [...clean.uses, use('fixture-use-2', 'fixture-app-1', 'safety-findings'), use('fixture-use-9', 'fixture-app-1', 'contracts')], applications: [appFact('fixture-app-1', { sensitivityAnswerKey: 'restricted' })] },
-  { 'DC-05': 1 }, [{ check: 'DC-05', subjectId: 'fixture-use-2', principalId: 'fixture-person-kai' }], { scope: { principalId: 'fixture-person-kai' } });
+  { 'DC-05': 1 }, [{ check: 'DC-05', subjectId: 'fixture-use-2', principalId: 'fixture-person-kevin' }], { scope: { principalId: 'fixture-person-kevin' } });
 write('OP-17', 'mode-off-no-checks', {
   description: 'With data-taxonomy-mode off the data checks are off (docs/architecture/data-taxonomy.md, Levels and the mode).',
   snapshot: worked([upsert('setting', 'data-taxonomy-mode', { value: 'off' })]), context: ctx(), input: {},

@@ -45,8 +45,8 @@ import {
 } from './logic';
 
 const APP = '00000000-0000-4000-8000-000000000511';
-const HANA = { objectId: '00000000-0000-4000-8000-000000000116', displayLabel: 'Hana Lindqvist' };
-const ROSA = { objectId: '00000000-0000-4000-8000-000000000117', displayLabel: 'Rosa Tamaki' };
+const HANA = { objectId: '00000000-0000-4000-8000-000000000116', displayLabel: 'Jennifer Hughes' };
+const ROSA = { objectId: '00000000-0000-4000-8000-000000000117', displayLabel: 'Karen Webb' };
 const PEOPLE = { key: 'people', label: 'People' };
 const PAYROLL = { key: 'payroll', label: 'People / Payroll', path: 'People / Payroll' };
 
@@ -242,12 +242,12 @@ function approver(over: Partial<DataApprover>): DataApprover {
 }
 
 test('who a data decision asks, in words', () => {
-  assert.deepEqual(approverWords(approver({})), { who: 'Hana Lindqvist', part: 'Data owner, from People', noOneToAsk: false, isConsultation: false });
+  assert.deepEqual(approverWords(approver({})), { who: 'Jennifer Hughes', part: 'Data owner, from People', noOneToAsk: false, isConsultation: false });
   const reviewer = approver({ kind: 'role', role: { key: 'security-reviewer', label: 'Security reviewer' }, ownerRole: null, ownerSubject: null, principal: null, inheritedFrom: null });
   assert.equal(approverWords(reviewer).who, 'Any security reviewer');
   const nobody = approver({ principal: null, inheritedFrom: null, noOneToAsk: true });
   assert.deepEqual([approverWords(nobody).who, approverWords(nobody).noOneToAsk], ['No data owner to ask', true]);
-  assert.equal(approversSentence([approver({}), reviewer, approver({ isConsultation: true })]), 'Hana Lindqvist (data owner, from People) and any security reviewer.');
+  assert.equal(approversSentence([approver({}), reviewer, approver({ isConsultation: true })]), 'Jennifer Hughes (data owner, from People) and any security reviewer.');
   assert.equal(approversSentence([]), 'Nobody needs to approve it.');
 });
 
@@ -258,7 +258,7 @@ test('the owners chain: the holder set on a level, and the level that answers fo
     { ownerRole: { key: 'data-steward', label: 'Data steward' }, inheritsDown: true, holder: { ...holder, principal: ROSA }, otherHolders: [], deputies: [], inheritedFrom: null, acting: ROSA },
   ];
   assert.equal(ownHolder(current, 'data-owner'), null);
-  assert.equal(ownHolder(current, 'data-steward')?.holder?.principal.displayLabel, 'Rosa Tamaki');
+  assert.equal(ownHolder(current, 'data-steward')?.holder?.principal.displayLabel, 'Karen Webb');
   assert.equal(answeringLevel(current, 'data-owner', 'payroll'), 'people');
   assert.equal(answeringLevel(current, 'data-steward', 'payroll'), 'payroll');
   assert.equal(answeringLevel(current, 'nobody', 'payroll'), null);
