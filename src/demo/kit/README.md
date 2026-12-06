@@ -33,7 +33,7 @@ has an "In the demo" section with the scenarios its persona plays.
 | `demo local itsm-report --change <number> --state <state>` | Rehearsal and test aid, local run only: the fictional change tool of the linked portfolio reports a change in linked mode as authorized, not authorized or canceled, through the record endpoint, so the change record reads "Authorized: reported by the change tool" |
 | `demo refresh --base <url>` | Asks again every story approval request that expired or expires within 48 hours, then reruns the director. Prints what it renewed |
 | `demo check --base <url>` | Go or no-go: health, config, personas, pending counts, the story's requests, the day the store reads as on, and every scenario's preconditions. Exit 1 if any scenario is not ready |
-| `demo play <id> --base <url>` | Plays one scenario, a run (`run-5`, `run-15`) or a role track (`scenarios.json` "runs") in a visible browser through the Playwright suite |
+| `demo play <id> --base <url>` | Plays one scenario, a run (`run-5`, `run-15`, `cto-30`) or a role track (`scenarios.json` "runs") in a visible browser through the Playwright suite |
 | `demo sandbox rebuild` | Designed to rebuild a demo install on Azure step by step, reading every value from the azd environment. `--dry-run` prints the commands and runs nothing. The kit's tests run the dry run, and a run of some steps with a fake runner and a fake server: what it shows, its step logs and the deploy step's web app check |
 
 ## demo local up

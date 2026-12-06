@@ -126,7 +126,7 @@ node src/demo/kit/demo.mjs play run-15 --base http://127.0.0.1:5080
 node src/demo/kit/demo.mjs play pmo --base http://127.0.0.1:5080
 ```
 
-It plays one scenario, a whole run (`run-5`, `run-15`) or a role track (`cio-cto`, `it-platform`, `security`,
+It plays one scenario, a whole run (`run-5`, `run-15`, `cto-30`) or a role track (`cio-cto`, `it-platform`, `security`,
 `data-governance`, `makers`, `pmo`, `auditor`) in a visible browser at human pace, with a caption bar naming the persona
 and the step ID, using the scenarios' end-to-end tests (`src/tests/e2e/specs/<ID>-<slug>.spec.ts`). The caption runs
 along the foot of the page and moves beside an open side sheet, so it never covers the sheet's buttons. `--hold` keeps

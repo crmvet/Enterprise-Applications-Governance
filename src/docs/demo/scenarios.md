@@ -7,7 +7,8 @@ and ID here is fictional, except the two Microsoft portal hosts that the Defende
 (S-23.36).
 
 - **Runs:** [5 minutes](run-5-minutes.md) for an executive, [15 minutes](run-15-minutes.md) for the guided story,
-  [45 minutes](run-45-minutes.md) for the deep dive. [Tracks](tracks.md) give one route per audience.
+  [30 minutes](run-cto-30-minutes.md) for a CTO, outcome first, [45 minutes](run-45-minutes.md) for the deep dive.
+  [Tracks](tracks.md) give one route per audience.
 - **Claude Code:** [claude-code.md](claude-code.md) holds the exact prompts, the answers and the refusals.
 - **Before a demo:** [preparing.md](preparing.md). On stage: the one-page [cheat sheet](cheat-sheet.html).
 - **In the web app:** the Demo guide (`/app/demo-guide`) lists the same scenarios and steps, and each scenario names
