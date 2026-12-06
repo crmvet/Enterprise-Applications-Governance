@@ -525,13 +525,21 @@ public sealed class HealthTests
     [Fact]
     public void EveryPresetShipsTheSettingEmpty()
     {
-        foreach (string preset in new[] { "balanced", "starter", "regulated", "microsoft-coe-baseline" })
+        // Reads the preset sources, not config/build: the built bundles are build output that a fresh checkout does not
+        // have when the tests run (public CI, wave 8). Balanced declares the row and the other presets build on it, so
+        // balanced must ship it empty and no preset may override it with a value.
+        string presets = System.IO.Path.Combine(McpHarness.Root, "config", "presets");
+        string balanced = System.IO.Path.Combine(presets, "balanced", "setting.json");
+        JsonTreeNode? declared = FindSetting(Js.Parse(System.IO.File.ReadAllText(balanced)), "health-thresholds");
+        Assert.True(declared != null, "balanced ships no health-thresholds row");
+        Assert.Equal("{}", Js.Write(Js.Member(declared, "value")!));
+        foreach (string file in System.IO.Directory.GetFiles(presets, "*.json", System.IO.SearchOption.AllDirectories))
         {
-            string text = System.IO.File.ReadAllText(System.IO.Path.Combine(McpHarness.Root, "config", "build", preset + ".bundle.json"));
-            JsonTreeNode bundle = Js.Parse(text);
-            JsonTreeNode? row = FindSetting(bundle, "health-thresholds");
-            Assert.True(row != null, preset + " ships no health-thresholds row");
-            Assert.Equal("{}", Js.Write(Js.Member(row, "value")!));
+            JsonTreeNode? row = FindSetting(Js.Parse(System.IO.File.ReadAllText(file)), "health-thresholds");
+            if (row != null)
+            {
+                Assert.True(Js.Write(Js.Member(row, "value")!) == "{}", file + " sets health-thresholds to a value");
+            }
         }
 
         static JsonTreeNode? FindSetting(JsonTreeNode node, string key)
