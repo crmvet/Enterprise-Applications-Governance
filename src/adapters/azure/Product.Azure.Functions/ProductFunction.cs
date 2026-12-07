@@ -24,8 +24,9 @@ public sealed class ProductRequestPipeline
 
 /// <summary>
 /// The one HTTP function of the app. Its route is <c>{*path}</c> and host.json sets the route prefix to empty, so every
-/// path (<c>/mcp</c>, <c>/api/...</c>, <c>/.well-known/...</c>, <c>/health/...</c>) reaches the same pipeline as the local
-/// server, which answers it completely. The function is anonymous at the Functions level: sign-in is the pipeline's
+/// path (<c>/mcp</c>, <c>/api/...</c>, <c>/.well-known/...</c>, <c>/health/...</c>, and the bare root <c>/</c>) reaches the
+/// same pipeline as the local server, which answers it completely. <c>head</c> is among the methods because the pipeline
+/// answers <c>HEAD /</c> (the redirect to the web app). The function is anonymous at the Functions level: sign-in is the pipeline's
 /// (Entra JWT bearer), as on the local server.
 /// </summary>
 public sealed class ProductFunction
@@ -42,7 +43,7 @@ public sealed class ProductFunction
 
     /// <summary>Hands the request to the product's pipeline, which writes the whole response.</summary>
     [Function("product")]
-    public async Task<IActionResult> Run([HttpTrigger(AuthorizationLevel.Anonymous, "get", "post", "delete", Route = "{*path}")] HttpRequest request)
+    public async Task<IActionResult> Run([HttpTrigger(AuthorizationLevel.Anonymous, "get", "head", "post", "delete", Route = "{*path}")] HttpRequest request)
     {
         if (request == null)
         {

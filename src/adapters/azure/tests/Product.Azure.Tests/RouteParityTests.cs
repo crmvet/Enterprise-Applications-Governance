@@ -26,6 +26,7 @@ public sealed class RouteParityTests
     private static readonly string[] CoreRoutes =
     {
         "DELETE /mcp",
+        "GET /",
         "GET /.well-known/oauth-protected-resource",
         "GET /.well-known/oauth-protected-resource/mcp",
         "GET /api/info",
@@ -36,6 +37,7 @@ public sealed class RouteParityTests
         "GET /health/live",
         "GET /health/ready",
         "GET /mcp",
+        "HEAD /",
         "POST /api/change-authorizations",
         "POST /api/deployments",
         "POST /api/deployments/corrections",
@@ -107,6 +109,8 @@ public sealed class RouteParityTests
             ("POST", "/api/answer_approval", Personas.EmilyWeb, "{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000001\",\"answer\":\"approve\"}", true),
             ("GET", "/app/", null, null, false),
             ("GET", "/app/config.json", null, null, true),
+            ("GET", "/", null, null, false),
+            ("HEAD", "/", null, null, false),
             ("GET", "/no/such/path", Personas.Emily, null, false),
             ("GET", "/mcp", Personas.Emily, null, false),
             ("DELETE", "/mcp", Personas.Emily, null, false),

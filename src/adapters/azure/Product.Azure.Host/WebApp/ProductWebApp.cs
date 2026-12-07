@@ -253,8 +253,8 @@ public static class ProductWebApp
     }
 
     /// <summary>
-    /// Maps <c>GET /app</c> (a redirect to <c>/app/</c>), <c>GET /app/config.json</c> and <c>GET /app/{**path}</c>. With
-    /// the web app switched off every one answers 404.
+    /// Maps <c>GET</c> and <c>HEAD /</c> (a redirect to <c>/app/</c>), <c>GET /app</c> (a redirect to <c>/app/</c>),
+    /// <c>GET /app/config.json</c> and <c>GET /app/{**path}</c>. With the web app switched off every one answers 404.
     /// </summary>
     public static IEndpointRouteBuilder MapProductWebApp(this IEndpointRouteBuilder endpoints)
     {
@@ -263,6 +263,7 @@ public static class ProductWebApp
             throw new ArgumentNullException(nameof(endpoints));
         }
 
+        endpoints.MapMethods("/", new[] { HttpMethods.Get, HttpMethods.Head }, HandleRoot);
         endpoints.MapGet(ProductWebAppOptions.BasePath, HandleBase);
         endpoints.MapGet(ConfigPath, HandleConfig);
         endpoints.MapGet(ProductWebAppOptions.BasePath + "/{**path}", HandleFile);
@@ -359,6 +360,22 @@ public static class ProductWebApp
         return environment.IsDevelopment()
             && configuration.GetValue<bool>("Product:DevIdentity:Enabled")
             && options.DevelopmentPersonas.Count > 0;
+    }
+
+    // GET or HEAD / redirects to /app/, so the service's bare address opens the page. A temporary redirect: the root
+    // is not the page's own address. With the web app switched off the root answers 404 with no body, as it did
+    // before it was mapped; no other unknown path is redirected.
+    private static Task HandleRoot(HttpContext context)
+    {
+        if (!Options(context).Enabled)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return Task.CompletedTask;
+        }
+
+        context.Response.StatusCode = StatusCodes.Status302Found;
+        context.Response.Headers.Location = ProductWebAppOptions.BasePath + "/";
+        return Task.CompletedTask;
     }
 
     // GET /app redirects to /app/, the page's own address (the sign-in redirect URI). Routing also sends /app/ here,

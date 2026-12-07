@@ -84,7 +84,7 @@ public static class ProductPipeline
     /// <item><c>POST /api/change-authorizations</c>: the record endpoint for the change tool's step (app-only, <c>ChangeAuthorization.Record</c>).</item>
     /// <item><c>POST /engine/v1/approval-records/{id}/outcome</c>: the approval runner's write (app-only, <c>Approval.Write</c>).</item>
     /// <item>Every registered <see cref="IProductEndpointModule"/>, such as the approval runner's routes (app-only, <c>Approval.Write</c>).</item>
-    /// <item><c>GET /app</c>, <c>/app/config.json</c>, <c>/app/{**path}</c>: the product's web app and its runtime configuration, anonymous (the page signs in itself); 404 unless <c>Product:WebApp:Enabled</c>.</item>
+    /// <item><c>GET</c> and <c>HEAD /</c> (a 302 redirect to <c>/app/</c>), <c>GET /app</c>, <c>/app/config.json</c>, <c>/app/{**path}</c>: the product's web app and its runtime configuration, anonymous (the page signs in itself); 404 unless <c>Product:WebApp:Enabled</c>.</item>
     /// <item><c>POST /api/{tool}</c>: the REST tool facade (delegated, <c>api.access</c>, checked by the core). Literal routes win over it.</item>
     /// </list>
     /// </summary>

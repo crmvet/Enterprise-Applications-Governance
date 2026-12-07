@@ -87,6 +87,53 @@ public sealed class WebAppTests
     }
 
     [Fact]
+    public async Task TheBareRootRedirectsToThePageOnlyWithTheWebAppOn()
+    {
+        HostSettings on = Enabled(BuiltApp());
+        on.Seed = true;
+        await using (ProductTestHost host = ProductTestHost.Start(on))
+        {
+            // GET and HEAD of the bare root: a temporary redirect to the page's own address.
+            foreach (HttpMethod method in new[] { HttpMethod.Get, HttpMethod.Head })
+            {
+                HttpCall call = await host.Send(method, "/");
+                Assert.True(call.Status == 302, method + " / answered " + call);
+                Assert.Equal("/app/", call.Header("Location"));
+                Assert.Equal("no-store", call.Header("Cache-Control"));
+            }
+
+            // The web app's paths and the API answer as before.
+            Assert.Equal(308, (await host.Get("/app")).Status);
+            HttpCall page = await host.Get("/app/");
+            Assert.Equal(200, page.Status);
+            Assert.Equal(Page, page.Body);
+            Assert.Equal(200, (await host.Get("/app/config.json")).Status);
+            Assert.Equal(200, (await host.Get("/api/me", Personas.Emily)).Status);
+            Assert.Equal(200, (await host.Get("/health/live")).Status);
+
+            // No other unknown path is redirected.
+            foreach (string path in new[] { "/index.html", "/no/such/path", "/api", "/api/" })
+            {
+                HttpCall call = await host.Get(path);
+                Assert.True(call.Status == 404 && call.Header("Location") == null, path + " answered " + call);
+            }
+        }
+
+        await using (ProductTestHost off = ProductTestHost.Start(new HostSettings { WebApp = false }))
+        {
+            // Switched off, the root answers 404 with no body, as an unknown path does.
+            foreach (HttpMethod method in new[] { HttpMethod.Get, HttpMethod.Head })
+            {
+                HttpCall call = await off.Send(method, "/");
+                Assert.True(call.Status == 404 && call.Header("Location") == null, method + " / answered " + call);
+                Assert.Equal(string.Empty, call.Body);
+            }
+
+            Assert.Equal(200, (await off.Get("/api/me", Personas.Emily)).Status);
+        }
+    }
+
+    [Fact]
     public async Task NothingOutsideTheBuiltFolderIsServed()
     {
         string root = BuiltApp();
@@ -198,7 +245,7 @@ public sealed class WebAppTests
         settings.Settings["Product:Auth:ClientId"] = Personas.Audience;
         await using ProductTestHost host = ProductTestHost.Start(settings);
         RequestDelegate functions = ProductPipeline.Build(host.Services);
-        foreach (string path in new[] { "/app/", "/app/config.json", "/app/records/business-application/x", "/app/assets/index-Ab12Cd34.js", "/app/assets/none.js" })
+        foreach (string path in new[] { "/", "/app/", "/app/config.json", "/app/records/business-application/x", "/app/assets/index-Ab12Cd34.js", "/app/assets/none.js" })
         {
             HttpCall local = await host.Get(path);
             using var scope = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.CreateScope(host.Services);
@@ -214,6 +261,13 @@ public sealed class WebAppTests
             await functions(context);
             string answer = Encoding.UTF8.GetString(body.ToArray());
             Assert.True(local.Status == context.Response.StatusCode, path + ": " + local.Status + " and " + context.Response.StatusCode);
+            Assert.Equal(local.Header("Location"), string.IsNullOrEmpty(context.Response.Headers.Location.ToString()) ? null : context.Response.Headers.Location.ToString());
+            if (path == "/")
+            {
+                // The root's policy is the default one, set as the answer starts, which a bare context never does.
+                continue;
+            }
+
             Assert.Equal(local.Header("Content-Security-Policy"), string.IsNullOrEmpty(context.Response.Headers.ContentSecurityPolicy.ToString()) ? null : context.Response.Headers.ContentSecurityPolicy.ToString());
             if (path != "/app/config.json")
             {
