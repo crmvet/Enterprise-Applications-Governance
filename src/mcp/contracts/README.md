@@ -2,7 +2,7 @@
 
 The MCP tool contracts, from document 24. Every schema is JSON Schema draft 2020-12.
 
-It holds the response envelope, the error codes, the tool index, the input and output schemas for all 105 tools,
+It holds the response envelope, the error codes, the tool index, the input and output schemas for all 110 tools,
 the three R1 resources, the Tool Policy seed rows (proposed C41) and the record endpoint contract for pipelines and
 the change tool's step.
 
@@ -14,7 +14,7 @@ the change tool's step.
 | `envelope.schema.json` | The response envelope: success, failure, error, the write result, performed by, engine stamp |
 | `errors.json` | The 12 fixed error codes: meaning, retryable, HTTP status, client action, engine reason examples |
 | `errors.schema.json` | Schema for `errors.json` |
-| `tools.json` | Index of all 105 tools: number, name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations, contract files |
+| `tools.json` | Index of all 110 tools: number, name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations, contract files |
 | `tools.schema.json` | Schema for `tools.json` |
 | `tools/<tool>.input.schema.json` | One per tool: the tool's arguments |
 | `tools/<tool>.output.schema.json` | One per tool: the envelope, with `data` typed for that tool |

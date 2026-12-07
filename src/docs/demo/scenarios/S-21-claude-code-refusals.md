@@ -24,7 +24,7 @@ Emily's refused calls are recorded, with their reasons, as they should be.
 - **Persona:** Emily Carter, in Claude Code.
 - **Page and clicks:** type `Who am I in the governance product, and what may you do for me?`
 - **Say:** "The AI client acts for one person, with that person's roles and no more."
-- **Proof on screen:** `whoami`: "You hold maker, requester and may use 75 tools." on a local run.
+- **Proof on screen:** `whoami`: "You hold maker, requester and may use 76 tools." on a local run.
 - **Reset:** nothing.
 
 ### S-21.2 What needs me today

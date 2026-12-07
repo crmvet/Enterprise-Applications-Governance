@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "save_team_lead input",
+  "description": "Name or clear a team's lead (wave 9, W9-05-2). One person per team, a relation on the group's reference: it decides where they land, not what they may read. A platform admin, in the web app.",
+  "x-tool": "save_team_lead",
+  "type": "object",
+  "required": [
+    "groupObjectId"
+  ],
+  "properties": {
+    "groupObjectId": {
+      "$ref": "../common.schema.json#/$defs/guid",
+      "description": "The team's Entra group object ID."
+    },
+    "leadObjectId": {
+      "anyOf": [
+        {
+          "$ref": "../common.schema.json#/$defs/guid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The Entra object ID of the person who leads the team; null clears it."
+    },
+    "reason": {
+      "type": "string",
+      "maxLength": 500,
+      "x-untrusted": true,
+      "description": "Why, for the audit trail's composed call."
+    },
+    "clientRequestId": {
+      "$ref": "../common.schema.json#/$defs/clientRequestId"
+    },
+    "validateOnly": {
+      "$ref": "../common.schema.json#/$defs/validateOnly"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "groupObjectId": "00000000-0000-4000-8000-000000000105",
+      "leadObjectId": "00000000-0000-4000-8000-000000000212",
+      "reason": "Emily runs the team's weekly triage."
+    }
+  ]
+}

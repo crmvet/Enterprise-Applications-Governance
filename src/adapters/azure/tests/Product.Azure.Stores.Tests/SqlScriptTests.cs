@@ -39,8 +39,9 @@ public sealed class SqlScriptTests
         string[] files = Directory.GetFiles(Paths.Sql, "*.sql").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray()!;
         Assert.Equal(files, SqlServerMigrations.All.Select(m => m.Name));
         // Wave 8 (W8-01-5): 0012 creates O28 State Snapshot's table, so the host requires schema version 12.
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 }, SqlServerMigrations.All.Select(m => m.Version));
-        Assert.Equal(12, SqlServerMigrations.RequiredVersion);
+        // Wave 9 (W9-04-11): 0013 creates O29 Fix Request's table, so the host requires schema version 13.
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }, SqlServerMigrations.All.Select(m => m.Version));
+        Assert.Equal(13, SqlServerMigrations.RequiredVersion);
         foreach (SqlMigration migration in SqlServerMigrations.All)
         {
             Assert.Equal(Normalize(File.ReadAllText(Path.Combine(Paths.Sql, migration.Name))), Normalize(migration.Text));
@@ -95,16 +96,20 @@ public sealed class SqlScriptTests
         string taxonomy = SqlServerSchemaScript.GenerateDataTaxonomy(EntityCatalog.Embedded);
         // Wave 8 (W8-01-5): 0012 creates O28 State Snapshot's table, so the tables come from three scripts.
         string snapshot = SqlServerSchemaScript.GenerateStateSnapshot(EntityCatalog.Embedded);
-        string tables = first + taxonomy + snapshot;
+        // Wave 9 (W9-04-11): 0013 creates O29 Fix Request's table.
+        string fixes = SqlServerSchemaScript.GenerateFixRequest(EntityCatalog.Embedded);
+        string tables = first + taxonomy + snapshot + fixes;
         Assert.Equal(EntityCatalog.Embedded.Entities.Count, Count(tables, "    CREATE TABLE "));
         Assert.Equal(69, Count(first, "    CREATE TABLE "));
         Assert.Equal(new[] { "C47", "C48", "C49", "C50", "O25", "O26", "O27" }, SqlServerSchemaScript.TablesOf(EntityCatalog.Embedded, 8).Select(e => e.ModelId));
         Assert.Equal(new[] { "O28" }, SqlServerSchemaScript.TablesOf(EntityCatalog.Embedded, 12).Select(e => e.ModelId));
+        Assert.Equal(new[] { "O29" }, SqlServerSchemaScript.TablesOf(EntityCatalog.Embedded, 13).Select(e => e.ModelId));
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 1, first.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 8, taxonomy.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 12, snapshot.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
+            Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 13, fixes.Contains("    CREATE TABLE " + e.QualifiedTable + "\n", StringComparison.Ordinal));
         }
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
@@ -154,10 +159,10 @@ public sealed class SqlScriptTests
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 1, first.Contains(filter + ",\n", StringComparison.Ordinal) || first.Contains(filter + "\n", StringComparison.Ordinal));
         }
 
-        // Wave 8 (W8-01-5): the newest script, 0012, holds the policy over every table. 0008 holds it over the tables that
+        // Wave 9 (W9-04-11): the newest script, 0013, holds the policy over every table. 0008 holds it over the tables that
         // exist once it has run, never a table a later migration creates.
         string taxonomy = SqlServerSchemaScript.GenerateDataTaxonomy(EntityCatalog.Embedded);
-        string security = SqlServerSchemaScript.GenerateStateSnapshot(EntityCatalog.Embedded);
+        string security = SqlServerSchemaScript.GenerateFixRequest(EntityCatalog.Embedded);
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
             string filter = "ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON " + e.QualifiedTable;

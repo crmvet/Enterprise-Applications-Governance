@@ -12,7 +12,7 @@ scenario('S-21', 'Claude Code over MCP: what an AI client may do, and what it ma
   step('S-21.1 Who am I', async ({ demo }) => {
     await demo.mcpRead('whoami for Emily Carter', async () => {
       const r = await mcpCall('whoami', {});
-      demo.check(r.ok && String(r.summary).includes('You hold maker, requester and may use 75 tools.'), 'whoami: "You hold maker, requester and may use 75 tools."', String(r.summary ?? JSON.stringify(r.error)));
+      demo.check(r.ok && String(r.summary).includes('You hold maker, requester and may use 76 tools.'), 'whoami: "You hold maker, requester and may use 76 tools."', String(r.summary ?? JSON.stringify(r.error)));
     });
     await demo.open('ai-activity', 'emily');
   });

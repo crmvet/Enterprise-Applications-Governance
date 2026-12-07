@@ -24,6 +24,59 @@ async function changeByTitle(app: string, title: string) {
   return (await apiAll<any>('greg', 'get_change_schedule', { businessApplicationId: await appId(app), from: day(-30), to: day(60) })).find(c => c.title === title) ?? null;
 }
 
+// The slow-labels check (wave 9, W9-02): the Timeline on a fresh page (empty client cache) while the target-stage
+// labels read is held for 1.5 seconds, so the change schedule answers first. Before the fix the chart drew with no
+// ranks, the lanes of different stages interleaved, two stage headings shared a React key, and when the labels came a
+// stage heading was left with no lane under it. The check: no "two children with the same key" message (a development
+// build prints it), every stage heading is followed by a lane, and no stage heading shows twice.
+const LABELS_HOLD_MS = 1500;
+async function slowLabelsCheck(demo: Demo) {
+  const page = demo.page;
+  const messages: string[] = [];
+  const onConsole = (m: { text(): string }) => messages.push(m.text());
+  let held = 0;
+  await page.route('**/api/get_configuration', async route => {
+    let entity = '';
+    try { entity = String(JSON.parse(route.request().postData() ?? '{}').entity ?? ''); } catch { /* not JSON */ }
+    if (entity === 'target-stage') {
+      held++;
+      await new Promise(r => setTimeout(r, LABELS_HOLD_MS));
+    }
+    await route.continue().catch(() => {});
+  });
+  page.on('console', onConsole);
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    // A phone opens on the agenda: switch to the chart at once, while the labels are still held.
+    if (demo.phone) await page.getByRole('tab', { name: 'Chart', exact: true }).click({ timeout: 10_000 });
+    await page.waitForTimeout(LABELS_HOLD_MS + 500);
+    await demo.settle();
+    const grid = page.locator('[role="group"][aria-label^="Timeline chart"]');
+    await grid.waitFor({ timeout: 10_000 });
+    const shape = await grid.evaluate(el => {
+      const cells = [...el.children].slice(2);
+      const out = { headings: [] as string[], stranded: [] as string[] };
+      cells.forEach((c, i) => {
+        if (!c.classList.contains('col-span-full')) return;
+        const text = (c.textContent ?? '').trim();
+        out.headings.push(text);
+        const next = cells[i + 1];
+        if (!next || next.classList.contains('col-span-full')) out.stranded.push(text);
+      });
+      return out;
+    });
+    demo.check(held > 0, 'the slow-labels check held the target-stage labels read', `held ${held}`);
+    const dupKey = messages.filter(m => /two children with the same key/i.test(m));
+    demo.check(!dupKey.length, 'the Timeline drew no two children with the same key while the labels were slow', dupKey.join(' | '));
+    demo.check(!shape.stranded.length, 'every stage heading on the Timeline has a lane under it after slow labels', `stranded: ${shape.stranded.join(', ')}; headings: ${shape.headings.join(', ')}`);
+    const repeated = shape.headings.filter((h, i) => shape.headings.indexOf(h) !== i);
+    demo.check(!repeated.length, 'no stage heading shows twice on the Timeline after slow labels', `headings: ${shape.headings.join(', ')}`);
+  } finally {
+    page.off('console', onConsole);
+    await page.unroute('**/api/get_configuration').catch(() => {});
+  }
+}
+
 scenario('S-05', 'Change manager: changes and flagged deployments', step => {
   step('S-05.1 A new change on Crew Roster', async ({ demo }) => {
     await demo.open(`changes/new?app=${await appId('Crew Roster')}`, 'greg');
@@ -88,6 +141,8 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
 
   step('S-05.4 The window on the Timeline', async ({ demo }) => {
     await demo.open('timeline', 'greg');
+    await slowLabelsCheck(demo);
+    if (demo.phone) await demo.open('timeline');
     if (!(await newChange(demo))) {
       demo.note('The Crew Roster 5.4 window shows once S-05.2 and S-05.3 have run.');
       return;

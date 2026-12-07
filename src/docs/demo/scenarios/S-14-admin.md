@@ -62,10 +62,10 @@
 ### S-14.5 Host, engine and the Tool Policy
 
 - **Persona:** Mike Donovan.
-- **Page and clicks:** "Host and engine", then "Tool Policy" (105).
+- **Page and clicks:** "Host and engine", then "Tool Policy" (110).
 - **Say:** "Only settings that are safe to show. The Tool Policy says who may call each tool, and how far an AI client
   may go."
 - **Proof on screen:** "The product never shows a key, a connection string or a tenant." ENVIRONMENT, DAILY CHECK,
-  STORE, ENGINE VERSION. "Tool Policy" with the count 105, grouped SESSION, PORTFOLIO, INTAKE, DECISIONS, CHANGE,
+  STORE, ENGINE VERSION. "Tool Policy" with the count 110, grouped SESSION, PORTFOLIO, INTAKE, DECISIONS, CHANGE,
   DEPLOYMENT, DOCUMENTATION, GAP CHECK, CONFIGURATION, LINKS and DATA.
 - **Reset:** nothing.

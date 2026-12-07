@@ -34,7 +34,8 @@
         "rows",
         "verdict",
         "reddest",
-        "items"
+        "items",
+        "team"
       ],
       "properties": {
         "asOf": {
@@ -78,6 +79,34 @@
               "type": "null"
             }
           ]
+        },
+        "team": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "objectId",
+                "name",
+                "holdsApplications"
+              ],
+              "properties": {
+                "objectId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "holdsApplications": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wave 9 (W9-05-5): the team the board is narrowed to, or null."
         },
         "scopeNotes": {
           "type": "array",
@@ -511,6 +540,7 @@
               "recordUrl",
               "applicationId",
               "pending",
+              "asked",
               "fix",
               "row",
               "rowName",
@@ -612,6 +642,106 @@
                   }
                 ]
               },
+              "asked": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "fixRequestId",
+                      "recordNumber",
+                      "askedPerson",
+                      "askedBy",
+                      "askedOn",
+                      "closedOn",
+                      "state",
+                      "closeNote",
+                      "mayWithdraw"
+                    ],
+                    "properties": {
+                      "fixRequestId": {
+                        "$ref": "../common.schema.json#/$defs/id",
+                        "x-entity": "O29 Fix Request"
+                      },
+                      "recordNumber": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "askedPerson": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/principalRef"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "askedBy": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/principalRef"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "askedOn": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/dateTime"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "closedOn": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/dateTime"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "state": {
+                        "enum": [
+                          "open",
+                          "done",
+                          "declined"
+                        ]
+                      },
+                      "closeNote": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "x-untrusted": true
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "mayWithdraw": {
+                        "type": "boolean"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Wave 9 (W9-04-8): the open fix request on the item, else the newest done or declined in the last 30 days while the item stands. The cell's status does not change."
+              },
               "fix": {
                 "anyOf": [
                   {
@@ -650,7 +780,9 @@
                                 "run-gap-check",
                                 "correct-deployment",
                                 "propose-exception",
-                                "record-signal-decision"
+                                "record-signal-decision",
+                                "hand-off",
+                                "ask-for-fix"
                               ]
                             },
                             "tool": {
@@ -816,6 +948,33 @@
                                 },
                                 "signalKey": {
                                   "$ref": "../common.schema.json#/$defs/key"
+                                },
+                                "reassignable": {
+                                  "type": "boolean",
+                                  "description": "Wave 9 (W9-03-11): true when the engine would take the hand-off from the caller."
+                                },
+                                "signal": {
+                                  "type": "string"
+                                },
+                                "itemEntity": {
+                                  "type": "string"
+                                },
+                                "itemId": {
+                                  "type": "string"
+                                },
+                                "itemLabel": {
+                                  "type": "string",
+                                  "x-untrusted": true
+                                },
+                                "applicationId": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "../common.schema.json#/$defs/id"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "additionalProperties": false,
@@ -910,6 +1069,7 @@
                       "recordUrl",
                       "applicationId",
                       "pending",
+                      "asked",
                       "fix"
                     ],
                     "properties": {
@@ -1006,6 +1166,106 @@
                           }
                         ]
                       },
+                      "asked": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "required": [
+                              "fixRequestId",
+                              "recordNumber",
+                              "askedPerson",
+                              "askedBy",
+                              "askedOn",
+                              "closedOn",
+                              "state",
+                              "closeNote",
+                              "mayWithdraw"
+                            ],
+                            "properties": {
+                              "fixRequestId": {
+                                "$ref": "../common.schema.json#/$defs/id",
+                                "x-entity": "O29 Fix Request"
+                              },
+                              "recordNumber": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "askedPerson": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "../common.schema.json#/$defs/principalRef"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "askedBy": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "../common.schema.json#/$defs/principalRef"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "askedOn": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "../common.schema.json#/$defs/dateTime"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "closedOn": {
+                                "anyOf": [
+                                  {
+                                    "$ref": "../common.schema.json#/$defs/dateTime"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "state": {
+                                "enum": [
+                                  "open",
+                                  "done",
+                                  "declined"
+                                ]
+                              },
+                              "closeNote": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "x-untrusted": true
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "mayWithdraw": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Wave 9 (W9-04-8): the open fix request on the item, else the newest done or declined in the last 30 days while the item stands. The cell's status does not change."
+                      },
                       "fix": {
                         "anyOf": [
                           {
@@ -1044,7 +1304,9 @@
                                         "run-gap-check",
                                         "correct-deployment",
                                         "propose-exception",
-                                        "record-signal-decision"
+                                        "record-signal-decision",
+                                        "hand-off",
+                                        "ask-for-fix"
                                       ]
                                     },
                                     "tool": {
@@ -1210,6 +1472,33 @@
                                         },
                                         "signalKey": {
                                           "$ref": "../common.schema.json#/$defs/key"
+                                        },
+                                        "reassignable": {
+                                          "type": "boolean",
+                                          "description": "Wave 9 (W9-03-11): true when the engine would take the hand-off from the caller."
+                                        },
+                                        "signal": {
+                                          "type": "string"
+                                        },
+                                        "itemEntity": {
+                                          "type": "string"
+                                        },
+                                        "itemId": {
+                                          "type": "string"
+                                        },
+                                        "itemLabel": {
+                                          "type": "string",
+                                          "x-untrusted": true
+                                        },
+                                        "applicationId": {
+                                          "anyOf": [
+                                            {
+                                              "$ref": "../common.schema.json#/$defs/id"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "additionalProperties": false,

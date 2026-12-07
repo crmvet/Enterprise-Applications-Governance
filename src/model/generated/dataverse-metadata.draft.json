@@ -5,9 +5,9 @@
   "generatedBy": "model/generate.mjs. Do not edit by hand: change the model and run \"node model/generate.mjs write\"",
   "source": {
     "model": "model/logical-model.json",
-    "modelVersion": "0.2.0",
-    "modelDate": "2026-12-05",
-    "modelSha256": "cff5fd4cede487c71961b857eae8ae38c87935f72e77be72d0e6954514267196",
+    "modelVersion": "0.3.0",
+    "modelDate": "2026-12-06",
+    "modelSha256": "5a5624ff296d3828477a8c7d9eda5598ded145479f25d088bee3071df81b1456",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "binding": "Document 22, section 10 (Dataverse). Names: document 20, section 3.4",
@@ -31,14 +31,14 @@
     "WORKING DEFAULT (open design question 1). About 20 fixed engine meanings, all labels configurable. Every meaning attribute reads one of these contracts, and a client renames, adds or hides labels only. On this binding every meaning column is a choice column on a global choice. If the answer is no, these columns become lookups to configuration rows."
   ],
   "counts": {
-    "tables": 77,
-    "columns": 2178,
-    "lookups": 597,
-    "choiceColumns": 180,
-    "globalChoices": 34,
-    "alternateKeys": 81,
-    "relationships": 597,
-    "autonumberColumns": 7
+    "tables": 78,
+    "columns": 2216,
+    "lookups": 609,
+    "choiceColumns": 183,
+    "globalChoices": 36,
+    "alternateKeys": 82,
+    "relationships": 609,
+    "autonumberColumns": 8
   },
   "globalChoices": [
     {
@@ -48,7 +48,7 @@
       "contractStatus": "adopted",
       "members": null,
       "usedBy": [
-        "Performed By Actor Kind (common column set, 77 tables)",
+        "Performed By Actor Kind (common column set, 78 tables)",
         "C38 Engine Meaning",
         "O10 Approver Actor Meaning",
         "O14 Merge Actor Kind",
@@ -666,6 +666,39 @@
         {"order":0,"label":"read","contracts":["data-access"],"derived":false,"status":"adopted"},
         {"order":1,"label":"write","contracts":["data-access"],"derived":false,"status":"adopted"},
         {"order":2,"label":"read write","contracts":["data-access"],"derived":false,"status":"adopted"}
+      ],
+      "workingDefault": null
+    },
+    {
+      "schemaName": "<prefix>_FixRequestState",
+      "logicalName": "<prefix>_fixrequeststate",
+      "contract": "fix-request-state",
+      "contractStatus": "adopted",
+      "members": null,
+      "usedBy": [
+        "O29 State"
+      ],
+      "options": [
+        {"order":0,"label":"open","contracts":["fix-request-state"],"derived":false,"status":"adopted"},
+        {"order":1,"label":"closed","contracts":["fix-request-state"],"derived":false,"status":"adopted"}
+      ],
+      "workingDefault": null
+    },
+    {
+      "schemaName": "<prefix>_FixCloseReason",
+      "logicalName": "<prefix>_fixclosereason",
+      "contract": "fix-close-reason",
+      "contractStatus": "adopted",
+      "members": null,
+      "usedBy": [
+        "O29 Close Reason"
+      ],
+      "options": [
+        {"order":0,"label":"cleared","contracts":["fix-close-reason"],"derived":false,"status":"adopted"},
+        {"order":1,"label":"done","contracts":["fix-close-reason"],"derived":false,"status":"adopted"},
+        {"order":2,"label":"declined","contracts":["fix-close-reason"],"derived":false,"status":"adopted"},
+        {"order":3,"label":"withdrawn","contracts":["fix-close-reason"],"derived":false,"status":"adopted"},
+        {"order":4,"label":"handed-off","contracts":["fix-close-reason"],"derived":false,"status":"adopted"}
       ],
       "workingDefault": null
     }
@@ -3989,7 +4022,8 @@
         {"logicalColumnName":"Leaves On","set":null,"schemaName":"<prefix>_LeavesOn","logicalName":"<prefix>_leaveson","kind":"column","attributeType":"DateTime","format":"DateOnly","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The planned leave date, when a leave is recorded or read from Entra (document 23, P08)"},
         {"logicalColumnName":"Leave Reported By","set":null,"schemaName":"<prefix>_LeaveReportedById","logicalName":"<prefix>_leavereportedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"Who recorded Leaves On, as the engine wrote it on record_owner_leave. Empty on a row an earlier build or the seed wrote, which reads as confirmed"},
         {"logicalColumnName":"Leave Confirmed By","set":null,"schemaName":"<prefix>_LeaveConfirmedById","logicalName":"<prefix>_leaveconfirmedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"The person who recorded or confirmed the leave date: the leaving person or a platform admin, as a person. Written by the engine. Only a confirmed leave date stops the person from acting; a leave another owner or an AI client reports waits for it"},
-        {"logicalColumnName":"Is Erased","set":null,"schemaName":"<prefix>_IsErased","logicalName":"<prefix>_iserased","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes after an erasure request was carried out (section 2.7)"}
+        {"logicalColumnName":"Is Erased","set":null,"schemaName":"<prefix>_IsErased","logicalName":"<prefix>_iserased","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes after an erasure request was carried out (section 2.7)"},
+        {"logicalColumnName":"Team Lead","set":null,"schemaName":"<prefix>_TeamLeadId","logicalName":"<prefix>_teamleadid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"wave 9 (W9-05-1)","description":"The person who leads the team, set only on a group's reference by a platform admin (save_team_lead). It decides where the lead lands, not what they may read. Written only through the engine's team lead call"}
       ],
       "alternateKeys": [
         {"schemaName":"<prefix>_PrincipalReferenceKey1","logicalName":"<prefix>_principalreferencekey1","displayName":"Entra Object Id","kind":"business","columns":["Entra Object Id"],"physical":["<prefix>_entraobjectid"],"estimatedBytes":72,"condition":null,"note":null}
@@ -4002,7 +4036,8 @@
         {"id":"R00f","schemaName":"<prefix>_principalreference_principalreference_draftedforprincipalid","lookup":"<prefix>_draftedforprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":null,"schemaName":"<prefix>_systemuser_principalreference_platformuserid","lookup":"<prefix>_platformuserid","referencedTable":"systemuser","cardinality":null,"behaviour":"Referential, Restrict Delete"},
         {"id":"RX32","schemaName":"<prefix>_principalreference_principalreference_leavereportedbyid","lookup":"<prefix>_leavereportedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
-        {"id":"RX33","schemaName":"<prefix>_principalreference_principalreference_leaveconfirmedbyid","lookup":"<prefix>_leaveconfirmedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
+        {"id":"RX33","schemaName":"<prefix>_principalreference_principalreference_leaveconfirmedbyid","lookup":"<prefix>_leaveconfirmedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX36","schemaName":"<prefix>_principalreference_principalreference_teamleadid","lookup":"<prefix>_teamleadid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
       ]
     },
     {
@@ -4383,7 +4418,10 @@
         {"logicalColumnName":"Approver Holds Required Role","set":null,"schemaName":"<prefix>_ApproverHoldsRequiredRole","logicalName":"<prefix>_approverholdsrequiredrole","kind":"column","attributeType":"Boolean","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, section 5.5 (ApprovalFact responderHoldsRequiredRole: \"from the approval runner's record\"); proposal of the engine runtime","description":"The approval runner's record of whether the responder held the required role or owner role when answering. Written only by the approval runner, with the answer, and never by the engine. Required once answered"},
         {"logicalColumnName":"Counts Toward Requirement","set":null,"schemaName":"<prefix>_CountsTowardRequirement","logicalName":"<prefix>_countstowardrequirement","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Computed by the engine when the outcome is written: yes only for an approved outcome from a person who holds the required role and passes the separation rules (C40, document 21; 28, issue 5)"},
         {"logicalColumnName":"Asked Principals Json","set":null,"schemaName":"<prefix>_AskedPrincipalsJson","logicalName":"<prefix>_askedprincipalsjson","kind":"column","attributeType":"Memo","format":"Text","maxLength":1048576,"logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"Who the engine asked when it created the request, as Entra object IDs only: the person a by-name request asks; for an owner role, its main holders who can act, else its deputies who can act; empty for a product role, whose holders Entra decides. Written once by the engine at create and never changed. A request without it reads as asking today's main holders, else the deputies"},
-        {"logicalColumnName":"Moved From","set":null,"schemaName":"<prefix>_MovedFromId","logicalName":"<prefix>_movedfromid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_approvalrecord","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"The request this one was asked again from, because nobody that request asked can act any more (document 23, P08 step 3). Written once by the engine at create"}
+        {"logicalColumnName":"Moved From","set":null,"schemaName":"<prefix>_MovedFromId","logicalName":"<prefix>_movedfromid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_approvalrecord","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"document 25, B25-26; proposal of the engine runtime","description":"The request this one was asked again from, because nobody that request asked can act any more (document 23, P08 step 3). Written once by the engine at create"},
+        {"logicalColumnName":"Reassigned From","set":null,"schemaName":"<prefix>_ReassignedFromId","logicalName":"<prefix>_reassignedfromid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_approvalrecord","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"wave 9 (W9-03-7)","description":"The request this one was handed off from: a person the request asked, the decision's proposer or a platform admin handed that request to another holder of the same role. Written once by the engine at create. Who may answer does not change"},
+        {"logicalColumnName":"Reassigned By","set":null,"schemaName":"<prefix>_ReassignedById","logicalName":"<prefix>_reassignedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"wave 9 (W9-03-7)","description":"The person who handed the request off. Written once by the engine at create"},
+        {"logicalColumnName":"Reassign Reason","set":null,"schemaName":"<prefix>_ReassignReason","logicalName":"<prefix>_reassignreason","kind":"column","attributeType":"String","format":"Text","maxLength":500,"logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"wave 9 (W9-03-7)","description":"Why it was handed off, as the person typed it (10 to 500 characters). The person it is handed to reads it. Written once by the engine at create"}
       ],
       "alternateKeys": [],
       "keysCheckedByEngine": [
@@ -4408,7 +4446,9 @@
         {"id":"R74e","schemaName":"<prefix>_status_approvalrecord_outcomeid","lookup":"<prefix>_outcomeid","referencedTable":"<prefix>_status","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R74f","schemaName":"<prefix>_listvalue_approvalrecord_channelid","lookup":"<prefix>_channelid","referencedTable":"<prefix>_listvalue","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"RX28","schemaName":"<prefix>_decisionright_approvalrecord_decisionrightid","lookup":"<prefix>_decisionrightid","referencedTable":"<prefix>_decisionright","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
-        {"id":"RX31","schemaName":"<prefix>_approvalrecord_approvalrecord_movedfromid","lookup":"<prefix>_movedfromid","referencedTable":"<prefix>_approvalrecord","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
+        {"id":"RX31","schemaName":"<prefix>_approvalrecord_approvalrecord_movedfromid","lookup":"<prefix>_movedfromid","referencedTable":"<prefix>_approvalrecord","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX34","schemaName":"<prefix>_approvalrecord_approvalrecord_reassignedfromid","lookup":"<prefix>_reassignedfromid","referencedTable":"<prefix>_approvalrecord","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX35","schemaName":"<prefix>_principalreference_approvalrecord_reassignedbyid","lookup":"<prefix>_reassignedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
       ]
     },
     {
@@ -5645,6 +5685,79 @@
         {"id":"R00c","schemaName":"<prefix>_principalreference_statesnapshot_onbehalfofid","lookup":"<prefix>_onbehalfofid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R00d","schemaName":"<prefix>_configurationsetversion_statesnapshot_configurationsetversionid","lookup":"<prefix>_configurationsetversionid","referencedTable":"<prefix>_configurationsetversion","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
         {"id":"R00f","schemaName":"<prefix>_principalreference_statesnapshot_draftedforprincipalid","lookup":"<prefix>_draftedforprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
+      ]
+    },
+    {
+      "entityId": "O29",
+      "entityName": "Fix Request",
+      "status": "adopted",
+      "schemaName": "<prefix>_FixRequest",
+      "logicalName": "<prefix>_fixrequest",
+      "displayName": "Fix Request",
+      "displayCollectionName": "Fix Requests",
+      "description": "One person asking a named person to fix one item of the health board",
+      "tableType": "Standard",
+      "ownership": "UserOwned",
+      "defaultOwner": "A records owner team with no members (the lockbox pattern), or in portfolio read mode the group team that Portfolio Access (C44) links to the portfolio (document 22, section 10.1)",
+      "auditing": true,
+      "historyClass": "M (mutable with history)",
+      "historyBinding": "Auditing on",
+      "platformState": "statecode stays Active",
+      "deletePolicy": "never",
+      "primaryKey": "<prefix>_fixrequestid",
+      "primaryName": "<prefix>_name",
+      "columns": [
+        {"logicalColumnName":"Id","set":"common","schemaName":"<prefix>_FixRequestId","logicalName":"<prefix>_fixrequestid","kind":"primary-key","attributeType":"Uniqueidentifier","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The row's unique identifier. Never shown to people. Never used in MCP calls for configuration rows"},
+        {"logicalColumnName":"Name","set":"common","schemaName":"<prefix>_Name","logicalName":"<prefix>_name","kind":"primary-name","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"A short human label and the primary display column. On taxonomy rows it holds the Label"},
+        {"logicalColumnName":"Description","set":"common","schemaName":"<prefix>_Description","logicalName":"<prefix>_description","kind":"column","attributeType":"Memo","maxLength":1048576,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"Plain-text description, written for people and agents"},
+        {"logicalColumnName":"Created On","set":"common","schemaName":"createdon","logicalName":"createdon","kind":"built-in","audited":true,"description":"When the row was created. Platform-supplied"},
+        {"logicalColumnName":"Created By","set":"common","schemaName":"createdby","logicalName":"createdby","kind":"built-in","audited":true,"description":"The platform identity that wrote the row: the Dataverse user, or the database principal on Azure. Platform-supplied"},
+        {"logicalColumnName":"Modified On","set":"common","schemaName":"modifiedon","logicalName":"modifiedon","kind":"built-in","audited":true,"description":"When the row last changed. Platform-supplied"},
+        {"logicalColumnName":"Modified By","set":"common","schemaName":"modifiedby","logicalName":"modifiedby","kind":"built-in","audited":true,"description":"The platform identity that last changed it. Platform-supplied"},
+        {"logicalColumnName":"Created By Principal","set":"common","schemaName":"<prefix>_CreatedByPrincipalId","logicalName":"<prefix>_createdbyprincipalid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The person or non-human principal that created the row, resolved by the engine from the validated caller. Never changes"},
+        {"logicalColumnName":"Performed By Principal","set":"common","schemaName":"<prefix>_PerformedByPrincipalId","logicalName":"<prefix>_performedbyprincipalid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The principal behind the last write"},
+        {"logicalColumnName":"Performed By Actor Kind","set":"common","schemaName":"<prefix>_PerformedByActorKind","logicalName":"<prefix>_performedbyactorkind","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_actorkind","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Who or what made the last write: person, AI client for a person, agent identity, pipeline, approval runner or engine (section 2.4)"},
+        {"logicalColumnName":"On Behalf Of","set":"common","schemaName":"<prefix>_OnBehalfOfId","logicalName":"<prefix>_onbehalfofid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"C","requiredLevel":"None","audited":true,"description":"The person an AI client, pipeline, the approval runner or the engine acted for. Empty when a person acted directly"},
+        {"logicalColumnName":"Client App","set":"common","schemaName":"<prefix>_ClientApp","logicalName":"<prefix>_clientapp","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The MCP client or application behind the last write, such as \"Claude Code\" or the product's web page (\"client app X on behalf of user Y\", sweep proposal)"},
+        {"logicalColumnName":"Client App Verified","set":"common","schemaName":"<prefix>_ClientAppVerified","logicalName":"<prefix>_clientappverified","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes when Client App came from a validated token claim. No when the caller only stated it (section 2.4)"},
+        {"logicalColumnName":"Is AI Created","set":"common","schemaName":"<prefix>_IsAICreated","logicalName":"<prefix>_isaicreated","kind":"column","attributeType":"Boolean","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Yes when an AI client or agent identity created the row. Such operational rows start as draft or proposed (D-02)"},
+        {"logicalColumnName":"Engine Version","set":"common","schemaName":"<prefix>_EngineVersion","logicalName":"<prefix>_engineversion","kind":"column","attributeType":"String","format":"Text","maxLength":20,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The engine library version that evaluated the last write (document 25). Set by the engine only"},
+        {"logicalColumnName":"Engine Checked On","set":"common","schemaName":"<prefix>_EngineCheckedOn","logicalName":"<prefix>_enginecheckedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"When the engine last evaluated the row. A later Modified On means a write outside the engine. A scheduled read-only check finds such rows and records each finding as an audit entry (28, Q16)"},
+        {"logicalColumnName":"Configuration Set Version","set":"operational","schemaName":"<prefix>_ConfigurationSetVersionId","logicalName":"<prefix>_configurationsetversionid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_configurationsetversion","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"Operational rows only: the configuration set version in force when the row was created. It also fixes which guideline versions applied"},
+        {"logicalColumnName":"Drafted By Client App","set":"operational","schemaName":"<prefix>_DraftedByClientApp","logicalName":"<prefix>_draftedbyclientapp","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"proposal of the leftovers slice (document 22, B22-15)","description":"The client app of the AI client that created the row, such as Claude Code. Set by the engine on create, when an AI client acting for a person writes, and never changed, so the AI mark stays after a person edits the draft"},
+        {"logicalColumnName":"Drafted For Principal","set":"operational","schemaName":"<prefix>_DraftedForPrincipalId","logicalName":"<prefix>_draftedforprincipalid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"C","requiredLevel":"None","audited":true,"status":"proposal","source":"proposal of the leftovers slice (document 22, B22-15)","description":"The person that AI client acted for when it created the row. Set with Drafted By Client App and never changed. Empty for a row a person, a pipeline, the approval runner or the engine created"},
+        {"logicalColumnName":"Record Number","set":null,"schemaName":"<prefix>_RecordNumber","logicalName":"<prefix>_recordnumber","kind":"column","attributeType":"String","format":"Text","maxLength":20,"autonumberFormat":"FIX-{SEQNUM:5}","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"A number such as FIX-0001, assigned by the engine when the ask is made, never reused"},
+        {"logicalColumnName":"Signal Key","set":null,"schemaName":"<prefix>_SignalKey","logicalName":"<prefix>_signalkey","kind":"column","attributeType":"String","format":"Text","maxLength":40,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The board signal the item belongs to: one of the health signal keys (MeasureSettings.HealthSignalKeys)"},
+        {"logicalColumnName":"Item Entity","set":null,"schemaName":"<prefix>_ItemEntity","logicalName":"<prefix>_itementity","kind":"column","attributeType":"String","format":"Text","maxLength":64,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The board item's own entity, such as business-application or review"},
+        {"logicalColumnName":"Item Id","set":null,"schemaName":"<prefix>_ItemId","logicalName":"<prefix>_itemid","kind":"column","attributeType":"String","format":"Text","maxLength":200,"logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The board item's own ID, such as <application id>|business-owner"},
+        {"logicalColumnName":"Subject Application","set":null,"schemaName":"<prefix>_SubjectApplicationId","logicalName":"<prefix>_subjectapplicationid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_businessapplication","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The item's application, when it has one"},
+        {"logicalColumnName":"Asked Principal","set":null,"schemaName":"<prefix>_AskedPrincipalId","logicalName":"<prefix>_askedprincipalid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The person asked to fix it"},
+        {"logicalColumnName":"Asked By","set":null,"schemaName":"<prefix>_AskedById","logicalName":"<prefix>_askedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"The person asking"},
+        {"logicalColumnName":"Asked On","set":null,"schemaName":"<prefix>_AskedOn","logicalName":"<prefix>_askedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"When the ask was made. Written by the engine at create"},
+        {"logicalColumnName":"Note","set":null,"schemaName":"<prefix>_Note","logicalName":"<prefix>_note","kind":"column","attributeType":"String","format":"Text","maxLength":1000,"logicalRequired":"N","requiredLevel":"None","audited":true,"description":"What the asker wants"},
+        {"logicalColumnName":"Due On","set":null,"schemaName":"<prefix>_DueOn","logicalName":"<prefix>_dueon","kind":"column","attributeType":"DateTime","format":"DateOnly","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"When the asker hopes it is done"},
+        {"logicalColumnName":"State","set":null,"schemaName":"<prefix>_State","logicalName":"<prefix>_state","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_fixrequeststate","logicalRequired":"Y","requiredLevel":"ApplicationRequired","audited":true,"description":"open or closed"},
+        {"logicalColumnName":"Close Reason","set":null,"schemaName":"<prefix>_CloseReason","logicalName":"<prefix>_closereason","kind":"choice","attributeType":"Picklist","globalChoice":"<prefix>_fixclosereason","logicalRequired":"C","requiredLevel":"None","audited":true,"description":"Why it closed: cleared (the engine, the board no longer lists the item), done or declined (the asked person), withdrawn (the asker or a platform admin). Required when closed"},
+        {"logicalColumnName":"Closed On","set":null,"schemaName":"<prefix>_ClosedOn","logicalName":"<prefix>_closedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"C","requiredLevel":"None","audited":true,"description":"When it closed. Required when closed"},
+        {"logicalColumnName":"Closed By","set":null,"schemaName":"<prefix>_ClosedById","logicalName":"<prefix>_closedbyid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_principalreference","logicalRequired":"C","requiredLevel":"None","audited":true,"description":"Who closed it. Required when closed, except a clear by the engine"},
+        {"logicalColumnName":"Close Note","set":null,"schemaName":"<prefix>_CloseNote","logicalName":"<prefix>_closenote","kind":"column","attributeType":"String","format":"Text","maxLength":1000,"logicalRequired":"C","requiredLevel":"None","audited":true,"description":"The answer's note. Required for a decline"}
+      ],
+      "alternateKeys": [
+        {"schemaName":"<prefix>_FixRequestKey1","logicalName":"<prefix>_fixrequestkey1","displayName":"Record Number","kind":"business","columns":["Record Number"],"physical":["<prefix>_recordnumber"],"estimatedBytes":40,"condition":null,"note":null}
+      ],
+      "keysCheckedByEngine": [
+        {"kind":"business","columns":["Signal Key","Item Entity","Item Id"],"condition":null,"note":"One open request per item: the engine refuses a second ask while one is open (fix.already-asked)"}
+      ],
+      "relationships": [
+        {"id":"R00a","schemaName":"<prefix>_principalreference_fixrequest_createdbyprincipalid","lookup":"<prefix>_createdbyprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"R00b","schemaName":"<prefix>_principalreference_fixrequest_performedbyprincipalid","lookup":"<prefix>_performedbyprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"R00c","schemaName":"<prefix>_principalreference_fixrequest_onbehalfofid","lookup":"<prefix>_onbehalfofid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"R00d","schemaName":"<prefix>_configurationsetversion_fixrequest_configurationsetversionid","lookup":"<prefix>_configurationsetversionid","referencedTable":"<prefix>_configurationsetversion","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"R00f","schemaName":"<prefix>_principalreference_fixrequest_draftedforprincipalid","lookup":"<prefix>_draftedforprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX37","schemaName":"<prefix>_businessapplication_fixrequest_subjectapplicationid","lookup":"<prefix>_subjectapplicationid","referencedTable":"<prefix>_businessapplication","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX38","schemaName":"<prefix>_principalreference_fixrequest_askedprincipalid","lookup":"<prefix>_askedprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX39","schemaName":"<prefix>_principalreference_fixrequest_askedbyid","lookup":"<prefix>_askedbyid","referencedTable":"<prefix>_principalreference","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},
+        {"id":"RX40","schemaName":"<prefix>_principalreference_fixrequest_closedbyid","lookup":"<prefix>_closedbyid","referencedTable":"<prefix>_principalreference","cardinality":"0..1 to 0..n","behaviour":"Referential, Restrict Delete"}
       ]
     }
   ],

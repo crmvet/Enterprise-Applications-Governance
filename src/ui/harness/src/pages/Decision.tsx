@@ -12,6 +12,8 @@
 // decision, and never implies a separation the rules do not make.
 // Wave 4: the page is frozen for the page groups. Under each request it renders WaitingOnTeams (pages/teams) and
 // AskAgainAction (pages/demo-admin); the decision's facts name the slide-back signal it acts on (slideBackSignal).
+// Wave 9 (W9-03): under each request also HandOffAction (pages/work-approvals/ReassignSheet): the hand-off line and
+// "Hand to someone else" (reassign_approval_request) where get_decision marks the request reassignable.
 import { ArrowRight, CircleCheck, Clock, FileText, GitBranch, History, Info, MessageSquareQuote, TriangleAlert, Undo2, UserRoundX } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { hrefTo, recordHref, withParams } from '../app/links';
@@ -33,7 +35,8 @@ import { DecisionDataPanel } from './data-records';
 import { ConsultedBadge, CountNote, ExpiryBadge, MoveBadge, Quote, Sticky, SubmitSheet, subjectHref, useFocusAfterSheet, useNow, WithdrawSheet } from './work-approvals/parts';
 import { sessionOf, useWhoami } from './work-approvals/session';
 // ---- wave 4 hook points: each group builds its piece in its own folder ----
-import { AskAgainAction } from './demo-admin';
+import { AskAgainAction, askedWords } from './demo-admin';
+import { HandOffAction } from './work-approvals/ReassignSheet';
 import { WaitingOnTeams } from './teams';
 
 const columns = 'grid grid-cols-[minmax(0,7fr)_minmax(0,5fr)] items-start gap-4 medium:grid-cols-1 narrow:gap-3';
@@ -646,10 +649,16 @@ function RecordRow({ r, detail, data, now, asksYou, ruleText, separationLabel, c
         <span className="flex flex-col gap-1">
           {r.typedReason && <Quote>{r.typedReason}</Quote>}
           {mark && mark !== 'moved' && <span className="text-xs text-navy">{MOVE_LINE[mark]}</span>}
-          {asked && pending && <span className="text-xs text-navy-2">{`${asked}.`}</span>}
+          {asked && pending && !r.handoff && <span className="text-xs text-navy-2">{`${asked}.`}</span>}
           <CountNote explained={countExplained(r, separationLabel, cancelReason)} />
           <WaitingOnTeams record={r} detail={detail} />
           <AskAgainAction record={r} detail={detail} now={now} />
+          {/* Wave 9 (W9-03): the hand-off line, and "Hand to someone else" where the read marks it reassignable. */}
+          <HandOffAction
+            record={r}
+            asked={askedWords({ askedPerson: r.askedPrincipal, askedRole: r.askedRole, askedOwnerRole: r.askedOwnerRole, isConsultation: r.isConsultation })}
+            decision={{ recordNumber: detail.decision.recordNumber, statement: detail.decision.statement }}
+          />
         </span>
       )}
       badges={(asksYou || r.isConsultation || pending || !!r.cannotAnswer || !!mark) ? (

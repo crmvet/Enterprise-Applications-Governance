@@ -251,7 +251,8 @@ Set these with `azd env set <NAME> <value>` before `azd up`. azd passes them thr
 | `PRODUCT_API_CLIENT_ID` | `apiClientId` | Asked by azd | Application (client) ID of the API app registration. Required |
 | `PRODUCT_API_TENANT_ID` | `apiTenantId` | The subscription's tenant | Tenant that issues the tokens |
 | `PRODUCT_API_AUDIENCE` | `apiAudience` | The API client ID | Accepted token audience. v2 tokens carry the client ID, so leave it empty |
-| `PRODUCT_CUSTOM_BASE_URL` | `customBaseUrl` | The app's default host name | Public base URL once a custom domain is bound, such as `https://governance.contoso.com` |
+| `PRODUCT_CUSTOM_HOST_NAME` | `customHostName` | None: no custom domain | A host name the template binds with an App Service managed certificate and SNI, such as `governance.contoso.com` (lowercase, no scheme, no path). Any other form fails the deployment before anything is bound or any app setting is written. The app then names itself `https://<host name>`, set after the binding. The DNS records come first: see [Custom domain](#custom-domain-and-the-application-id-uri) |
+| `PRODUCT_CUSTOM_BASE_URL` | `customBaseUrl` | `https://<custom host name>`, else the app's default host name | Public base URL for a host the app does not bind itself (a front door or a proxy), such as `https://governance.contoso.com`. It wins when both are set; set one of the two |
 | `PRODUCT_WEB_APP_CLIENT_ID` | `webAppClientId` | None: the web app is off | Application (client) ID of the web app registration (step 4) |
 | `PRODUCT_WEB_APP_API_SCOPE` | `webAppApiScope` | `api://<API client ID>/api.access` | The scope the web app asks for, when the API's Application ID URI is another one |
 | `PRODUCT_DEMO` | `demo` | `false` | `true` only for a demo install, whose store holds the fictional demo estate (see "A demo install" below): it allows the demo persona switch and the demo-only guards. The web app shows no data label (D-51). Never on a real install |
@@ -335,28 +336,55 @@ Application.Read.All;
 A person running azd needs neither.
 
 To check the template without deploying anything, build it: `az bicep build --file infra/main.bicep`. It needs no
-sign-in.
+sign-in. The `infra` check of `src/tools/ci.mjs` builds it the same way and runs `infra/test/infra.test.mjs` on the
+compiled JSON; a `what-if` needs a subscription, so it is not a CI check.
 
 ## Custom domain and the Application ID URI
 
 MCP clients ask Microsoft Entra ID for a token for the MCP URL itself, and Microsoft Entra accepts an `https`
 Application ID URI only on a verified domain of the tenant. So a production install binds a custom domain:
 
-1. Pick a host name on a domain your tenant has verified, for example `governance.contoso.com`.
-2. In the Azure portal, open the function app, **Custom domains > Add custom domain**, create the DNS records it asks
-   for (a CNAME to the app's default host name and the `asuid` TXT record), and add an App Service managed
-   certificate. On the Flex Consumption plan this is a site-scoped certificate, and an app holds at most three private
-   certificates
-   ([Configure site-scoped certificates](https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to#configure-site-scoped-certificates)).
-3. Point the service at it and provision again:
+1. Pick a host name on a domain your tenant has verified, for example `governance.contoso.com`: a subdomain, whose
+   CNAME points at the app.
+2. Provision once without a host name (the first `azd up`), then read the two values DNS needs:
 
    ```
-   azd env set PRODUCT_CUSTOM_BASE_URL https://governance.contoso.com
+   azd env get-values
+   ```
+
+   `PRODUCT_CUSTOM_DOMAIN_VERIFICATION_ID` is the app's custom domain verification ID and `PRODUCT_DEFAULT_HOST_NAME`
+   its default host name.
+3. In your DNS zone, add a TXT record `asuid.governance` with the verification ID and a CNAME `governance` to the
+   default host name. Behind a DNS proxy (Cloudflare and the like) the CNAME must be DNS only, or the certificate is
+   not issued. If the domain has a CAA record, it must allow the issuer of App Service managed certificates.
+4. Set the host name and provision again:
+
+   ```
+   azd env set PRODUCT_CUSTOM_HOST_NAME governance.contoso.com
    azd provision
    ```
 
-4. On the API app registration, set the Application ID URI to `https://governance.contoso.com/mcp`.
-5. People connect Claude Code to `https://governance.contoso.com/mcp`.
+   One run binds the host name, issues an App Service managed certificate for it and binds it with SNI
+   (`modules/custom-domain.bicep`); ARM waits for the certificate, which takes a few minutes. On the Flex Consumption
+   plan this is a site-scoped certificate, and an app holds at most three private certificates
+   ([Configure site-scoped certificates](https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to#configure-site-scoped-certificates)).
+   The app then names itself `https://governance.contoso.com` (`PRODUCT_PUBLIC_BASE_URL`, `PRODUCT_MCP_URL`). Leave
+   `PRODUCT_CUSTOM_BASE_URL` empty: it is for a host the app does not bind itself, and it wins when set.
+5. Microsoft Entra stays by hand: add `https://governance.contoso.com/app/` to the web app registration's redirect URIs
+   (and as its front-channel logout URL), and on the API app registration set the Application ID URI to
+   `https://governance.contoso.com/mcp`.
+6. People connect Claude Code to `https://governance.contoso.com/mcp`.
+
+Two things to know:
+
+- **Each provision rebinds.** The template's first step binds the host name with no certificate, so every later
+  `azd provision` drops SNI for a moment before the SNI step puts it back, and some front ends may serve the default
+  certificate for a few minutes after that. Plan a provision outside the hours people use the app (a demo, a working
+  day).
+- **Removing the domain is by hand.** azd deploys incrementally and never deletes, so clearing
+  `PRODUCT_CUSTOM_HOST_NAME` and provisioning leaves the binding and the certificate in place. Delete them in the
+  Azure portal (the function app, **Custom domains**, then **Certificates**), then remove the DNS records and the
+  Entra URIs.
 
 ## After deployment
 
@@ -418,7 +446,7 @@ Entra token.
 
 ## Not in this template yet
 
-- Creating the app registrations, the custom domain binding and the managed certificate.
+- Creating the app registrations, and the redirect URI and Application ID URI a custom domain needs.
 - Virtual network integration with private endpoints for Azure SQL, storage and Key Vault (the private data tier
   option). Until then the SQL server allows Azure services and the app reaches every resource over public endpoints,
   always with Microsoft Entra authentication.

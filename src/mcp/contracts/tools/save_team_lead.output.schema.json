@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "save_team_lead output",
+  "description": "The response envelope. On success, data names the team and its lead.",
+  "x-tool": "save_team_lead",
+  "x-ai-write-states": [
+    "person-only"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": [
+        "team",
+        "lead",
+        "previousLead",
+        "changed",
+        "performedBy",
+        "dryRun"
+      ],
+      "properties": {
+        "team": {
+          "$ref": "../common.schema.json#/$defs/directoryObject"
+        },
+        "lead": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "person",
+                "canAct"
+              ],
+              "properties": {
+                "person": {
+                  "anyOf": [
+                    {
+                      "$ref": "../common.schema.json#/$defs/principalRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "canAct": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wave 9 (W9-05-7): the team lead a platform admin named, and whether they can still act, or null."
+        },
+        "previousLead": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/principalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "performedBy": {
+          "$ref": "../envelope.schema.json#/$defs/performedBy"
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

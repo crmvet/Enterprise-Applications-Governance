@@ -35,8 +35,8 @@ public sealed class ContractConformanceTests
     {
         using JsonDocument index = JsonDocument.Parse(File.ReadAllText(Path.Combine(ContractsFolder, "tools.json")));
         string[] indexed = index.RootElement.GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        // Wave 8 adds tool 104, get_reporting, and tool 105, get_health.
-        Assert.Equal(105, indexed.Length);
+        // Wave 8 adds tool 104, get_reporting, and tool 105, get_health; wave 9 adds tools 106 to 110.
+        Assert.Equal(110, indexed.Length);
         Assert.Equal(indexed, Disk.Tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(Disk.Tools.Select(t => t.Name), ContractSet.Embedded.Tools.Select(t => t.Name));
 

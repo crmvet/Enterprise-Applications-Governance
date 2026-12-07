@@ -27,9 +27,10 @@ import { cn } from '../lib/utils';
 import { recordHrefOf } from '../app/links';
 import { Row, RowList } from '../components/rows';
 import { DataStamp, Empty, EnvelopeNotes, MoreRowsNote, Muted, PageHeader, Panel, PanelFailure, StatusBadge, SwitchTabs, ToneBadge, useNarrow } from '../components/blocks';
+import { Skeleton } from '../components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
 import { ChangeTypeBadge } from './Application360';
-import { markerSpan, packRows, rowCount, windowSpan } from './timelineRows';
+import { laneGroups, markerSpan, NO_TARGET, packRows, rowCount, windowSpan, type TimelineLane } from './timelineRows';
 
 const BACK_DAYS = 14;
 const AHEAD_DAYS = 28;
@@ -56,11 +57,7 @@ const flaggedRing = 'ring-3 ring-gold';
 // Day headings in the agenda.
 const smallHead = 'text-xs font-semibold tracking-[0.04em] text-navy-3 uppercase';
 
-interface Lane {
-  key: string;
-  label: string;
-  stageKey: string | null;
-}
+type Lane = TimelineLane;
 
 export function Timeline() {
   const host = useHost();
@@ -171,7 +168,16 @@ export function Timeline() {
               <>
                 {deployments.status === 'done' && !deployments.envelope.ok && <PanelFailure failure={deployments.envelope} />}
                 {deploymentsLoading}
-                <Chart changes={shownChanges} deployments={shownDeploys} from={from} to={to} today={host.today} stages={stages} routes={routes} />
+                {/* Wave 9, W9-02: the chart waits for the stage labels, so its lanes are grouped and ordered once. A
+                    failed read draws with the keys in words, in key order. */}
+                {stages.loaded ? (
+                  <Chart changes={shownChanges} deployments={shownDeploys} from={from} to={to} today={host.today} stages={stages} routes={routes} />
+                ) : (
+                  <div role="status" aria-label="Reading the targets" className="flex flex-col gap-2.5 pt-1">
+                    <Muted>Reading the targets.</Muted>
+                    {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-4 w-full" />)}
+                  </div>
+                )}
                 <Legend />
               </>
             )}
@@ -225,21 +231,18 @@ export function Timeline() {
 
 // ---------- chart ----------
 
-function lanesOf(changes: ScheduledChange[], deployments: DeploymentItem[], stages: Labels): Lane[] {
+// The lanes: one per target seen in the windows and deployments, and one for the windows with no target yet. Their
+// grouping and order are laneGroups' (timelineRows.ts).
+function lanesOf(changes: ScheduledChange[], deployments: DeploymentItem[]): Lane[] {
   const lanes = new Map<string, Lane>();
   for (const d of deployments) {
     if (d.deploymentTargetId) lanes.set(d.deploymentTargetId, { key: d.deploymentTargetId, label: d.targetLabel ?? 'Unknown target', stageKey: d.targetStageKey });
   }
   for (const c of changes) {
-    const key = c.target?.deploymentTargetId ?? 'none';
+    const key = c.target?.deploymentTargetId ?? NO_TARGET;
     if (!lanes.has(key)) lanes.set(key, { key, label: c.target?.label ?? 'No target yet', stageKey: c.target?.targetStageKey ?? null });
   }
-  // Production first: the configured stage rank, highest first. Lanes with no target come last.
-  return [...lanes.values()].sort((a, b) => {
-    if (a.key === 'none') return 1;
-    if (b.key === 'none') return -1;
-    return stages.rank(b.stageKey) - stages.rank(a.stageKey) || a.label.localeCompare(b.label);
-  });
+  return [...lanes.values()];
 }
 
 function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[]; from: string; to: string; today: string; stages: Labels; routes: Labels }) {
@@ -266,9 +269,10 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
   const dayPct = (date: string) => at(dayStartMs(date));
   const todayStart = dayStartMs(props.today);
   const todayPct = dayPct(props.today);
-  // Lanes grouped by stage, so each stage heads its lanes once (QA: with a portfolio filter the headers repeated).
-  const lanes = [...lanesOf(props.changes, props.deployments, props.stages)].sort((a, b) =>
-    (a.key === 'none' ? 1 : 0) - (b.key === 'none' ? 1 : 0) || props.stages.rank(a.stageKey) - props.stages.rank(b.stageKey) || a.label.localeCompare(b.label));
+  // Lanes grouped by stage key, so each stage heads its lanes once (QA: with a portfolio filter the headers repeated;
+  // wave 9, W9-02: a heading keyed by its label repeated before the labels answered, and React left a heading with no
+  // lane under it).
+  const groups = laneGroups(lanesOf(props.changes, props.deployments), props.stages);
 
   // Week lines on Mondays.
   const ticks: string[] = [];
@@ -277,104 +281,101 @@ function Chart(props: { changes: ScheduledChange[]; deployments: DeploymentItem[
     if (new Date(`${d}T00:00:00Z`).getUTCDay() === 1) ticks.push(d);
   }
 
-  if (!lanes.length) return <Empty>Nothing planned or deployed in this range.</Empty>;
+  if (!groups.length) return <Empty>Nothing planned or deployed in this range.</Empty>;
 
   const rows: ReactNode[] = [];
-  let lastGroup: string | null | undefined;
-  for (const lane of lanes) {
-    const group = lane.key === 'none' ? 'No target yet' : props.stages.label(lane.stageKey);
-    if (group !== lastGroup) {
-      rows.push(
-        <div key={`g-${group}`} className="col-span-full border-b border-line bg-[#fafafa] pt-1.5 pb-1 pl-0.5 text-[10px] font-semibold tracking-[0.06em] text-navy-3 uppercase">
-          {group}
-        </div>,
-      );
-      lastGroup = group;
-    }
-    const laneChanges = props.changes
-      .filter(c => (c.target?.deploymentTargetId ?? 'none') === lane.key && c.windowStart && c.windowEnd)
-      .sort((a, b) => Date.parse(a.windowStart!) - Date.parse(b.windowStart!));
-    const laneDeploys = props.deployments.filter(d => d.deploymentTargetId === lane.key).sort((a, b) => Date.parse(a.finishedOn) - Date.parse(b.finishedOn));
-    // Each window and marker on the first row of the lane where it overlaps nothing: windows on top, markers below.
-    const windowRow = packRows(laneChanges.map(c => windowSpan(pct(c.windowStart!), pct(c.windowEnd!), widthPx)));
-    const markerRow = packRows(laneDeploys.map(d => markerSpan(pct(d.finishedOn), widthPx)));
-    const windowRows = rowCount(windowRow);
-    const laneHeight = 2 + 24 * (windowRows + rowCount(markerRow));
+  for (const group of groups) {
     rows.push(
-      <div key={`l-${lane.key}`} className="flex min-w-0 flex-col justify-center border-b border-line pr-3 pl-0.5" style={{ height: laneHeight }}>
-        <span className="truncate text-sm font-semibold text-navy" title={lane.label}>{lane.key === 'none' ? 'Target to come' : lane.label}</span>
+      <div key={`g-${group.key}`} className="col-span-full border-b border-line bg-[#fafafa] pt-1.5 pb-1 pl-0.5 text-[10px] font-semibold tracking-[0.06em] text-navy-3 uppercase">
+        {group.label}
       </div>,
     );
-    rows.push(
-      <div key={`r-${lane.key}`} className="relative border-b border-line" style={{ height: laneHeight }}>
-        <div className="absolute inset-y-0 left-0 bg-[#f5f5f5]" style={{ width: `${todayPct}%` }} />
-        {ticks.map(t => <div key={t} className="absolute inset-y-0 w-px bg-[#ebebeb]" style={{ left: `${dayPct(t)}%` }} />)}
-        <div className="absolute inset-y-0 z-[1] -ml-px w-0.5 bg-gold" style={{ left: `${todayPct}%` }} />
-        {laneChanges.map((c, i) => {
-          const x1 = pct(c.windowStart!);
-          const x2 = pct(c.windowEnd!);
-          const row = windowRow[i];
-          const next = laneChanges.find((_, j) => j > i && windowRow[j] === row);
-          const room = (next ? pct(next.windowStart!) : 100) - x2;
-          const kind =
-            c.status.meaning === 'completed' ? windowTone.closed
-              : c.status.meaning === 'draft' ? windowTone.draft
-                : c.authorized ? windowTone.authorized : windowTone.pending;
-          return (
-            <span key={c.changeRequestId}>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  {/* A link to the change record (product review 2026-11-24: the windows were not links). */}
-                  {/* The link is a 24 px tall target (WCAG 2.5.8, fix round 1); the bar inside it is what shows. */}
-                  <a
-                    href={recordHrefOf('change-request', c.changeRequestId) ?? '#'}
-                    aria-label={`Change window: ${c.title}, ${fmtWindow(c.windowStart, c.windowEnd)}, ${c.status.label}. Open the change record.`}
-                    className="absolute z-[2] flex h-6 min-w-6 cursor-pointer items-center rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-                    style={{ left: `${x1}%`, width: `${Math.max(0, x2 - x1)}%`, top: 1 + 24 * row }}
+    for (const lane of group.lanes) {
+      const laneChanges = props.changes
+        .filter(c => (c.target?.deploymentTargetId ?? NO_TARGET) === lane.key && c.windowStart && c.windowEnd)
+        .sort((a, b) => Date.parse(a.windowStart!) - Date.parse(b.windowStart!));
+      const laneDeploys = props.deployments.filter(d => d.deploymentTargetId === lane.key).sort((a, b) => Date.parse(a.finishedOn) - Date.parse(b.finishedOn));
+      // Each window and marker on the first row of the lane where it overlaps nothing: windows on top, markers below.
+      const windowRow = packRows(laneChanges.map(c => windowSpan(pct(c.windowStart!), pct(c.windowEnd!), widthPx)));
+      const markerRow = packRows(laneDeploys.map(d => markerSpan(pct(d.finishedOn), widthPx)));
+      const windowRows = rowCount(windowRow);
+      const laneHeight = 2 + 24 * (windowRows + rowCount(markerRow));
+      rows.push(
+        <div key={`l-${lane.key}`} className="flex min-w-0 flex-col justify-center border-b border-line pr-3 pl-0.5" style={{ height: laneHeight }}>
+          <span className="truncate text-sm font-semibold text-navy" title={lane.label}>{lane.key === NO_TARGET ? 'Target to come' : lane.label}</span>
+        </div>,
+      );
+      rows.push(
+        <div key={`r-${lane.key}`} className="relative border-b border-line" style={{ height: laneHeight }}>
+          <div className="absolute inset-y-0 left-0 bg-[#f5f5f5]" style={{ width: `${todayPct}%` }} />
+          {ticks.map(t => <div key={t} className="absolute inset-y-0 w-px bg-[#ebebeb]" style={{ left: `${dayPct(t)}%` }} />)}
+          <div className="absolute inset-y-0 z-[1] -ml-px w-0.5 bg-gold" style={{ left: `${todayPct}%` }} />
+          {laneChanges.map((c, i) => {
+            const x1 = pct(c.windowStart!);
+            const x2 = pct(c.windowEnd!);
+            const row = windowRow[i];
+            const next = laneChanges.find((_, j) => j > i && windowRow[j] === row);
+            const room = (next ? pct(next.windowStart!) : 100) - x2;
+            const kind =
+              c.status.meaning === 'completed' ? windowTone.closed
+                : c.status.meaning === 'draft' ? windowTone.draft
+                  : c.authorized ? windowTone.authorized : windowTone.pending;
+            return (
+              <span key={c.changeRequestId}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    {/* A link to the change record (product review 2026-11-24: the windows were not links). */}
+                    {/* The link is a 24 px tall target (WCAG 2.5.8, fix round 1); the bar inside it is what shows. */}
+                    <a
+                      href={recordHrefOf('change-request', c.changeRequestId) ?? '#'}
+                      aria-label={`Change window: ${c.title}, ${fmtWindow(c.windowStart, c.windowEnd)}, ${c.status.label}. Open the change record.`}
+                      className="absolute z-[2] flex h-6 min-w-6 cursor-pointer items-center rounded-[4px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+                      style={{ left: `${x1}%`, width: `${Math.max(0, x2 - x1)}%`, top: 1 + 24 * row }}
+                    >
+                      <span className={cn('h-3.5 w-full rounded-[4px]', kind, c.changeType.key === 'emergency' && emergencyRing)} aria-hidden />
+                    </a>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-[280px]">
+                    <ChangeTip change={c} stages={props.stages} />
+                  </TooltipContent>
+                </Tooltip>
+                {Date.parse(c.windowEnd!) >= todayStart && room > 7 && (
+                  <span
+                    className="pointer-events-none absolute z-[2] truncate text-xs text-navy-2"
+                    style={{ left: `calc(${x2}% + 14px)`, maxWidth: `calc(${room}% - 22px)`, top: 6 + 24 * row }}
                   >
-                    <span className={cn('h-3.5 w-full rounded-[4px]', kind, c.changeType.key === 'emergency' && emergencyRing)} aria-hidden />
+                    {c.title}
+                  </span>
+                )}
+              </span>
+            );
+          })}
+          {laneDeploys.map((d, i) => {
+            const flagged = activeFlags(d.flags).length > 0;
+            const m = d.result.meaning;
+            const kind = m === 'succeeded' ? markerTone.succeeded : m === 'partly-succeeded' ? markerTone.partly : m === 'failed' ? markerTone.failed : markerTone.other;
+            return (
+              <Tooltip key={d.deploymentRecordId}>
+                <TooltipTrigger asChild>
+                  {/* A 24 by 24 px target around the 12 px dot (WCAG 2.5.8, fix round 1). */}
+                  <a
+                    href={recordHrefOf('deployment-record', d.deploymentRecordId) ?? '#'}
+                    aria-label={`Deployment: ${d.applicationName} ${d.artifactVersion}, ${d.result.label}, ${fmtDateTime(d.finishedOn)}${flagged ? ', flagged' : ''}. Open the deployment record.`}
+                    className="absolute z-[3] -ml-3 grid size-6 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+                    style={{ left: `${pct(d.finishedOn)}%`, top: 1 + 24 * (windowRows + markerRow[i]) }}
+                  >
+                    <span className={cn('size-3 rounded-full border-2 border-card', kind, flagged && flaggedRing)} aria-hidden />
                   </a>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-[280px]">
-                  <ChangeTip change={c} stages={props.stages} />
+                  <DeployTip deployment={d} routes={props.routes} />
                 </TooltipContent>
               </Tooltip>
-              {Date.parse(c.windowEnd!) >= todayStart && room > 7 && (
-                <span
-                  className="pointer-events-none absolute z-[2] truncate text-xs text-navy-2"
-                  style={{ left: `calc(${x2}% + 14px)`, maxWidth: `calc(${room}% - 22px)`, top: 6 + 24 * row }}
-                >
-                  {c.title}
-                </span>
-              )}
-            </span>
-          );
-        })}
-        {laneDeploys.map((d, i) => {
-          const flagged = activeFlags(d.flags).length > 0;
-          const m = d.result.meaning;
-          const kind = m === 'succeeded' ? markerTone.succeeded : m === 'partly-succeeded' ? markerTone.partly : m === 'failed' ? markerTone.failed : markerTone.other;
-          return (
-            <Tooltip key={d.deploymentRecordId}>
-              <TooltipTrigger asChild>
-                {/* A 24 by 24 px target around the 12 px dot (WCAG 2.5.8, fix round 1). */}
-                <a
-                  href={recordHrefOf('deployment-record', d.deploymentRecordId) ?? '#'}
-                  aria-label={`Deployment: ${d.applicationName} ${d.artifactVersion}, ${d.result.label}, ${fmtDateTime(d.finishedOn)}${flagged ? ', flagged' : ''}. Open the deployment record.`}
-                  className="absolute z-[3] -ml-3 grid size-6 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
-                  style={{ left: `${pct(d.finishedOn)}%`, top: 1 + 24 * (windowRows + markerRow[i]) }}
-                >
-                  <span className={cn('size-3 rounded-full border-2 border-card', kind, flagged && flaggedRing)} aria-hidden />
-                </a>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-[280px]">
-                <DeployTip deployment={d} routes={props.routes} />
-              </TooltipContent>
-            </Tooltip>
-          );
-        })}
-      </div>,
-    );
+            );
+          })}
+        </div>,
+      );
+    }
   }
 
   return (

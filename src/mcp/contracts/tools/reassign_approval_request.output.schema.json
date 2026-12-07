@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "reassign_approval_request output",
+  "description": "The response envelope. On success, data names the request as it is asked now (or, for the candidate list, as it stands), the decision, and when it still expires.",
+  "x-tool": "reassign_approval_request",
+  "x-ai-write-states": [
+    "person-only"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": [
+        "request",
+        "decision",
+        "canceledRecordId",
+        "expiresOn",
+        "candidates",
+        "performedBy",
+        "dryRun"
+      ],
+      "properties": {
+        "request": {
+          "type": "object",
+          "required": [
+            "approvalRecordId",
+            "askedRole",
+            "askedOwnerRole",
+            "askedPerson",
+            "isConsultation",
+            "requestedOn",
+            "expiresOn",
+            "handedTo",
+            "handedBy",
+            "reason"
+          ],
+          "properties": {
+            "approvalRecordId": {
+              "$ref": "../common.schema.json#/$defs/id",
+              "x-entity": "O10 Approval Record"
+            },
+            "askedRole": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/labelledKey"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "askedOwnerRole": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/labelledKey"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "askedPerson": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/principalRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "isConsultation": {
+              "type": "boolean"
+            },
+            "requestedOn": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/dateTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "expiresOn": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/dateTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handedTo": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/principalRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handedBy": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/principalRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "x-untrusted": true
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "decision": {
+          "type": "object",
+          "required": [
+            "decisionId",
+            "recordNumber",
+            "statement",
+            "decisionType",
+            "status",
+            "recordUrl"
+          ],
+          "properties": {
+            "decisionId": {
+              "$ref": "../common.schema.json#/$defs/id",
+              "x-entity": "O09 Decision"
+            },
+            "recordNumber": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "statement": {
+              "type": "string",
+              "x-untrusted": true
+            },
+            "decisionType": {
+              "$ref": "../common.schema.json#/$defs/labelledKey"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/statusValue"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "recordUrl": {
+              "$ref": "../common.schema.json#/$defs/recordUrl"
+            }
+          },
+          "additionalProperties": false
+        },
+        "canceledRecordId": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/id",
+              "x-entity": "O10 Approval Record"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expiresOn": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/dateTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidates": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "person",
+                  "holds",
+                  "mayAnswer",
+                  "whyNot"
+                ],
+                "properties": {
+                  "person": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/principalRef"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "holds": {
+                    "enum": [
+                      "holder",
+                      "deputy"
+                    ]
+                  },
+                  "mayAnswer": {
+                    "type": "boolean"
+                  },
+                  "whyNot": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "performedBy": {
+          "$ref": "../envelope.schema.json#/$defs/performedBy"
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -468,6 +468,84 @@ export function appColumns(uses: readonly DataUseItem[]): MatrixColumn[] {
   return [...seen.values()].sort(byLabel);
 }
 
+// ---------- matrix blocks (wave 9, W9-01) ----------
+// A wide matrix splits into blocks, each a table of its own, so no table scrolls sideways at 1024 px or wider: one
+// block per stage group (or one run of applications), at most MATRIX_BLOCK_COLUMNS columns a block, in the order the
+// columns come. A block lists only the domains with a cell in its columns.
+
+export const MATRIX_BLOCK_COLUMNS = 8;
+
+export interface BlockColumn extends MatrixColumn {
+  // The domains with a cell in this column.
+  domainKeys: readonly string[];
+}
+
+export interface BlockGroup {
+  key: string;
+  // The stage's label, or null for the applications view (the noun names it).
+  label: string | null;
+  one: string;
+  many: string;
+  columns: readonly BlockColumn[];
+}
+
+export interface MatrixBlock {
+  key: string;
+  title: string;
+  caption: string;
+  columns: BlockColumn[];
+  domainKeys: string[];
+}
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export function matrixBlocks(groups: readonly BlockGroup[], max = MATRIX_BLOCK_COLUMNS, describe = ''): MatrixBlock[] {
+  const out: MatrixBlock[] = [];
+  const size = Math.max(1, Math.floor(max));
+  for (const g of groups) {
+    const n = g.columns.length;
+    for (let at = 0; at < n; at += size) {
+      const columns = g.columns.slice(at, at + size);
+      const split = n > size;
+      const range = `${at + 1} to ${at + columns.length} of ${n}`;
+      const title = g.label === null
+        ? split ? `${capital(g.many)} ${range}` : `${n} ${n === 1 ? g.one : g.many}`
+        : split ? `${g.label}, ${g.many} ${range}` : `${g.label}, ${n} ${n === 1 ? g.one : g.many}`;
+      const domains = new Set<string>();
+      for (const c of columns) for (const d of c.domainKeys) domains.add(d);
+      out.push({ key: `${g.key}-${at / size + 1}`, title, caption: describe ? `${title}. ${describe}` : title, columns, domainKeys: [...domains].sort() });
+    }
+  }
+  return out;
+}
+
+// The block groups of the location matrix: matrixColumns' stage groups, each column with the domains mapped there.
+export function locationBlockGroups(groups: readonly MatrixColumnGroup[], mappings: readonly DataMappingItem[]): BlockGroup[] {
+  const cells = mappingCells(mappings);
+  return groups.map(g => ({
+    key: g.stage?.key ?? 'no-stage',
+    label: g.stage?.label ?? 'No stage',
+    one: 'location',
+    many: 'locations',
+    columns: g.columns.map(c => ({ ...c, domainKeys: domainsIn(cells, c.id) })),
+  }));
+}
+
+// The one block group of the applications matrix: appColumns' applications in name order, each with the domains it uses.
+export function appBlockGroups(uses: readonly DataUseItem[]): BlockGroup[] {
+  const columns = appColumns(uses);
+  if (!columns.length) return [];
+  const cells = useCells(uses);
+  return [{ key: 'apps', label: null, one: 'application', many: 'applications', columns: columns.map(c => ({ ...c, domainKeys: domainsIn(cells, c.id) })) }];
+}
+
+function domainsIn(cells: ReadonlyMap<string, unknown[]>, columnId: string): string[] {
+  const suffix = `|${columnId.toLowerCase()}`;
+  const keys: string[] = [];
+  for (const [k, list] of cells) if (list.length && k.endsWith(suffix)) keys.push(k.slice(0, -suffix.length));
+  return keys;
+}
+
 export function useCells(uses: readonly DataUseItem[]): Map<string, DataUseItem[]> {
   const cells = new Map<string, DataUseItem[]>();
   for (const u of sortUses(uses)) {

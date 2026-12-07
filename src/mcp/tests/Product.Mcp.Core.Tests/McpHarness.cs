@@ -519,9 +519,19 @@ internal sealed class FakeDirectory : IDirectoryReader
         return DirectoryAnswer<IReadOnlyList<DirectoryObject>>.Of(members);
     }
 
+    // Object IDs Graph has no group for (a test's own), beside the harness's people and workloads, which are never groups.
+    public HashSet<string> NotGroups { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public DirectoryAnswer<DirectoryObject?> Group(BackendCaller asPerson, string groupObjectId)
     {
-        return Down ? DirectoryAnswer<DirectoryObject?>.Unavailable("Graph answered 503.") : DirectoryAnswer<DirectoryObject?>.Of(new DirectoryObject(groupObjectId, "Fixture group " + groupObjectId.Substring(groupObjectId.Length - 3), "group"));
+        if (Down)
+        {
+            return DirectoryAnswer<DirectoryObject?>.Unavailable("Graph answered 503.");
+        }
+
+        // Graph answers 404 on groups/{id} for a user, a service principal or an agent (security review S9-02).
+        bool notGroup = NotGroups.Contains(groupObjectId) || McpHarness.DirectoryKinds().Any(k => string.Equals(k.Key, groupObjectId, StringComparison.OrdinalIgnoreCase) && k.Value != PrincipalKind.Group);
+        return DirectoryAnswer<DirectoryObject?>.Of(notGroup ? null : new DirectoryObject(groupObjectId, "Fixture group " + groupObjectId.Substring(groupObjectId.Length - 3), "group"));
     }
 
     public DirectoryAnswer<DirectoryUserState> UserState(BackendCaller asPerson, string objectId)

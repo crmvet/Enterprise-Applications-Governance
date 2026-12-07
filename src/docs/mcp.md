@@ -216,7 +216,7 @@ guideline where one applies.
 ## The tools
 
 <!-- generated: tool-list (node tools/docs-gen.mjs) -->
-105 tools: 64 read and 41 write. 9 are served only to a person in the web app: `save_portfolio`, `complete_review`, `answer_approval`, `renew_approval_request`, `complete_change`, `record_change_authorization`, `save_deployment_target`, `retry_approval_card`, `run_due_state_refresh`. `check_change_approval` ships disabled, for a later release.
+110 tools: 65 read and 45 write. 13 are served only to a person in the web app: `save_portfolio`, `complete_review`, `answer_approval`, `renew_approval_request`, `complete_change`, `record_change_authorization`, `save_deployment_target`, `retry_approval_card`, `run_due_state_refresh`, `reassign_approval_request`, `ask_for_fix`, `answer_fix_request`, `save_team_lead`. `check_change_approval` ships disabled, for a later release.
 
 "Who may call" is the shipped Tool Policy default, which applies while the configuration holds no Tool Policy rows (Balanced holds none). A configuration that adds Tool Policy rows replaces the whole set, so it lists every tool; its Max AI State can only tighten the states each contract allows. The engine still checks the relation a row names (an owner of the application, the person the request asks).
 
@@ -234,6 +234,7 @@ Who am I, what needs me, who holds a role, find people by name, find a record by
 | 95 | `list_teams` | Which teams and committees are there, which roles do they hold, and what waits on them? | Read only | Any role | Web app and AI clients |
 | 96 | `get_team` | Who is in this team, what does it decide, what does it support, and what waits on it now? | Read only | Any role | Web app and AI clients |
 | 102 | `get_demo_freshness` | Is the demo fresh, or has a story approval request expired? | Read only | Any role, on a demo install only | Web app and AI clients |
+| 110 | `save_team_lead` | Name or clear a team's lead | None: served only to a platform admin in the web app | platform-admin | Web app only |
 
 ### Portfolio (`portfolio`)
 
@@ -257,6 +258,9 @@ Portfolio questions: owners, card, impact, summary, requirements, the lists of r
 | 93 | `list_agents` | Which agents exist, and is each one decided, reviewed, owned and ready to go live? | Read only | Any role | Web app and AI clients |
 | 104 | `get_reporting` | Is governance working? The portfolio, coverage, approvals, AI work, flags, reviews and the dependency map, over six windows | Read only | Any role | Web app and AI clients |
 | 105 | `get_health` | Is everything green? Where is it yellow or red, and what do I fix first? | Read only | Any role | Web app and AI clients |
+| 107 | `ask_for_fix` | Ask a named person to fix one health board item | None: served only to a person in the web app. An ask is a person's request to a person | A platform admin, a PMO, the portfolio's accountable person or the team's lead (the engine checks it) | Web app only |
+| 108 | `answer_fix_request` | Answer or withdraw a fix request | None: served only to a person in the web app | The person asked (done or declined), the asker or a platform admin (withdraw); the engine checks it | Web app only |
+| 109 | `list_fix_requests` | Who was asked to fix what, and what did they say? | Read only | Any role | Web app and AI clients |
 
 ### Intake (`intake`)
 
@@ -298,6 +302,7 @@ Decision proposals, submitting and withdrawing records, the decision log, approv
 | 66 | `get_evidence` | What is the evidence for this application or this decision? | Read only | Any role | Web app and AI clients |
 | 94 | `request_security_review` | Please review the security of this agent or app | Submitted (a request, never a decision) | Owner of the app, ai-lead, security-reviewer, architect, platform-admin | Web app and AI clients |
 | 100 | `renew_approval_request` | Ask an expired approval request again | None: served only to a person in the web app. A person decides to ask again | The proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 106 | `reassign_approval_request` | Hand this approval request to another holder of the same role | None: served only to a person in the web app. Who looks at an approval is part of the approval | A person the request asks, the proposer of the decision, or a platform admin (the engine checks it) | Web app only |
 
 ### Change (`change`)
 

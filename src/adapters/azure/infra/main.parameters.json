@@ -26,6 +26,9 @@
     "customBaseUrl": {
       "value": "${PRODUCT_CUSTOM_BASE_URL=}"
     },
+    "customHostName": {
+      "value": "${PRODUCT_CUSTOM_HOST_NAME=}"
+    },
     "webAppClientId": {
       "value": "${PRODUCT_WEB_APP_CLIENT_ID=}"
     },

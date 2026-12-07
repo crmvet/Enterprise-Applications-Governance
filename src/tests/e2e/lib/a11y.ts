@@ -10,6 +10,7 @@
 import { chromium, type Page } from '@playwright/test';
 import { pageRulesSource } from '../../../ui/harness/scripts/a11y-rules.mjs';
 import type { RuleResult } from '../../../ui/harness/scripts/a11y-rules.mjs';
+import { allowedWideTable, wideTableSource, WIDE_TABLE_TITLE, type ProductIssue } from '../../../ui/harness/scripts/a11y-product.mjs';
 import { a11yStepEndOn, issueGroups, SELF_CHECK_PAGE, selfCheckProblems, stepNotes } from './a11y-summary.mjs';
 import { env } from './env';
 
@@ -24,6 +25,16 @@ const PAGE_RULES = pageRulesSource('page');
 // Both rules over the page as it is now.
 export async function collect(page: Page): Promise<RuleResult> {
   return (await page.evaluate(PAGE_RULES)) as RuleResult;
+}
+
+// The product rule wide-table (wave 9, W9-01-5): at 1024 px or wider no table scrolls sideways, from the same page
+// source as scripts/a11y.mjs (ui/harness/scripts/a11y-product.mjs), less the hits its allowance list names. Not a WCAG
+// failure: the step's check says so in its title. Below 1024 px the page source finds nothing.
+export { WIDE_TABLE_TITLE };
+export async function wideTables(page: Page): Promise<ProductIssue[]> {
+  const hits = JSON.parse((await page.evaluate(wideTableSource())) as string) as ProductIssue[];
+  const where = await page.evaluate(() => location.pathname + location.hash);
+  return hits.filter(h => !allowedWideTable(where, h.target));
 }
 
 // The global setup's check of the collector: a fresh headless Chrome, a page made with setContent that holds one hit

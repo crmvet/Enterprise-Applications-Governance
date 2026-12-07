@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ask_for_fix output",
+  "description": "The response envelope. On success, data holds the fix request (or the suggestions of a dry run) and the item it is about.",
+  "x-tool": "ask_for_fix",
+  "x-ai-write-states": [
+    "person-only"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": [
+        "fixRequest",
+        "item",
+        "suggested",
+        "directoryRead",
+        "performedBy",
+        "dryRun"
+      ],
+      "properties": {
+        "fixRequest": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/fixRequest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "item": {
+          "type": "object",
+          "required": [
+            "signal",
+            "entity",
+            "id",
+            "label",
+            "subject",
+            "applicationId",
+            "fixTool"
+          ],
+          "properties": {
+            "signal": {
+              "type": "string"
+            },
+            "entity": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string",
+              "x-untrusted": true
+            },
+            "subject": {
+              "type": "string",
+              "x-untrusted": true
+            },
+            "applicationId": {
+              "anyOf": [
+                {
+                  "$ref": "../common.schema.json#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "fixTool": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "suggested": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "person",
+                  "relation",
+                  "canBeAsked",
+                  "whyNot"
+                ],
+                "properties": {
+                  "person": {
+                    "anyOf": [
+                      {
+                        "$ref": "../common.schema.json#/$defs/principalRef"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "relation": {
+                    "type": "string"
+                  },
+                  "canBeAsked": {
+                    "type": "boolean"
+                  },
+                  "whyNot": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "directoryRead": {
+          "type": "boolean"
+        },
+        "performedBy": {
+          "$ref": "../envelope.schema.json#/$defs/performedBy"
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

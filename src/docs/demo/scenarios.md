@@ -44,7 +44,7 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | Persona | Product role | Scenarios |
 |---|---|---|
 | Laura Bennett | Requester | S-20, S-22, S-23 |
-| Emily Carter | Maker | S-02, S-05, S-07, S-12, S-21, S-22, S-23 |
+| Emily Carter | Maker | S-02, S-05, S-07, S-12, S-16, S-21, S-22, S-23 |
 | Sarah Mitchell | Application owner | S-02, S-04, S-09, S-20, S-22, S-23, S-25 |
 | Kevin Shaw | Data owner | S-07, S-16, S-23 |
 | Rachel Foster | Architect | S-06, S-17, S-22, S-23 |
@@ -80,7 +80,7 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | [S-13](scenarios/S-13-measures.md) | PMO: measures and slide-back signals | Jason | A-MEASURES | Measures | W9 |
 | [S-14](scenarios/S-14-admin.md) | Platform admin: run the product | Mike | A-ADMIN, UC-08 | Admin | W9 |
 | [S-15](scenarios/S-15-auditor.md) | Auditor: answer from the record | Amanda | UC-09, A-EVIDENCE, UC-11, P10 | Evidence pack, Audit trail | W10 |
-| [S-16](scenarios/S-16-teams-and-committees.md) | Teams and committees: who answers, who supports, what waits | Mike, Marcus, Brian | UC-07, UC-02, A-ROLES | Teams, team page, Decision | W2 |
+| [S-16](scenarios/S-16-teams-and-committees.md) | Teams and committees: who answers, who supports, what waits | Mike, Marcus, Brian, Emily | UC-07, UC-02, A-ROLES | Teams, team page, Decision, Health narrowed to a team | W2 |
 | [S-17](scenarios/S-17-dependency-map.md) | Architect: the dependency map and what breaks | Rachel | A-DEPENDENCIES, P03, P09, UC-13 | Dependency map, Application 360, data location | W4 |
 | [S-18](scenarios/S-18-search-and-lists.md) | Reader: search, filters and what a reader may do | Tyler | UC-05, UC-07, UC-02 | Search, person page, Decision, Applications, Application 360, Teams | W11 |
 | [S-19](scenarios/S-19-decision-log-and-documents.md) | Auditor: the decision log and the documents | Amanda | UC-04, UC-09, P07, UC-14 | Decisions, Documents | W10 |
@@ -89,7 +89,7 @@ nobody signs in as them, and the Teams page lists them in their committees and t
 | [S-22](scenarios/S-22-everyday-records.md) | Everyday records: the work between the decisions | Emily, Rachel, Sarah, Mike, Greg, Jennifer, Laura, Daniel, Jason | UC-05, A-DEPENDENCIES, P04, P08, P05, P03, P07, UC-14, P06, A-PLACES, P02-DATA, UC-13, P01, UC-06, UC-01 | Applications, Dependency map, Application 360, Owners, Record a deployment, change record, Documents, Gap check, Places, Data, intake request, Portfolios, Approvals | W12 |
 | [S-23](scenarios/S-23-every-other-action.md) | Every other action: drafts, answers, rules and records | Claude Code, Emily, Mike, Greg, Rachel, Sarah, Kevin, Jennifer, Ryan, Chris, Daniel, Jason, Laura, Nicole, Amanda | P10, UC-10, UC-01, P04, UC-04, P03, P02, P08, P02-DATA, P11, A-AGENTS, P07, A-MEASURES, UC-06, P09, P01, UC-08 | Decision, AI activity, My work, change, data and review records, Application 360, Data, Configuration, Roles and access, Agents, Documents, Decisions, Measures, Portfolios, Retirement, intake wizard, Admin, document record, evidence pack | W12 |
 | [S-24](scenarios/S-24-reporting.md) | Reporting: is governance working? | Jason | A-MEASURES | Reporting, Applications | W9 |
-| [S-25](scenarios/S-25-health.md) | Health: what needs fixing? | Mike, Jason, Sarah | A-MEASURES, P08 | Health, its side panel, the owner change sheet, Decision, Approvals | W9 |
+| [S-25](scenarios/S-25-health.md) | Health: what needs fixing? | Mike, Jason, Sarah | A-MEASURES, P08 | Health, its side panel, the owner change sheet, Decision, Approvals, My work | W9 |
 
 The end-to-end spec of each scenario is `src/tests/e2e/specs/<ID>-<slug>.spec.ts`, the presenter script's file name
 with `.spec.ts`: for example `S-03-triage-gap-check-places-leavers.spec.ts`. `src/demo/kit/scenarios.json` names the
@@ -189,6 +189,8 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
 - S-09 needs S-02 (the crew overtime tracker on the table) and S-04.5 (the weather alerts application registered).
 - S-15.3 reads "Version 2 is in force now" only after S-10.4.
 - S-16.4 empties the Change board's "Waiting now"; S-19.3 counts one fewer exception waiting after it.
+- S-16.8 needs S-16.7 (Emily Carter named lead of Field Apps Support). The lead changes only where she lands, so no
+  count another step reads moves.
 - S-22 plays last: each of its steps writes a record (a registered app, a dependency, a leave, a deployment, a closed
   change, a document link, claims, a target and a pipeline, a data location, a withdrawn request, a portfolio, a risk
   acceptance) that earlier steps would count. After S-22, a store is no longer fresh: reset it before another run.
@@ -206,7 +208,10 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
   Brooks on Travel Requests, which no other step touches and Greg Wilson's leave does not reach. Then it names Sarah
   Mitchell successor to Greg Wilson on Field Knowledge MCP Server, which needs S-23.37's confirmed leave; Jason Brooks,
   the deputy, and Sarah accept it, and the go-live approval Jason covered moves to Sarah. The verdict's numbers are
-  those of the store as it stands, so the script names the rows, the cell and the item, not the numbers.
+  those of the store as it stands, so the script names the rows, the cell and the item, not the numbers. S-25.7 to
+  S-25.10 (wave 9) follow on the same store: Sarah hands the go-live request to Jason, and Jason asks Sarah Mitchell, the
+  business owner, to fix Customer services' overdue review (the access check of Contractor Portal after S-23), which she
+  declines for now.
 - S-02.9 registers "Depot parking permits" (tier 1, no portfolio, no AI), with Sarah Mitchell as business owner, once
   she says yes in S-02.10.
 - S-05.8 needs the demo kit's stand-in for the change tool, on a local run only (`demo local itsm-report`).
@@ -344,6 +349,10 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Complete the review | Review record | `complete_review` | `pages/owners-reviews/ReviewSheets#CompleteReviewSheet` | S-06.4 | Application 360, Work ("Complete the review") |
 | Propose the outcome | Review record | `save_decision_proposal` (review outcome) | `pages/owners-reviews/ReviewSheets#ProposeOutcomeSheet` | S-23.23 |  |
 | Retire, Return to service | Target page | `save_deployment_target` | `pages/deployments-places/sheets#RetireTargetSheet` | S-22.31 |  |
+| Hand to someone else | Approvals, Waiting for me | `reassign_approval_request` | `pages/work-approvals/ReassignSheet#ReassignSheet` | S-25.7 | Approvals' open view and My work (one sheet each page holds), the decision page's request rows, the Health side panel's second fix of an expiring approval |
+| Ask someone to fix | Health side panel | `ask_for_fix` | `pages/health/FixRequestSheets#AskFixSheet` | S-25.9 |  |
+| Done, Can't fix this, Withdraw | My work, Asked to fix | `answer_fix_request` | `pages/health/FixRequestSheets#AnswerFixSheet` | S-25.10 | The fix request's record page (Done, Can't fix this, Withdraw); the Health side panel ("Withdraw", for the asker) |
+| Name the team lead | Team page | `save_team_lead` | `pages/teams/TeamLeadSheet#TeamLeadSheet` | S-16.7 |  |
 
 Not played on stage, by choice: the approval cards in Teams and Outlook need a tenant; on a local run or a demo install
 the Admin page's approval outbox shows them queued for the approval runner.

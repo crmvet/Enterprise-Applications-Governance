@@ -7,7 +7,8 @@
 // - an Azure SQL logical server with Microsoft Entra-only authentication and a serverless database;
 // - Log Analytics and Application Insights (Microsoft Entra authenticated ingestion by default);
 // - a Key Vault for the telemetry salt, only when a salt is given;
-// - the role assignments the app's identity needs, each on one resource.
+// - the role assignments the app's identity needs, each on one resource;
+// - a custom host name with an App Service managed certificate and an SNI binding, only when customHostName is set.
 //
 // Microsoft Entra app registrations are not created here: the client's administrator creates them by hand (README.md)
 // and passes the API's client ID and, for the web app, the web app's client ID. The post-provision hook then runs the
@@ -59,8 +60,12 @@ param apiTenantId string = ''
 @description('Microsoft Entra sign-in authority host, with a trailing slash. Empty uses the sign-in endpoint of the current Azure cloud.')
 param authInstance string = ''
 
-@description('Public base URL of the service, such as https://governance.contoso.com, with no trailing slash. Set it once a custom domain on a verified domain of the tenant is bound to the app. Empty uses the app\'s default host name.')
+@description('Public base URL of the service, such as https://governance.contoso.com, with no trailing slash, for a host the app does not bind itself (a front door or a proxy). It wins over customHostName when both are set. Empty uses https://<customHostName>, or the app\'s default host name when that is empty too.')
 param customBaseUrl string = ''
+
+@description('A custom host name the template binds to the app with an App Service managed certificate, such as governance.contoso.com: lowercase, no scheme, no path, no trailing dot. The asuid TXT record (PRODUCT_CUSTOM_DOMAIN_VERIFICATION_ID) and a CNAME to the default host name must be in DNS first (README.md, "Custom domain and the Application ID URI"). Empty binds nothing.')
+@maxLength(253)
+param customHostName string = ''
 
 // ---------------------------------------------------------------------------------------------------------------
 // The product's web app, the approval runner and the directory reads (all off unless set)
@@ -203,6 +208,19 @@ var sqlAdminObjectId = empty(sqlAdministratorObjectId) ? principalId : sqlAdmini
 var sqlAdminType = !empty(sqlAdministratorPrincipalType)
   ? sqlAdministratorPrincipalType
   : (contains(['serviceprincipal', 'application'], toLower(principalType)) ? 'Application' : 'User')
+// The custom host name's format (security review S9-10, W9-SEC-9): a bare lower-case host name of two or more labels, each
+// 1 to 63 of a-z, 0-9 and hyphens, not starting or ending with a hyphen; no scheme, path, port, user or trailing dot.
+// A malformed value fails the deployment before anything is bound or any app setting is written (ARM evaluates only
+// the branch of if() that applies, so fail() runs only for a bad value).
+var customHostChars = map(range(0, length(customHostName)), i => substring(customHostName, i, 1))
+var customHostLabels = split(customHostName, '.')
+var customHostCharsOk = empty(filter(customHostChars, c => !contains('abcdefghijklmnopqrstuvwxyz0123456789.-', c)))
+var customHostLabelsOk = length(customHostLabels) >= 2 && empty(filter(customHostLabels, l => empty(l) || length(l) > 63 || startsWith(l, '-') || endsWith(l, '-')))
+var customHostNameValid = empty(customHostName) || (customHostCharsOk && customHostLabelsOk)
+var checkedHostName = customHostNameValid ? customHostName : fail('customHostName (PRODUCT_CUSTOM_HOST_NAME) must be a bare lower-case host name such as governance.contoso.com: no scheme, path, port or trailing dot.')
+// The URL the app names itself by: an explicit customBaseUrl first (a host the app does not bind itself), then the
+// custom host name the template binds; empty leaves the app's default host name (function-app-settings.bicep).
+var publicBaseUrl = !empty(customBaseUrl) ? customBaseUrl : (!empty(customHostName) ? 'https://${checkedHostName}' : '')
 
 // ---------------------------------------------------------------------------------------------------------------
 // Resources
@@ -325,7 +343,7 @@ module appSettings 'modules/function-app-settings.bicep' = {
     applicationInsightsEntraOnly: applicationInsightsEntraOnly
     sqlServerFqdn: sql.outputs.serverFqdn
     sqlDatabaseName: sql.outputs.databaseName
-    publicBaseUrl: customBaseUrl
+    publicBaseUrl: publicBaseUrl
     authInstance: signInAuthority
     authTenantId: tenantIdForTokens
     apiClientId: apiClientId
@@ -341,9 +359,22 @@ module appSettings 'modules/function-app-settings.bicep' = {
     directoryIdentityClientId: directoryReads == 'Live' ? directoryIdentity!.outputs.clientId : ''
     dueStateRefreshHourUtc: dueStateRefreshHourUtc
   }
+  // After the custom domain when one is given (W9-SEC-9): the app names itself by the host only once it is bound.
   dependsOn: [
     roles
+    customDomain
   ]
+}
+
+// The custom host name, its managed certificate and the SNI binding, only when a host name is given.
+module customDomain 'modules/custom-domain.bicep' = if (!empty(customHostName)) {
+  scope: rg
+  name: 'custom-domain'
+  params: {
+    siteName: functionApp.outputs.name
+    hostName: checkedHostName
+    location: location
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -359,6 +390,11 @@ output PRODUCT_PUBLIC_BASE_URL string = appSettings.outputs.publicBaseUrl
 output PRODUCT_MCP_URL string = '${appSettings.outputs.publicBaseUrl}/mcp'
 output PRODUCT_PROTECTED_RESOURCE_METADATA_URL string = '${appSettings.outputs.publicBaseUrl}/.well-known/oauth-protected-resource/mcp'
 output PRODUCT_DEFAULT_HOST_NAME string = functionApp.outputs.defaultHostName
+
+// The custom domain: the asuid TXT record's value (always, so DNS can be set after the first provision, before any host
+// name), and the host name the template bound (empty when none). The CNAME target is PRODUCT_DEFAULT_HOST_NAME.
+output PRODUCT_CUSTOM_DOMAIN_VERIFICATION_ID string = functionApp.outputs.customDomainVerificationId
+output PRODUCT_CUSTOM_HOST_NAME string = customHostName
 
 // The app's identity: its display name is the database user name the migration creates.
 output PRODUCT_APP_IDENTITY_NAME string = functionApp.outputs.name

@@ -55,9 +55,10 @@
                   "claim",
                   "draft",
                   "owner-gap",
-                  "data-gap"
+                  "data-gap",
+                  "fix-request"
                 ],
-                "description": "approval: a request the person may answer now. review: a due review on an application they own, or one whose outcome decision they may propose (C24 Produces Decision Type and their Decision Right, C31). document: a required document missing (computed, never stored), stale by date or marked stale, or a draft waiting for their confirmation. claim: a claim suggested to them. draft: their draft, or a decision they proposed and have not submitted. owner-gap: an owner role with no holder or deputy on their application. data-gap: a data finding that names the person, such as a domain they own with no deputy (OP-17); for the platform admin and the data governance lead also the findings nobody owns yet. A draft also covers data uses, mappings and locations an AI client drafted for the person."
+                "description": "approval: a request the person may answer now. review: a due review on an application they own, or one whose outcome decision they may propose (C24 Produces Decision Type and their Decision Right, C31). document: a required document missing (computed, never stored), stale by date or marked stale, or a draft waiting for their confirmation. claim: a claim suggested to them. draft: their draft, or a decision they proposed and have not submitted. owner-gap: an owner role with no holder or deputy on their application. data-gap: a data finding that names the person, such as a domain they own with no deputy (OP-17); for the platform admin and the data governance lead also the findings nobody owns yet. A draft also covers data uses, mappings and locations an AI client drafted for the person. fix-request: a person asked them to fix one health board item (wave 9, W9-04-7); the item carries fixRequest."
               },
               "subjectKind": {
                 "$ref": "../common.schema.json#/$defs/key",
@@ -150,6 +151,10 @@
               "sentBack": {
                 "$ref": "../common.schema.json#/$defs/sentBack",
                 "description": "For a draft a rejection sent back: who rejected it and why. Such drafts come first among the drafts. Null for every other item."
+              },
+              "fixRequest": {
+                "$ref": "../common.schema.json#/$defs/fixRequest",
+                "description": "Wave 9: the fix request, on a fix-request item only."
               }
             },
             "additionalProperties": false

@@ -13,7 +13,9 @@
 //   rules        who approves what: the approval rules, the accountable holder of each decision type and the separation
 //                rules of the configuration in force (get_configuration), in plain words
 // Each tab shows its count (list_approvals totalCount under the same filters; answerableCount on Waiting for me), and
-// every count opens its rows. The page writes nothing: answers go on the decision page.
+// every count opens its rows. Answers go on the decision page. Wave 9 (W9-03-10): "Hand to someone else"
+// (reassign_approval_request) on a pending request list_approvals marks reassignable for the person, in one sheet the page
+// holds (HandOffHost), so the engine's answer stays in view after the list reads again.
 // Wave 4b review: portfolio=<id> (the Overview's "Approvals waiting" tile under a portfolio) narrows every read to that
 // portfolio's applications (list_approvals portfolioId), with a "One portfolio" chip that clears it.
 import { ListFilter, Scale, ShieldCheck, X } from 'lucide-react';
@@ -32,6 +34,7 @@ import { useLabels } from '../data/labels';
 import { dataOf, useTool, type ToolState } from '../data/toolClient';
 import { answerableTotal, approvalRuleText, keptFromAnswering, keptHeaderText, matchesText, MINE_SUBTITLE, scopeText, separationRuleText, splitMine, type RuleLabels } from './work-approvals/logic';
 import { ApprovalRow, KeptFromAnswering, useNow } from './work-approvals/parts';
+import { HandOffHost } from './work-approvals/ReassignSheet';
 
 const PAGE_SIZE = 50;
 
@@ -115,7 +118,7 @@ export function Approvals({ route }: { route: RouteOf<'approvals'> }) {
   const keptText = keptWords ? ` ${keptWords}` : '';
 
   return (
-    <>
+    <HandOffHost>
       <PageHeader
         eyebrow="Work"
         title="Approvals"
@@ -179,7 +182,7 @@ export function Approvals({ route }: { route: RouteOf<'approvals'> }) {
           }}
         />
       ) : null}
-    </>
+    </HandOffHost>
   );
 }
 

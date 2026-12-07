@@ -423,6 +423,11 @@ public sealed class InProcessBackend : IGovernanceBackend
             throw new ArgumentException("A snapshot names what started it: timer, person or command.", nameof(trigger));
         }
 
+        // The fix requests whose item the board no longer lists close first, as cleared (wave 9, W9-04-6): right after the
+        // refresh and before the snapshot, on the same three triggers. A clear that fails never stops the snapshot; the
+        // next run clears them.
+        CloseClearedFixRequests(correlationId);
+
         JsonTreeNode? figures = null;
         CallerIdentity engine = CallerIdentity.Engine();
         RuntimeOutcome read = _runtime.Compose(engine, new ComposeRequest("take_state_snapshot") { ReadOnly = true, CorrelationId = correlationId }, call =>
@@ -436,6 +441,20 @@ public sealed class InProcessBackend : IGovernanceBackend
         }
 
         return _runtime.RecordStateSnapshot(engine, figures, correlationId);
+    }
+
+    // The daily check's clear step (wave 9, W9-04-6): the open fix requests whose item the board no longer lists, judged
+    // by the board's own builder as the engine sees it, close as cleared, as the engine's nested writes with one Audit
+    // Entry each. A rerun on the same day finds nothing new to clear.
+    public RuntimeOutcome CloseClearedFixRequests(string? correlationId = null)
+    {
+        CallerIdentity engine = CallerIdentity.Engine();
+        return _runtime.Compose(engine, new ComposeRequest("close_cleared_fix_requests") { CorrelationId = correlationId }, call =>
+        {
+            IReadOnlyDictionary<string, string> cleared = ToolHandlers.ClearedFixRequests(EngineScope(call, correlationId));
+            IReadOnlyList<string> closed = cleared.Count == 0 ? Array.Empty<string>() : call.CloseClearedFixRequests(cleared.Keys.ToList(), cleared);
+            return Js.Obj(("closedFixRequestIds", Js.Strs(closed)));
+        });
     }
 
     // A tool scope for the backend's own read as the engine: no roles, no Tool Policy question, no person. Only the

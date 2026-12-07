@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "fix-request-engine-creates-allowed",
+  "description": "Wave 9 (W9-04-11): the engine's ask_for_fix call writes the Fix Request as its nested write of the fix-request operation. Allowed; the engine gives it its record number.",
+  "tags": [
+    "wave-9",
+    "fix-request"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-12-06T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "platform-admin"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "fix-request",
+    "operation": "create",
+    "after": {
+      "name": "Fix: reviews-overdue",
+      "signalKey": "reviews-overdue",
+      "itemEntity": "review",
+      "itemId": "fixture-review-1",
+      "askedPrincipal": "fixture-person-2",
+      "askedBy": "fixture-person-1",
+      "askedOn": "2026-12-06T09:00:00Z",
+      "state": "open"
+    },
+    "engineOperation": "fix-request"
+  },
+  "expected": {
+    "outcome": "allowed",
+    "reasons": [],
+    "reasonsMatch": "exact"
+  }
+}

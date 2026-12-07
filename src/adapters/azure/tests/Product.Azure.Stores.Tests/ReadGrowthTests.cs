@@ -56,6 +56,13 @@ public sealed class ReadGrowthTests
         ["configuration-draft draftStatus"] = "open work by status",
         ["decision statusMeaning"] = "open work by status",
         ["intake-request statusMeaning"] = "open work by status",
+
+        // Wave 9 (W9-04-6): the open fix requests, by their state alone.
+        ["fix-request state"] = "open work by status",
+
+        // The cap on open asks per person (W9-SEC-5): a seek on the promoted, indexed AskedPrincipalId (migration 13), which
+        // the indexed reads list does not hold because the column is promoted.
+        ["fix-request askedPrincipal"] = "promoted and indexed",
     };
 
     // The store's own configuration reads, outside the engine's query sites: the version probe and the set by its key

@@ -99,6 +99,11 @@ const TOOL_WORDS: Record<string, [string, string]> = {
   request_security_review: ['Asked for a security review', 'ask for a security review'],
   // Wave 5: tool 103, a person's attestation of a linked change (never served to an AI client).
   record_change_authorization: ['Attested a change authorization', 'attest a change authorization'],
+  // Wave 9: tools 106, 107, 108 and 110 (never served to an AI client).
+  reassign_approval_request: ['Handed an approval request to someone else', 'hand an approval request to someone else'],
+  ask_for_fix: ['Asked someone to fix an item', 'ask someone to fix an item'],
+  answer_fix_request: ['Answered a fix request', 'answer a fix request'],
+  save_team_lead: ['Named a team lead', 'name a team lead'],
 };
 
 // The write tools that have words, for the test that every write tool in tools.json has them.

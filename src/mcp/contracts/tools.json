@@ -1,7 +1,7 @@
 {
   "$comment": "WORKING DEFAULT (open design question 12). The three workload roles never call MCP tools. Each non-human workload holds its role through a recorded, expiring Workload Grant (C42), not a group binding. The change tool's step reports a linked change's authorization through the record endpoint, not MCP.",
   "description": "Index of the product's MCP tools: name, toolset, read or write, the entries that serve it, default roles, AI write state, release, annotations and contract files. Source: document 24, sections 2.1, 2.3, 3.6, 6.0, 6.1, 6.13 and 7. The default roles and AI write states are the shipped defaults of the Tool Policy rows (proposed C41). Configuration can only tighten them. inputSchema and outputSchema are null where the contract is not written yet.",
-  "toolCount": 105,
+  "toolCount": 110,
   "toolsets": [
     {
       "key": "session",
@@ -3361,6 +3361,169 @@
       },
       "inputSchema": "tools/list_data_mappings.input.schema.json",
       "outputSchema": "tools/list_data_mappings.output.schema.json"
+    },
+    {
+      "$comment": "Wave 9 (W9-03). Served only on the person entry. The engine checks the caller, the request's kind and the person it is handed to (holds the role, passes the approval answer check now, did not propose the decision); it cancels the request and opens a new one for the same requirement and Expires On. Who may answer does not change.",
+      "number": 106,
+      "name": "reassign_approval_request",
+      "toolset": "decisions",
+      "access": "write",
+      "question": "Hand this approval request to another holder of the same role",
+      "writes": [
+        "O10",
+        "O24"
+      ],
+      "aiWriteStates": [
+        "person-only"
+      ],
+      "aiWriteStateText": "None: served only to a person in the web app. Who looks at an approval is part of the approval",
+      "entries": [
+        "person"
+      ],
+      "defaultRoles": {
+        "roleKeys": [],
+        "relations": [
+          "any-role"
+        ],
+        "text": "A person the request asks, the proposer of the decision, or a platform admin (the engine checks it)"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "inputSchema": "tools/reassign_approval_request.input.schema.json",
+      "outputSchema": "tools/reassign_approval_request.output.schema.json"
+    },
+    {
+      "$comment": "Wave 9 (W9-04). Served only on the person entry. The board's own builder judges that the item stands; the fix tool's policy, the application's owners and the portfolio path say who can fix it. It never changes the item.",
+      "number": 107,
+      "name": "ask_for_fix",
+      "toolset": "portfolio",
+      "access": "write",
+      "question": "Ask a named person to fix one health board item",
+      "writes": [
+        "O29",
+        "O24"
+      ],
+      "aiWriteStates": [
+        "person-only"
+      ],
+      "aiWriteStateText": "None: served only to a person in the web app. An ask is a person's request to a person",
+      "entries": [
+        "person"
+      ],
+      "defaultRoles": {
+        "roleKeys": [],
+        "relations": [
+          "any-role"
+        ],
+        "text": "A platform admin, a PMO, the portfolio's accountable person or the team's lead (the engine checks it)"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "inputSchema": "tools/ask_for_fix.input.schema.json",
+      "outputSchema": "tools/ask_for_fix.output.schema.json"
+    },
+    {
+      "$comment": "Wave 9 (W9-04-6). Served only on the person entry. Only an open request; a decline needs a note.",
+      "number": 108,
+      "name": "answer_fix_request",
+      "toolset": "portfolio",
+      "access": "write",
+      "question": "Answer or withdraw a fix request",
+      "writes": [
+        "O29",
+        "O24"
+      ],
+      "aiWriteStates": [
+        "person-only"
+      ],
+      "aiWriteStateText": "None: served only to a person in the web app",
+      "entries": [
+        "person"
+      ],
+      "defaultRoles": {
+        "roleKeys": [],
+        "relations": [
+          "any-role"
+        ],
+        "text": "The person asked (done or declined), the asker or a platform admin (withdraw); the engine checks it"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "inputSchema": "tools/answer_fix_request.input.schema.json",
+      "outputSchema": "tools/answer_fix_request.output.schema.json"
+    },
+    {
+      "$comment": "Wave 9 (W9-04-9). Each item's label is computed for the reader by the board's own builder, so the board's read rules hold.",
+      "number": 109,
+      "name": "list_fix_requests",
+      "toolset": "portfolio",
+      "access": "read",
+      "question": "Who was asked to fix what, and what did they say?",
+      "writes": [],
+      "aiWriteStates": [
+        "read-only"
+      ],
+      "aiWriteStateText": "Read only",
+      "defaultRoles": {
+        "roleKeys": [],
+        "relations": [
+          "any-role"
+        ],
+        "text": "Any role"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false
+      },
+      "inputSchema": "tools/list_fix_requests.input.schema.json",
+      "outputSchema": "tools/list_fix_requests.output.schema.json"
+    },
+    {
+      "$comment": "Wave 9 (W9-05-2). Served only on the person entry. The engine checks a platform admin as a person, a group the install knows and a lead who is a user who can act. It decides where the lead lands, not what they may read.",
+      "number": 110,
+      "name": "save_team_lead",
+      "toolset": "session",
+      "access": "write",
+      "question": "Name or clear a team's lead",
+      "writes": [
+        "O05",
+        "O24"
+      ],
+      "aiWriteStates": [
+        "person-only"
+      ],
+      "aiWriteStateText": "None: served only to a platform admin in the web app",
+      "entries": [
+        "person"
+      ],
+      "defaultRoles": {
+        "roleKeys": [
+          "platform-admin"
+        ],
+        "relations": [],
+        "text": "platform-admin"
+      },
+      "release": "R1",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "inputSchema": "tools/save_team_lead.input.schema.json",
+      "outputSchema": "tools/save_team_lead.output.schema.json"
     }
   ]
 }

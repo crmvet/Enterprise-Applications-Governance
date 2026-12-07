@@ -143,6 +143,10 @@ public static class EngineKeys
     // The engine operation of the daily State Snapshot (O28; wave 8, W8-01-2): the one engine write of a row that no
     // caller's write plans, and the operation of its Audit Entry's name.
     public const string StateSnapshotOperation = "state-snapshot";
+
+    // The engine operation of a Fix Request's writes (O29; wave 9, W9-04-11): the fix request calls' nested writes, the only
+    // writes the guard lets through on that entity.
+    public const string FixRequestOperation = "fix-request";
     public const string UpgradeClientApp = "upgrade-configuration command";
 
     // WORKING DEFAULT (open design question 1): a person runs the refresh now only with the platform admin role

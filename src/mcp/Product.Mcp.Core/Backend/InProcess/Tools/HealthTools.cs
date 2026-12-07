@@ -65,28 +65,21 @@ internal static partial class ToolHandlers
         }
 
         string? portfolioId = s.Text("portfolio");
+        // A team lead's view (wave 9, W9-05-5): the estate and one team's row. One filter at a time.
+        string? teamArg = s.Text("team");
+        if (teamArg != null && portfolioId != null)
+        {
+            throw s.Invalid("team", "Filter the board by a portfolio or by a team, one filter at a time.");
+        }
+
         HashSet<string>? scopeApps = PortfolioApplications(s, portfolioId, "portfolio");
         StoredRow? scopePortfolio = portfolioId == null ? null : s.Rows.Get("portfolio", portfolioId);
 
         bool callerDay = s.PersonDayCounts;
-        DateTime end = DateTime.ParseExact(s.PersonToday, "yyyy'-'MM'-'dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
-        var w = new MeasureWindows(end, s.Now.Date, HealthWindowDays, DefaultWindows);
-        var c = new MeasureContext(s, w);
-        s.Call.PrefetchAll("owner-assignment");
-        s.Call.PrefetchAll("document-link");
-        s.Call.PrefetchAll("principal-reference");
-        s.Call.PrefetchAll("approval-record");
-        s.Call.PrefetchAll("decision");
-        s.Call.PrefetchAll("portfolio");
-        s.Call.PrefetchIds("intake-request", c.Rows("decision").Select(d => d.Text("subjectIntakeRequest")));
-        s.Call.PrefetchIds("change-request", c.Rows("decision").Select(d => d.Text("subjectChangeRequest")));
-
-        bool admin = s.HoldsRole("platform-admin");
-        var hw = new HealthWorld(s, c, admin);
-        StateFigures estate = StateFigures.Count(c, w.End);
-        hw.Collect(estate);
-
-        List<HealthRowSpec> rows = HealthRows(hw);
+        (HealthWorld hw, List<HealthRowSpec> rows, StateFigures estate) = HealthBoard(s);
+        MeasureWindows w = hw.C.W;
+        bool admin = hw.Admin;
+        DecorateForFix(hw, rows);
         Dictionary<string, (decimal? Green, decimal? Red, string? GreenSource, string? RedSource)> bounds = HealthBounds(s);
         foreach (HealthRowSpec row in rows)
         {
@@ -145,6 +138,34 @@ internal static partial class ToolHandlers
             shown = rows.Where(r => r.Kind == "estate" || (r.Kind == "portfolio" && inScope.Contains(r.RefId!))).Concat(narrowedTeams).ToList();
         }
 
+        HealthRowSpec? teamRow = null;
+        if (teamArg != null)
+        {
+            teamRow = rows.FirstOrDefault(r => r.Kind == "team" && Same(r.RefId, teamArg));
+            if (teamRow == null)
+            {
+                // A team the install knows that holds no application: its row is grey and says so (W9-05-5).
+                TeamFacts facts = TeamWorld.Read(s).Teams.FirstOrDefault(t => Same(t.ObjectId, teamArg))
+                    ?? throw s.Invalid("team", "team \"" + teamArg + "\" is not a team this install knows.");
+                teamRow = new HealthRowSpec("team:" + facts.ObjectId, "team", facts.ObjectId, facts.Label, null, 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                foreach (HealthSpec spec in HealthSpecs)
+                {
+                    HealthCell cell = HealthCellOf(hw, teamRow, spec, bounds[spec.Key], estate);
+                    if (cell.Status != "estate-only")
+                    {
+                        cell.Status = "grey";
+                        cell.Reason = facts.Label + " holds no application, so there is nothing to count.";
+                    }
+
+                    teamRow.Cells[spec.Key] = cell;
+                }
+
+                teamRow.Status = "grey";
+            }
+
+            shown = rows.Where(r => r.Kind == "estate").Append(teamRow).ToList();
+        }
+
         var portfolioCounts = HealthCounts(shown.Where(r => r.Kind == "portfolio"));
         var teamCounts = HealthCounts(shown.Where(r => r.Kind == "team"));
         string sentence = VerdictSentence(estateRow.Status, portfolioCounts, teamCounts, shown.Any(r => r.Kind == "team"));
@@ -152,7 +173,7 @@ internal static partial class ToolHandlers
         // The reddest five: the items of every red or yellow cell of the portfolio and No portfolio rows (teams and the estate
         // repeat them), each once, on its most specific worst row (W8-05-9).
         var candidates = new Dictionary<string, (HealthItem Item, HealthRowSpec Row, string Status)>(StringComparer.Ordinal);
-        foreach (HealthRowSpec row in shown.Where(r => r.Kind is "portfolio" or "no-portfolio"))
+        foreach (HealthRowSpec row in shown.Where(r => r.Kind is "portfolio" or "no-portfolio" || (teamRow != null && r.Kind == "team")))
         {
             foreach (HealthCell cell in row.Cells.Values.Where(v => v.Status is "red" or "yellow"))
             {
@@ -238,6 +259,7 @@ internal static partial class ToolHandlers
             ("windowDays", JsonTreeNode.FromInt64(HealthWindowDays)),
             ("configurationVersion", JsonTreeNode.FromInt64(s.Session.ConfigurationSetVersion)),
             ("portfolio", portfolioId == null ? JsonTreeNode.Null : Js.Obj(("portfolioId", JsonTreeNode.FromString(portfolioId)), ("name", JsonTreeNode.FromString(scopePortfolio?.Text("name") ?? portfolioId)))),
+            ("team", teamRow == null ? JsonTreeNode.Null : Js.Obj(("objectId", JsonTreeNode.FromString(teamRow.RefId!)), ("name", JsonTreeNode.FromString(teamRow.Name)), ("holdsApplications", JsonTreeNode.FromBoolean(teamRow.Apps.Count > 0)))),
             ("scopeNotes", Js.Strs(scopeNotes)),
             ("signals", signals),
             ("rows", Arr(shown.Select(r => r.Json()))),
@@ -257,6 +279,122 @@ internal static partial class ToolHandlers
             ? " Nothing red or yellow to fix first."
             : " Reddest: " + reddest[0].Item.Label + (reddest[0].Item.AgeWords is string age ? ", " + age : string.Empty) + ".");
         return s.Answer(data, summary);
+    }
+
+    // The board's items and rows, computed once for the estate (get_health, and the fix request tools of wave 9, which
+    // judge an item by the same builder the board uses: W9-04-2, W9-04-5).
+    private static (HealthWorld Hw, List<HealthRowSpec> Rows, StateFigures Estate) HealthBoard(ToolScope s)
+    {
+        DateTime end = DateTime.ParseExact(s.PersonToday, "yyyy'-'MM'-'dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        var w = new MeasureWindows(end, s.Now.Date, HealthWindowDays, DefaultWindows);
+        var c = new MeasureContext(s, w);
+        s.Call.PrefetchAll("owner-assignment");
+        s.Call.PrefetchAll("document-link");
+        s.Call.PrefetchAll("principal-reference");
+        s.Call.PrefetchAll("approval-record");
+        s.Call.PrefetchAll("decision");
+        s.Call.PrefetchAll("portfolio");
+        s.Call.PrefetchIds("intake-request", c.Rows("decision").Select(d => d.Text("subjectIntakeRequest")));
+        s.Call.PrefetchIds("change-request", c.Rows("decision").Select(d => d.Text("subjectChangeRequest")));
+
+        // The engine's own read (the daily check's clear step) sees what a platform admin sees, so an ask on a leave item is
+        // not taken for gone.
+        var hw = new HealthWorld(s, c, s.HoldsRole("platform-admin") || s.IsEngine);
+        StateFigures estate = StateFigures.Count(c, w.End);
+        hw.Collect(estate);
+        return (hw, HealthRows(hw), estate);
+    }
+
+    // Why the caller may ask someone to fix an item of this application (W9-04-3), or null: a platform admin or a PMO for
+    // any item; the accountable person of the item's portfolio or one above it; the lead of a team that holds the item's
+    // application (W9-05-6). A person only: the AI entry is never served ask_for_fix.
+    private static string? AskerBasis(ToolScope s, HealthWorld hw, List<HealthRowSpec> rows, string? appId)
+    {
+        if (s.IsAiCaller)
+        {
+            return null;
+        }
+
+        if (s.HoldsRole("platform-admin"))
+        {
+            return "platform-admin";
+        }
+
+        if (s.HoldsRole("pmo"))
+        {
+            return "pmo";
+        }
+
+        if (appId == null)
+        {
+            return null;
+        }
+
+        HashSet<string> accountable = hw.AccountablePortfolios();
+        if (hw.PathOf(appId).Any(accountable.Contains))
+        {
+            return "accountable";
+        }
+
+        HashSet<string> led = hw.LedTeams();
+        return rows.Any(r => r.Kind == "team" && r.RefId != null && led.Contains(r.RefId) && r.Apps.Contains(appId)) ? "team-lead" : null;
+    }
+
+    // The fix request facts each item shows (W9-04-8): the open ask on it, else the newest done or declined in the last 30
+    // days, and the "Ask someone to fix" action for a caller who may ask, beside the item's own fix, never instead of it.
+    private static void DecorateForFix(HealthWorld hw, List<HealthRowSpec> rows)
+    {
+        ToolScope s = hw.S;
+        Dictionary<string, StoredRow> asks = FixRequestsOnBoard(s);
+        foreach (HealthItem item in hw.Items.Values.SelectMany(i => i))
+        {
+            if (asks.TryGetValue(FixItemKey(item.Signal, item.Entity, item.Id), out StoredRow? ask))
+            {
+                item.Asked = FixAskedJson(s, ask);
+            }
+
+            if (AskerBasis(s, hw, rows, item.AppId) != null && ask?.Text("state") != "open")
+            {
+                item.Actions.Add(hw.AskAction(item));
+            }
+        }
+    }
+
+    private static string FixItemKey(string signal, string entity, string id)
+    {
+        return signal + "|" + entity + "|" + id;
+    }
+
+    // By item: the open ask, else the newest closed as done or declined in the last 30 days.
+    private static Dictionary<string, StoredRow> FixRequestsOnBoard(ToolScope s)
+    {
+        var map = new Dictionary<string, StoredRow>(StringComparer.Ordinal);
+        DateTime since = s.Now.AddDays(-HealthWindowDays);
+        foreach (StoredRow row in s.Rows.Query(RowQuery.For("fix-request"))
+            .Where(r => r.Text("state") == "open" || (r.Text("closeReason") is "done" or "declined" && Js.ParseMoment(r.Text("closedOn")) is DateTime closed && closed >= since))
+            .OrderBy(r => r.Text("state") == "open" ? 0 : 1)
+            .ThenByDescending(r => r.Text("closedOn") ?? string.Empty, StringComparer.Ordinal))
+        {
+            map.TryAdd(FixItemKey(row.Text("signalKey") ?? string.Empty, row.Text("itemEntity") ?? string.Empty, row.Text("itemId") ?? string.Empty), row);
+        }
+
+        return map;
+    }
+
+    // The board's "asked" line facts: who was asked, by whom and when, and its state (open, done or declined).
+    private static JsonTreeNode FixAskedJson(ToolScope s, StoredRow ask)
+    {
+        string state = ask.Text("state") == "open" ? "open" : ask.Text("closeReason") ?? "closed";
+        return Js.Obj(
+            ("fixRequestId", JsonTreeNode.FromString(ask.Id)),
+            ("recordNumber", Js.Str(ask.Text("recordNumber"))),
+            ("askedPerson", s.PrincipalRef(ask.Text("askedPrincipal"))),
+            ("askedBy", s.PrincipalRef(ask.Text("askedBy"))),
+            ("askedOn", ToolScope.MomentOrNull(ask.Text("askedOn"))),
+            ("closedOn", ToolScope.MomentOrNull(ask.Text("closedOn"))),
+            ("state", JsonTreeNode.FromString(state)),
+            ("closeNote", Js.Str(ask.Text("closeNote"))),
+            ("mayWithdraw", JsonTreeNode.FromBoolean(state == "open" && !s.IsAiCaller && (Same(ask.Text("askedBy"), s.PersonId) || s.HoldsRole("platform-admin")))));
     }
 
     // ---- Thresholds (W8-05-7) ----
@@ -589,7 +727,9 @@ internal static partial class ToolHandlers
         }
 
         string head = estate == "grey" ? "Estate: no threshold is configured." : "Estate " + estate + ".";
-        return head + " Portfolios: " + Parts(portfolios) + "." + (hasTeams ? " Teams: " + Parts(teams) + "." : string.Empty);
+        // A board narrowed to one team (wave 9, W9-05-5) shows no portfolio row, so it names none.
+        bool anyPortfolio = portfolios.Values.Sum() > 0;
+        return head + (anyPortfolio || !hasTeams ? " Portfolios: " + Parts(portfolios) + "." : string.Empty) + (hasTeams ? " Teams: " + Parts(teams) + "." : string.Empty);
     }
 
     // ---- The rows (W8-05-4) ----
@@ -710,6 +850,39 @@ internal static partial class ToolHandlers
         public IEnumerable<string> PortfolioScope(string portfolioId)
         {
             return Portfolios.Where(p => PortfolioPath(S, p.Id).Contains(portfolioId, StringComparer.OrdinalIgnoreCase)).Select(p => p.Id);
+        }
+
+        private HashSet<string>? _accountable;
+        private HashSet<string>? _led;
+
+        // The portfolios the caller is the accountable person of.
+        public HashSet<string> AccountablePortfolios()
+        {
+            return _accountable ??= new HashSet<string>(Portfolios.Where(p => Same(p.Text("accountablePrincipal"), S.PersonId)).Select(p => p.Id), StringComparer.OrdinalIgnoreCase);
+        }
+
+        // The groups whose reference names the caller as Team Lead (wave 9, W9-05); an erased group leads nothing (S9-13, W9-SEC-12).
+        public HashSet<string> LedTeams()
+        {
+            return _led ??= new HashSet<string>(S.Rows.Query(RowQuery.For("principal-reference").Where("teamLead", S.PersonId))
+                .Where(r => r.Text("principalKind") == "group" && !r.Flag("isErased") && r.Text("entraObjectId") != null).Select(r => r.Text("entraObjectId")!), StringComparer.OrdinalIgnoreCase);
+        }
+
+        // "Ask someone to fix" (wave 9, W9-04-8): ask_for_fix with the item's keys.
+        public JsonTreeNode AskAction(HealthItem item)
+        {
+            return Js.Obj(
+                ("key", JsonTreeNode.FromString("ask-for-fix")),
+                ("tool", JsonTreeNode.FromString("ask_for_fix")),
+                ("label", JsonTreeNode.FromString("Ask someone to fix")),
+                ("route", JsonTreeNode.Null),
+                ("whoCan", JsonTreeNode.FromString("A platform admin, a PMO, the portfolio's accountable person or the team's lead asks someone to fix an item.")),
+                ("args", Js.Obj(
+                    ("signal", JsonTreeNode.FromString(item.Signal)),
+                    ("itemEntity", JsonTreeNode.FromString(item.Entity)),
+                    ("itemId", JsonTreeNode.FromString(item.Id)),
+                    ("itemLabel", JsonTreeNode.FromString(item.Label)),
+                    ("applicationId", Js.Str(item.AppId)))));
         }
 
         public long TierRankOf(string? appId)
@@ -974,8 +1147,12 @@ internal static partial class ToolHandlers
                     string number = decision.Text("recordNumber") ?? decision.Id;
                     string asked = AskedWords(record);
                     double hours = expires.HasValue ? (s.Now - expires.Value).TotalHours : 0;
-                    HealthItem item = Item("approvals-expiring", appId, "approval-record", record.Id, number + ": request to " + asked,
-                        !expires.HasValue ? "expired" : lapsed ? "expired " + HoursWords(hours) + " ago" : "expires in " + HoursWords(-hours));
+                    string timeWords = !expires.HasValue ? "expired" : lapsed ? "expired " + HoursWords(hours) + " ago" : "expires in " + HoursWords(-hours);
+                    // A handed-off request keeps its Expires On, so it stays on the board and says so (W9-03-11).
+                    string? handed = record.Text("reassignedFrom") != null && AskedPrincipals(record).FirstOrDefault() is string to
+                        ? "handed to " + s.DisplayLabel(to) + " on " + BoardDayWords(record.Text("requestedOn")) + "; " + (lapsed ? "expired" : "still " + timeWords)
+                        : null;
+                    HealthItem item = Item("approvals-expiring", appId, "approval-record", record.Id, number + ": request to " + asked, handed ?? timeWords);
                     item.Hidden = HidesIntake(s, decision);
                     item.RecordEntity = "decision";
                     item.RecordId = decision.Id;
@@ -988,6 +1165,19 @@ internal static partial class ToolHandlers
                         ("expiresOn", expires.HasValue ? Js.Utc(expires.Value) : JsonTreeNode.Null),
                         ("decisionNumber", Js.Str(decision.Text("recordNumber"))),
                         ("decisionStatement", JsonTreeNode.FromString(decision.Text("statement") ?? number))));
+                    if (!lapsed)
+                    {
+                        // The second fix (W9-03-11): hand it to someone else, shown only where the engine would take it from
+                        // the caller; the panel names who can when the caller cannot.
+                        bool reassignable = !s.IsAiCaller && s.Call.ReassignBlock(record.Id) == null;
+                        item.Actions.Add(Action("hand-off", "reassign_approval_request", "Hand to someone else", null,
+                            ("approvalRecordId", JsonTreeNode.FromString(record.Id)),
+                            ("reassignable", JsonTreeNode.FromBoolean(reassignable)),
+                            ("asked", JsonTreeNode.FromString(asked)),
+                            ("expiresOn", expires.HasValue ? Js.Utc(expires.Value) : JsonTreeNode.Null),
+                            ("decisionNumber", Js.Str(decision.Text("recordNumber"))),
+                            ("decisionStatement", JsonTreeNode.FromString(decision.Text("statement") ?? number))));
+                    }
                 }
             }
         }
@@ -1195,7 +1385,15 @@ internal static partial class ToolHandlers
         string list = roles.Count == 1 ? roles[0] : string.Join(", ", roles.Take(roles.Count - 1)) + " or " + roles[roles.Count - 1];
         string article = "aeiou".IndexOf(char.ToLowerInvariant(list[0])) >= 0 ? "An " : "A ";
         string text = article + list + " can do this.";
-        return tool == "renew_approval_request" ? text + " The engine accepts it only from the person who proposed the decision or a platform admin." : text;
+        return tool == "renew_approval_request" ? text + " The engine accepts it only from the person who proposed the decision or a platform admin."
+            : tool == "reassign_approval_request" ? "A person the request asks, its proposer or a platform admin hands it off."
+            : text;
+    }
+
+    // "6 Dec": the day of a moment, as the board's lines write it.
+    private static string BoardDayWords(string? moment)
+    {
+        return Js.ParseMoment(moment) is DateTime day ? day.ToString("d MMM", CultureInfo.InvariantCulture) : "an earlier day";
     }
 
     private static string HoursWords(double hours)
@@ -1279,6 +1477,9 @@ internal static partial class ToolHandlers
 
         public JsonTreeNode? Pending { get; set; }
 
+        // The fix request on the item (wave 9, W9-04-8), or null.
+        public JsonTreeNode? Asked { get; set; }
+
         public List<JsonTreeNode> Actions { get; } = new();
 
         public string? AgeWords => !AgeHours.HasValue ? null
@@ -1298,6 +1499,7 @@ internal static partial class ToolHandlers
                 ("recordUrl", RecordEntity == null ? JsonTreeNode.Null : JsonTreeNode.FromString(s.RecordUrl(RecordEntity, RecordId ?? Id))),
                 ("applicationId", Js.Str(AppId)),
                 ("pending", Pending ?? JsonTreeNode.Null),
+                ("asked", Asked ?? JsonTreeNode.Null),
                 ("fix", Actions.Count == 0 ? JsonTreeNode.Null : Js.Obj(("actions", Arr(Actions)))));
         }
     }

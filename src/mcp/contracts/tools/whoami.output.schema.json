@@ -31,7 +31,8 @@
         "configurationSet",
         "toolsets",
         "tools",
-        "accountablePortfolioIds"
+        "accountablePortfolioIds",
+        "ledTeamIds"
       ],
       "properties": {
         "principal": {
@@ -138,6 +139,14 @@
           },
           "uniqueItems": true,
           "description": "The portfolios whose Accountable Principal the person is, by name (wave 8, W8-05-12). The web app lands such a person on the health board of the first. Empty for most people."
+        },
+        "ledTeamIds": {
+          "type": "array",
+          "items": {
+            "$ref": "../common.schema.json#/$defs/guid"
+          },
+          "uniqueItems": true,
+          "description": "Wave 9 (W9-05-3): the Entra object IDs of the teams whose reference names the person as Team Lead, first by name. The web app lands a team lead on their first team's health board."
         }
       },
       "additionalProperties": false
@@ -184,7 +193,8 @@
           "find_applications",
           "save_intake_draft"
         ],
-        "accountablePortfolioIds": []
+        "accountablePortfolioIds": [],
+        "ledTeamIds": []
       },
       "asOf": "2026-11-22T09:00:00Z",
       "configurationSetVersion": 3,

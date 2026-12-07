@@ -34,6 +34,7 @@ public static class RecordNumbers
         ["review"] = "REV",
         ["configuration-draft"] = "CFG",
         ["data-use"] = "DU",
+        ["fix-request"] = "FIX",
     });
 
     public static bool TryGetPrefix(string entity, out string prefix)

@@ -1336,7 +1336,7 @@
         "engineOperation": {
           "type": "string",
           "minLength": 1,
-          "description": "A proposal of wave 8 (W8-01-2): for the engine's own create of a row no caller's write plans, the engine operation that writes it. Only state-snapshot, on a State Snapshot, beside the engine-nested marker; any other value is invalid input, and any other writer of a State Snapshot is refused (snapshot.engine-only)."
+          "description": "A proposal of wave 8 (W8-01-2): for the engine's own create of a row no caller's write plans, the engine operation that writes it. Only state-snapshot, on a State Snapshot, and fix-request, on a Fix Request (wave 9, W9-04-11), beside the engine-nested marker; any other value is invalid input, and any other writer of a State Snapshot or a Fix Request is refused (snapshot.engine-only, fix.engine-only)."
         }
       },
       "additionalProperties": false

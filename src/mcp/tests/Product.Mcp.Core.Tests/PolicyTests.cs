@@ -80,11 +80,14 @@ public sealed class PolicyTests
     // served it, for any role (no tool an AI client is served approves or attests). Wave 8 adds tool 104, get_reporting, and
     // tool 105, get_health, reads an AI client may make: the catalog holds 105 tools and an AI client is served 95.
     [Fact]
-    public void TheCatalogHolds105ToolsAndAnAiClientIsServed95()
+    public void TheCatalogHolds110ToolsAndAnAiClientIsServed96()
     {
-        Assert.Equal(105, ContractSet.Embedded.Tools.Count);
-        Assert.Equal(95, ContractSet.Embedded.Tools.Count(t => t.IsR1 && !t.IsPersonOnly));
-        Assert.Equal(105, ContractSet.Embedded.SeedPolicyRows.Count);
+        // Wave 9 adds tools 106 to 110: list_fix_requests is a read an AI client may make; the other four are served only to
+        // a person (the hand-off, the ask and its answer, the team lead).
+        Assert.Equal(110, ContractSet.Embedded.Tools.Count);
+        Assert.Equal(96, ContractSet.Embedded.Tools.Count(t => t.IsR1 && !t.IsPersonOnly));
+        Assert.Equal(110, ContractSet.Embedded.SeedPolicyRows.Count);
+        Assert.False(ContractSet.Embedded.Tools.Single(t => t.Name == "list_fix_requests").IsPersonOnly);
         Assert.False(ContractSet.Embedded.Tools.Single(t => t.Name == "get_reporting").IsPersonOnly);
         Assert.False(ContractSet.Embedded.Tools.Single(t => t.Name == "get_health").IsPersonOnly);
         McpHarness h = McpHarness.Create();
@@ -92,6 +95,7 @@ public sealed class PolicyTests
         {
             List<string> tools = ListTools(h, token);
             Assert.DoesNotContain("record_change_authorization", tools);
+            Assert.DoesNotContain("reassign_approval_request", tools);
             Assert.All(tools, t => Assert.False(ContractSet.Embedded.Tools.Single(c => c.Name == t).IsPersonOnly, t));
         }
     }
@@ -209,8 +213,9 @@ public sealed class PolicyTests
         List<string> portfolio = ListTools(h, McpHarness.TokenOwner, "portfolio");
         // save_portfolio is served only to a person in the web app, so the MCP endpoint never lists it.
         Assert.Equal(ContractSet.Embedded.Tools.Count(c => c.ToolsetKey == "portfolio" && !c.IsPersonOnly), portfolio.Count);
-        // Wave 8: get_reporting and get_health join the portfolio toolset.
-        Assert.Equal(15, portfolio.Count);
+        // Wave 8: get_reporting and get_health join the portfolio toolset; wave 9: list_fix_requests (ask_for_fix and
+        // answer_fix_request are served only to a person).
+        Assert.Equal(16, portfolio.Count);
         Assert.All(portfolio, t => Assert.Equal("portfolio", ContractSet.Embedded.Tools.Single(c => c.Name == t).ToolsetKey));
         Assert.Contains("get_documentation_status", ListTools(h, McpHarness.TokenOwner, "portfolio, documentation"));
 

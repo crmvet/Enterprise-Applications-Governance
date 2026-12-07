@@ -37,7 +37,8 @@ public sealed class StateSnapshotSqlTests
         string connectionString = SqlServerTarget.RequireConnectionString();
         using var connection = new SqlConnection(connectionString);
         connection.Open();
-        Assert.Equal(12, SqlServerMigrations.AppliedVersion(connectionString));
+        // At least 12: later migrations (13, wave 9) run after it on the same database.
+        Assert.True(SqlServerMigrations.AppliedVersion(connectionString) >= 12);
 
         // ledger_type 3: APPEND_ONLY_LEDGER_TABLE.
         Assert.Equal(3, Scalar(connection, "SELECT [ledger_type] FROM sys.tables WHERE [object_id] = OBJECT_ID(N'[ops].[StateSnapshot]');"));

@@ -1,13 +1,15 @@
 // The top bar's logic with no React in it, tested in shellLogic.test.ts:
 //   myWorkCount      the number on the My work tab: the same items My work lists
 //   parseSearch      what the global search box holds: words, or a record number such as DEC-0123
-//   landingRoute     where an empty /app/ address lands (wave 8): the health board or My work
+//   landingRoute     where an empty /app/ address lands (waves 8 and 9): the health board, a portfolio's or a team's, or
+//                    My work
 import type { QueueItem } from '../data/contracts';
 import type { AppRoute } from './routes';
 import { groupQueue } from '../pages/work-approvals/logic';
 
 // The queue kinds My work lists from get_my_queue. Approvals come from list_approvals (view mine), as on the page.
-export const MY_WORK_QUEUE_KINDS = ['draft', 'review', 'document', 'owner-gap', 'claim'] as const;
+// Wave 9: fix-request, the asks for a fix under "Asked to fix" (W9-04-7).
+export const MY_WORK_QUEUE_KINDS = ['draft', 'review', 'document', 'owner-gap', 'claim', 'fix-request'] as const;
 export const MY_WORK_QUEUE_TOP = 100;
 
 // The number on the My work tab: the approval requests the person may answer now (list_approvals answerableCount, wave
@@ -17,7 +19,8 @@ export function myWorkCount(approvalsTotal: number | null, queue: QueueItem[] | 
   if (approvalsTotal === null || queue === null) return null;
   const groups = groupQueue(queue);
   const items = Object.values(groups).reduce((n, list) => n + list.length, 0);
-  return { count: approvalsTotal + items, more: queueMore };
+  const asks = queue.filter(q => q.kind === 'fix-request').length;
+  return { count: approvalsTotal + items + asks, more: queueMore };
 }
 
 // The tab's badge text: "7", "100+", or "99+" above 99.
@@ -64,16 +67,20 @@ export function parseSearch(raw: string): SearchQuery {
   return { text, recordNumber, people: !recordNumber && /\p{L}.*\p{L}/u.test(text) };
 }
 
-// ---------- the landing page (wave 8, W8-05-12) ----------
+// ---------- the landing page (wave 8, W8-05-12; wave 9, W9-05-4) ----------
 
 // Where an empty /app/ address lands, once whoami answered: the health board for a platform admin or a PMO, the health
-// board of their first portfolio for a portfolio's accountable person (Accountable Principal on O01), and My work for
-// everyone else. Only a person whose roles give them get_health lands on the board. /app/work always opens My work.
-export function landingRoute(who: { productRoles: { roleKey: string }[]; tools: string[]; accountablePortfolioIds?: string[] } | null): AppRoute {
+// board of their first portfolio for a portfolio's accountable person (Accountable Principal on O01), the health board
+// narrowed to their first team for a team lead (whoami ledTeamIds, wave 9), and My work for everyone else. The wider view
+// comes first: a person who is both accountable for a portfolio and a team lead lands on the portfolio. Only a person
+// whose roles give them get_health lands on the board. /app/work always opens My work.
+export function landingRoute(who: { productRoles: { roleKey: string }[]; tools: string[]; accountablePortfolioIds?: string[]; ledTeamIds?: string[] } | null): AppRoute {
   if (!who || !who.tools.includes('get_health')) return { page: 'work' };
   if (who.productRoles.some(r => r.roleKey === 'platform-admin' || r.roleKey === 'pmo')) return { page: 'health' };
   const first = who.accountablePortfolioIds?.[0];
-  return first ? { page: 'health', portfolioId: first.toLowerCase() } : { page: 'work' };
+  if (first) return { page: 'health', portfolioId: first.toLowerCase() };
+  const team = who.ledTeamIds?.[0];
+  return team ? { page: 'health', teamId: team.toLowerCase() } : { page: 'work' };
 }
 
 // True for the empty address of the web app (/app or /app/), where the landing rule applies; /app/work is not empty.

@@ -131,6 +131,14 @@ scenario('S-07', 'Data: domains, a data-use card, the never rule and copies', st
     await demo.see('End the mapping');
     await demo.see(/Commercial \/ Contracts \/ Supplier contracts.{0,300}Masked copy at Finance Test \(Test\)/, { what: 'a masked copy of supplier contracts sits in Finance Test' });
     await demo.see(/Masked copy at Finance Test \(Test\).{0,200}Waiting for approval/, { what: 'the masked copy waits for approval' });
+    if (!demo.phone) {
+      // Wave 9 (W9-01): the location matrix splits into one table per stage block; the step-end wide-table check
+      // holds that none of them scrolls sideways at 1280.
+      await demo.see(/Test, 3 locations/, { what: 'the Test block holds 3 locations' });
+      await demo.see(/Production, locations 1 to 8 of 13/, { what: 'the first Production block holds locations 1 to 8 of 13' });
+      await demo.see(/Production, locations 9 to 13 of 13/, { what: 'the second Production block holds locations 9 to 13 of 13' });
+      await demo.notSee(/No stage,/, { what: 'no No stage block on this store' });
+    }
   });
 
   step('S-07.9 Locations', async ({ demo }) => {

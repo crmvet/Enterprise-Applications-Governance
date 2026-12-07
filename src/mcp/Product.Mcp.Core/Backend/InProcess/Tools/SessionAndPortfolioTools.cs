@@ -47,7 +47,13 @@ internal static partial class ToolHandlers
             // The portfolios the person is the accountable person of (O01 Accountable Principal), in one read, so the web app
             // lands them on the health board of their first portfolio without a second read (wave 8, W8-05-12).
             ("accountablePortfolioIds", Js.Strs(s.Query("portfolio", ("accountablePrincipal", s.PersonId))
-                .OrderBy(p => p.Text("name") ?? p.Id, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Id))));
+                .OrderBy(p => p.Text("name") ?? p.Id, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Id, StringComparer.Ordinal).Select(p => p.Id))),
+            // The teams the person leads (wave 9, W9-05-3), in one indexed read, first by name: the web app lands a team lead
+            // on their first team's health board.
+            ("ledTeamIds", Js.Strs(s.Rows.Query(RowQuery.For("principal-reference").Where("teamLead", s.PersonId))
+                .Where(r => r.Text("principalKind") == "group" && !r.Flag("isErased") && r.Text("entraObjectId") != null)
+                .OrderBy(r => r.Text("displayLabel") ?? r.Text("entraObjectId"), StringComparer.OrdinalIgnoreCase).ThenBy(r => r.Id, StringComparer.Ordinal)
+                .Select(r => r.Text("entraObjectId")!))));
         string summary = session.Roles.Count == 0
             ? "You are signed in but hold no product role. Ask for a role through its Entra group."
             : "You hold " + string.Join(", ", session.RoleKeys) + " and may use " + s.Invocation.VisibleTools.Count + " tools.";
@@ -116,11 +122,15 @@ internal static partial class ToolHandlers
                     continue;
                 }
 
-                items.Add((0, record.Text("expiresOn") ?? "~", Item(
+                // A request handed to the person (wave 9, W9-03-8) sorts first and says who handed it and why.
+                bool handedToMe = record.Text("reassignedFrom") != null && AskedPrincipals(record).Any(p => Same(p, s.PersonId));
+                items.Add((handedToMe ? -1 : 0, record.Text("expiresOn") ?? "~", Item(
                     "approval", "decision", decision.Id, decision.Text("statement") ?? "Decision " + decision.Id, app,
                     ToolScope.DateOrNull(record.Text("expiresOn")), s.StatusValue(record, "outcome", "outcomeMeaning"),
                     s.IsAiCaller
                         ? "Waiting for the person's answer. The person answers on the decision page in the product's web app; an AI client never answers an approval."
+                        : handedToMe
+                            ? "Handed to you by " + s.DisplayLabel(record.Text("reassignedBy") ?? string.Empty) + ": " + (record.Text("reassignReason") ?? string.Empty) + " Answer it on the decision page."
                         : MovedWhy(s, record, app) is string moved
                             ? moved + " Answer it on the decision page."
                             : "Waiting for your answer. Answer it on the decision page.",
@@ -359,6 +369,27 @@ internal static partial class ToolHandlers
                     JsonTreeNode.Null, s.StatusValue(decision),
                     decision.Flag("isAiCreated") ? "An AI client proposed this decision for you. Nobody is asked until it is submitted." : "You proposed this decision. Nobody is asked until it is submitted.",
                     s.RecordUrl("decision", decision.Id), "submit_record", decision)));
+            }
+        }
+
+        if (Want("fix-request"))
+        {
+            // The asks to fix a board item that wait on the person (wave 9, W9-04-7): the item's label computed for this
+            // reader, the note, the due date, the item's own page and fix tool, and whether the board still lists it.
+            foreach ((StoredRow ask, HealthItem? item) in MyFixRequests(s))
+            {
+                string subject = item == null ? "an item the board no longer lists" : FixSubjectWords(s, item);
+                string asker = s.DisplayLabel(ask.Text("askedBy") ?? string.Empty);
+                string? note = ask.Text("note");
+                string why = item == null
+                    ? "The board no longer lists it. It closes at the next daily check, or close it now."
+                    : (note == null ? asker + " asks you to fix it." : note) + (s.IsAiCaller ? " The person answers in the product's web app." : " Answer it here: done, or can't fix this.");
+                items.Add((1, ask.Text("dueOn") ?? "~", Js.With(Item(
+                    "fix-request", "fix-request", ask.Id, asker + " asks you to fix: " + subject, ask.Text("subjectApplication"),
+                    ToolScope.DateOrNull(ask.Text("dueOn")), ToolScope.StatusValue("open", "Open"), why,
+                    item?.RecordEntity != null ? s.RecordUrl(item.RecordEntity, item.RecordId ?? item.Id) : s.RecordUrl("fix-request", ask.Id),
+                    item == null || s.IsAiCaller ? null : FixToolOf(item), null),
+                    ("fixRequest", FixRequestJson(s, ask, item, checkedBoard: true)))));
             }
         }
 

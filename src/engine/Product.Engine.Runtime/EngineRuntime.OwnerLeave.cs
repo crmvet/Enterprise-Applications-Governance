@@ -215,7 +215,10 @@ public sealed partial class EngineRuntime
         var stuck = new List<(StoredRow Record, IReadOnlyList<string> Asked, bool ToNewOwner)>();
         foreach (StoredRow record in pending)
         {
-            if (record.Text("requiredRole") != null || record.Text("approvalRule") == "intake-business-owner-consent")
+            // A product role request is never moved (Entra decides who holds the role), unless it was handed to a person
+            // (wave 9, W9-03-12): when that person can no longer act it goes back to the rules, role wide.
+            bool handed = record.Text("reassignedFrom") != null;
+            if ((record.Text("requiredRole") != null && !handed) || record.Text("approvalRule") == "intake-business-owner-consent")
             {
                 continue;
             }
@@ -225,7 +228,7 @@ public sealed partial class EngineRuntime
             {
                 stuck.Add((record, asked, false));
             }
-            else if (forNewOwner && CoveredByDeputy(call, scope, record, asked))
+            else if (forNewOwner && !handed && CoveredByDeputy(call, scope, record, asked))
             {
                 // The new holder must be able to count on the request, or the move only takes it from a deputy who can
                 // answer to a person who cannot (wave 8 security review S8-03, W8-06-7): it stays where it is, and says why.
@@ -272,7 +275,9 @@ public sealed partial class EngineRuntime
                 ? new AskTarget(null, RuntimeJson.Text(requirement, "approverOwnerRoleKey") ?? EngineKeys.DataOwnerRole, TouchedOwners(scope, RuntimeJson.Text(requirement, "approverOwnerRoleKey") ?? EngineKeys.DataOwnerRole).FirstOrDefault(p => !asked.Contains(p, StringComparer.OrdinalIgnoreCase)))
                 : AskOf(scope, requirement);
             IReadOnlyList<string> now = AskedFor(call, decisionId, target).Where(p => CanAct(call, p)).ToList();
-            bool moves1 = now.Count > 0 && now.Any(p => !asked.Contains(p, StringComparer.OrdinalIgnoreCase));
+            // A handed-off product role request goes back to the role as the rules ask it, which names nobody (W9-03-12).
+            bool roleWide = record.Text("reassignedFrom") != null && record.Text("requiredRole") != null;
+            bool moves1 = roleWide || (now.Count > 0 && now.Any(p => !asked.Contains(p, StringComparer.OrdinalIgnoreCase)));
             var move = new ApprovalMove(decisionId, record.Id, key, moves1, newOwner ? asked.Where(p => !CanAct(call, p)).ToList() : asked, now);
             if (newOwner && moves1)
             {

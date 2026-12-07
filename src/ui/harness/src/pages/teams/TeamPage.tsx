@@ -4,8 +4,9 @@
 // Reads: get_team (tool 96): the group, its kinds, its members (Entra live, the demo personas, or not read), the roles
 // it holds with what each decides, the decision types it answers, the applications and data it holds owner roles on,
 // what waits on it now, the latest answers its people gave through it, and the owner gaps on its applications.
-// No writes here: a person answers a request on its decision page (D-38), proposes an owner on Owners, and a binding on
-// Roles and access. Each place is one link away.
+// No writes here but one: a person answers a request on its decision page (D-38), proposes an owner on Owners, and a
+// binding on Roles and access. Each place is one link away. Wave 9 (W9-05-7): the fact "Team lead: Emily Carter" (or "(can
+// no longer act)"), and "Name the team lead" (save_team_lead, TeamLeadSheet.tsx) for a platform admin.
 // Choices (D-41):
 //   - Every figure is a count get_team returns, and opens the section with its rows.
 //   - Members link to their person page. A member that is not a person (a nested group, an agent identity) says what it
@@ -52,6 +53,8 @@ import {
   type TeamSection,
 } from './logic';
 import { DirectoryBadge, KindBadges } from './TeamsList';
+import { TeamLeadFact, TeamLeadSheet } from './TeamLeadSheet';
+import { useSession } from '../../data/session';
 
 const kpiRowClass6 = 'mb-4 grid grid-cols-6 gap-3 medium:not-narrow:grid-cols-3 narrow:grid-cols-2 narrow:gap-2.5';
 // Two columns, the narrow one first, one column below 1024 px.
@@ -113,6 +116,8 @@ function TeamBody({ detail, envelope }: { detail: TeamDetail; envelope: Envelope
     scrollToPanel(sectionId(shown));
   };
   const name = detail.team.displayLabel || 'A group';
+  const session = useSession();
+  const mayName = session.isPerson && session.hasRole('platform-admin') && session.can('save_team_lead');
   return (
     <>
       <PageHeader
@@ -128,6 +133,14 @@ function TeamBody({ detail, envelope }: { detail: TeamDetail; envelope: Envelope
         meta={<DataStamp envelope={envelope} />}
         actions={<TextLink href={teamsHref()} className="text-sm">All teams and committees</TextLink>}
       />
+
+      {/* Wave 9 (W9-05-7): the team lead, and the sheet that names one for a platform admin. */}
+      {(detail.lead !== undefined || mayName) && (
+        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <TeamLeadFact lead={detail.lead} />
+          {mayName && <TeamLeadSheet team={detail.team} members={detail.members} lead={detail.lead} />}
+        </div>
+      )}
 
       <div className={kpiRowClass6} role="group" aria-label="Key figures">
         <KpiTile label="Members" value={members.value} failed={members.failed} caption={members.caption} onClick={() => go('members')} />

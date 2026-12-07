@@ -45,7 +45,9 @@ public sealed class PersonEntryTests
         // The same tools, and on the person entry also the tools served only to a person: answer_approval (D-38),
         // complete_change and complete_review (B24-10), "Ask again" (renew_approval_request, B24-22), and the attestation
         // of a linked change's authorization (record_change_authorization; document 25, OP-14).
-        string[] personOnly = { "answer_approval", "complete_change", "complete_review", "record_change_authorization", "renew_approval_request" };
+        // Wave 9: the hand-off (reassign_approval_request), and the ask to fix and its answer (ask_for_fix,
+        // answer_fix_request) are served only to a person too.
+        string[] personOnly = { "answer_approval", "answer_fix_request", "ask_for_fix", "complete_change", "complete_review", "reassign_approval_request", "record_change_authorization", "renew_approval_request" };
         Assert.Equal(Js.Strings(asAi, "tools").Concat(personOnly).OrderBy(n => n, StringComparer.Ordinal), Js.Strings(asPerson, "tools").OrderBy(n => n, StringComparer.Ordinal));
         Assert.All(personOnly, t => Assert.DoesNotContain(t, Js.Strings(asAi, "tools")));
     }

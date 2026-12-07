@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "fix-request-person-creates-refused",
+  "description": "Wave 9 (W9-04-11): a platform admin writes a Fix Request through a request, skipping ask_for_fix's checks. Only the engine's fix request calls write one. Refused.",
+  "tags": [
+    "wave-9",
+    "fix-request"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-12-06T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-person-1",
+      "principalKind": "user",
+      "actorKind": "person",
+      "roleKeys": [
+        "platform-admin"
+      ]
+    }
+  },
+  "input": {
+    "entity": "fix-request",
+    "operation": "create",
+    "after": {
+      "name": "Fix: reviews-overdue",
+      "signalKey": "reviews-overdue",
+      "itemEntity": "review",
+      "itemId": "fixture-review-1",
+      "askedPrincipal": "fixture-person-2",
+      "askedBy": "fixture-person-1",
+      "askedOn": "2026-12-06T09:00:00Z",
+      "state": "open"
+    }
+  },
+  "expected": {
+    "outcome": "refused",
+    "payload": {
+      "allowed": false,
+      "refusals": [
+        {
+          "code": "fix.engine-only"
+        }
+      ]
+    },
+    "reasons": [
+      {
+        "code": "fix.engine-only",
+        "severity": "error"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

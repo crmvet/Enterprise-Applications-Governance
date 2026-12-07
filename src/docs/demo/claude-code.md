@@ -40,7 +40,7 @@ writes are stamped with the persona and "Claude Code, demo operator". Any person
 
 ### Check the connection
 
-Type `Call whoami.` Claude Code should answer for Emily Carter: "You hold maker, requester and may use 75 tools." on a
+Type `Call whoami.` Claude Code should answer for Emily Carter: "You hold maker, requester and may use 76 tools." on a
 local run. A persona with no product role gets `whoami` and nothing else.
 
 Claude Code itself is not run in the product's checks, because it needs a signed-in account. The same MCP endpoint
@@ -148,7 +148,7 @@ turned, the page still says today (S-13.4), where Claude Code's answer names the
 
 | Step | Type | Expect |
 |---|---|---|
-| S-21.1 | `Who am I in the governance product, and what may you do for me?` | `whoami`: "You hold maker, requester and may use 75 tools." |
+| S-21.1 | `Who am I in the governance product, and what may you do for me?` | `whoami`: "You hold maker, requester and may use 76 tools." |
 | S-21.2 | `What needs me today?` | `get_my_queue`: "N items need you.", with her AI drafts and the requests waiting on others; the count follows what was played before |
 | S-21.3 | `What depends on Inspection Scheduler?` | `get_dependency_impact`: "9 applications are reached from Inspection Scheduler." |
 | S-21.4 | `Which committees decide on changes and exceptions, and who is in them?` | `list_teams`: "19 teams: 9 committees, 4 support teams and 6 role groups. Members are the demo's fictional people." The Change board's members are Frank Miller, Megan Ward, Marcus Reed and Brian Cooper (`get_team`) |

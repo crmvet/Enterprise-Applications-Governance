@@ -6,7 +6,13 @@
 // R2-05) end on the fix: Mike names Sarah Mitchell successor to Greg Wilson, whose leave S-23.37 confirms, on Field
 // Knowledge MCP Server; Jason Brooks, the deputy, and Sarah accept; the go-live approval Jason covered moves to Sarah
 // (W8-06-1), and the board reads the item gone.
-import { apiAll, apiData, decisionByStatement } from '../lib/api';
+// Wave 9 (docs/plan/wave-9.md, section 12): S-25.7 and S-25.8 (W9-03) hand that go-live request from Sarah to Jason, the
+// deputy, and show it first in his work; Claude Code is never served the hand-off. S-25.9 and S-25.10 (W9-04) ask a
+// named person to fix an item: Jason, the PMO, asks Sarah Mitchell, the business owner, to take Customer services'
+// overdue review, and she answers that she cannot yet. Only a person the item's fix serves can be asked (S9-04), so the
+// access check goes to its business owner. On a store after S-23 that overdue review is the access check of Contractor Portal (the plan
+// named Quote Builder's architecture review, which S-06 completes); the steps find it through get_health.
+import { apiAll, apiData, decisionByStatement, mcpTools } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 import { waitingFor } from '../lib/story';
 
@@ -75,6 +81,45 @@ async function handOver(persona: 'jason' | 'sarah'): Promise<string | null> {
 
 // The count S-25.4 read before the fix, for S-25.6 (the steps play in order in one worker).
 let leavingBefore: number | null = null;
+
+// ---- wave 9 ----
+
+const HAND_OFF_REASON = 'On leave from 8 December';
+const CUSTOMER = 'Customer services';
+const ASK_NOTE = 'Can you take this review this week?';
+const DECLINE_NOTE = "The vendor has not sent this quarter's contractor list yet; I will do the check when it comes.";
+
+// The go-live request of Field Knowledge MCP Server as a persona's Waiting for me lists it: pending, to the business owner.
+async function goLiveRequest(persona: 'sarah' | 'jason'): Promise<any | null> {
+  const items = await apiAll<any>(persona, 'list_approvals', { view: 'mine' });
+  return items.find(i => i.decision?.statement === FKMS_GO_LIVE && i.outcome?.meaning === 'pending' && i.askedOwnerRole?.key === 'business-owner') ?? null;
+}
+
+// The Overdue reviews cell of Customer services and its first item that may be asked of someone, as get_health reads them
+// for Jason; with the item's ask and the cell's status.
+async function customerReview(demo: Demo) {
+  return demo.api('the Overdue reviews cell of Customer services, through get_health', async () => {
+    const board = await apiData<any>('jason', 'get_health', {});
+    const row = (board?.rows ?? []).find((r: any) => r.name === CUSTOMER);
+    const cell = (row?.cells ?? []).find((c: any) => c.signal === 'reviews-overdue');
+    const drill = await apiData<any>('jason', 'get_health', { row: row?.id, signal: 'reviews-overdue' });
+    const items: any[] = drill?.items?.items ?? [];
+    const item = items.find((i: any) => i.entity === 'review' && (i.asked || (i.fix?.actions ?? []).some((a: any) => a.key === 'ask-for-fix'))) ?? null;
+    return { cell, item, rowId: row?.id ?? null };
+  });
+}
+
+// The cell's button: its value, then "<Status>: Overdue reviews, Customer services".
+const customerCell = (status: string) => `${status.charAt(0).toUpperCase()}${status.slice(1)}: Overdue reviews, ${CUSTOMER}`;
+
+// The fix request on that item, as list_fix_requests reads it for the persona.
+async function fixRequestOf(persona: 'jason' | 'sarah', fixRequestId: string): Promise<any | null> {
+  const list = await apiData<any>(persona, 'list_fix_requests', { fixRequestId });
+  return (list?.items ?? [])[0] ?? null;
+}
+
+// The fix request S-25.9 makes, for S-25.10 (the steps play in order in one worker).
+let askedFix: { fixRequestId: string; label: string } | null = null;
 
 scenario('S-25', 'Health: what needs fixing?', step => {
   step('S-25.1 The verdict and the board', async ({ demo }) => {
@@ -249,5 +294,147 @@ scenario('S-25', 'Health: what needs fixing?', step => {
     const goLive = await decisionByStatement('sarah', FKMS_GO_LIVE);
     await demo.open(`records/decision/${String(goLive?.decision?.decisionId ?? goLive?.decisionId).toLowerCase()}`);
     await demo.see('the business owner role has a new holder, so the decision now asks Sarah Mitchell', { scope: 'main', what: 'Jason\'s request reads canceled: the role has a new holder' });
+  });
+
+  step('S-25.7 Hand the approval to the deputy', async ({ demo }) => {
+    await demo.open('approvals?view=mine', 'sarah');
+    const request = await demo.api('the go-live request in Sarah\'s Waiting for me', () => goLiveRequest('sarah'));
+    if (!request || request.handoff) {
+      demo.missing(request ? 'the go-live request of Field Knowledge MCP Server is handed off already on this store' : 'the go-live approval of Field Knowledge MCP Server does not wait for Sarah Mitchell (S-25.5)');
+      return;
+    }
+    demo.check(request.reassignable === true, 'list_approvals marks the request reassignable for Sarah, who it asks', JSON.stringify({ reassignable: request.reassignable }));
+    await demo.see(FKMS_GO_LIVE, { scope: 'main', what: 'Sarah\'s Waiting for me lists the go-live request' });
+    await demo.act('Sarah hands the go-live request to Jason Brooks, the deputy business owner', async () => {
+      demo.writes('reassign_approval_request@pages/work-approvals/ReassignSheet#ReassignSheet');
+      await demo.sheet({
+        open: { text: 'Hand to someone else', near: FKMS_GO_LIVE, scope: 'main' },
+        fill: async () => {
+          await demo.see('Hand it to', { scope: 'dialog', what: 'the sheet lists who it may be handed to' });
+          await demo.see(/Jason Brooks.{0,10}Deputy/, { scope: 'dialog', what: 'Jason Brooks is listed as the deputy' });
+          await demo.choose('Jason Brooks', 'dialog');
+          await demo.see('Shown to the person you hand it to, and kept on the request.', { scope: 'dialog', what: 'the sheet warns the reason is shown and kept' });
+          await demo.fill('Reason', HAND_OFF_REASON, 'dialog');
+        },
+        preview: 'Check',
+        submit: 'Hand it off',
+        confirm: 'Hand it off',
+        what: 'Hand to someone else',
+        answerShows: [/handed to Jason Brooks\. It still expires in .+; anyone who holds the role may still answer\./],
+      });
+    });
+    if (demo.readOnly) return;
+    const goLive = await decisionByStatement('sarah', FKMS_GO_LIVE);
+    const records: any[] = goLive?.approvals?.records ?? [];
+    const handed = records.find(r => r.outcome?.meaning === 'pending' && r.handoff);
+    demo.check(handed?.handoff?.handedTo?.displayLabel === 'Jason Brooks' && handed?.handoff?.handedBy?.displayLabel === 'Sarah Mitchell', 'get_decision: the open request is handed to Jason Brooks by Sarah Mitchell', JSON.stringify(handed?.handoff ?? null));
+    const old = records.find(r => r.approvalRecordId === request.approvalRecordId);
+    demo.check(old?.outcome?.meaning === 'cancelled' && handed?.expiresOn === request.expiresOn, 'the old request is canceled, and the new one keeps its expiry', JSON.stringify({ old: old?.outcome?.meaning ?? null, before: request.expiresOn, after: handed?.expiresOn ?? null }));
+    await demo.open(`records/decision/${String(goLive?.decision?.decisionId ?? '').toLowerCase()}`);
+    await demo.see(/Handed to Jason Brooks by Sarah Mitchell on \d{1,2} [A-Z][a-z]{2}/, { scope: 'main', what: 'the request line "Handed to Jason Brooks by Sarah Mitchell on <day>"' });
+  });
+
+  step('S-25.8 The deputy sees it handed to him', async ({ demo }) => {
+    await demo.open('work', 'jason');
+    const request = await demo.api('the go-live request in Jason\'s Waiting for me', () => goLiveRequest('jason'));
+    if (!request?.handoff) {
+      demo.missing('the go-live request of Field Knowledge MCP Server is not handed to Jason Brooks on this store (S-25.7)');
+      return;
+    }
+    await demo.see(`Handed to you by Sarah Mitchell: ${HAND_OFF_REASON}.`, { scope: 'main', what: 'My work says who handed it and why' });
+    await demo.see(FKMS_GO_LIVE, { scope: 'main', what: 'on the go-live request' });
+    demo.check(request.reassignable !== undefined, 'list_approvals says whether Jason may hand it on', JSON.stringify({ reassignable: request.reassignable }));
+    await demo.mcpRead('Claude Code is never served the hand-off', async () => {
+      const tools = await mcpTools('jason');
+      demo.check(tools.length > 0 && tools.includes('get_my_queue') && !tools.includes('reassign_approval_request'), 'tools/list on the MCP endpoint, as Jason through Claude Code: no reassign_approval_request', `${tools.length} tools`);
+    });
+  });
+
+  step('S-25.9 Ask a named person to fix an item', async ({ demo }) => {
+    await demo.open('health', 'jason');
+    const before = await customerReview(demo);
+    if (!before?.item || before.item.asked?.state === 'open') {
+      demo.missing(before?.item ? 'Customer services\' overdue review is asked of someone already on this store' : 'Customer services has no overdue review to ask a fix for on this store');
+      return;
+    }
+    const label = String(before.item.label);
+    const status = String(before.cell?.status ?? 'yellow');
+    await demo.click({ text: customerCell(status), contains: true, scope: 'main' });
+    await demo.waitSheet();
+    await demo.see(`${CUSTOMER}: overdue reviews`, { scope: 'dialog', what: 'the side panel names the row and the signal' });
+    await demo.see(label, { scope: 'dialog', what: `the item ${label}` });
+    const asked = await demo.act('Jason, the PMO, asks Sarah Mitchell, the business owner, to take the overdue review', async () => {
+      demo.writes('ask_for_fix@pages/health/FixRequestSheets#AskFixSheet');
+      return demo.sheet({
+        open: { text: 'Ask someone to fix', near: label, scope: 'dialog' },
+        fill: async () => {
+          await demo.see('Ask someone to fix', { scope: 'dialog' });
+          await demo.choose('Sarah Mitchell', 'dialog');
+          await demo.fill('Note', ASK_NOTE, 'dialog');
+        },
+        preview: 'Check',
+        submit: 'Ask',
+        confirm: 'Ask',
+        what: 'Ask someone to fix',
+        answerShows: [/FIX-\d{4}: Sarah Mitchell is asked to fix /],
+      });
+    });
+    if (demo.readOnly || !asked) {
+      demo.check(await demo.has({ text: 'Ask someone to fix', near: label, scope: 'dialog' }), 'the item offers "Ask someone to fix" (read only: the write is skipped)');
+      await demo.closeSheet();
+      return;
+    }
+    const after = await customerReview(demo);
+    const ask = after?.item?.asked;
+    demo.check(ask?.state === 'open' && ask?.askedPerson?.displayLabel === 'Sarah Mitchell' && ask?.askedBy?.displayLabel === 'Jason Brooks', 'get_health: the item is asked of Sarah Mitchell by Jason Brooks', JSON.stringify(ask ?? null));
+    demo.check(after?.cell?.status === before.cell?.status, `${CUSTOMER} still reads ${status} on Overdue reviews: the ask changes nothing on the item`, String(after?.cell?.status));
+    if (ask?.fixRequestId) askedFix = { fixRequestId: ask.fixRequestId, label };
+    await demo.open('health');
+    demo.check(await demo.has({ text: customerCell(status), contains: true, scope: 'main' }), `the board still shows ${CUSTOMER} ${status} on Overdue reviews`);
+    await demo.click({ text: customerCell(status), contains: true, scope: 'main' });
+    await demo.waitSheet();
+    await demo.see(/Asked of Sarah Mitchell by Jason Brooks on \d{1,2} [A-Z][a-z]{2}/, { scope: 'dialog', what: 'the item line "Asked of Sarah Mitchell by Jason Brooks on <day>"' });
+    demo.check(await demo.has({ text: 'Withdraw', near: label, scope: 'dialog' }), 'Jason, who asked, may withdraw it');
+    await demo.closeSheet();
+  });
+
+  step('S-25.10 The asked person answers', async ({ demo }) => {
+    await demo.open('work', 'sarah');
+    const found = askedFix ?? await demo.api('the open ask of Sarah Mitchell', async () => {
+      const list = await apiData<any>('sarah', 'list_fix_requests', { askedOfMe: true, state: 'open' });
+      const r = (list?.items ?? [])[0];
+      return r ? { fixRequestId: r.fixRequestId, label: String(r.itemLabel ?? '') } : null;
+    });
+    const open = found ? await demo.api('the fix request, through list_fix_requests', () => fixRequestOf('sarah', found.fixRequestId)) : null;
+    if (!found || open?.state !== 'open') {
+      demo.missing('no open fix request asks Sarah Mitchell on this store (S-25.9)');
+      return;
+    }
+    await demo.see('Asked to fix', { scope: 'main' });
+    await demo.see(/Jason Brooks asks you to fix: /, { scope: 'main', what: 'the ask in Sarah\'s My work' });
+    await demo.see(ASK_NOTE, { scope: 'main', what: 'with Jason\'s note' });
+    await demo.act('Sarah answers that she cannot fix it yet, and says when she can', async () => {
+      demo.writes('answer_fix_request@pages/health/FixRequestSheets#AnswerFixSheet');
+      await demo.sheet({
+        open: { text: "Can't fix this", near: 'Jason Brooks asks you to fix', scope: 'main' },
+        fill: () => demo.fill('Note', DECLINE_NOTE, 'dialog'),
+        submit: 'Send',
+        what: "Can't fix this",
+        answerShows: [/is closed: you can't fix it\. Jason Brooks reads your note on the board\./],
+      });
+    });
+    if (demo.readOnly) return;
+    const closed = await demo.api('the fix request after the answer', () => fixRequestOf('sarah', found.fixRequestId));
+    demo.check(closed?.state === 'closed' && closed?.closeReason === 'declined' && closed?.closeNote === DECLINE_NOTE, 'list_fix_requests: the ask is closed as declined, with Sarah\'s note', JSON.stringify({ state: closed?.state, reason: closed?.closeReason }));
+    await demo.see('The ask is closed.', { scope: 'main', what: 'the row says the ask is closed' });
+    // As Jason: the board shows her answer, and offers the ask again.
+    await demo.open('health', 'jason');
+    const board = await customerReview(demo);
+    demo.check(board?.item?.asked?.state === 'declined', 'get_health: the item shows the declined ask', JSON.stringify(board?.item?.asked ?? null));
+    await demo.click({ text: customerCell(String(board?.cell?.status ?? 'yellow')), contains: true, scope: 'main' });
+    await demo.waitSheet();
+    await demo.see(`Sarah Mitchell declined: ${DECLINE_NOTE}`, { scope: 'dialog', what: 'the item line "Sarah Mitchell declined: <note>"' });
+    demo.check(await demo.has({ text: 'Ask someone to fix', near: found.label, scope: 'dialog' }), '"Ask someone to fix" is offered again');
+    await demo.closeSheet();
   });
 });

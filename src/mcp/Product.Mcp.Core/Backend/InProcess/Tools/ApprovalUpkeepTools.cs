@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using Product.Engine.Core.Canonical;
 using Product.Engine.Core.Operations;
+using Product.Engine.Core.Snapshots;
+using Product.Engine.Runtime;
 using Product.Engine.Runtime.Ports;
 using Product.Mcp.Core.Contracts;
 using Product.Mcp.Core.Json;
@@ -16,6 +18,8 @@ namespace Product.Mcp.Core.Backend.InProcess;
 //   An older request that was asked again already is refused (approval.already-renewed), naming the newer request.
 // - 101 retry_approval_card: the platform admin sends a stuck approval card again, from the Admin page: a failed outbox row,
 //   or one sent more than two days ago with no answer, goes back to pending, and the call's Audit Entry records it.
+// - 106 reassign_approval_request (wave 9, W9-03): hand a pending request to another holder of the same role who may
+//   answer it; it changes who is asked, never who may answer. A person, in the web app; the engine checks it.
 // - 102 get_demo_freshness: on a demo install, which of the story's approval requests expired or expire soon, so the Demo
 //   guide can say "run demo refresh" before a demo meets an expired request.
 internal static partial class ToolHandlers
@@ -123,6 +127,197 @@ internal static partial class ToolHandlers
             : request.Text("requiredOwnerRole") is string owner ? "the " + s.Label("owner-role", owner).ToLowerInvariant()
             : "the same role";
     }
+
+    // ---- 106. reassign_approval_request (wave 9, W9-03) ----
+
+    // A person the request asks, the decision's proposer or a platform admin hands a pending request to another holder of
+    // the same role who may answer it. It changes who is asked, never who may answer: the engine cancels the request and
+    // opens a new one for the same requirement and Expires On, asking that one person (ComposedCall.ReassignApprovalRequest).
+    // Served only on the person entry. With validateOnly and no toPrincipalId it lists who it may be handed to, each with
+    // whether the engine would take them and why not.
+    private static JsonTreeNode ReassignApprovalRequest(ToolScope s)
+    {
+        string id = s.RequireText("approvalRecordId");
+        StoredRow record = s.RequireRow("approval-record", id, "approvalRecordId");
+        StoredRow? decision = record.Text("decision") is string decisionId ? s.Rows.Get("decision", decisionId) : null;
+        if (decision == null || HidesIntake(s, decision))
+        {
+            throw s.NotFound("Approval Record", id, "approvalRecordId");
+        }
+
+        string? to = s.Text("toPrincipalId");
+        string reason = s.Text("reason") ?? string.Empty;
+        string number = decision.Text("recordNumber") ?? decision.Id;
+        string asked = AskedWords(s, record);
+        DateTime? expiresOn = Js.ParseMoment(record.Text("expiresOn"));
+        string until = expiresOn.HasValue ? ExpiresIn(expiresOn.Value - s.Now) : string.Empty;
+        JsonTreeNode decisionJson = Js.Obj(
+            ("decisionId", JsonTreeNode.FromString(decision.Id)),
+            ("recordNumber", Js.Str(decision.Text("recordNumber"))),
+            ("statement", JsonTreeNode.FromString(decision.Text("statement") ?? string.Empty)),
+            ("decisionType", s.LabelledKey("decision-type", decision.Text("decisionType") ?? "unknown")),
+            ("status", s.StatusValue(decision)),
+            ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("decision", decision.Id))));
+        if (to == null)
+        {
+            if (!s.Call.IsDryRun)
+            {
+                throw s.Invalid("toPrincipalId", "Name the person to hand the request to, or ask with validateOnly for the people it may be handed to.");
+            }
+
+            if (s.Call.ReassignBlock(id) is (string code, string message))
+            {
+                throw s.Call.Fail(OperationOutcomes.Refused, code, message, "Approval Record", id);
+            }
+
+            List<JsonTreeNode> candidates = ReassignCandidates(s, record, decision);
+            int may = candidates.Count(c => Js.Flag(c, "mayAnswer") == true);
+            JsonTreeNode list = Js.Obj(
+                ("request", Js.With(RequestItem(s, record), ("handedTo", JsonTreeNode.Null), ("handedBy", JsonTreeNode.Null), ("reason", JsonTreeNode.Null))),
+                ("decision", decisionJson),
+                ("canceledRecordId", JsonTreeNode.Null),
+                ("expiresOn", ToolScope.MomentOrNull(record.Text("expiresOn"))),
+                ("candidates", Arr(candidates)),
+                ("performedBy", s.CallerPerformedBy()),
+                ("dryRun", JsonTreeNode.True));
+            return s.Answer(list, "A dry run: decision " + number + "'s request to " + asked + " may be handed to " + Count(may, "person", "people") + " of " + candidates.Count + " listed. Nothing was written.", s.RecordUrl("decision", decision.Id));
+        }
+
+        ReassignTarget target = TargetOf(s, to);
+        JsonTreeNode payload = s.Call.ReassignApprovalRequest(id, target, reason, preview: s.Call.IsDryRun);
+        string handedTo = s.DisplayLabel(to);
+        string? newId = Js.Text(payload, "newRecordId");
+        StoredRow? fresh = newId == null ? null : s.Rows.Get("approval-record", newId);
+        JsonTreeNode request = Js.With(RequestItem(s, fresh ?? record),
+            ("handedTo", s.PrincipalRef(to)),
+            ("handedBy", s.PrincipalRef(s.PersonId)),
+            ("reason", JsonTreeNode.FromString(reason.Trim())));
+        JsonTreeNode data = Js.Obj(
+            ("request", request),
+            ("decision", decisionJson),
+            ("canceledRecordId", s.Call.IsDryRun ? JsonTreeNode.Null : JsonTreeNode.FromString(id)),
+            ("expiresOn", ToolScope.MomentOrNull(record.Text("expiresOn"))),
+            ("candidates", JsonTreeNode.Null),
+            ("performedBy", s.CallerPerformedBy()),
+            ("dryRun", JsonTreeNode.FromBoolean(s.Call.IsDryRun)));
+        string still = until.Length == 0 ? "It does not expire" : "It still expires " + until;
+        string summary = s.Call.IsDryRun
+            ? "A dry run: decision " + number + "'s request to " + asked + " would be handed to " + handedTo + ". " + still + "; anyone who holds the role may still answer. Nothing was written."
+            : "Decision " + number + "'s request to " + asked + " is handed to " + handedTo + ". " + still + "; anyone who holds the role may still answer.";
+        return s.Answer(data, summary, s.RecordUrl("decision", decision.Id));
+    }
+
+    // The product roles a person holds through the groups bound to them, as the install's directory reader answers (the
+    // engine has no directory: critique fix 7). known is false when the install cannot read the directory. The object's
+    // kind comes from the directory too (security review S9-02, W9-SEC-2): knownKind when the caller read it already (a
+    // group member's kind), else KindOf.
+    private static ReassignTarget TargetOf(ToolScope s, string principalId, string? knownKind = null)
+    {
+        IDirectoryReader? directory = s.Options.Directory;
+        string? kind = knownKind ?? KindOf(s, principalId);
+        var bindings = s.ActiveRows("role-group-binding")
+            .Select(b => (Role: Js.Text(b.Columns, "roleKey"), Group: Js.Text(b.Columns, "entraGroupObjectId")))
+            .Where(b => b.Role != null && b.Group != null)
+            .ToList();
+        if (directory == null || bindings.Count == 0)
+        {
+            return new ReassignTarget(principalId, Array.Empty<string>(), rolesKnown: directory != null, kind);
+        }
+
+        DirectoryAnswer<IReadOnlyList<string>> groups = directory.MemberGroups(s.Session.Caller, principalId, bindings.Select(b => b.Group!).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), out _);
+        if (!groups.Answered)
+        {
+            return new ReassignTarget(principalId, Array.Empty<string>(), rolesKnown: false, kind);
+        }
+
+        var held = new HashSet<string>(groups.Value, StringComparer.OrdinalIgnoreCase);
+        return new ReassignTarget(principalId, bindings.Where(b => held.Contains(b.Group!)).Select(b => b.Role!), rolesKnown: true, kind);
+    }
+
+    // The directory's kind of an object (S9-02, W9-SEC-2): a stored reference that says it is not a user (a group, a service
+    // principal or an agent, as its sign-in or the estate recorded it); else a group when the directory reads it as a group;
+    // else a user when the directory reads a user account (enabled or disabled); else the stored reference's kind; else
+    // null, which the engine refuses: an object nobody can say is a user is never handed a request, asked a fix or made a lead.
+    internal static string? KindOf(ToolScope s, string principalId)
+    {
+        string? stored = s.Principal(principalId)?.Text("principalKind");
+        if (stored != null && !string.Equals(stored, "user", StringComparison.Ordinal))
+        {
+            return stored;
+        }
+
+        if (s.Options.Directory is IDirectoryReader directory)
+        {
+            DirectoryAnswer<DirectoryObject?> group = directory.Group(s.Session.Caller, principalId);
+            if (group.Answered && group.Value != null)
+            {
+                return "group";
+            }
+
+            DirectoryAnswer<DirectoryUserState> user = directory.UserState(s.Session.Caller, principalId);
+            if (user.Answered && (user.Value.State == "enabled" || user.Value.State == "disabled"))
+            {
+                return "user";
+            }
+        }
+
+        return stored;
+    }
+
+    // Who a request may be handed to (the dry run's list): for an owner role, its current holders and deputies on the
+    // decision's application; for a product role, the people in the groups bound to it, as the directory reads them. Each
+    // with whether the engine would take them now and, when not, why.
+    private static List<JsonTreeNode> ReassignCandidates(ToolScope s, StoredRow record, StoredRow decision)
+    {
+        var people = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var kinds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (record.Text("requiredOwnerRole") is string ownerRole && record.Text("requiredRole") == null)
+        {
+            string? appId = ApplicationOf(s, decision);
+            if (appId != null)
+            {
+                foreach (StoredRow owner in s.CurrentOwners(appId).Where(o => o.Text("ownerRole") == ownerRole && o.Text("principal") != null))
+                {
+                    people[owner.Text("principal")!] = owner.Flag("isDeputy") ? "deputy" : "holder";
+                }
+            }
+        }
+        else if (record.Text("requiredRole") is string role && s.Options.Directory is IDirectoryReader directory)
+        {
+            foreach (SnapshotRow binding in s.ActiveRows("role-group-binding").Where(b => Js.Text(b.Columns, "roleKey") == role))
+            {
+                DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = directory.GroupMembers(s.Session.Caller, Js.Text(binding.Columns, "entraGroupObjectId")!);
+                if (!members.Answered)
+                {
+                    continue;
+                }
+
+                foreach (DirectoryObject member in members.Value.Where(m => m.PrincipalKind == "user"))
+                {
+                    people[member.ObjectId] = "holder";
+                    kinds[member.ObjectId] = member.PrincipalKind;
+                }
+            }
+        }
+
+        // At most 40 candidates, as FixSuggestions lists (security review S9-08, W9-SEC-11): one dry run never reads the directory
+        // for every member of a large group.
+        var list = new List<JsonTreeNode>();
+        foreach (KeyValuePair<string, string> person in people.Where(p => !Same(p.Key, s.PersonId)).OrderBy(p => s.DisplayLabel(p.Key), StringComparer.OrdinalIgnoreCase).Take(CandidateLimit))
+        {
+            (string Code, string Message)? block = s.Call.ReassignTargetBlock(record.Id, TargetOf(s, person.Key, kinds.TryGetValue(person.Key, out string? known) ? known : null));
+            list.Add(Js.Obj(
+                ("person", s.PrincipalRef(person.Key)),
+                ("holds", JsonTreeNode.FromString(person.Value)),
+                ("mayAnswer", JsonTreeNode.FromBoolean(block == null)),
+                ("whyNot", block == null ? JsonTreeNode.Null : JsonTreeNode.FromString(block.Value.Message))));
+        }
+
+        return list;
+    }
+
+    // The most candidates a hand-off's dry run lists, and the most people a fix ask's dry run suggests.
+    private const int CandidateLimit = 40;
 
     // ---- 101. retry_approval_card ----
 

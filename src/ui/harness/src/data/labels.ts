@@ -4,20 +4,27 @@
 import { useMemo } from 'react';
 import { humanizeKey } from './format';
 import { childRows, labelsOf, outcomesOf, type KeyedChoice, type Labels } from './configRows';
-import { dataOf, readFailed, useTool } from './toolClient';
+import { dataOf, readFailed, useTool, type ToolState } from './toolClient';
 
 export { inConfiguredOrder, labelsOf, type Labels } from './configRows';
 
-export function useLabels(entity: string): Labels & { failed: boolean } {
+// Whether a labels read has answered (loaded: ok or not) and whether it failed. Wave 9, W9-02: a chart that sorts or
+// groups by a configured rank waits for loaded, so it never draws one order and then jumps to another.
+export function labelsRead(state: ToolState<unknown>): { loaded: boolean; failed: boolean } {
+  return { loaded: state.status === 'done', failed: readFailed(state) };
+}
+
+export function useLabels(entity: string): Labels & { failed: boolean; loaded: boolean } {
   // top 100: get_configuration pages at 25 rows by default, and an entity such as decision-right holds more, so a label
   // past the 25th row by key showed as its key in words ("Priority a"; product review 2026-11-24). The same input as
   // useConfigRows, so both share one read. The labels and the configured order are worked out by labelsOf.
   // failed: the read answered with an error. A label still reads in plain words then, but a figure worked out from a
   // configured field (a stage rank, a gate's stage) is not known, so its tile says "Not read" (fix round 3 of wave 5).
   const state = useTool('get_configuration', { entity, top: 100 });
+  // loaded: the read has answered, ok or not (wave 9, W9-02).
   const data = dataOf(state);
-  const failed = readFailed(state);
-  return useMemo(() => ({ ...labelsOf(data?.rows ?? []), failed }), [data, failed]);
+  const { loaded, failed } = labelsRead(state);
+  return useMemo(() => ({ ...labelsOf(data?.rows ?? []), failed, loaded }), [data, failed, loaded]);
 }
 
 // The values of one configured value list (C07 List Value rows "<list>/<value>"), such as change-result or confidence,

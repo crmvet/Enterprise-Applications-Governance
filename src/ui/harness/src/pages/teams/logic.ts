@@ -21,6 +21,8 @@
 //   holderTarget(kind)                 where a name links: a group to its team page, a person to the person page
 //   waitingOnLead(n)                   the decision page's words before the teams a request waits on
 //   teamsByOwnerRole(items)            Owners by role: the groups that hold each owner role, and on how many apps
+//   leadText(lead)                     wave 9 (W9-05-7): "Emily Carter", "Emily Carter (can no longer act)" or none named
+//   membersFirst(members, lead)        the people "Name the team lead" lists: the members who are people, by name
 import type { RouteOf } from '../../app/routes';
 import type {
   DirectoryState,
@@ -335,4 +337,25 @@ export function roleTeamText(team: Pick<RoleTeam, 'holds' | 'deputy'>): string {
   if (team.holds) parts.push(`holder on ${team.holds}`);
   if (team.deputy) parts.push(`deputy on ${team.deputy}`);
   return parts.join(', ');
+}
+
+// ---------- the team lead (wave 9, W9-05-7) ----------
+
+// The team page's fact: the lead a platform admin named, and whether they can still act.
+export function leadText(lead: { person: { displayLabel?: string | null; objectId: string } | null; canAct: boolean } | null | undefined): string {
+  if (!lead || !lead.person) return 'None named';
+  const name = lead.person.displayLabel || lead.person.objectId;
+  return lead.canAct ? name : `${name} (can no longer act)`;
+}
+
+// The members "Name the team lead" lists first: the people among them (not nested groups or agent identities), by
+// name, the lead now first of all.
+export function membersFirst(
+  members: Array<{ objectId: string; displayLabel: string; principalKind: string }> | null | undefined,
+  lead: string | null,
+): Array<{ objectId: string; name: string }> {
+  return (members ?? [])
+    .filter(m => m.principalKind === 'user')
+    .map(m => ({ objectId: m.objectId.toLowerCase(), name: m.displayLabel || m.objectId }))
+    .sort((a, b) => Number(b.objectId === lead) - Number(a.objectId === lead) || a.name.localeCompare(b.name));
 }

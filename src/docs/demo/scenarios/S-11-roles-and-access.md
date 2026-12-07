@@ -33,7 +33,7 @@
 - **Page and clicks:** open Data governance lead (`/app/roles?role=data-governance-lead`).
 - **Say:** "Each role lists the tools it may call and how far an AI client acting for a holder may go with each."
 - **Proof on screen:** "Appoints the owners of top-level data domains, keeps data locations and mappings current, and
-  sees every data gap." "Tools it may call" with the count 69, each tool marked such as "AI clients may read it for the
+  sees every data gap." "Tools it may call" with the count 73, each tool marked such as "AI clients may read it for the
   person" or "An AI client goes as far as a proposed decision, which a person submits." Further down: "Groups and
   holders", "Decision rights" and "Approvals it gives".
 - **Reset:** nothing.

@@ -800,14 +800,18 @@ public static partial class WriteGuardOperation
                     throw OperationStop.Input(ReasonCodes.InputMalformed, "input.engineOperation is given, but the actor is not engine-nested. Only the engine's own writes name an engine operation.");
                 }
 
-                if (!string.Equals(_request.EngineOperation, EngineKeys.StateSnapshotOperation, StringComparison.Ordinal))
+                // Wave 9 (W9-04-9): fix-request, only on a Fix Request.
+                string? only = string.Equals(_request.EngineOperation, EngineKeys.StateSnapshotOperation, StringComparison.Ordinal) ? "state-snapshot"
+                    : string.Equals(_request.EngineOperation, EngineKeys.FixRequestOperation, StringComparison.Ordinal) ? "fix-request"
+                    : null;
+                if (only == null)
                 {
-                    throw OperationStop.Input(ReasonCodes.InputContractValueUnknown, "input.engineOperation is \"" + _request.EngineOperation + "\", which is not " + EngineKeys.StateSnapshotOperation + ".");
+                    throw OperationStop.Input(ReasonCodes.InputContractValueUnknown, "input.engineOperation is \"" + _request.EngineOperation + "\", which is not " + EngineKeys.StateSnapshotOperation + " or " + EngineKeys.FixRequestOperation + ".");
                 }
 
-                if (!string.Equals(_request.Entity, "state-snapshot", StringComparison.Ordinal))
+                if (!string.Equals(_request.Entity, only, StringComparison.Ordinal))
                 {
-                    throw OperationStop.Input(ReasonCodes.InputMalformed, "input.engineOperation " + EngineKeys.StateSnapshotOperation + " writes only a State Snapshot, and this write is on " + _request.Entity + ".");
+                    throw OperationStop.Input(ReasonCodes.InputMalformed, "input.engineOperation " + _request.EngineOperation + " writes only a " + (only == "state-snapshot" ? "State Snapshot" : "Fix Request") + ", and this write is on " + _request.Entity + ".");
                 }
             }
 
@@ -1269,6 +1273,28 @@ public static partial class WriteGuardOperation
                 _request.RowId);
         }
 
+        // ---- O29 Fix Request (wave 9, W9-04-11) ----
+
+        // A Fix Request is created, answered, withdrawn and cleared only by the engine's fix request calls (AskForFix,
+        // AnswerFixRequest, CloseClearedFixRequests), as their nested writes of the fix-request operation, after the call
+        // checked who asks, who is asked, who answers and whether the item stands. Any other writer is refused: a person or
+        // an AI client writing the row directly would skip those checks. A delete never reaches this point (never deleted).
+        // Returns true when the write may go on to the generic rules.
+        private bool FixRequest()
+        {
+            if (Nested && string.Equals(_request.EngineOperation, EngineKeys.FixRequestOperation, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            Refuse(
+                ReasonCodes.FixEngineOnly,
+                "A Fix Request is written only through ask_for_fix and answer_fix_request, and closed by the daily check, never directly. This write "
+                    + (!Nested ? "is not the engine's own write." : "is an engine write of another operation."),
+                _request.RowId);
+            return false;
+        }
+
         // ---- O24 Audit Entry (G-07) ----
 
         // Only a create reaches this point: class A (AppendOnly) refuses every update and delete.
@@ -1293,6 +1319,11 @@ public static partial class WriteGuardOperation
             if (string.Equals(_entity.Key, "state-snapshot", StringComparison.Ordinal))
             {
                 StateSnapshot();
+                return;
+            }
+
+            if (string.Equals(_entity.Key, "fix-request", StringComparison.Ordinal) && !FixRequest())
+            {
                 return;
             }
 
@@ -2277,7 +2308,9 @@ public static partial class WriteGuardOperation
 
             // Who the engine asked, and the request it asked again from, are written once at create (G-06; document 25,
             // B25-26): a move opens a new request, never rewrites the old one.
-            string[] atCreate = new[] { "askedPrincipalsJson", "movedFrom" }.Where(c => _after.TryGetMember(c, out _)).ToArray();
+            // A hand-off (wave 9, W9-03-7) is a new record too: Reassigned From, Reassigned By and Reassign Reason are written
+            // once, at create.
+            string[] atCreate = WriteGuardEntities.ApprovalAtCreateColumns.Where(c => _after.TryGetMember(c, out _)).ToArray();
             if (Op == WriteOperation.Update && atCreate.Length > 0)
             {
                 foreach (string column in atCreate)
@@ -2285,7 +2318,7 @@ public static partial class WriteGuardOperation
                     _handled.Add(column);
                 }
 
-                Refuse(ReasonCodes.EngineEffectOnly, "The engine writes " + string.Join(" and ", atCreate) + " once, when it creates the Approval Record, and never changes them. A request asked again is a new record.", _request.RowId);
+                Refuse(ReasonCodes.EngineEffectOnly, "The engine writes " + string.Join(" and ", atCreate) + " once, when it creates the Approval Record, and never changes them. A request asked again or handed off is a new record.", _request.RowId);
                 return;
             }
 

@@ -2266,3 +2266,27 @@ test('demo refresh warns when the configuration review is late on the store, and
     server.close();
   }
 });
+
+// ---- wave 9 (docs/plan/wave-9.md, section 12): the new steps of S-16 and S-25 ----
+
+test('the wave 9 steps: S-16 plays Emily Carter, S-25 asks Sarah Mitchell (not an architect), and each new step has a precondition that reads its estate', () => {
+  const file = readScenarios();
+  const byId = id => file.scenarios.find(s => s.id === id);
+  const s16 = byId('S-16');
+  const s25 = byId('S-25');
+  assert.ok(s16.personas.includes('emily'), 'S-16.8: Emily Carter lands on her team board');
+  assert.ok(s25.personas.includes('sarah'), 'S-25.10: Sarah Mitchell, the business owner, answers the ask');
+  assert.ok(!s25.personas.includes('rachel'), 'S-25.9: an architect is not asked to fix the access check of a business owner (S9-04)');
+  const team = '00000000-0000-4000-8000-000000001106';
+  const member = s16.preconditions.find(p => p.tool === 'get_team' && p.input?.teamId === team);
+  assert.ok(member, 'S-16.7: a precondition reads Field Apps Support');
+  assert.ok(matchesWhere({ members: [{ displayLabel: 'Emily Carter' }, { displayLabel: 'Marcus Reed' }], lead: null }, member.where), 'Emily Carter is a member and nobody leads the team');
+  assert.ok(!matchesWhere({ members: [{ displayLabel: 'Emily Carter' }], lead: { person: { displayLabel: 'Emily Carter' }, canAct: true } }, member.where), 'a store where the lead is named already is not ready');
+  const board = s16.preconditions.find(p => p.tool === 'get_health' && p.input?.team === team);
+  assert.equal(board?.value, 'data.team.holdsApplications', 'S-16.8: the team holds applications');
+  assert.ok(s16.screens.includes('/app/health?team=' + team));
+  const review = s25.preconditions.find(p => p.tool === 'get_health' && p.as === 'jason' && /S-25\.9/.test(p.label));
+  assert.ok(review, 'S-25.9: a precondition reads the overdue reviews as Jason');
+  assert.ok(matchesWhere({ name: 'Customer services', cells: [{ signal: 'reviews-overdue', count: 1 }] }, review.where), 'one overdue review in Customer services is enough');
+  assert.ok(!matchesWhere({ name: 'Customer services', cells: [{ signal: 'reviews-overdue', count: 0 }] }, review.where), 'none is not ready');
+});

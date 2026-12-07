@@ -17,6 +17,8 @@ import type { DocRow } from '../guide-log-docs/documents';
 import { ProposeOwnerChangeSheet, RecordLeaveSheet } from '../owners-reviews/OwnerSheets';
 import { ProposeOutcomeSheet } from '../owners-reviews/ReviewSheets';
 import { ProposeExceptionSheet } from '../Records';
+import { handedToFromNote } from '../work-approvals/handoff';
+import { ReassignSheet } from '../work-approvals/ReassignSheet';
 
 const same = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
@@ -152,6 +154,20 @@ function FixAction({ action, item, primary, onLeave }: { action: HealthFixAction
           asked={a.asked ?? 'the people it asks'}
           expiresOn={a.expiresOn ?? null}
           decision={{ recordNumber: a.decisionNumber ?? null, statement: a.decisionStatement ?? '' }}
+          handedTo={handedToFromNote(item.note)}
+          trigger={fixButton(action, item, primary)}
+        />
+      );
+    // Wave 9 (W9-03-11): the second fix of an expiring request. The panel shows it only where the item marks it
+    // reassignable for the person (splitActions); the engine still checks.
+    case 'hand-off':
+      if (!a.approvalRecordId) break;
+      return (
+        <ReassignSheet
+          approvalRecordId={a.approvalRecordId}
+          asked={a.asked ?? 'the people it asks'}
+          expiresOn={a.expiresOn ?? null}
+          decision={{ recordNumber: a.decisionNumber ?? null, statement: a.decisionStatement ?? '' }}
           trigger={fixButton(action, item, primary)}
         />
       );
@@ -168,7 +184,8 @@ function FixAction({ action, item, primary, onLeave }: { action: HealthFixAction
   return <PageLink action={action} item={item} onLeave={onLeave} />;
 }
 
-// The fix actions of an item the person may take (the caller filters them by whoami's tools).
+// The fix actions of an item the person may take (the caller filters them by whoami's tools). "Ask someone to fix"
+// (wave 9) is not among them: the item's panel holds it, so its sheet outlives the action once the ask is made.
 export function FixActions({ actions, item, onLeave }: { actions: HealthFixAction[]; item: HealthItem; onLeave: () => void }) {
   const deployment = actions.filter(a => a.key === 'correct-deployment' || a.key === 'propose-exception');
   const rest = actions.filter(a => !deployment.includes(a));

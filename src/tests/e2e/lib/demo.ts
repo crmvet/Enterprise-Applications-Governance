@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test as base, expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { apiCall, callLog, logCall, storeAge, ToolRefused } from './api';
-import { a11yOn, collect, issueGroups, stepNotes } from './a11y';
+import { a11yOn, collect, issueGroups, stepNotes, WIDE_TABLE_TITLE, wideTables } from './a11y';
 import { Recorder } from './recorder';
 import { env, SRC } from './env';
 import { captionScript, checkAnswerNow, findChoice, findControl, findField, readText, sheetAnswered, sheetAnswerNow, sheetOpen, writeWatchScript, type FindSpec, type PageWrite } from './page-scripts';
@@ -320,6 +320,14 @@ export class Demo {
       const more = g.count > g.lines.length ? `; and ${g.count - g.lines.length} more` : '';
       this.check(false, g.title, `${g.count} ${g.count === 1 ? 'target' : 'targets'} at ${this.url()}: ${g.lines.join('; ')}${more}`);
     }
+    // The product rule wide-table at 1024 px or wider (wave 9, W9-01-5; lib/a11y.ts), not a WCAG failure.
+    let wide: { target: string; detail: string }[] = [];
+    try {
+      wide = await wideTables(this.page);
+    } catch (e) {
+      this.check(false, 'the wide-table check ran at the step end', (e as Error).message.split('\n')[0]);
+    }
+    if (wide.length) this.check(false, WIDE_TABLE_TITLE, `${wide.length} at ${this.url()}: ${wide.slice(0, 10).map(w => `${w.target}: ${w.detail}`).join('; ')}`);
   }
 
   // The step's screenshot: <scenario>-<step>-<width>.png, such as S-03-2-1280.png.

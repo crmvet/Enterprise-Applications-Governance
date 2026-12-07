@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Personas | Mike Donovan, platform admin; Marcus Reed, architect and change board; Brian Cooper, change board |
+| Personas | Mike Donovan, platform admin; Marcus Reed, architect and change board; Brian Cooper, change board; Emily Carter, maker |
 | Use cases | UC-07, UC-02, A-ROLES |
-| Screens | Teams and committees, the team page, the Decision page |
-| Time | 45 seconds in the 15-minute run, 3 minutes in full |
+| Screens | Teams and committees, the team page, the Decision page, Health narrowed to a team |
+| Time | 45 seconds in the 15-minute run, about 5 minutes in full (8 steps) |
 | End-to-end spec | `src/tests/e2e/specs/S-16-teams-and-committees.spec.ts` |
 | Story section | W2 Owners, teams and committees |
 | Ready check | `demo check --base <url> --scenario S-16` |
@@ -13,7 +13,8 @@
 **Before it starts.** Act as Mike Donovan. The Change board's card (the Desk Booking exception Brian Cooper
 proposed) is still open.
 
-**Reset.** A fresh store when Marcus answers in S-16.4; until then nothing changes.
+**Reset.** A fresh store when Marcus answers in S-16.4; until then nothing changes. S-16.7 names a team lead: a fresh
+store, or "Name the team lead" again with Nobody, clears it. The demo seeds no lead.
 
 ## Steps
 
@@ -87,3 +88,27 @@ proposed) is still open.
   operations / Safety findings". On Kevin's page: the figure "Data domains" and "Data it owns": "Field operations /
   Safety findings".
 - **Reset:** nothing.
+
+### S-16.7 Name the team lead
+
+- **Persona:** Mike Donovan, platform admin.
+- **Page and clicks:** Teams, the Support teams tab, Field Apps Support (`/app/teams/00000000-0000-4000-8000-000000001106`).
+  "Name the team lead": Emily Carter, listed first among the members; the reason "Emily runs the team's weekly
+  triage."; Save, then Save again to confirm.
+- **Say:** "A team's lead is one person the platform admin names on the team. It decides where they land, not what they
+  may see."
+- **Proof on screen:** the sheet's answer "Emily Carter leads Field Apps Support."; on the page, the fact "Team lead:
+  Emily Carter".
+- **Reset:** a fresh store, or clear the lead with the same sheet (Nobody).
+
+### S-16.8 The team lead lands on the team's board
+
+- **Persona:** switch to Emily Carter, maker.
+- **Page and clicks:** the empty `/app/` path.
+- **Say:** "Emily leads Field Apps Support, so the product opens on her team's health: what is green, what is not, and
+  what to fix first."
+- **Proof on screen:** the address `/app/health?team=00000000-0000-4000-8000-000000001106`; the header says "Team: Field
+  Apps Support."; the board shows the estate row and the row "Field Apps Support" with its status as get_health counts
+  it, and no other team or portfolio row; the verdict line counts the one team; "Fix these first" lists only the
+  team's items.
+- **Reset:** nothing. Needs S-16.7 on the same store.

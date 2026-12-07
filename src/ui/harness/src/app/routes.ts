@@ -3,6 +3,9 @@
 //   /app/overview                                    the portfolio overview
 //   /app/health?portfolio=<id>                      the health board (wave 8, W8-05): every portfolio and team against
 //                                                    the nine signals; portfolio= narrows it to one portfolio's view
+//   /app/health?team=<objectId>                      wave 9 (W9-05-5): the estate and one team's row, a team lead's landing
+//   /app/records/fix-request/<id>                    wave 9 (W9-04-7): one fix request, on the record page (page 'record',
+//                                                    entity fix-request), which AppShell draws with pages/health/FixRequestRecord
 //   /app/reporting?window=7|90&portfolio=<id>         the reporting dashboard (wave 8, W8-02): every figure of
 //                                                    get_reporting, six windows of 30 days unless window= says 7 or 90
 //   /app/timeline                                    the timeline
@@ -241,8 +244,10 @@ export type AppRoute =
   // ---- wave 8 ----
   // The Reporting page: windowDays is left out for the default 30; portfolioId narrows every figure to one portfolio.
   | { page: 'reporting'; windowDays?: 7 | 90; portfolioId?: string }
-  // The health board (W8-05-12): portfolioId narrows it to one portfolio, the portfolios below it and its teams.
-  | { page: 'health'; portfolioId?: string }
+  // The health board (W8-05-12): portfolioId narrows it to one portfolio, the portfolios below it and its teams; teamId
+  // (wave 9, W9-05-5) to the estate and one team's row, by the group's Entra object ID. One filter at a time: a portfolio
+  // wins when an address carries both.
+  | { page: 'health'; portfolioId?: string; teamId?: string }
   | RecordRoute
   | { page: 'record'; entity: string; id: string }
   | { page: 'not-found' };
@@ -346,8 +351,10 @@ function listRoute(name: string, params: URLSearchParams): AppRoute {
   switch (name) {
     case 'overview':
       return { page: 'overview' };
-    case 'health':
-      return defined({ page: 'health', portfolioId: idParam(params, 'portfolio') });
+    case 'health': {
+      const portfolioId = idParam(params, 'portfolio');
+      return defined({ page: 'health', portfolioId, teamId: portfolioId ? undefined : idParam(params, 'team') });
+    }
     case 'reporting': {
       const days = oneOf(params, 'window', REPORTING_WINDOW_ROUTE_DAYS);
       return defined({ page: 'reporting', windowDays: days ? (Number(days) as 7 | 90) : undefined, portfolioId: idParam(params, 'portfolio') });
@@ -562,7 +569,7 @@ export function appHref(route: AppRoute, base: string): string {
     case 'overview':
       return `${root}overview`;
     case 'health':
-      return withQuery(`${root}health`, query([['portfolio', route.portfolioId]]));
+      return withQuery(`${root}health`, query([['portfolio', route.portfolioId], ['team', route.portfolioId ? undefined : route.teamId]]));
     case 'reporting':
       return withQuery(`${root}reporting`, query([['window', route.windowDays ? String(route.windowDays) : undefined], ['portfolio', route.portfolioId]]));
     case 'timeline':

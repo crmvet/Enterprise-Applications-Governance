@@ -5,9 +5,9 @@
   "generatedBy": "model/generate.mjs. Do not edit by hand: change the model and run \"node model/generate.mjs write\"",
   "source": {
     "model": "model/logical-model.json",
-    "modelVersion": "0.2.0",
-    "modelDate": "2026-12-05",
-    "modelSha256": "cff5fd4cede487c71961b857eae8ae38c87935f72e77be72d0e6954514267196",
+    "modelVersion": "0.3.0",
+    "modelDate": "2026-12-06",
+    "modelSha256": "5a5624ff296d3828477a8c7d9eda5598ded145479f25d088bee3071df81b1456",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "purpose": "Maps every logical entity and column name of the model to its Dataverse schema name and its Azure SQL name. The engine core uses logical names only; adapters use this map (document 25, sections 3.2 and 11.1)",
@@ -24,9 +24,9 @@
     "WORKING DEFAULT (open design question 1). About 20 fixed engine meanings, all labels configurable. Every meaning attribute reads one of these contracts, and a client renames, adds or hides labels only. Here every meaning column maps to a Dataverse choice column and an Azure varchar(32) column with a check constraint. If the answer is no, these columns become references to configuration rows on both bindings."
   ],
   "counts": {
-    "entities": 82,
-    "inDrafts": 77,
-    "columns": 2323
+    "entities": 83,
+    "inDrafts": 78,
+    "columns": 2361
   },
   "entities": [
     {
@@ -2538,7 +2538,8 @@
         {"name":"Leaves On","set":null,"type":"date","dataverse":{"schemaName":"<prefix>_LeavesOn","logicalName":"<prefix>_leaveson","kind":"column"},"azureSql":{"column":"LeavesOn","sqlType":"date","nullable":true}},
         {"name":"Leave Reported By","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_LeaveReportedById","logicalName":"<prefix>_leavereportedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_principalreference_leavereportedbyid"},"azureSql":{"column":"LeaveReportedById","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
         {"name":"Leave Confirmed By","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_LeaveConfirmedById","logicalName":"<prefix>_leaveconfirmedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_principalreference_leaveconfirmedbyid"},"azureSql":{"column":"LeaveConfirmedById","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
-        {"name":"Is Erased","set":null,"type":"bool","dataverse":{"schemaName":"<prefix>_IsErased","logicalName":"<prefix>_iserased","kind":"column"},"azureSql":{"column":"IsErased","sqlType":"bit","nullable":false}}
+        {"name":"Is Erased","set":null,"type":"bool","dataverse":{"schemaName":"<prefix>_IsErased","logicalName":"<prefix>_iserased","kind":"column"},"azureSql":{"column":"IsErased","sqlType":"bit","nullable":false}},
+        {"name":"Team Lead","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_TeamLeadId","logicalName":"<prefix>_teamleadid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_principalreference_teamleadid"},"azureSql":{"column":"TeamLeadId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}}
       ]
     },
     {
@@ -2816,7 +2817,10 @@
         {"name":"Approver Holds Required Role","set":null,"type":"bool","status":"proposal","dataverse":{"schemaName":"<prefix>_ApproverHoldsRequiredRole","logicalName":"<prefix>_approverholdsrequiredrole","kind":"column"},"azureSql":{"column":"ApproverHoldsRequiredRole","sqlType":"bit","nullable":true}},
         {"name":"Counts Toward Requirement","set":null,"type":"bool","dataverse":{"schemaName":"<prefix>_CountsTowardRequirement","logicalName":"<prefix>_countstowardrequirement","kind":"column"},"azureSql":{"column":"CountsTowardRequirement","sqlType":"bit","nullable":false}},
         {"name":"Asked Principals Json","set":null,"type":"json","status":"proposal","dataverse":{"schemaName":"<prefix>_AskedPrincipalsJson","logicalName":"<prefix>_askedprincipalsjson","kind":"column"},"azureSql":{"column":"AskedPrincipalsJson","sqlType":"json","nullable":true}},
-        {"name":"Moved From","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_MovedFromId","logicalName":"<prefix>_movedfromid","kind":"lookup","target":"<prefix>_approvalrecord","relationship":"<prefix>_approvalrecord_approvalrecord_movedfromid"},"azureSql":{"column":"MovedFromId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[ApprovalRecord]"}}
+        {"name":"Moved From","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_MovedFromId","logicalName":"<prefix>_movedfromid","kind":"lookup","target":"<prefix>_approvalrecord","relationship":"<prefix>_approvalrecord_approvalrecord_movedfromid"},"azureSql":{"column":"MovedFromId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[ApprovalRecord]"}},
+        {"name":"Reassigned From","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_ReassignedFromId","logicalName":"<prefix>_reassignedfromid","kind":"lookup","target":"<prefix>_approvalrecord","relationship":"<prefix>_approvalrecord_approvalrecord_reassignedfromid"},"azureSql":{"column":"ReassignedFromId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[ApprovalRecord]"}},
+        {"name":"Reassigned By","set":null,"type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_ReassignedById","logicalName":"<prefix>_reassignedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_approvalrecord_reassignedbyid"},"azureSql":{"column":"ReassignedById","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Reassign Reason","set":null,"type":"text","status":"proposal","dataverse":{"schemaName":"<prefix>_ReassignReason","logicalName":"<prefix>_reassignreason","kind":"column"},"azureSql":{"column":"ReassignReason","sqlType":"nvarchar(500)","nullable":true}}
       ]
     },
     {
@@ -3718,6 +3722,59 @@
         {"name":"AI Drafts Waiting","set":null,"type":"int","dataverse":{"schemaName":"<prefix>_AIDraftsWaiting","logicalName":"<prefix>_aidraftswaiting","kind":"column"},"azureSql":{"column":"AIDraftsWaiting","sqlType":"int","nullable":false}},
         {"name":"By Tier Stage","set":null,"type":"json","dataverse":{"schemaName":"<prefix>_ByTierStage","logicalName":"<prefix>_bytierstage","kind":"column"},"azureSql":{"column":"ByTierStage","sqlType":"json","nullable":false}},
         {"name":"By Portfolio","set":null,"type":"json","dataverse":{"schemaName":"<prefix>_ByPortfolio","logicalName":"<prefix>_byportfolio","kind":"column"},"azureSql":{"column":"ByPortfolio","sqlType":"json","nullable":false}}
+      ]
+    },
+    {
+      "id": "O29",
+      "name": "Fix Request",
+      "kind": "operational",
+      "status": "adopted",
+      "release": "R1",
+      "inDrafts": true,
+      "dataverse": {
+        "table": "<prefix>_FixRequest",
+        "logicalName": "<prefix>_fixrequest",
+        "ownership": "UserOwned"
+      },
+      "azureSql": {
+        "table": "[ops].[FixRequest]",
+        "history": "system-versioned temporal table"
+      },
+      "columns": [
+        {"name":"Id","set":"common","type":"id","dataverse":{"schemaName":"<prefix>_FixRequestId","logicalName":"<prefix>_fixrequestid","kind":"primary-key"},"azureSql":{"column":"Id","sqlType":"uniqueidentifier","nullable":false}},
+        {"name":"Name","set":"common","type":"text","dataverse":{"schemaName":"<prefix>_Name","logicalName":"<prefix>_name","kind":"primary-name"},"azureSql":{"column":"Name","sqlType":"nvarchar(200)","nullable":false}},
+        {"name":"Description","set":"common","type":"longtext","dataverse":{"schemaName":"<prefix>_Description","logicalName":"<prefix>_description","kind":"column"},"azureSql":{"column":"Description","sqlType":"nvarchar(max)","nullable":true}},
+        {"name":"Created On","set":"common","type":"datetime","dataverse":{"schemaName":"createdon","logicalName":"createdon","kind":"built-in"},"azureSql":{"column":"CreatedOn","sqlType":"datetime2(3)","nullable":false}},
+        {"name":"Created By","set":"common","type":"platform-identity","dataverse":{"schemaName":"createdby","logicalName":"createdby","kind":"built-in"},"azureSql":{"bound":false,"reason":"the database principal, recorded by temporal or ledger history (document 22, section 1.1)"}},
+        {"name":"Modified On","set":"common","type":"datetime","dataverse":{"schemaName":"modifiedon","logicalName":"modifiedon","kind":"built-in"},"azureSql":{"column":"ModifiedOn","sqlType":"datetime2(3)","nullable":false}},
+        {"name":"Modified By","set":"common","type":"platform-identity","dataverse":{"schemaName":"modifiedby","logicalName":"modifiedby","kind":"built-in"},"azureSql":{"bound":false,"reason":"the database principal, recorded by temporal or ledger history (document 22, section 1.1)"}},
+        {"name":"Created By Principal","set":"common","type":"ref","dataverse":{"schemaName":"<prefix>_CreatedByPrincipalId","logicalName":"<prefix>_createdbyprincipalid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_createdbyprincipalid"},"azureSql":{"column":"CreatedByPrincipalId","sqlType":"uniqueidentifier","nullable":false,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Performed By Principal","set":"common","type":"ref","dataverse":{"schemaName":"<prefix>_PerformedByPrincipalId","logicalName":"<prefix>_performedbyprincipalid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_performedbyprincipalid"},"azureSql":{"column":"PerformedByPrincipalId","sqlType":"uniqueidentifier","nullable":false,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Performed By Actor Kind","set":"common","type":"meaning","dataverse":{"schemaName":"<prefix>_PerformedByActorKind","logicalName":"<prefix>_performedbyactorkind","kind":"choice","globalChoice":"<prefix>_actorkind"},"azureSql":{"column":"PerformedByActorKind","sqlType":"varchar(32)","nullable":false}},
+        {"name":"On Behalf Of","set":"common","type":"ref","dataverse":{"schemaName":"<prefix>_OnBehalfOfId","logicalName":"<prefix>_onbehalfofid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_onbehalfofid"},"azureSql":{"column":"OnBehalfOfId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Client App","set":"common","type":"text","dataverse":{"schemaName":"<prefix>_ClientApp","logicalName":"<prefix>_clientapp","kind":"column"},"azureSql":{"column":"ClientApp","sqlType":"nvarchar(200)","nullable":true}},
+        {"name":"Client App Verified","set":"common","type":"bool","dataverse":{"schemaName":"<prefix>_ClientAppVerified","logicalName":"<prefix>_clientappverified","kind":"column"},"azureSql":{"column":"ClientAppVerified","sqlType":"bit","nullable":false}},
+        {"name":"Is AI Created","set":"common","type":"bool","dataverse":{"schemaName":"<prefix>_IsAICreated","logicalName":"<prefix>_isaicreated","kind":"column"},"azureSql":{"column":"IsAICreated","sqlType":"bit","nullable":false}},
+        {"name":"Engine Version","set":"common","type":"text","dataverse":{"schemaName":"<prefix>_EngineVersion","logicalName":"<prefix>_engineversion","kind":"column"},"azureSql":{"column":"EngineVersion","sqlType":"nvarchar(20)","nullable":false}},
+        {"name":"Engine Checked On","set":"common","type":"datetime","dataverse":{"schemaName":"<prefix>_EngineCheckedOn","logicalName":"<prefix>_enginecheckedon","kind":"column"},"azureSql":{"column":"EngineCheckedOn","sqlType":"datetime2(3)","nullable":false}},
+        {"name":"Configuration Set Version","set":"operational","type":"ref","dataverse":{"schemaName":"<prefix>_ConfigurationSetVersionId","logicalName":"<prefix>_configurationsetversionid","kind":"lookup","target":"<prefix>_configurationsetversion","relationship":"<prefix>_configurationsetversion_fixrequest_configurationsetversionid"},"azureSql":{"column":"ConfigurationSetVersionId","sqlType":"uniqueidentifier","nullable":false,"references":"[config].[ConfigurationSetVersion]"}},
+        {"name":"Drafted By Client App","set":"operational","type":"text","status":"proposal","dataverse":{"schemaName":"<prefix>_DraftedByClientApp","logicalName":"<prefix>_draftedbyclientapp","kind":"column"},"azureSql":{"column":"DraftedByClientApp","sqlType":"nvarchar(200)","nullable":true}},
+        {"name":"Drafted For Principal","set":"operational","type":"ref","status":"proposal","dataverse":{"schemaName":"<prefix>_DraftedForPrincipalId","logicalName":"<prefix>_draftedforprincipalid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_draftedforprincipalid"},"azureSql":{"column":"DraftedForPrincipalId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Record Number","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_RecordNumber","logicalName":"<prefix>_recordnumber","kind":"column","autonumberFormat":"FIX-{SEQNUM:5}"},"azureSql":{"column":"RecordNumber","sqlType":"nvarchar(20)","nullable":false}},
+        {"name":"Signal Key","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_SignalKey","logicalName":"<prefix>_signalkey","kind":"column"},"azureSql":{"column":"SignalKey","sqlType":"nvarchar(40)","nullable":false}},
+        {"name":"Item Entity","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_ItemEntity","logicalName":"<prefix>_itementity","kind":"column"},"azureSql":{"column":"ItemEntity","sqlType":"nvarchar(64)","nullable":false}},
+        {"name":"Item Id","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_ItemId","logicalName":"<prefix>_itemid","kind":"column"},"azureSql":{"column":"ItemId","sqlType":"nvarchar(200)","nullable":false}},
+        {"name":"Subject Application","set":null,"type":"ref","dataverse":{"schemaName":"<prefix>_SubjectApplicationId","logicalName":"<prefix>_subjectapplicationid","kind":"lookup","target":"<prefix>_businessapplication","relationship":"<prefix>_businessapplication_fixrequest_subjectapplicationid"},"azureSql":{"column":"SubjectApplicationId","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[BusinessApplication]"}},
+        {"name":"Asked Principal","set":null,"type":"ref","dataverse":{"schemaName":"<prefix>_AskedPrincipalId","logicalName":"<prefix>_askedprincipalid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_askedprincipalid"},"azureSql":{"column":"AskedPrincipalId","sqlType":"uniqueidentifier","nullable":false,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Asked By","set":null,"type":"ref","dataverse":{"schemaName":"<prefix>_AskedById","logicalName":"<prefix>_askedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_askedbyid"},"azureSql":{"column":"AskedById","sqlType":"uniqueidentifier","nullable":false,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Asked On","set":null,"type":"datetime","dataverse":{"schemaName":"<prefix>_AskedOn","logicalName":"<prefix>_askedon","kind":"column"},"azureSql":{"column":"AskedOn","sqlType":"datetime2(3)","nullable":false}},
+        {"name":"Note","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_Note","logicalName":"<prefix>_note","kind":"column"},"azureSql":{"column":"Note","sqlType":"nvarchar(1000)","nullable":true}},
+        {"name":"Due On","set":null,"type":"date","dataverse":{"schemaName":"<prefix>_DueOn","logicalName":"<prefix>_dueon","kind":"column"},"azureSql":{"column":"DueOn","sqlType":"date","nullable":true}},
+        {"name":"State","set":null,"type":"meaning","dataverse":{"schemaName":"<prefix>_State","logicalName":"<prefix>_state","kind":"choice","globalChoice":"<prefix>_fixrequeststate"},"azureSql":{"column":"State","sqlType":"varchar(32)","nullable":false}},
+        {"name":"Close Reason","set":null,"type":"meaning","dataverse":{"schemaName":"<prefix>_CloseReason","logicalName":"<prefix>_closereason","kind":"choice","globalChoice":"<prefix>_fixclosereason"},"azureSql":{"column":"CloseReason","sqlType":"varchar(32)","nullable":true}},
+        {"name":"Closed On","set":null,"type":"datetime","dataverse":{"schemaName":"<prefix>_ClosedOn","logicalName":"<prefix>_closedon","kind":"column"},"azureSql":{"column":"ClosedOn","sqlType":"datetime2(3)","nullable":true}},
+        {"name":"Closed By","set":null,"type":"ref","dataverse":{"schemaName":"<prefix>_ClosedById","logicalName":"<prefix>_closedbyid","kind":"lookup","target":"<prefix>_principalreference","relationship":"<prefix>_principalreference_fixrequest_closedbyid"},"azureSql":{"column":"ClosedById","sqlType":"uniqueidentifier","nullable":true,"references":"[ops].[PrincipalReference]"}},
+        {"name":"Close Note","set":null,"type":"text","dataverse":{"schemaName":"<prefix>_CloseNote","logicalName":"<prefix>_closenote","kind":"column"},"azureSql":{"column":"CloseNote","sqlType":"nvarchar(1000)","nullable":true}}
       ]
     },
     {

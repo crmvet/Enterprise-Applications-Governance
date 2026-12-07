@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { appHref, DATA_TABS } from '../../app/routes';
 import type { DataDomainItem, DataFinding, DataLocationItem, DataMappingItem, DataRuleValue, DataUseItem, DataUseState } from '../../data/contracts';
 import {
+  appBlockGroups,
   appColumns,
   buildDecisionInput,
   buildDomainTree,
@@ -27,11 +28,14 @@ import {
   groupLocations,
   isMyFinding,
   isProblem,
+  locationBlockGroups,
   locationFormOf,
   locationMatches,
   mappingActionsOf,
   mappingCells,
   mappingFormOf,
+  MATRIX_BLOCK_COLUMNS,
+  matrixBlocks,
   matrixColumns,
   mayMapData,
   mayProposeDomainOwner,
@@ -492,4 +496,56 @@ test('the follow-up offers to send a decision a write opened and did not send', 
   assert.equal(unsentDecision({ decisionId: 'd2', pendingAssignments: [] }), 'd2');
   assert.equal(unsentDecision({ items: [{ decisionId: null }, { decisionId: 'd3', decisionSubmitted: false }] }), 'd3');
   assert.equal(unsentDecision({ decisionId: null }), null);
+});
+
+// ---------- matrix blocks (wave 9, W9-01) ----------
+
+const blockColumns = (prefix: string, n: number, domainsOf: (i: number) => string[] = () => ['payroll']) =>
+  Array.from({ length: n }, (_, i) => ({ id: `${prefix}${String(i + 1).padStart(2, '0')}`, label: `${prefix} ${String(i + 1).padStart(2, '0')}`, platform: null, domainKeys: domainsOf(i) }));
+const stageGroup = (key: string, label: string, n: number, domainsOf?: (i: number) => string[]) =>
+  ({ key, label, one: 'location', many: 'locations', columns: blockColumns(key, n, domainsOf) });
+
+test('matrixBlocks on the demo shape (8, 3 and 5 locations) gives three blocks of 8, 3 and 5', () => {
+  assert.equal(MATRIX_BLOCK_COLUMNS, 8);
+  const blocks = matrixBlocks([stageGroup('production', 'Production', 8), stageGroup('test', 'Test', 3), stageGroup('no-stage', 'No stage', 5)]);
+  assert.deepEqual(blocks.map(b => b.columns.length), [8, 3, 5]);
+  assert.deepEqual(blocks.map(b => b.title), ['Production, 8 locations', 'Test, 3 locations', 'No stage, 5 locations']);
+  assert.equal(new Set(blocks.map(b => b.key)).size, 3);
+});
+
+test('12 production locations give blocks of 8 and 4, the second titled "9 to 12 of 12", and the caption holds the title', () => {
+  const blocks = matrixBlocks([stageGroup('production', 'Production', 12)], 8, 'Domains against the locations.');
+  assert.deepEqual(blocks.map(b => b.columns.length), [8, 4]);
+  assert.deepEqual(blocks.map(b => b.title), ['Production, locations 1 to 8 of 12', 'Production, locations 9 to 12 of 12']);
+  assert.equal(blocks[1].caption, 'Production, locations 9 to 12 of 12. Domains against the locations.');
+});
+
+test('26 applications give blocks of 8, 8, 8 and 2, titled by their range', () => {
+  const blocks = matrixBlocks([{ key: 'apps', label: null, one: 'application', many: 'applications', columns: blockColumns('app', 26) }]);
+  assert.deepEqual(blocks.map(b => b.columns.length), [8, 8, 8, 2]);
+  assert.equal(blocks[0].title, 'Applications 1 to 8 of 26');
+  assert.equal(blocks[3].title, 'Applications 25 to 26 of 26');
+  assert.equal(matrixBlocks([{ key: 'apps', label: null, one: 'application', many: 'applications', columns: blockColumns('app', 5) }])[0].title, '5 applications');
+});
+
+test('a block holds only the domains with a cell in its columns, and an empty input gives no block', () => {
+  const blocks = matrixBlocks([stageGroup('test', 'Test', 10, i => (i < 8 ? ['payroll'] : ['customers', 'payroll']))]);
+  assert.deepEqual(blocks[0].domainKeys, ['payroll']);
+  assert.deepEqual(blocks[1].domainKeys, ['customers', 'payroll']);
+  assert.deepEqual(matrixBlocks([]), []);
+  assert.deepEqual(appBlockGroups([]), []);
+});
+
+test('the block groups take their domains from the mappings and the uses', () => {
+  const ms = [
+    mapping('m1', 'payroll', LOC_PROD, 'production'),
+    mapping('m2', 'payroll', LOC_TEST, 'test', { origin: 'masked-copy', copyState: 'needed' }),
+    mapping('m3', 'customers', LOC_TEST, 'test', { origin: 'production-copy', copyState: 'breaks-rule' }),
+  ];
+  const groups = locationBlockGroups(matrixColumns(ms, k => (k === 'production' ? 1 : 2)), ms);
+  assert.deepEqual(groups.map(g => [g.key, g.label]), [['production', 'Production'], ['test', 'Test']]);
+  assert.deepEqual(matrixBlocks(groups).map(b => b.domainKeys), [['payroll'], ['customers', 'payroll']]);
+  const us = [use('u1', 'allowed'), use('u2', 'needed', { businessApplicationId: APP2, applicationName: 'Expense Assistant' })];
+  const apps = appBlockGroups(us);
+  assert.deepEqual(apps[0].columns.map(c => [c.label, c.domainKeys]), [['Expense Assistant', ['payroll']], ['Mileage Claims', ['payroll']]]);
 });

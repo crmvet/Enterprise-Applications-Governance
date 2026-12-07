@@ -2862,6 +2862,314 @@
         }
       },
       "additionalProperties": false
+    },
+    "handoff": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": [
+            "reassignedFrom",
+            "handedTo",
+            "handedBy",
+            "handedOn",
+            "reason"
+          ],
+          "properties": {
+            "reassignedFrom": {
+              "$ref": "#/$defs/id",
+              "x-entity": "O10 Approval Record"
+            },
+            "handedTo": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/principalRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handedBy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/principalRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "handedOn": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/dateTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "x-untrusted": true
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Wave 9 (W9-03-8): the request was handed to this person by another, with the typed reason. Who may answer did not change: any holder of the role may still answer. Null for a request that was not handed off."
+    },
+    "reassignable": {
+      "type": "boolean",
+      "description": "Wave 9 (W9-03-10): true when the caller may hand this pending request to another holder now (a person it asks, the decision's proposer or a platform admin, and a request that may be handed off). The engine still checks. Always false for an AI client."
+    },
+    "fixRequest": {
+      "type": "object",
+      "required": [
+        "fixRequestId",
+        "recordNumber",
+        "signal",
+        "signalLabel",
+        "itemEntity",
+        "itemId",
+        "itemLabel",
+        "itemUrl",
+        "application",
+        "askedPerson",
+        "askedBy",
+        "askedOn",
+        "note",
+        "dueOn",
+        "state",
+        "closeReason",
+        "closedOn",
+        "closedBy",
+        "closeNote",
+        "stillOnBoard",
+        "nextTool",
+        "mayAnswer",
+        "mayWithdraw",
+        "recordUrl"
+      ],
+      "properties": {
+        "fixRequestId": {
+          "$ref": "#/$defs/id",
+          "x-entity": "O29 Fix Request"
+        },
+        "recordNumber": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signal": {
+          "type": "string"
+        },
+        "signalLabel": {
+          "type": "string"
+        },
+        "itemEntity": {
+          "type": "string"
+        },
+        "itemId": {
+          "type": "string"
+        },
+        "itemLabel": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-untrusted": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "itemUrl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/recordUrl"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "application": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "businessApplicationId",
+                "name"
+              ],
+              "properties": {
+                "businessApplicationId": {
+                  "$ref": "#/$defs/id",
+                  "x-entity": "O02 Business Application"
+                },
+                "name": {
+                  "type": "string",
+                  "x-untrusted": true
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "askedPerson": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/principalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "askedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/principalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "askedOn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/dateTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-untrusted": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dueOn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/date"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "open",
+            "closed"
+          ]
+        },
+        "closeReason": {
+          "anyOf": [
+            {
+              "enum": [
+                "cleared",
+                "done",
+                "declined",
+                "withdrawn",
+                "handed-off"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "closedOn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/dateTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "closedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/principalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "closeNote": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-untrusted": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stillOnBoard": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextTool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mayAnswer": {
+          "type": "boolean"
+        },
+        "mayWithdraw": {
+          "type": "boolean"
+        },
+        "recordUrl": {
+          "$ref": "#/$defs/recordUrl"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Wave 9 (W9-04): one fix request (O29) as the reads show it. It stores the board item's keys; itemLabel is computed for the reader by the board's own builder, null when the board no longer lists the item or hides it from the reader."
     }
   }
 }

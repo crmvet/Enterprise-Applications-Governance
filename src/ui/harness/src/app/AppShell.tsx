@@ -49,6 +49,7 @@ import { DataDomainRecord, DataLocationRecord, DataMappingRecord, DataUseRecord 
 import { ApplicationsList } from '../pages/register-extras';
 import { ReportingPage } from '../pages/reporting/ReportingPage';
 import { HealthPage } from '../pages/health/HealthPage';
+import { FixRequestRecord } from '../pages/health/FixRequestRecord';
 // ---- wave 4: one folder per page group ----
 import { TeamPage, TeamsPage } from '../pages/teams';
 import { StepUpContext } from '../components/actions';
@@ -304,8 +305,9 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
   );
 }
 
-// The empty address (wave 8, W8-05-12): a platform admin, a PMO and a portfolio's accountable person land on the health
-// board (the accountable person on their first portfolio's), everyone else on My work. Nothing shows until whoami
+// The empty address (wave 8, W8-05-12; wave 9, W9-05-4): a platform admin, a PMO, a portfolio's accountable person and a
+// team lead land on the health board (the accountable person on their first portfolio's, a team lead on their first
+// team's), everyone else on My work. Nothing shows until whoami
 // answered, so no page flashes before the landing; a whoami that failed lands on My work.
 function Landing({ base }: { base: string }) {
   const state = useWhoAmIState();
@@ -437,6 +439,8 @@ function Page({ route, generation, demo, landing, base }: { route: AppRoute; gen
     case 'team':
       return <TeamPage key={`${route.id}-${g}`} teamId={route.id} />;
     case 'record':
+      // Wave 9 (W9-04-7): a fix request's record link opens its own view on the record page.
+      if (route.entity === 'fix-request') return <FixRequestRecord key={`${route.id}-${g}`} fixRequestId={route.id} />;
       return <OtherRecord entity={route.entity} id={route.id} />;
     default:
       return <NotFound />;

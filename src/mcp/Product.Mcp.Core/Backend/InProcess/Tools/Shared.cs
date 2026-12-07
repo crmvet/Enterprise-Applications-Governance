@@ -492,6 +492,13 @@ internal static partial class ToolHandlers
     // Null when the review is not theirs. The cache holds the answer of (2) and (3) per review type and scope.
     private static string? ReviewRoleOf(ToolScope s, StoredRow review, StoredRow? app, Dictionary<string, string?> cache)
     {
+        return ReviewRoleFor(s, review, app, cache, s.PersonId, s.Session.RoleKeys);
+    }
+
+    // The same for another person with the product roles the directory read for them (a fix ask's asked person, S9-04).
+    // The cache is per person.
+    private static string? ReviewRoleFor(ToolScope s, StoredRow review, StoredRow? app, Dictionary<string, string?> cache, string person, IReadOnlyList<string> roleKeys)
+    {
         string? reviewType = review.Text("reviewType");
         SnapshotRow? type = s.ConfigRow("review-type", reviewType);
         string? lead = Js.Text(type?.Columns, "defaultOwnerRoleKey");
@@ -500,13 +507,13 @@ internal static partial class ToolHandlers
         {
             IReadOnlyList<StoredRow> owners = s.CurrentOwners(appId);
             bool leadHeld = lead != null && owners.Any(o => o.Text("ownerRole") == lead);
-            if (owners.Any(o => Same(o.Text("principal"), s.PersonId) && (!leadHeld || o.Text("ownerRole") == lead)))
+            if (owners.Any(o => Same(o.Text("principal"), person) && (!leadHeld || o.Text("ownerRole") == lead)))
             {
                 return "lead";
             }
         }
 
-        if (app == null || reviewType == null || s.Session.RoleKeys.Count == 0)
+        if (app == null || reviewType == null || roleKeys.Count == 0)
         {
             return null;
         }
@@ -533,7 +540,7 @@ internal static partial class ToolHandlers
             return Js.Obj(members.ToArray());
         }
 
-        if (decisionType != null && s.Call.ProposalRight(Scope(decisionType, ("roleKeys", Js.Strs(s.Session.RoleKeys)))).Outcome == ProposalRightsOperation.Allowed)
+        if (decisionType != null && s.Call.ProposalRight(Scope(decisionType, ("roleKeys", Js.Strs(roleKeys)))).Outcome == ProposalRightsOperation.Allowed)
         {
             role = "decides";
         }
@@ -559,7 +566,7 @@ internal static partial class ToolHandlers
             foreach (string typeKey in asked)
             {
                 EvaluationResult<JsonTreeNode?> required = s.Call.Evaluate(EngineOperation.ResolveRequiredApprovals, Scope(typeKey));
-                if (required.Outcome == "required" && Js.Items(required.Payload, "requirements").Any(r => Js.Text(r, "approverRoleKey") is string approver && s.HoldsRole(approver)))
+                if (required.Outcome == "required" && Js.Items(required.Payload, "requirements").Any(r => Js.Text(r, "approverRoleKey") is string approver && roleKeys.Contains(approver, StringComparer.Ordinal)))
                 {
                     role = "approves";
                     break;
@@ -705,6 +712,21 @@ internal static partial class ToolHandlers
         yield return ("movedFrom", Js.Str(record.Text("movedFrom")));
         yield return ("movedTo", Ids(siblings.Where(r => Same(r.Text("movedFrom"), record.Id)).Select(r => r.Id).OrderBy(id => id, StringComparer.Ordinal)));
         yield return ("nobodyCanAnswer", JsonTreeNode.FromBoolean(nobody));
+
+        // The hand-off (wave 9, W9-03-8): to whom, by whom, when and why, from the record's own columns.
+        yield return ("handoff", record.Text("reassignedFrom") is string from && asked.Count > 0
+            ? Js.Obj(
+                ("reassignedFrom", JsonTreeNode.FromString(from)),
+                ("handedTo", s.PrincipalRef(asked[0])),
+                ("handedBy", s.PrincipalRef(record.Text("reassignedBy"))),
+                ("handedOn", ToolScope.MomentOrNull(record.Text("requestedOn"))),
+                ("reason", Js.Str(record.Text("reassignReason"))))
+            : JsonTreeNode.Null);
+
+        // Whether the caller may hand it off now (W9-03-10): the engine's own check of the request's kind and the caller,
+        // so the button shows only where the engine would take it. Never for an AI client.
+        yield return ("reassignable", JsonTreeNode.FromBoolean(!s.IsAiCaller && s.Session.ActorKind == "person" && record.Text("outcomeMeaning") == "pending"
+            && record.Text("askedPrincipal") == null && s.Call.ReassignBlock(record.Id) == null));
     }
 
     // Why a request that moved is now the person's, for My work: "Greg Wilson can no longer answer, and you are the

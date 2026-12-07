@@ -364,6 +364,10 @@ public sealed class EntityCatalog
     // The migration that creates O28 State Snapshot's table with its promoted Snapshot Day (wave 8, W8-01-5).
     public const int StateSnapshotMigration = 12;
 
+    // The migration that creates O29 Fix Request's table with its promoted columns, and adds the promoted Team Lead of the
+    // Principal Reference table (wave 9, W9-04-11 and W9-05-3).
+    public const int FixRequestMigration = 13;
+
     // See IndexedReads. By entity, then column. Found by the read recorder (ReadGrowthTests in the store tests) and the
     // static inventory of the engine's query sites; every column holds a reference to another row or a key.
     private static readonly IndexedRead[] IndexedReadList =
@@ -580,6 +584,9 @@ public sealed class EntityCatalog
                 break;
             case "principal-reference":
                 yield return new PromotedColumn("entraObjectId", "EntraObjectId", PromotedKind.Text, 64, indexed: true);
+                // whoami reads the teams a person leads on every page load (wave 9, W9-05-3), so the column has an index of
+                // its own. Added by migration 13 to the table 0001 created; every row before it has no lead.
+                yield return new PromotedColumn("teamLead", "TeamLeadId", PromotedKind.Text, 64, indexed: true, migration: FixRequestMigration);
                 break;
             case "decision":
                 yield return new PromotedColumn("statusMeaning", "StatusMeaning", PromotedKind.Text, 32);
@@ -596,6 +603,13 @@ public sealed class EntityCatalog
                 break;
             case "gap-check-run":
                 yield return new PromotedColumn("finishedOn", "FinishedOn", PromotedKind.Text, 40);
+                break;
+            case "fix-request":
+                // The asked person's My work and the board's "asked" line read by these (wave 9, W9-04-11). Created with the
+                // table by migration 13.
+                yield return new PromotedColumn("askedPrincipal", "AskedPrincipalId", PromotedKind.Text, 64, indexed: true, migration: FixRequestMigration);
+                yield return new PromotedColumn("subjectApplication", "SubjectApplicationId", PromotedKind.Text, 64, indexed: true, migration: FixRequestMigration);
+                yield return new PromotedColumn("state", "State", PromotedKind.Text, 16, migration: FixRequestMigration);
                 break;
             case "state-snapshot":
                 // One row per UTC day (wave 8, W8-01-5): the unique index holds the model's key on Snapshot Day, so two daily

@@ -92,6 +92,7 @@ public sealed class StoreKeyTests
             ["pipeline-map-entry"] = new[] { "Business Application+Pipeline Reference+Deployment Target:businessApplication,pipelineReference,deploymentTarget" },
             ["document-link"] = new[] { "Business Application+Documentation Requirement:businessApplication,documentationRequirement" },
             ["review"] = new[] { "Record Number:recordNumber" },
+            ["fix-request"] = new[] { "Record Number:recordNumber" },
             ["claim"] = new[] { "Claim Key:claimKey" },
 
             // The data taxonomy (D-37; document 22, B22-14). A data use's other key (application, domain, location and AI)

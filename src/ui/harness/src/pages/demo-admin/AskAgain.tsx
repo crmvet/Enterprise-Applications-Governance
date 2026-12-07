@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/button';
 import type { DecisionApprovalRecord, DecisionDetail, RenewApprovalRequestResult } from '../../data/contracts';
 import { fmtDateTime } from '../../data/format';
 import { useSession } from '../../data/session';
+import { askAgainEndsHandoff } from '../work-approvals/handoff';
 import { Sticky } from '../work-approvals/parts';
 import { askedAgainBy, askedWords, mayAskAgain, renewState, type RenewState } from './logic';
 
@@ -38,6 +39,8 @@ export function AskAgainAction({ record, detail, now }: { record: DecisionApprov
             asked={asked}
             expiresOn={record.expiresOn}
             decision={{ recordNumber: detail.decision.recordNumber, statement: detail.decision.statement }}
+            handedTo={record.handoff?.handedTo?.displayLabel ?? null}
+            byRole={!record.askedPrincipal}
           />
           <Muted>{state === 'expired' ? 'It expired with nobody asked again.' : 'Fewer than 48 hours are left to answer.'}</Muted>
         </span>
@@ -53,6 +56,10 @@ export function AskAgainSheet(props: {
   asked: string;
   expiresOn: string | null;
   decision: { recordNumber: string | null; statement: string };
+  // Wave 9 (W9-03-13): the person a handed-off request was handed to. Ask again asks as the rules ask, so the hand-off
+  // ends, and the sheet says so. byRole: the request asks a role or an owner role (not a person by name).
+  handedTo?: string | null;
+  byRole?: boolean;
   trigger?: ReactElement;
   onDone?: (result: RenewApprovalRequestResult) => void;
 }) {
@@ -61,11 +68,12 @@ export function AskAgainSheet(props: {
   const what = props.state === 'expired'
     ? `The request to ${props.asked} expired${when ? ` on ${when}` : ''} with no answer.`
     : `The request to ${props.asked} expires${when ? ` on ${when}` : ' soon'}, and nobody has answered it yet.`;
+  const ends = askAgainEndsHandoff(props.asked, props.handedTo, props.byRole !== false);
   return (
     <ActionSheet
       tool="renew_approval_request" site="pages/demo-admin/AskAgain#AskAgainSheet"
       title="Ask again"
-      description={`${what} Asking again opens a new request to the same people, with the time the rule gives.`}
+      description={ends ? `${what} ${ends}` : `${what} Asking again opens a new request to the same people, with the time the rule gives.`}
       trigger={props.trigger ?? (
         <Button size="sm" variant="outline" aria-label={`Ask again: ${props.asked}, on ${name}`}>
           <RotateCcw aria-hidden />

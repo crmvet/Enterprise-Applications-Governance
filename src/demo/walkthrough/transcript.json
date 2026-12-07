@@ -66,7 +66,7 @@
       "title": "A maker asks for a new app, and the AI files the intake",
       "who": "Emily Carter, a maker in field operations, asks Claude Code",
       "asked": "Our inspectors still fill in paper forms. Submit an intake for a new field inspections app for me.",
-      "decided": "Claude Code listed 75 tools for Emily's roles (none of them can approve), checked for duplicates and found Inspection Scheduler, saved the intake as a draft stamped `ai-client-for-person` and AI-created, answered the tier questions with Emily (OP-01 computed Tier 2 from the four answers, as a suggestion only: the tier is set by an accepted tier decision, never by an AI's answers), then submitted it, which the Tool Policy lets an AI client do for a person (AI May Submit, working default question 9). The engine moved the intake to submitted and opened one triage card for a platform admin (the intake decision right), and three consultation cards for the architect, the PMO and the security reviewer, whose answers are advice only (P01 step 5); it accepted nothing.",
+      "decided": "Claude Code listed 76 tools for Emily's roles (none of them can approve), checked for duplicates and found Inspection Scheduler, saved the intake as a draft stamped `ai-client-for-person` and AI-created, answered the tier questions with Emily (OP-01 computed Tier 2 from the four answers, as a suggestion only: the tier is set by an accepted tier decision, never by an AI's answers), then submitted it, which the Tool Policy lets an AI client do for a person (AI May Submit, working default question 9). The engine moved the intake to submitted and opened one triage card for a platform admin (the intake decision right), and three consultation cards for the architect, the PMO and the security reviewer, whose answers are advice only (P01 step 5); it accepted nothing.",
       "safety": false,
       "notes": [],
       "exchanges": [
@@ -297,7 +297,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 11921
+                "schemaCharacters": 12239
               },
               {
                 "name": "get_my_queue",
@@ -306,7 +306,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 18488
+                "schemaCharacters": 21034
               },
               {
                 "name": "get_role_holders",
@@ -465,7 +465,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 17482
+                "schemaCharacters": 18678
               },
               {
                 "name": "save_change_request_draft",
@@ -663,7 +663,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 45894
+                "schemaCharacters": 47090
               },
               {
                 "name": "list_approvals",
@@ -672,7 +672,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 22790
+                "schemaCharacters": 23986
               },
               {
                 "name": "list_intake_requests",
@@ -925,7 +925,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 14503
+                "schemaCharacters": 15473
               },
               {
                 "name": "get_team",
@@ -934,7 +934,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 25602
+                "schemaCharacters": 25954
               },
               {
                 "name": "list_data_uses",
@@ -979,7 +979,16 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 23709
+                "schemaCharacters": 27222
+              },
+              {
+                "name": "list_fix_requests",
+                "title": null,
+                "annotations": {
+                  "destructiveHint": false,
+                  "readOnlyHint": true
+                },
+                "schemaCharacters": 12475
               }
             ],
             "note": "inputSchema, outputSchema and description of each tool are left out of this transcript; schemaCharacters gives their size."
@@ -1894,7 +1903,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000010\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[{\"approvalRuleKey\":\"change-auth-owner\",\"requiredOwnerRoleKey\":\"business-owner\",\"stillNeeded\":1}],\"ready\":false,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":null,\"approverActorKind\":null,\"approverPrincipalKind\":null,\"askedPeople\":[{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":false,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Waiting\",\"meaning\":\"pending\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":null,\"typedReason\":null}],\"required\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRuleKey\":\"change-auth-owner\",\"isConsultation\":false,\"minimumCount\":1,\"received\":0,\"requiredOwnerRoleKey\":\"business-owner\"}],\"settledBy\":null},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"1 approval is still missing. Only a person's answer counts.\",\"untrustedFields\":[],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T10:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000010\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[{\"approvalRuleKey\":\"change-auth-owner\",\"requiredOwnerRoleKey\":\"business-owner\",\"stillNeeded\":1}],\"ready\":false,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":null,\"approverActorKind\":null,\"approverPrincipalKind\":null,\"askedPeople\":[{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":false,\"handoff\":null,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Waiting\",\"meaning\":\"pending\"},\"reassignable\":false,\"refusedBySeparationRuleKey\":null,\"respondedOn\":null,\"typedReason\":null}],\"required\":[{\"approvalMode\":\"everyone-must-approve\",\"approvalRuleKey\":\"change-auth-owner\",\"isConsultation\":false,\"minimumCount\":1,\"received\":0,\"requiredOwnerRoleKey\":\"business-owner\"}],\"settledBy\":null},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"1 approval is still missing. Only a person's answer counts.\",\"untrustedFields\":[],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -1929,6 +1938,7 @@
                       }
                     ],
                     "countsTowardRequirement": false,
+                    "handoff": null,
                     "movedFrom": null,
                     "movedTo": [],
                     "nobodyCanAnswer": false,
@@ -1936,6 +1946,7 @@
                       "label": "Waiting",
                       "meaning": "pending"
                     },
+                    "reassignable": false,
                     "refusedBySeparationRuleKey": null,
                     "respondedOn": null,
                     "typedReason": null
@@ -2460,7 +2471,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-24T15:20:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000012\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[],\"ready\":true,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"askedPeople\":[{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":true,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Approved\",\"meaning\":\"approved\"},\"refusedBySeparationRuleKey\":null,\"respondedOn\":\"2026-11-24T15:18:00Z\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}],\"required\":[],\"settledBy\":\"answers\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"The decision is accepted.\",\"untrustedFields\":[\"records[].typedReason\"],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-24T15:20:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000012\",\"couldNotRead\":[],\"data\":{\"decisionId\":\"00000000-0000-4000-9000-000000000011\",\"missing\":[],\"ready\":true,\"records\":[{\"approvalRecordId\":\"00000000-0000-4000-9000-000000000012\",\"approvalRuleKey\":\"change-auth-owner\",\"approver\":{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"},\"approverActorKind\":\"person\",\"approverPrincipalKind\":\"user\",\"askedPeople\":[{\"displayLabel\":\"Sarah Mitchell\",\"objectId\":\"00000000-0000-4000-8000-000000000212\",\"principalKind\":\"user\"}],\"countsTowardRequirement\":true,\"handoff\":null,\"movedFrom\":null,\"movedTo\":[],\"nobodyCanAnswer\":false,\"outcome\":{\"label\":\"Approved\",\"meaning\":\"approved\"},\"reassignable\":false,\"refusedBySeparationRuleKey\":null,\"respondedOn\":\"2026-11-24T15:18:00Z\",\"typedReason\":\"Tested with two inspectors. Go ahead on Thursday morning.\"}],\"required\":[],\"settledBy\":\"answers\"},\"links\":{\"recordUrl\":\"https://product.example.org/records/decision/00000000-0000-4000-9000-000000000011\"},\"nextSteps\":[],\"ok\":true,\"summary\":\"The decision is accepted.\",\"untrustedFields\":[\"records[].typedReason\"],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -2493,6 +2504,7 @@
                       }
                     ],
                     "countsTowardRequirement": true,
+                    "handoff": null,
                     "movedFrom": null,
                     "movedTo": [],
                     "nobodyCanAnswer": false,
@@ -2500,6 +2512,7 @@
                       "label": "Approved",
                       "meaning": "approved"
                     },
+                    "reassignable": false,
                     "refusedBySeparationRuleKey": null,
                     "respondedOn": "2026-11-24T15:18:00Z",
                     "typedReason": "Tested with two inspectors. Go ahead on Thursday morning."

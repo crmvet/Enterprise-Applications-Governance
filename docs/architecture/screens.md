@@ -36,6 +36,7 @@ Each action is a side sheet that previews the write with the engine where the to
 | Fixed meanings drive the visuals | A badge's color and icon come from the fixed meaning, such as "accepted", never from the label |
 | Status never by color alone | Every status badge has an icon and a text label. Charts have a legend and a list view with the same items |
 | Phones | Below 720 pixels wide, every page is one column with 16-pixel side margins and no sideways scroll. Tables become lists, and the graph and the timeline open in their list views |
+| Desktops | At 1024 pixels wide or wider, a table never scrolls sideways. A wide matrix splits into blocks, one table each, with a caption that says which columns it holds, such as "Production, locations 9 to 13 of 13". The accessibility check's `wide-table` rule holds this on every page. It is a product rule, not a WCAG failure |
 | Times | Shown in the viewer's time zone, with the zone named. "Today" is the person's own calendar day, which the web app sends with each request: it stamps a date-only value, decides what is overdue and ends the measure windows. A day the server counted in UTC is named as UTC |
 
 ## Portfolio overview

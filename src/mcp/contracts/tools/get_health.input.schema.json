@@ -9,6 +9,10 @@
       "$ref": "../common.schema.json#/$defs/id",
       "description": "Narrow the board to this portfolio, the portfolios below it and the teams that hold an application in it. The estate row stays."
     },
+    "team": {
+      "$ref": "../common.schema.json#/$defs/guid",
+      "description": "Wave 9 (W9-05-5): narrow the board to the estate and this team's row, by its Entra object ID; Fix these first lists the team's items. Not with portfolio: one filter at a time."
+    },
     "row": {
       "type": "string",
       "minLength": 1,

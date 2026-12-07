@@ -1565,7 +1565,8 @@
       "personas": [
         "mike",
         "brian",
-        "marcus"
+        "marcus",
+        "emily"
       ],
       "useCases": [
         "UC-07",
@@ -1577,12 +1578,13 @@
         "/app/teams?kind=committee",
         "/app/teams?kind=support-team",
         "/app/teams/00000000-0000-4000-8000-000000000111",
-        "/app/teams/00000000-0000-4000-8000-000000001121"
+        "/app/teams/00000000-0000-4000-8000-000000001121",
+        "/app/health?team=00000000-0000-4000-8000-000000001106"
       ],
       "spec": "specs/S-16-teams-and-committees.spec.ts",
       "script": "src/docs/demo/scenarios/S-16-teams-and-committees.md",
       "section": "W2 Owners, teams and committees",
-      "reset": "Nothing to reset while nobody answers the waiting cards; answering them on the decision page empties the team's Waiting now.",
+      "reset": "Nothing to reset while nobody answers the waiting cards; answering them on the decision page empties the team's Waiting now. S-16.7 names Emily Carter lead of Field Apps Support: a fresh store, or \"Name the team lead\" with Nobody, clears it.",
       "preconditions": [
         {
           "label": "The members are the fictional demo personas",
@@ -1695,6 +1697,33 @@
               }
             }
           }
+        },
+        {
+          "label": "Emily Carter is a member of Field Apps Support, and nobody leads it yet (S-16.7)",
+          "as": "mike",
+          "tool": "get_team",
+          "input": {
+            "teamId": "00000000-0000-4000-8000-000000001106"
+          },
+          "value": "data",
+          "where": {
+            "members": {
+              "some": {
+                "displayLabel": "Emily Carter"
+              }
+            },
+            "lead": null
+          }
+        },
+        {
+          "label": "Field Apps Support holds applications, so its board has a row to count (S-16.8)",
+          "as": "mike",
+          "tool": "get_health",
+          "input": {
+            "team": "00000000-0000-4000-8000-000000001106"
+          },
+          "value": "data.team.holdsApplications",
+          "expect": true
         }
       ]
     },
@@ -2643,12 +2672,13 @@
       "screens": [
         "/app/health",
         "/app/approvals?view=mine",
-        "/app/records/decision"
+        "/app/records/decision",
+        "/app/work"
       ],
       "spec": "specs/S-25-health.spec.ts",
       "script": "src/docs/demo/scenarios/S-25-health.md",
       "section": "W9 Run it and measure it",
-      "reset": "A fresh store when S-25.3 has proposed the successor (demo local reset on a local run). It plays after S-23 on the same store: it reads the board, proposes the successor to Natalie Brooks, which is on no other step's path, and names, and has accepted, the successor to Greg Wilson on Field Knowledge MCP Server, whose leave S-23.37 confirms.",
+      "reset": "A fresh store when S-25.3 has proposed the successor (demo local reset on a local run). It plays after S-23 on the same store: it reads the board, proposes the successor to Natalie Brooks, which is on no other step's path, and names, and has accepted, the successor to Greg Wilson on Field Knowledge MCP Server, whose leave S-23.37 confirms. S-25.7 hands the go-live request to Jason Brooks and S-25.9 asks Sarah Mitchell to fix an item: a fresh store, or Withdraw on the item for the ask.",
       "preconditions": [
         {
           "label": "People and workplace is red on the health board (S-25.1)",
@@ -2674,6 +2704,25 @@
             "signal": "owners-leaving",
             "label": "Travel Requests: business owner Natalie Brooks is disabled in Entra",
             "pending": null
+          }
+        },
+        {
+          "label": "Customer services has an overdue review a PMO may ask someone to fix (S-25.9)",
+          "as": "jason",
+          "tool": "get_health",
+          "input": {},
+          "list": "data.rows",
+          "page": false,
+          "where": {
+            "name": "Customer services",
+            "cells": {
+              "some": {
+                "signal": "reviews-overdue",
+                "count": {
+                  "min": 1
+                }
+              }
+            }
           }
         }
       ]

@@ -13,7 +13,12 @@
 // Wave 4b verify round: "Approvals asked of you" lists what the person may answer now under its title, and the requests a
 // separation rule keeps them from answering apart, under "Asked of you, but another person answers". The tile and the
 // panel count only the first kind (list_approvals answerableCount), as Approvals and the top bar do.
-import { ArrowRight, Bot, CalendarClock, ClipboardCheck, FilePen, FileText, PackageSearch, RotateCcw, Send, UserRoundX } from 'lucide-react';
+// Wave 9: "Asked to fix" (get_my_queue kind fix-request, W9-04-7) lists what a person asked the signed-in person to fix
+// on the health board, with "Done" and "Can't fix this" (answer_fix_request, pages/health/FixRequestSheets.tsx); an
+// answered ask stays listed, marked, until the person leaves, so the sheet keeps the engine's answer. A request handed to
+// the person (W9-03-8) comes first among the approvals and says who handed it and why; "Hand to someone else" opens one
+// sheet the page holds (HandOffHost).
+import { ArrowRight, Bot, CalendarClock, ClipboardCheck, FilePen, FileText, PackageSearch, RotateCcw, Send, UserRoundX, Wrench } from 'lucide-react';
 import { Fragment, useState, type ReactElement, type ReactNode } from 'react';
 import { goTo, hrefTo, recordHref } from '../app/links';
 import type { AppRoute } from '../app/routes';
@@ -31,6 +36,10 @@ import { WorkDataSection } from './data-records';
 import { AskAgainSheet, askedWords, mayAskAgain, renewState } from './demo-admin';
 import { ageText, answerableTotal, groupQueue, isAiMade, keptFromAnswering, QUEUE_SECTIONS, queueWhy, splitMine, submittableKind, type QueueSection } from './work-approvals/logic';
 import { ApprovalRow, KeptFromAnswering, Sticky, SubmitSheet, useNow } from './work-approvals/parts';
+import { handedToYouText } from './work-approvals/handoff';
+import { HandOffHost } from './work-approvals/ReassignSheet';
+import { AnswerFixSheet } from './health/FixRequestSheets';
+import { fixStateText } from './health/logic';
 import { sessionOf, useWhoami, type Session } from './work-approvals/session';
 
 const APPROVALS_SHOWN = 25;
@@ -100,6 +109,9 @@ export function MyWork() {
   const movedHere = (approvalData?.items ?? []).some(i => !!i.movedFrom && i.nextTool === 'answer_approval');
   const movedQueue = useTool('get_my_queue', movedHere ? { kinds: ['approval'], top: QUEUE_TOP } : null);
   const whyOf = (item: ApprovalItem): string | null => {
+    // Wave 9 (W9-03-8): "Handed to you by Sarah Mitchell: On leave from 8 December."
+    const handed = handedToYouText(item.handoff, session.objectId);
+    if (handed) return handed;
     if (!item.movedFrom) return null;
     const rows = (dataOf(movedQueue)?.items ?? []).filter(q => q.kind === 'approval' && q.subjectId.toLowerCase() === item.decision.decisionId.toLowerCase());
     return rows.find(q => /can no longer answer/.test(q.why))?.why ?? null;
@@ -118,7 +130,7 @@ export function MyWork() {
   const right: QueueSection[] = ['reviews', 'documents', 'owner-gaps', 'claims'];
 
   return (
-    <>
+    <HandOffHost>
       <PageHeader
         eyebrow="Home"
         title="My work"
@@ -206,7 +218,7 @@ export function MyWork() {
                 <>
                   {split.answerable.length > 0 ? (
                     <RowList label="Approvals asked of you">
-                      {split.answerable.map(item => <ApprovalRow key={item.approvalRecordId} item={item} now={now} view="mine" why={whyOf(item)} />)}
+                      {handedFirst(split.answerable, session.objectId).map(item => <ApprovalRow key={item.approvalRecordId} item={item} now={now} view="mine" why={whyOf(item)} />)}
                     </RowList>
                   ) : <Empty>No approval request waits for your answer.</Empty>}
                   {split.others.length > 0 && <KeptFromAnswering items={split.others} now={now} count={keptFromAnswering(data) || split.others.length} />}
@@ -220,6 +232,8 @@ export function MyWork() {
               );
             }}
           </Panel>
+
+          <AskedToFix session={session} now={now} />
 
           {queueFailed && queue.status === 'done' && !queue.envelope.ok && (
             <Panel title="Drafts, reviews, documents, owner gaps and claims">
@@ -287,7 +301,7 @@ export function MyWork() {
           )}
         </div>
       </div>
-    </>
+    </HandOffHost>
   );
 }
 
@@ -316,6 +330,95 @@ function AskAgainLine({ item, now, allowed, renewed, onRenewed }: { item: Approv
         />
       </Sticky>
     </li>
+  );
+}
+
+// The requests handed to the person first (W9-03-8), in the read's order otherwise.
+function handedFirst(items: ApprovalItem[], me: string | null): ApprovalItem[] {
+  const mine = (i: ApprovalItem) => !!me && i.handoff?.handedTo?.objectId.toLowerCase() === me.toLowerCase();
+  return [...items.filter(mine), ...items.filter(i => !mine(i))];
+}
+
+// ---------- asked to fix (wave 9, W9-04-7) ----------
+
+// What a person asked the signed-in person to fix on the health board. Shown only when something is there; answering
+// closes the ask and changes nothing on the item.
+function AskedToFix({ session, now }: { session: Session; now: number }) {
+  const state = useTool('get_my_queue', { kinds: ['fix-request'], top: QUEUE_TOP });
+  const [answered, setAnswered] = useState<Record<string, { item: QueueItem; reason: string }>>({});
+  const items = (dataOf(state)?.items ?? []).filter(i => i.kind === 'fix-request' && i.fixRequest);
+  const ids = new Set(items.map(i => i.fixRequest!.fixRequestId));
+  const kept = Object.values(answered).filter(a => !ids.has(a.item.fixRequest!.fixRequestId)).map(a => a.item);
+  const shown = [...items, ...kept];
+  if (state.status === 'done' && !state.envelope.ok) {
+    return <Panel title="Asked to fix"><PanelFailure failure={state.envelope} /></Panel>;
+  }
+  if (!shown.length) return null;
+  return (
+    <Panel
+      title="Asked to fix"
+      subtitle="Items on the health board a person asked you to fix. Fix it with the item's own action, then say so; or say who can."
+      count={items.length}
+      id="work-asked-to-fix"
+    >
+      <RowList label="Asked to fix">
+        {shown.map(item => (
+          <FixAskRow
+            key={item.fixRequest!.fixRequestId}
+            item={item}
+            session={session}
+            now={now}
+            answered={answered[item.fixRequest!.fixRequestId]?.reason ?? null}
+            onAnswered={reason => setAnswered(a => ({ ...a, [item.fixRequest!.fixRequestId]: { item, reason } }))}
+          />
+        ))}
+      </RowList>
+    </Panel>
+  );
+}
+
+function FixAskRow({ item, session, now, answered, onAnswered }: { item: QueueItem; session: Session; now: number; answered: string | null; onAnswered: (reason: string) => void }) {
+  const r = item.fixRequest!;
+  const href = recordHref(item.recordUrl);
+  const recordLink = recordHref(r.recordUrl);
+  const linkId = `work-fix-${r.fixRequestId}`;
+  const may = !answered && r.state === 'open' && r.mayAnswer && session.who?.actorKind === 'person' && session.can('answer_fix_request');
+  const subject = r.itemLabel ?? item.title;
+  const facts = [
+    r.askedOn ? `Asked ${fmtDate(r.askedOn)}` : null,
+    r.dueOn ? (r.dueOn.slice(0, 10) < todayInZone(new Date(now)) ? `Hoped for by ${fmtDate(r.dueOn)}, which has passed` : `Hoped for by ${fmtDate(r.dueOn)}`) : null,
+  ].filter(Boolean).join('. ');
+  const sheet = (action: 'done' | 'declined') => (
+    <AnswerFixSheet
+      action={action}
+      fixRequest={{ fixRequestId: r.fixRequestId, recordNumber: r.recordNumber, subject, askedBy: r.askedBy?.displayLabel ?? null }}
+      onDone={data => onAnswered(data.closeReason)}
+    />
+  );
+  return (
+    <Row
+      lead={<span className="grid size-8 place-items-center rounded-full bg-secondary text-navy-2" aria-hidden><Wrench className="size-4" /></span>}
+      primary={href ? <TextLink id={linkId} href={href}>{item.title}</TextLink> : <span id={linkId}>{item.title}</span>}
+      secondary={answered ? `Answered from this page: ${answered === 'declined' ? "you can't fix it" : 'done'}. The ask is closed.` : item.why}
+      tertiary={(
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {recordLink ? <TextLink small href={recordLink}>{r.recordNumber ?? 'The ask'}</TextLink> : <span>{r.recordNumber ?? 'The ask'}</span>}
+          {facts && <span>{`${facts}.`}</span>}
+        </span>
+      )}
+      end={answered
+        ? <ToneBadge tone="success">{answered === 'declined' ? 'Declined' : 'Done'}</ToneBadge>
+        : <ToneBadge tone="informative">{fixStateText(r)}</ToneBadge>}
+      endSub={(
+        <span className="mt-1 flex flex-wrap justify-end gap-1.5 narrow:justify-start">
+          <Sticky show={may} focusTarget={() => document.getElementById(linkId)}>
+            {sheet('done')}
+            {sheet('declined')}
+          </Sticky>
+        </span>
+      )}
+      wideEnd
+    />
   );
 }
 

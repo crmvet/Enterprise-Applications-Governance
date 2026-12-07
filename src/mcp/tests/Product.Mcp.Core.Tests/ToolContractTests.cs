@@ -73,6 +73,11 @@ public sealed class ToolContractTests
         ["get_audit_trail"] = (Admin, h => { Scenarios.SubmittedRetirement(h); return "{}"; }),
         ["request_security_review"] = (Owner, h => "{\"businessApplicationId\":\"" + McpHarness.Expense + "\",\"reason\":\"A new connector to the ledger\"}"),
         ["renew_approval_request"] = (McpHarness.TokenOwnerWeb, h => "{\"approvalRecordId\":\"" + Scenarios.ExpiringRetirementApproval(h, -1) + "\"}"),
+        ["reassign_approval_request"] = (McpHarness.TokenOwnerWeb, h => "{\"approvalRecordId\":\"" + Scenarios.TravelRetirementWithDeputy(h) + "\",\"toPrincipalId\":\"" + McpHarness.Deputy + "\",\"reason\":\"On leave from 8 December.\"}"),
+        ["ask_for_fix"] = (McpHarness.TokenAdminWeb, h => Scenarios.AskForFixArguments(h)),
+        ["answer_fix_request"] = (McpHarness.TokenOwnerWeb, h => "{\"fixRequestId\":\"" + Scenarios.FixRequest(h) + "\",\"action\":\"done\"}"),
+        ["list_fix_requests"] = (Reader, h => { Scenarios.FixRequest(h); return "{}"; }),
+        ["save_team_lead"] = (McpHarness.TokenAdminWeb, h => "{\"groupObjectId\":\"" + McpHarness.PlatformAdminGroup + "\",\"leadObjectId\":\"" + McpHarness.Admin + "\",\"reason\":\"Runs the weekly triage\"}"),
         ["get_evidence"] = (Reader, h => { Scenarios.SubmittedRetirement(h); Scenarios.Deployment(h); return "{\"businessApplicationId\":\"" + McpHarness.Expense + "\"}"; }),
         ["save_change_request_draft"] = (Owner, h => Scenarios.ChangeArguments()),
         ["check_standard_change"] = (Owner, h => "{\"changeRequestId\":\"" + Scenarios.Change(h) + "\"}"),
@@ -148,9 +153,10 @@ public sealed class ToolContractTests
     public void EveryR1ToolHasACaseAndAHandler()
     {
         var r1 = ContractSet.Embedded.Tools.Where(t => t.IsR1).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
-        // Wave 8 adds tool 104, get_reporting, and tool 105, get_health.
-        Assert.Equal(104, r1.Count);
-        Assert.Equal(new[] { "answer_approval", "complete_change", "complete_review", "record_change_authorization", "renew_approval_request", "retry_approval_card", "run_due_state_refresh", "save_deployment_target", "save_portfolio" }, ContractSet.Embedded.Tools.Where(t => t.IsPersonOnly).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
+        // Wave 8 adds tool 104, get_reporting, and tool 105, get_health; wave 9 adds tools 106 to 110, four of them writes
+        // served only to a person.
+        Assert.Equal(109, r1.Count);
+        Assert.Equal(new[] { "answer_approval", "answer_fix_request", "ask_for_fix", "complete_change", "complete_review", "reassign_approval_request", "record_change_authorization", "renew_approval_request", "retry_approval_card", "run_due_state_refresh", "save_deployment_target", "save_portfolio", "save_team_lead" }, ContractSet.Embedded.Tools.Where(t => t.IsPersonOnly).Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal));
         Assert.Equal(r1, Cases.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
         Assert.Equal(r1, ToolHandlers.All.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
         Assert.False(ToolHandlers.All.ContainsKey("check_change_approval"));
@@ -230,6 +236,28 @@ public sealed class ToolContractTests
 
         Assert.Equal("person", McpHarness.Text(data, "performedBy.actorKind"));
         Assert.Equal("null", McpHarness.Text(data, "performedBy.onBehalfOf"));
+        if (tool is "reassign_approval_request" or "ask_for_fix" or "answer_fix_request" or "save_team_lead")
+        {
+            // Wave 9: the hand-off names the person it is handed to; an ask and its answer carry the fix request's state;
+            // the team lead names the lead.
+            string expectedWave9 = tool switch
+            {
+                "reassign_approval_request" => McpHarness.Deputy,
+                "ask_for_fix" => "open",
+                "answer_fix_request" => "closed",
+                _ => McpHarness.Admin,
+            };
+            string path = tool switch
+            {
+                "reassign_approval_request" => "request.handedTo.objectId",
+                "save_team_lead" => "lead.person.objectId",
+                _ => "fixRequest.state",
+            };
+            Assert.Equal(expectedWave9, McpHarness.Text(data, path));
+            h.Fails(Owner, tool, arguments(McpHarness.Create()), McpErrorCodes.AiCannotDoThis);
+            return;
+        }
+
         // A person-only write of a row with no status (a target, a portfolio) answers status null.
         string expected = tool == "answer_approval" ? "approved" : tool == "complete_review" ? "done" : tool == "complete_change" ? "completed" : tool == "renew_approval_request" ? "pending" : "null";
         Assert.Equal(expected, expected == "null" ? McpHarness.Text(data, "status") : McpHarness.Text(data, "status.meaning"));
@@ -419,6 +447,35 @@ internal static class Scenarios
         Product.Engine.Runtime.Ports.StoredRow row = h.Store.Get("approval-record", record)!;
         h.Store.Tamper("approval-record", record, Js.With(row.Columns, ("expiresOn", JsonTreeNode.FromString(McpHarness.AsOf.AddDays(days).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)))));
         return record;
+    }
+
+    // Wave 9 (W9-03): the travel planner's retirement, its business owner request pending, with a deputy business owner
+    // named on the travel planner, so the request can be handed to the deputy.
+    public static string TravelRetirementWithDeputy(McpHarness h)
+    {
+        SeedTravelDeputy(h);
+        return PendingRetirementApproval(h);
+    }
+
+    // A deputy business owner on the travel planner (wave 9).
+    public static void SeedTravelDeputy(McpHarness h)
+    {
+        h.Store.Seed("owner-assignment", "{\"businessApplication\":\"" + McpHarness.Travel + "\",\"ownerRole\":\"business-owner\",\"principal\":\"" + McpHarness.Deputy
+            + "\",\"isDeputy\":true,\"deputyFor\":\"00000000-0000-4000-8000-000000000554\",\"startOn\":\"2026-02-01\"}", id: "00000000-0000-4000-8000-000000000556");
+    }
+
+    // Wave 9 (W9-04): the platform admin asks the owner to fix the expired retirement request on the board.
+    public static string AskForFixArguments(McpHarness h)
+    {
+        string record = ExpiringRetirementApproval(h, -1);
+        return "{\"signal\":\"approvals-expiring\",\"itemEntity\":\"approval-record\",\"itemId\":\"" + record + "\",\"askedPrincipalId\":\"" + McpHarness.Owner + "\",\"note\":\"Can you ask it again this week?\"}";
+    }
+
+    // The same ask, made: its fix request's ID.
+    public static string FixRequest(McpHarness h)
+    {
+        JsonTreeNode envelope = h.Ok(McpHarness.TokenAdminWeb, "ask_for_fix", AskForFixArguments(h), server: h.PersonServer());
+        return McpHarness.Text(McpHarness.Data(envelope), "fixRequest.fixRequestId");
     }
 
     // The harness host as a demo install that holds the demo estate (get_demo_freshness; B24-22).

@@ -25,6 +25,7 @@
       "type": "object",
       "required": [
         "team",
+        "lead",
         "kinds",
         "directoryState",
         "isKnownToProduct",
@@ -45,6 +46,37 @@
       "properties": {
         "team": {
           "$ref": "../common.schema.json#/$defs/directoryObject"
+        },
+        "lead": {
+          "anyOf": [
+            {
+              "type": "object",
+              "required": [
+                "person",
+                "canAct"
+              ],
+              "properties": {
+                "person": {
+                  "anyOf": [
+                    {
+                      "$ref": "../common.schema.json#/$defs/principalRef"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "canAct": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Wave 9 (W9-05-7): the team lead a platform admin named, and whether they can still act, or null."
         },
         "kinds": {
           "type": "array",

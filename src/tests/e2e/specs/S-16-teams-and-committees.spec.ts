@@ -1,12 +1,22 @@
 // S-16 Teams and committees: who answers, who supports, what waits
-// (src/docs/demo/scenarios/S-16-teams-and-committees.md).
-import { apiAll } from '../lib/api';
+// (src/docs/demo/scenarios/S-16-teams-and-committees.md). Wave 9 (W9-05): S-16.7 names Emily Carter, a maker and a
+// member of Field Apps Support, the team's lead; S-16.8 shows her landing on the team's health board. The demo seeds
+// no lead (W9-05-8), so no count another step reads moves.
+import { apiAll, apiData } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 import { isInstallOwn, ownTeams, teamsText } from '../lib/install-own';
 import { decisionStatus, STATEMENT } from '../lib/story';
 
 // The Change board's group, a fictional ID of the demo binding (seed/demo-binding.patch.json).
 const CHANGE_BOARD = '00000000-0000-4000-8000-000000000111';
+// Field Apps Support, a support team of the demo estate (seed/demo-estate.json); Emily Carter and Marcus Reed are members.
+const FIELD_APPS = '00000000-0000-4000-8000-000000001106';
+
+// The lead of Field Apps Support, as get_team reads it for Mike.
+async function fieldAppsLead(demo: Demo): Promise<string | null> {
+  const team = await demo.api('the lead of Field Apps Support, through get_team', () => apiData<any>('mike', 'get_team', { teamId: FIELD_APPS }));
+  return team?.lead?.person?.displayLabel ?? null;
+}
 
 async function openTeam(demo: Demo, name: string, tab: string | null = null) {
   await demo.open(tab ? `teams?kind=${tab}` : 'teams');
@@ -119,5 +129,58 @@ scenario('S-16', 'Teams and committees: who answers, who supports, what waits', 
     await demo.open('people/00000000-0000-4000-8000-000000001119');
     await demo.see('Data domains');
     await demo.see(/Data it owns.{0,400}Field operations \/ Safety findings/, { what: "Kevin's page lists the domain he owns" });
+  });
+
+  step('S-16.7 Name the team lead', async ({ demo }) => {
+    await demo.as('mike');
+    await openTeam(demo, 'Field Apps Support', 'support-team');
+    await demo.see(/Members.{0,400}Emily Carter/, { what: 'Emily Carter is a member of Field Apps Support' });
+    await demo.see(/Team lead: (None named|Emily Carter)/, { scope: 'main', what: 'the page says who leads the team' });
+    await demo.act('Mike names Emily Carter, a member, the lead of Field Apps Support', async () => {
+      demo.writes('save_team_lead@pages/teams/TeamLeadSheet#TeamLeadSheet');
+      await demo.sheet({
+        open: { text: 'Name the team lead', scope: 'main' },
+        fill: async () => {
+          await demo.see('Who leads the team', { scope: 'dialog' });
+          // The members come first, each a person of the team.
+          await demo.see(/Who leads the team.{0,40}Emily Carter.{0,20}Member/, { scope: 'dialog', what: 'the sheet lists Emily Carter as a member' });
+          await demo.choose('Emily Carter', 'dialog');
+          await demo.fill('Reason', "Emily runs the team's weekly triage.", 'dialog');
+        },
+        submit: 'Save',
+        confirm: 'Save',
+        what: 'Name the team lead',
+        answerShows: ['Emily Carter leads Field Apps Support.'],
+      });
+    });
+    if (demo.readOnly) return;
+    await demo.see('Team lead: Emily Carter', { scope: 'main', what: 'the fact "Team lead: Emily Carter"' });
+    const lead = await fieldAppsLead(demo);
+    demo.check(lead === 'Emily Carter', 'get_team: Emily Carter leads Field Apps Support', String(lead));
+  });
+
+  step("S-16.8 The team lead lands on the team's board", async ({ demo }) => {
+    await demo.as('emily');
+    if ((await fieldAppsLead(demo)) !== 'Emily Carter') {
+      demo.missing('Emily Carter does not lead Field Apps Support on this store (S-16.7)');
+      await demo.open(`health?team=${FIELD_APPS}`);
+      return;
+    }
+    // The empty address: the landing rule sends a team lead to their first team's board.
+    await demo.open('');
+    await demo.at(new RegExp(`/health[?]team=${FIELD_APPS}$`), "the empty address opens Emily's team board");
+    const board = await demo.api('the team board, through get_health', () => apiData<any>('emily', 'get_health', { team: FIELD_APPS }));
+    const rows: any[] = board?.rows ?? [];
+    demo.check(rows.length === 2 && rows[0]?.kind === 'estate' && rows[1]?.kind === 'team' && rows[1]?.name === 'Field Apps Support', 'the board holds the estate row and the row Field Apps Support, no other team or portfolio row', JSON.stringify(rows.map(r => r.name)));
+    demo.check(board?.team?.name === 'Field Apps Support', 'get_health names the team the board is narrowed to', JSON.stringify(board?.team ?? null));
+    const sentence = String(board?.verdict?.sentence ?? '');
+    if (sentence) await demo.see(sentence, { what: 'the verdict line counts the one team' });
+    await demo.see('Team: Field Apps Support.', { scope: 'main', what: 'the header names the team' });
+    await demo.see('Field Apps Support', { scope: 'main', what: 'the board shows the row Field Apps Support' });
+    const status = String(rows[1]?.status ?? '');
+    demo.check(/^(green|yellow|red|grey)$/.test(status), 'the team row has its status as get_health counts it', status);
+    const reddest: any[] = board?.reddest ?? [];
+    demo.check(reddest.every(i => i.rowName === 'Field Apps Support'), '"Fix these first" lists only the team\'s items', JSON.stringify(reddest.map(i => i.rowName)));
+    await demo.see('Fix these first');
   });
 });

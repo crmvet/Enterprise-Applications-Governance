@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "answer_fix_request output",
+  "description": "The response envelope. On success, data holds the closed fix request.",
+  "x-tool": "answer_fix_request",
+  "x-ai-write-states": [
+    "person-only"
+  ],
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "../envelope.schema.json#/$defs/success",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/data"
+        }
+      }
+    },
+    {
+      "$ref": "../envelope.schema.json#/$defs/failure"
+    }
+  ],
+  "$defs": {
+    "data": {
+      "type": "object",
+      "required": [
+        "fixRequest",
+        "closeReason",
+        "performedBy",
+        "dryRun"
+      ],
+      "properties": {
+        "fixRequest": {
+          "$ref": "../common.schema.json#/$defs/fixRequest"
+        },
+        "closeReason": {
+          "enum": [
+            "done",
+            "declined",
+            "withdrawn"
+          ]
+        },
+        "performedBy": {
+          "$ref": "../envelope.schema.json#/$defs/performedBy"
+        },
+        "dryRun": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

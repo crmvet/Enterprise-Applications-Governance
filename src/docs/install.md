@@ -213,10 +213,18 @@ the demo operator, can act as each of the fictional demo personas. The web app s
 MCP clients ask Entra for a token for the MCP URL itself, so an install used with Claude Code binds a custom domain on
 a domain the tenant has verified:
 
-1. On the function app, **Custom domains, Add custom domain**: the CNAME and `asuid` TXT records it asks for, and an
-   App Service managed certificate.
-2. `azd env set PRODUCT_CUSTOM_BASE_URL https://<host>`, then `azd provision`.
-3. On the API registration, set the Application ID URI to `https://<host>/mcp`.
+1. Provision once without a host name, then read `PRODUCT_CUSTOM_DOMAIN_VERIFICATION_ID` and
+   `PRODUCT_DEFAULT_HOST_NAME` with `azd env get-values`.
+2. In DNS: a TXT record `asuid.<label>` with the verification ID and a CNAME `<label>` to the default host name, DNS
+   only behind a DNS proxy such as Cloudflare. A CAA record on the domain must allow the managed certificate's issuer.
+3. `azd env set PRODUCT_CUSTOM_HOST_NAME <host>`, then `azd provision`: the template binds the host name, issues the
+   App Service managed certificate and turns on SNI in one run, and the app names itself `https://<host>`.
+4. Add `https://<host>/app/` to the web app registration's redirect URIs, and set the API registration's Application
+   ID URI to `https://<host>/mcp`.
+
+Each later provision drops the binding to no certificate for a moment before SNI is back, so provision outside demo
+hours. Clearing the variable removes nothing: delete the binding and the certificate in the portal. The full steps are in
+`adapters/azure/infra/README.md`, "Custom domain and the Application ID URI".
 
 ## Later changes
 

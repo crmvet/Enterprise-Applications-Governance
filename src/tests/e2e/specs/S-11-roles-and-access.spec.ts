@@ -21,7 +21,7 @@ scenario('S-11', 'Platform admin: roles and access', step => {
   step('S-11.2 The data governance lead', async ({ demo }) => {
     await demo.open('roles?role=data-governance-lead', 'mike');
     await demo.see('Appoints the owners of top-level data domains, keeps data locations and mappings current, and sees every data gap.');
-    await demo.count('Tools it may call', 69);
+    await demo.count('Tools it may call', 73);
     await demo.see('AI clients may read it for the person');
     await demo.see('An AI client goes as far as a proposed decision, which a person submits.');
     await demo.see('Groups and holders');

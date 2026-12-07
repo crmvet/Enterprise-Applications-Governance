@@ -16,11 +16,13 @@ public sealed class EntityCatalogTests
     public void TheCatalogHoldsEveryFirstReleaseEntityWithATableOfItsOwn()
     {
         EntityCatalog catalog = EntityCatalog.Embedded;
-        // Wave 8 (W8-01-5) adds O28 State Snapshot: 77 tables, O01 to O28.
+        // Wave 8 (W8-01-5) adds O28 State Snapshot; wave 9 (W9-04-11) adds O29 Fix Request: 78 tables, O01 to O29.
         IEnumerable<string> expected = Enumerable.Range(1, 50).Where(n => n != 3).Select(n => "C" + n.ToString("D2"))
-            .Concat(Enumerable.Range(1, 28).Select(n => "O" + n.ToString("D2")));
+            .Concat(Enumerable.Range(1, 29).Select(n => "O" + n.ToString("D2")));
         Assert.Equal(expected, catalog.Entities.Select(e => e.ModelId));
-        Assert.Equal(77, catalog.Entities.Count);
+        Assert.Equal(78, catalog.Entities.Count);
+        Assert.Equal('M', catalog.Get("fix-request").HistoryClass);
+        Assert.Equal(EntityStorage.Temporal, catalog.Get("fix-request").Storage);
         Assert.Equal("ops", catalog.Get("state-snapshot").Schema);
         Assert.Equal('A', catalog.Get("state-snapshot").HistoryClass);
         Assert.False(catalog.TryGet("preset", out _));
@@ -80,7 +82,8 @@ public sealed class EntityCatalogTests
         Assert.Equal(new[] { "C46", "O08", "O09", "O10" }, catalog.Entities.Where(e => e.Storage == EntityStorage.UpdatableLedger).Select(e => e.ModelId));
         // Wave 8 (W8-01-1): O28 State Snapshot is class A, an append-only ledger table.
         Assert.Equal(new[] { "C02", "O14", "O20", "O24", "O28" }, catalog.Entities.Where(e => e.Storage == EntityStorage.AppendOnlyLedger).Select(e => e.ModelId));
-        Assert.Equal(68, catalog.Entities.Count(e => e.Storage == EntityStorage.Temporal));
+        // Wave 9: O29 Fix Request is class M, a temporal table.
+        Assert.Equal(69, catalog.Entities.Count(e => e.Storage == EntityStorage.Temporal));
         Assert.All(new[] { "C47", "C48", "C49", "C50", "O25", "O26", "O27" }, id => Assert.Equal(EntityStorage.Temporal, catalog.Entities.Single(e => e.ModelId == id).Storage));
         Assert.Equal("audit", catalog.Get("audit-entry").Schema);
         Assert.Equal("config", catalog.Get("configuration-draft").Schema);

@@ -16,6 +16,10 @@ import type { ApprovalItem, StampedBy, SubmittableKind, WithdrawableKind } from 
 import { DATA_RULE_TEXT, DATA_RULE_TONE } from '../../data/dataTaxonomy';
 import { fmtDateTime } from '../../data/format';
 import type { Tone } from '../../data/meanings';
+import { askedWords } from '../demo-admin/logic';
+import { useSession } from '../../data/session';
+import { mayHandOff } from './handoff';
+import { HandOffButton, HandOffLine } from './ReassignSheet';
 import { askedPeopleText, cannotAnswerText, countExplained, expiryText, KEPT_NOTE, MOVE_BADGE, MOVE_LINE, moveMark, requestFacts, splitKept, type CountExplained, type CountState, type MoveMark } from './logic';
 
 // The time the page opened, so ages and expiries do not shift while the person reads.
@@ -132,6 +136,9 @@ export function ApprovalRow({ item, now, view, why }: { item: ApprovalItem; now:
   const answered = item.outcome.meaning !== 'pending';
   const mark = moveMark(item);
   const askedPeople = askedPeopleText(item);
+  // Wave 9 (W9-03-10): "Hand to someone else" where list_approvals marks the request reassignable for the person.
+  const session = useSession();
+  const handOff = !answered && view !== 'answered' && mayHandOff(session, item);
   const subjectText = item.subject.applicationName && item.subject.applicationName !== item.subject.label
     ? `${item.subject.label}, ${item.subject.applicationName}`
     : item.subject.label;
@@ -152,7 +159,18 @@ export function ApprovalRow({ item, now, view, why }: { item: ApprovalItem; now:
           <span>{facts.join(', ')}.</span>
           {why && <span className="font-medium text-navy">{why}</span>}
           {!why && mark && <span className="text-navy">{MOVE_LINE[mark]}</span>}
-          {askedPeople && !answered && <span>{`${askedPeople}.`}</span>}
+          {askedPeople && !answered && !item.handoff && <span>{`${askedPeople}.`}</span>}
+          {!answered && <HandOffLine handoff={item.handoff} />}
+          {handOff && (
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              <HandOffButton request={{
+                approvalRecordId: item.approvalRecordId,
+                asked: askedWords({ askedPerson: item.askedPrincipal, askedRole: item.askedRole, askedOwnerRole: item.askedOwnerRole, isConsultation: item.isConsultation }),
+                expiresOn: item.expiresOn,
+                decision: { recordNumber: null, statement: item.decision.statement },
+              }} />
+            </span>
+          )}
           {answered && (
             <>
               <span>

@@ -182,6 +182,21 @@ export interface ApprovalMoveFacts {
   movedTo?: Id[];
   // A pending request nobody it asked can answer now.
   nobodyCanAnswer?: boolean;
+  // Wave 9 (W9-03-8): the request was handed to this person by another, with the typed reason. Who may answer did not
+  // change: any holder of the role may still answer. Null (or left out by an older server) when not handed off.
+  handoff?: ApprovalHandoff | null;
+  // Wave 9 (W9-03-10): true when the caller may hand this pending request to another holder now. The engine still
+  // checks. Always false for an AI client.
+  reassignable?: boolean;
+}
+
+// Wave 9 (W9-03): who handed a request on, to whom, when and why.
+export interface ApprovalHandoff {
+  reassignedFrom: Id;
+  handedTo: PrincipalRef | null;
+  handedBy: PrincipalRef | null;
+  handedOn: IsoDateTime | null;
+  reason: string | null;
 }
 
 // Linked change mode (OP-14): what an authorization fact says, who reported it, and why a change counts as authorized.
@@ -623,7 +638,8 @@ export interface FoundApplications {
 // ---- get_my_queue ----
 
 // data-gap: a data finding on a domain the person owns, deputizes or stewards (docs/architecture/data-taxonomy.md, MCP tools and REST).
-export type QueueItemKind = 'approval' | 'review' | 'document' | 'claim' | 'draft' | 'owner-gap' | 'data-gap';
+// fix-request (wave 9, W9-04-7): a person asked them to fix one health board item; the item carries fixRequest.
+export type QueueItemKind = 'approval' | 'review' | 'document' | 'claim' | 'draft' | 'owner-gap' | 'data-gap' | 'fix-request';
 
 export type GetMyQueueInput = {
   kinds?: QueueItemKind[];
@@ -649,6 +665,8 @@ export interface QueueItem {
   // Wave 5: for a draft a rejection sent back, who rejected it and why. Such drafts come first among the drafts. Null
   // for every other item; left out by a server before wave 5.
   sentBack?: SentBack | null;
+  // Wave 9: the fix request, on a fix-request item only.
+  fixRequest?: FixRequest | null;
 }
 
 export interface MyQueue {
@@ -2469,6 +2487,9 @@ export interface WhoAmI {
   // Wave 8 (W8-05-12): the portfolios whose Accountable Principal (O01) the person is, so the shell lands an accountable
   // person on the health board of their first portfolio without a second read. Optional: an older server leaves it out.
   accountablePortfolioIds?: Id[];
+  // Wave 9 (W9-05-3): the Entra object IDs of the teams the person leads, first by name. The shell lands a team lead on
+  // their first team's board. Optional: an older server leaves it out.
+  ledTeamIds?: Guid[];
 }
 
 // ---- find_records (tool 75): a record by its number, for the global search ----
@@ -3349,6 +3370,8 @@ export type HealthSignalKey =
 export interface GetHealthInput {
   // A portfolio ID: the board narrows to it, the portfolios below it and the teams that hold an application in it.
   portfolio?: Id;
+  // Wave 9 (W9-05-5): a team's Entra object ID: the estate and that team's row. Not with portfolio.
+  team?: Guid;
   // The side panel: one cell's items. Both together.
   row?: string;
   signal?: HealthSignalKey;
@@ -3413,7 +3436,9 @@ export type HealthFixKey =
   | 'link-document' | 'confirm-document'
   | 'claim' | 'dismiss' | 'run-gap-check'
   | 'correct-deployment' | 'propose-exception'
-  | 'record-signal-decision';
+  | 'record-signal-decision'
+  // Wave 9: hand an approval request to another holder (W9-03-11), and ask a named person to fix the item (W9-04-8).
+  | 'hand-off' | 'ask-for-fix';
 
 // The facts a fix opens its sheet with. Each action fills the ones its sheet needs.
 export interface HealthFixArgs {
@@ -3445,6 +3470,13 @@ export interface HealthFixArgs {
   deploymentRecordId?: Id;
   finishedOn?: IsoDateTime | null;
   signalKey?: string;
+  // Wave 9: hand-off (true when the engine would take the hand-off from the caller) and ask-for-fix (the item's keys).
+  reassignable?: boolean;
+  signal?: HealthSignalKey;
+  itemEntity?: string;
+  itemId?: string;
+  itemLabel?: string;
+  applicationId?: Id | null;
 }
 
 export interface HealthFixAction {
@@ -3469,7 +3501,22 @@ export interface HealthItem {
   applicationId: Id | null;
   // A fix proposed already: the decision waits for approval, so the item shows it in place of the fix.
   pending: { decisionId: Id; decisionNumber: string | null; words: string } | null;
+  // Wave 9 (W9-04-8): the open fix request on the item, else the newest done or declined in the last 30 days while the
+  // item stands. The cell's status does not change. Left out by an older server.
+  asked?: HealthAsked | null;
   fix: { actions: HealthFixAction[] } | null;
+}
+
+export interface HealthAsked {
+  fixRequestId: Id;
+  recordNumber: string | null;
+  askedPerson: PrincipalRef | null;
+  askedBy: PrincipalRef | null;
+  askedOn: IsoDateTime | null;
+  closedOn: IsoDateTime | null;
+  state: 'open' | 'done' | 'declined';
+  closeNote: string | null;
+  mayWithdraw: boolean;
 }
 
 export interface HealthReddestItem extends HealthItem {
@@ -3493,6 +3540,8 @@ export interface Health {
   windowDays: number;
   configurationVersion: number;
   portfolio: { portfolioId: Id; name: string } | null;
+  // Wave 9 (W9-05-5): the team the board is narrowed to, or null. Left out by an older server.
+  team?: { objectId: Guid; name: string; holdsApplications: boolean } | null;
   scopeNotes: string[];
   signals: HealthSignal[];
   rows: HealthRow[];
@@ -4415,6 +4464,14 @@ export interface TeamListItem {
   assignmentCount: number;
   ownerGapCount: number;
   recordUrl: string;
+  // Wave 9 (W9-05-7): the team lead a platform admin named, or null. Left out by an older server.
+  lead?: TeamLead | null;
+}
+
+// Wave 9 (W9-05-7): one person per team; canAct is false for a lead who can no longer act.
+export interface TeamLead {
+  person: PrincipalRef | null;
+  canAct: boolean;
 }
 
 export interface TeamList {
@@ -4457,6 +4514,8 @@ export interface TeamAssignment {
 
 export interface TeamDetail {
   team: { objectId: Guid; displayLabel: string };
+  // Wave 9 (W9-05-7): the team lead, or null. Left out by an older server.
+  lead?: TeamLead | null;
   kinds: TeamKind[];
   directoryState: DirectoryState | null;
   isKnownToProduct: boolean;
@@ -4639,6 +4698,145 @@ export type RecordChangeAuthorizationResult = Omit<WriteResult, 'status'> & {
   authorization: { authorized: boolean; basis: AuthorizationBasis; decidingFactId: Id | null };
 };
 
+// Wave 9: tools 106 to 110 (docs/plan/wave-9.md, W9-03 to W9-05). All four writes are served only to a person.
+// =====================================================================================================================
+
+// One fix request (O29) as the reads show it (common.schema.json fixRequest). It stores the board item's keys; itemLabel
+// is computed for the reader, null when the board no longer lists the item or hides it from the reader.
+export interface FixRequest {
+  fixRequestId: Id;
+  recordNumber: string | null;
+  signal: HealthSignalKey | string;
+  signalLabel: string;
+  itemEntity: string;
+  itemId: string;
+  itemLabel: string | null;
+  itemUrl: string | null;
+  application: { businessApplicationId: Id; name: string } | null;
+  askedPerson: PrincipalRef | null;
+  askedBy: PrincipalRef | null;
+  askedOn: IsoDateTime | null;
+  note: string | null;
+  dueOn: IsoDate | null;
+  state: 'open' | 'closed';
+  closeReason: 'cleared' | 'done' | 'declined' | 'withdrawn' | 'handed-off' | null;
+  closedOn: IsoDateTime | null;
+  closedBy: PrincipalRef | null;
+  closeNote: string | null;
+  stillOnBoard: boolean | null;
+  nextTool: string | null;
+  mayAnswer: boolean;
+  mayWithdraw: boolean;
+  recordUrl: string;
+}
+
+// 106. reassign_approval_request: hand a pending request to another holder of the same role (W9-03).
+export type ReassignApprovalRequestInput = WriteControls & {
+  approvalRecordId: Id;
+  // Leave out with validateOnly for the candidate list.
+  toPrincipalId?: Guid;
+  // 10 to 500 characters; the person it is handed to reads it, and the record keeps it.
+  reason?: string;
+};
+
+export interface ReassignCandidate {
+  person: PrincipalRef | null;
+  holds: 'holder' | 'deputy';
+  mayAnswer: boolean;
+  whyNot: string | null;
+}
+
+export interface ReassignApprovalRequestResult {
+  request: ApprovalRequestBrief & { isConsultation: boolean; requestedOn: IsoDateTime | null; handedTo: PrincipalRef | null; handedBy: PrincipalRef | null; reason: string | null };
+  decision: { decisionId: Id; recordNumber: string | null; statement: string; decisionType: LabelledKey; status: StatusValue | null; recordUrl: string };
+  canceledRecordId: Id | null;
+  expiresOn: IsoDateTime | null;
+  // The dry run with no person: who it may be handed to. Null otherwise.
+  candidates: ReassignCandidate[] | null;
+  performedBy: PerformedBy;
+  dryRun: boolean;
+}
+
+// 107. ask_for_fix: ask a named person to fix one board item (W9-04).
+export type AskForFixInput = WriteControls & {
+  signal: HealthSignalKey;
+  itemEntity: string;
+  itemId: string;
+  // Leave out with validateOnly for the suggested people.
+  askedPrincipalId?: Guid;
+  note?: string;
+  dueOn?: IsoDate;
+};
+
+export interface FixSuggestion {
+  person: PrincipalRef | null;
+  relation: string;
+  canBeAsked: boolean;
+  whyNot: string | null;
+}
+
+export interface AskForFixResult {
+  fixRequest: FixRequest | null;
+  item: { signal: string; entity: string; id: string; label: string; subject: string; applicationId: Id | null; fixTool: string | null };
+  suggested: FixSuggestion[] | null;
+  // False when the install does not read the directory: only owners and accountable people can be suggested.
+  directoryRead: boolean;
+  performedBy: PerformedBy;
+  dryRun: boolean;
+}
+
+// 108. answer_fix_request: done or declined (the asked person), withdraw (the asker or a platform admin).
+export type FixAnswerAction = 'done' | 'declined' | 'withdraw';
+
+export type AnswerFixRequestInput = WriteControls & {
+  fixRequestId: Id;
+  action: FixAnswerAction;
+  // Required for a decline.
+  note?: string;
+};
+
+export interface AnswerFixRequestResult {
+  fixRequest: FixRequest;
+  closeReason: 'done' | 'declined' | 'withdrawn';
+  performedBy: PerformedBy;
+  dryRun: boolean;
+}
+
+// 109. list_fix_requests (read).
+export interface ListFixRequestsInput {
+  fixRequestId?: Id;
+  askedOfMe?: boolean;
+  askedByMe?: boolean;
+  state?: 'open' | 'closed' | 'all';
+  applicationId?: Id;
+  portfolioId?: Id;
+  top?: number;
+  skipToken?: string;
+}
+
+export interface FixRequestList {
+  items: FixRequest[];
+  totalCount: number;
+  skipToken?: string;
+}
+
+// 110. save_team_lead: a platform admin names or clears a team's lead (W9-05-2).
+export type SaveTeamLeadInput = WriteControls & {
+  groupObjectId: Guid;
+  // Null clears it.
+  leadObjectId: Guid | null;
+  reason?: string;
+};
+
+export interface SaveTeamLeadResult {
+  team: { objectId: Guid; displayLabel: string };
+  lead: TeamLead | null;
+  previousLead: PrincipalRef | null;
+  changed: boolean;
+  performedBy: PerformedBy;
+  dryRun: boolean;
+}
+
 // The tool names the pages call, with their input and data types
 // =====================================================================================================================
 
@@ -4709,6 +4907,8 @@ export interface ReadToolData {
   // ---- wave 8 ----
   get_reporting: Reporting;
   get_health: Health;
+  // ---- wave 9 ----
+  list_fix_requests: FixRequestList;
 }
 
 export interface WriteToolData {
@@ -4755,6 +4955,11 @@ export interface WriteToolData {
   retry_approval_card: RetryApprovalCardResult;
   // ---- wave 5 ----
   record_change_authorization: RecordChangeAuthorizationResult;
+  // ---- wave 9 ----
+  reassign_approval_request: ReassignApprovalRequestResult;
+  ask_for_fix: AskForFixResult;
+  answer_fix_request: AnswerFixRequestResult;
+  save_team_lead: SaveTeamLeadResult;
 }
 
 export interface ToolData extends ReadToolData, WriteToolData {}
@@ -4809,6 +5014,11 @@ export interface WriteToolInput {
   retry_approval_card: RetryApprovalCardInput;
   // ---- wave 5 ----
   record_change_authorization: RecordChangeAuthorizationInput;
+  // ---- wave 9 ----
+  reassign_approval_request: ReassignApprovalRequestInput;
+  ask_for_fix: AskForFixInput;
+  answer_fix_request: AnswerFixRequestInput;
+  save_team_lead: SaveTeamLeadInput;
 }
 
 export interface ReadToolInput {
@@ -4870,6 +5080,8 @@ export interface ReadToolInput {
   // ---- wave 8 ----
   get_reporting: GetReportingInput;
   get_health: GetHealthInput;
+  // ---- wave 9 ----
+  list_fix_requests: ListFixRequestsInput;
   // The original pages' reads whose inputs gained filters (B24-21, B24-22), typed from wave 4 on.
   find_applications: FindApplicationsInput;
   get_change_schedule: GetChangeScheduleInput;
@@ -4900,4 +5112,6 @@ export const WRITE_TOOLS: readonly WriteToolName[] = [
   'save_data_use', 'save_data_location', 'save_data_mapping', 'move_data_references', 'run_due_state_refresh',
   'propose_configuration_change', 'import_data_taxonomy', 'renew_approval_request', 'retry_approval_card',
   'record_change_authorization',
+  // Wave 9: tools 106, 107, 108 and 110, served only to a person.
+  'reassign_approval_request', 'ask_for_fix', 'answer_fix_request', 'save_team_lead',
 ];

@@ -17,6 +17,7 @@ applied in file order by `SqlServerMigrations`, which records each one in `host.
 | `0010-seed-bundle.sql` | By hand | `host.SeedBundle`, the seed each version of the working set came from: the shipped presets and overlays composed as one bundle (never the client binding patch), its preset keys, its Content Hash and when it was staged, written by the local server's `seed`, `bootstrap` and `upgrade-configuration` commands. A row names either the version it gave (seed and bootstrap) or its upgrade draft (upgrade). The app reads and inserts rows and never updates or deletes them. Builds nothing from existing rows: a version from an earlier build has no kept seed |
 | `0011-promoted-indexes.sql` | Generated | The promoted columns of the engine's filtered reads (`EntityCatalog.IndexedReads`): a nullable column with a nonclustered index of its own for each reference or key the engine narrows a read by, on the temporal and updatable ledger tables that take one; the one security policy dropped and created again over every table, and the app's history reads denied again, as `0008` does. The columns are added empty; the migration runner fills them from the rows' JSON on every run once the schema is at version 11 (see "Reads that grow with the rows") |
 | `0012-state-snapshot.sql` | Generated | O28 State Snapshot (wave 8, W8-01): the daily state figures, counts only, one row per UTC day, as an append-only ledger table created with its promoted `SnapshotDay` (`nvarchar(10)`, binary collation) and that column's unique index `UX_StateSnapshot_SnapshotDay`, which holds the model's key and which the snapshot reads seek by; the one security policy dropped and created again over every table, with the new table's filter predicate (no block predicate: the ledger table refuses an update, and the engine's guard refuses every writer but the daily check); the app's delete denied and its history and ledger view reads denied again. In one transaction, like `0011`. The host requires schema version 12. Built and tested offline (its text in `SqlScriptTests`, the drift test, and the same entity on SQLite) and on Azure SQL on 2026-12-06: `StateSnapshotSqlTests` is written and runs at the next Azure SQL run ("Run against a live database") |
+| `0013-fix-request.sql` | Generated | O29 Fix Request and the team lead (wave 9, W9-04 and W9-05): the one security policy dropped first; a table for O29 Fix Request in the shape of `0001`, a class M entity, so a system-versioned temporal table, with its promoted Asked Principal, Subject Application and State and an index on each of the first two (the asked person's My work and the health board's "asked" line read by them); on O05 Principal Reference the promoted Team Lead, added empty with its own index, which whoami reads; then the security policy created again over every table, the new one included. Written by `SqlServerSchemaScript.GenerateFixRequest`; the host requires schema version 13. Applied from empty on Azure SQL on 2026-12-06 ("`0013` on Azure SQL" below) |
 
 ## Who runs them
 
@@ -287,6 +288,13 @@ table, its unique Snapshot Day index and its filter predicate) and
 `StateSnapshotSqlTests.TheDatabaseRefusesAnUpdateAndASecondRowForTheSameDay` (the database refuses an update that goes
 around the store, and a second row for the same day is a store conflict). So the database's own refusal of a changed
 or second snapshot is built and tested on Azure SQL, beside the engine's refusal.
+
+**`0013` on Azure SQL (wave 9).** In the run of 2026-12-06, on the wave 9 tree before its security fixes (which change
+no store code), on a new, empty serverless database of the same kind, on a temporary server deleted after the run, the
+tests applied 0001 to 0013 from empty: of 316 cases, 286 passed, 1 failed and 29 were skipped. The one failure was a
+stale assertion, not a store fault: `StateSnapshotSqlTests.Migration12CreatesAnAppendOnlyLedgerTableUnderTheFilterPredicate`
+pinned the applied schema version to exactly 12, and with 0013 it is 13. The test now asks for at least 12; it was not
+run again against a live database.
 
 To run the store suite and the migrations against a database again, set `PRODUCT_TEST_SQLSERVER` to the connection
 string of a new, empty Azure SQL Database (or SQL Server 2022) database whose identity owns it, and optionally

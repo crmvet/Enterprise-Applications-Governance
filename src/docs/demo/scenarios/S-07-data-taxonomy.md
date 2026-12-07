@@ -100,7 +100,10 @@ nothing.
 - **Say:** "Where each domain's data sits, by stage. A copy of production data in test is judged by the copy rule."
 - **Proof on screen:** "Copies outside production" with the count 2: Customers / Client accounts and contacts, "Copy
   of production at Customer Test (Test)", "Breaks a rule", with "Change the copy" and "End the mapping"; Commercial /
-  Contracts / Supplier contracts, "Masked copy at Finance Test (Test)", "Waiting for approval".
+  Contracts / Supplier contracts, "Masked copy at Finance Test (Test)", "Waiting for approval". On a desktop, the
+  matrix above it splits into one block per stage, each a table of its own that never scrolls sideways: "Test, 3
+  locations", then Production in two blocks, "Production, locations 1 to 8 of 13" and "Production, locations 9 to 13 of
+  13". No location here is without a stage, so there is no "No stage" block. A phone shows the list instead.
 - **Reset:** nothing.
 
 ### S-07.9 Locations

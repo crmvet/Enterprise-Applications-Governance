@@ -136,3 +136,5 @@ resource scmPolicy 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-
 output name string = site.name
 output principalId string = site.identity.principalId
 output defaultHostName string = site.properties.defaultHostName
+// The value of the asuid TXT record a custom host name needs before it can be bound (custom-domain.bicep).
+output customDomainVerificationId string = site.properties.customDomainVerificationId

@@ -69,7 +69,7 @@ scenario('S-14', 'Platform admin: run the product', step => {
     await demo.see('Host and engine');
     await demo.see('The product never shows a key, a connection string or a tenant.');
     for (const label of ['ENVIRONMENT', 'DAILY CHECK', 'STORE', 'ENGINE VERSION']) await demo.see(new RegExp(label, 'i'), { what: `the setting group ${label}` });
-    await demo.count('Tool Policy', 105);
+    await demo.count('Tool Policy', 110);
     for (const group of ['SESSION', 'PORTFOLIO', 'INTAKE', 'DECISIONS', 'CHANGE', 'DEPLOYMENT', 'DOCUMENTATION', 'GAP CHECK', 'CONFIGURATION', 'LINKS', 'DATA']) {
       await demo.see(new RegExp(`\\b${group}\\b`), { what: `the Tool Policy group ${group}` });
     }

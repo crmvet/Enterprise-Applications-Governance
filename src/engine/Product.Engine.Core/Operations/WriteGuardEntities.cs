@@ -234,6 +234,14 @@ internal static class WriteGuardEntities
     // every write, so a number is set once, by the engine, and never changes.
     private static readonly string[] RecordNumberOnly = { RecordNumbers.Column };
 
+    // The O10 columns the engine writes once, when it creates the Approval Record, and never changes (G-06; document 25,
+    // B25-26; wave 9, W9-03-7): who it asked, the request it was asked again from because nobody could act, and the
+    // request it was handed off from, by whom and why.
+    public static readonly IReadOnlyList<string> ApprovalAtCreateColumns = new ReadOnlyCollection<string>(new[]
+    {
+        "askedPrincipalsJson", "movedFrom", "reassignedFrom", "reassignedBy", "reassignReason",
+    });
+
     private static readonly Dictionary<string, GuardEntity> ByKey = Build().ToDictionary(e => e.Key, StringComparer.Ordinal);
 
     public static bool TryGet(string key, [NotNullWhen(true)] out GuardEntity? entity)
@@ -289,7 +297,8 @@ internal static class WriteGuardEntities
             "principal-reference",
             "O05",
             GuardEntityKind.Operational,
-            effectOnly: PrincipalIdentityColumns.ToDictionary(c => c, c => (EffectKind[]?)null),
+            // Team Lead (wave 9, W9-05-2) is written only by the engine's team lead call, as its nested write.
+            effectOnly: PrincipalIdentityColumns.Append("teamLead").ToDictionary(c => c, c => (EffectKind[]?)null),
             effectOnlyRows: Array.Empty<EffectKind>());
         yield return new GuardEntity("owner-assignment", "O06", GuardEntityKind.Operational, effectOnlyRows: UpdateSubject);
         yield return new GuardEntity("intake-request", "O07", GuardEntityKind.Operational, GuardDeletePolicy.DraftOnly, statusColumn: "status", draftMeaning: "draft", engineComputed: RecordNumberOnly);
@@ -315,7 +324,7 @@ internal static class WriteGuardEntities
             GuardEntityKind.Operational,
             statusColumn: "outcome",
             engineComputed: new[] { "countsTowardRequirement", "approverActorMeaning" },
-            effectOnly: new Dictionary<string, EffectKind[]?> { { "askedPrincipalsJson", null }, { "movedFrom", null } },
+            effectOnly: ApprovalAtCreateColumns.ToDictionary(c => c, c => (EffectKind[]?)null),
             finalWhen: FinalWhen.MeaningFinal);
         yield return new GuardEntity("change-request", "O11", GuardEntityKind.Operational, GuardDeletePolicy.DraftOnly, statusColumn: "status", draftMeaning: "draft", engineComputed: RecordNumberOnly);
         yield return new GuardEntity("affected-application", "O12", GuardEntityKind.Operational, GuardDeletePolicy.ParentDraftOnly);
@@ -363,5 +372,9 @@ internal static class WriteGuardEntities
         // Wave 8 (W8-01-2): class A in the model, final at insert, never deleted. Only the engine's daily check creates a
         // row (the guard's StateSnapshot rule, snapshot.engine-only).
         yield return new GuardEntity("state-snapshot", "O28", GuardEntityKind.Operational);
+
+        // Wave 9 (W9-04-1): class M, never deleted. Created, answered, withdrawn and cleared only by the engine's fix
+        // request calls, as their nested writes of the fix-request operation (the guard's FixRequest rule, fix.engine-only).
+        yield return new GuardEntity("fix-request", "O29", GuardEntityKind.Operational, engineComputed: RecordNumberOnly);
     }
 }

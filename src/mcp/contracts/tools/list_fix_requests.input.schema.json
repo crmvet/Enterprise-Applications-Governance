@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "list_fix_requests input",
+  "description": "The fix requests (wave 9, W9-04-9): one by ID, those asked of the caller or by the caller, open or closed, by application or portfolio. Each item's label is computed for the reader by the board's own builder.",
+  "x-tool": "list_fix_requests",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "fixRequestId": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "x-entity": "O29 Fix Request",
+      "description": "One fix request."
+    },
+    "askedOfMe": {
+      "type": "boolean",
+      "description": "Only the requests that ask the caller."
+    },
+    "askedByMe": {
+      "type": "boolean",
+      "description": "Only the requests the caller made."
+    },
+    "state": {
+      "enum": [
+        "open",
+        "closed",
+        "all"
+      ],
+      "description": "open, closed or all (the default)."
+    },
+    "applicationId": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "x-entity": "O02 Business Application"
+    },
+    "portfolioId": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "x-entity": "O01 Portfolio"
+    },
+    "top": {
+      "$ref": "../common.schema.json#/$defs/top"
+    },
+    "skipToken": {
+      "$ref": "../common.schema.json#/$defs/skipToken"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {},
+    {
+      "askedOfMe": true,
+      "state": "open"
+    }
+  ]
+}

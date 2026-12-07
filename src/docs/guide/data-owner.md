@@ -49,9 +49,9 @@ supplier contracts; Sarah Mitchell and Jennifer Hughes also hold data owner role
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
 - **Demo persona:** Kevin Shaw (`kevin`).
-- **Reads:** 57 of the 63 read tools. It gets none of the reads kept to a few roles.
+- **Reads:** 58 of the 64 read tools. It gets none of the reads kept to a few roles.
 
-The shipped Tool Policy lets this role call 10 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
+The shipped Tool Policy lets this role call 13 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 
 | No. | Tool | What it does | Who exactly | Served |
 |---|---|---|---|---|
@@ -65,4 +65,7 @@ The shipped Tool Policy lets this role call 10 write tools. The engine then chec
 | 62 | `complete_review` | This review is done | The person whose review it is (the engine checks the lead owner role, the decision right or the approval rule, and the accepted outcome decision) | Web app only |
 | 84 | `save_data_mapping` | This domain's data sits here, or it left | The location's technical owner, the domain's effective owner or steward, platform-admin, data-governance-lead | Web app and AI clients |
 | 100 | `renew_approval_request` | Ask an expired approval request again | The proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 106 | `reassign_approval_request` | Hand this approval request to another holder of the same role | A person the request asks, the proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 107 | `ask_for_fix` | Ask a named person to fix one health board item | A platform admin, a PMO, the portfolio's accountable person or the team's lead (the engine checks it) | Web app only |
+| 108 | `answer_fix_request` | Answer or withdraw a fix request | The person asked (done or declined), the asker or a platform admin (withdraw); the engine checks it | Web app only |
 <!-- end generated: role-tools -->

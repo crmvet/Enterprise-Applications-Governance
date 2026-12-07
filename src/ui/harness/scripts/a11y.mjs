@@ -29,7 +29,8 @@
 // text contrast of 4.5 to 1 (3 to 1 for large text) against the colors actually behind it, no sideways scrolling at
 // 390 px, label in name (SC 2.5.3) and target size (SC 2.5.8) from scripts/a11y-rules.mjs, the same rules the
 // end-to-end suite runs at the end of every step, and a walk with the Tab key: every focus stop shown, and no keyboard
-// trap. Contrast on an image or a gradient background is listed as not checked. Not checked by a script: whether the
+// trap. One product rule runs beside them, never filed as WCAG: wide-table, no table that scrolls sideways at 1024 px
+// or wider (scripts/a11y-product.mjs, wave 9). Contrast on an image or a gradient background is listed as not checked. Not checked by a script: whether the
 // focus outline is easy to see, reading order, and how a screen reader announces each part; those need a person.
 //
 // --axe <absolute file> also runs axe-core from that file (the person running the check provides it; axe-core is
@@ -62,6 +63,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appPages, DEFAULT_PERSONAS, DEMO_IDS, DIRECTOR_RECORDS, LOOKUP_PERSONA } from './a11y-pages.mjs';
 import { pageRulesSource } from './a11y-rules.mjs';
+import { allowedWideTable, wideTableSource } from './a11y-product.mjs';
 
 const HARNESS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 4320;
@@ -812,6 +814,14 @@ try {
     const { issues, unchecked, heading } = JSON.parse(await evaluate(cdp, sessionId, pageChecks(scope)));
     const rules = await evaluate(cdp, sessionId, pageRulesSource(scope));
     issues.push(...rules.issues);
+    // The product rule wide-table (wave 9, W9-01-5; scripts/a11y-product.mjs): at 1024 px or wider no table on the page
+    // scrolls sideways, unless the allowance list there names it with its reason. Not a WCAG failure.
+    if (scope === 'page') {
+      const where = await evaluate(cdp, sessionId, 'location.pathname + location.hash');
+      for (const hit of JSON.parse(await evaluate(cdp, sessionId, wideTableSource()))) {
+        if (!allowedWideTable(where, hit.target)) issues.push(hit);
+      }
+    }
     issues.push(...await namelessNodes(cdp, sessionId, scope));
     if (axeSource) issues.push(...await runAxe(cdp, sessionId, axeSource, scope));
     const keyboard = await keyboardWalk(cdp, sessionId, scope);

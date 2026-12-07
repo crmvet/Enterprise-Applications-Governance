@@ -97,6 +97,10 @@ public static class ReasonCodes
     // state-snapshot operation, after the daily check, or by the seed of a Demo or Development store. Never by a person
     // or an AI client, and never changed.
     public const string SnapshotEngineOnly = "snapshot.engine-only";
+
+    // A proposal of wave 9 (W9-04-11): a Fix Request (O29) is written only by the engine's fix request calls, as their
+    // nested writes of the fix-request operation. Never directly by a person or an AI client, and never deleted.
+    public const string FixEngineOnly = "fix.engine-only";
     public const string AiForcedDraft = "ai.forced-draft";
     public const string RecordDeleteNotAllowed = "record.delete-not-allowed";
     public const string RecordAppendOnly = "record.append-only";
@@ -208,6 +212,28 @@ public static class ReasonCodes
     // An older request of an ask that was asked again already is not asked again: the newer request is the one to answer
     // or ask again (wave 4b carried item; document 24, B24-26).
     public const string ApprovalAlreadyRenewed = "approval.already-renewed";
+
+    // Handing an approval request to another holder (wave 9, W9-03): only a person the request asks, the decision's
+    // proposer or a platform admin, as a person; only to a person who holds the role it asks and whom the answer check
+    // would let answer it now; never a request that names its person or a consent.
+    public const string ApprovalReassignNotAllowed = "approval.reassign-not-allowed";
+    public const string ApprovalReassignNotHolder = "approval.reassign-not-holder";
+    public const string ApprovalReassignByName = "approval.reassign-by-name";
+
+    // Asking a named person to fix a health board item (wave 9, W9-04): who may ask, who may be asked, the item must stand,
+    // one open ask per item, and who may answer or withdraw it.
+    public const string FixAskNotAllowed = "fix.ask-not-allowed";
+    public const string FixAskedCannotFix = "fix.asked-cannot-fix";
+    public const string FixItemNotOpen = "fix.item-not-open";
+    public const string FixAlreadyAsked = "fix.already-asked";
+    public const string FixAnswerNotAllowed = "fix.answer-not-allowed";
+    public const string FixClosed = "fix.closed";
+
+    // Naming a team's lead (wave 9, W9-05-2): a platform admin, as a person, on a group the install knows, naming a user
+    // who can act.
+    public const string TeamLeadNotAllowed = "team.lead-not-allowed";
+    public const string TeamUnknownGroup = "team.unknown-group";
+    public const string TeamLeadInvalid = "team.lead-invalid";
 
     // The due-state refresh (document 23, S2; document 25, B25-18): only the engine's own scheduled work or
     // a person holding the platform admin role runs it; an item that fails is reported and the others go on. An item

@@ -1,7 +1,8 @@
 // The health board's logic with no React in it (wave 8, W8-05), tested in logic.test.ts: the status words, icons and
 // colors, the cell's text and accessible name, the threshold line, the verdict sentence, the five lines of "Fix these
 // first", the order of the cards at 390 px, and the map from a fix to its tool and the sheet or page that takes it.
-import type { Health, HealthCell, HealthCellStatus, HealthCounts, HealthFixAction, HealthFixKey, HealthItem, HealthRow, HealthSignal, HealthStatus, HealthThresholds } from '../../data/contracts';
+import type { FixRequest, Health, HealthAsked, HealthCell, HealthCellStatus, HealthCounts, HealthFixAction, HealthFixKey, HealthItem, HealthRow, HealthSignal, HealthStatus, HealthThresholds } from '../../data/contracts';
+import { fmtDayMonth } from '../../data/format';
 import { parseAppPath, type AppRoute } from '../../app/routes';
 import { health as colors } from '../../theme';
 
@@ -179,18 +180,73 @@ export const FIX_MAP: Record<HealthFixKey, { tool: string; sheet?: { module: str
   'correct-deployment': { tool: 'record_deployment_correction', sheet: { module: 'deployments-places/sheets.tsx', name: 'CorrectionSheet' } },
   'propose-exception': { tool: 'save_decision_proposal', sheet: { module: 'Records.tsx', name: 'ProposeExceptionSheet' } },
   'record-signal-decision': { tool: 'save_decision_proposal', page: 'measures' },
+  // Wave 9: the second fix of an expiring approval (W9-03-11), and the ask beside every item's own fix (W9-04-8).
+  'hand-off': { tool: 'reassign_approval_request', sheet: { module: 'work-approvals/ReassignSheet.tsx', name: 'ReassignSheet' } },
+  'ask-for-fix': { tool: 'ask_for_fix', sheet: { module: 'health/FixRequestSheets.tsx', name: 'AskFixSheet' } },
 };
 
 // The actions of an item the person may take now: the Tool Policy gives them the tool (whoami's tools, the menu's
 // rule). The others are named by who can take them instead (W8-05-10, critique fix 9).
+// Wave 9: a hand-off is the person's only where the item also says the engine would take it from them (reassignable,
+// W9-03-11); otherwise it is named by who can, like any fix the person's roles do not give them.
 export function splitActions(item: HealthItem, can: (tool: string) => boolean): { mine: HealthFixAction[]; others: HealthFixAction[] } {
   const actions = item.fix?.actions ?? [];
-  return { mine: actions.filter(a => can(a.tool)), others: actions.filter(a => !can(a.tool)) };
+  const mayTake = (a: HealthFixAction) => can(a.tool) && (a.key !== 'hand-off' || a.args.reassignable === true);
+  return { mine: actions.filter(mayTake), others: actions.filter(a => !mayTake(a)) };
 }
 
 // The sentence for a fix the person cannot take: the server's whoCan, the same for each action, said once.
 export function whoCanText(others: HealthFixAction[]): string {
   return [...new Set(others.map(a => a.whoCan).filter(Boolean))].join(' ');
+}
+
+// Whether the panel says who can take the fixes the person cannot: when none of the item's own fixes is theirs (an ask
+// for a fix is not a fix), and always for a hand-off they may not make (W9-03-11: "names who can when the caller
+// cannot").
+export function showWhoCan(mine: HealthFixAction[], others: HealthFixAction[]): boolean {
+  if (!others.length) return false;
+  return !mine.some(a => a.key !== 'ask-for-fix') || others.some(a => a.key === 'hand-off');
+}
+
+// ---------- asks for a fix (wave 9, W9-04-8) ----------
+
+// The line an item shows for its ask, in its three states: "Asked of Rachel Foster by Jason Brooks on 6 Dec", "Rachel
+// Foster declined: <note>", "Rachel Foster marked it done on 7 Dec; the board still lists it." The cell's status does not
+// change. Null when nobody was asked.
+export function askedLine(asked: HealthAsked | null | undefined, day: (iso: string) => string = fmtDayMonth): string | null {
+  if (!asked) return null;
+  const person = asked.askedPerson?.displayLabel || 'The person asked';
+  if (asked.state === 'declined') return `${person} declined${asked.closeNote ? `: ${asked.closeNote}` : '.'}`;
+  if (asked.state === 'done') return `${person} marked it done${asked.closedOn ? ` on ${day(asked.closedOn)}` : ''}; the board still lists it.`;
+  const by = asked.askedBy?.displayLabel ? ` by ${asked.askedBy.displayLabel}` : '';
+  const on = asked.askedOn ? ` on ${day(asked.askedOn)}` : '';
+  return `Asked of ${person}${by}${on}`;
+}
+
+// A fix request's state in words, for its record page and My work: "Open", "Done", "Declined", "Withdrawn", "Closed: the
+// board no longer lists it", "Closed: the request was handed to someone else".
+export function fixStateText(r: Pick<FixRequest, 'state' | 'closeReason'>): string {
+  if (r.state === 'open') return 'Open';
+  switch (r.closeReason) {
+    case 'done': return 'Done';
+    case 'declined': return 'Declined';
+    case 'withdrawn': return 'Withdrawn';
+    case 'cleared': return 'Closed: the board no longer lists it';
+    case 'handed-off': return 'Closed: the request was handed to someone else';
+    default: return 'Closed';
+  }
+}
+
+// The sentence My work and the record page show when the board no longer lists the item an open ask is about.
+export const NOT_ON_BOARD_TEXT = 'The board no longer lists it. It closes at the next daily check, or close it now.';
+
+// ---------- the team view (wave 9, W9-05-5) ----------
+
+// The words under a team row's name: "holds no application" for the team the board is narrowed to when it holds none
+// (its row is grey); null otherwise, and the row says how many applications it holds.
+export function teamRowCaption(row: Pick<HealthRow, 'kind' | 'applications'>, team: Health['team']): string | null {
+  if (row.kind !== 'team' || !team || row.applications > 0) return null;
+  return team.holdsApplications ? null : 'holds no application';
 }
 
 // The pending line in place of a fix (critique fix 13): "DEC-0142, waiting for approval".

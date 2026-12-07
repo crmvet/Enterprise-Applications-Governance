@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "reassign_approval_request input",
+  "description": "Hand a pending approval request to another holder of the same role who may answer it (wave 9, W9-03). It changes who is asked, never who may answer: the engine cancels the request and opens a new one for the same requirement and Expires On, asking the one person named. Only a person the request asks, the decision's proposer or a platform admin, in the web app. With validateOnly and no toPrincipalId it lists who it may be handed to.",
+  "x-tool": "reassign_approval_request",
+  "type": "object",
+  "required": [
+    "approvalRecordId"
+  ],
+  "properties": {
+    "approvalRecordId": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "x-entity": "O10 Approval Record",
+      "description": "The pending request to hand off."
+    },
+    "toPrincipalId": {
+      "$ref": "../common.schema.json#/$defs/guid",
+      "description": "The Entra object ID of the person to hand it to. Omit with validateOnly to list the candidates."
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 500,
+      "x-untrusted": true,
+      "description": "Why it is handed off. The person it is handed to reads it, and the record keeps it."
+    },
+    "clientRequestId": {
+      "$ref": "../common.schema.json#/$defs/clientRequestId"
+    },
+    "validateOnly": {
+      "$ref": "../common.schema.json#/$defs/validateOnly"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "approvalRecordId": "00000000-0000-4000-8000-000000000701",
+      "validateOnly": true
+    },
+    {
+      "approvalRecordId": "00000000-0000-4000-8000-000000000701",
+      "toPrincipalId": "00000000-0000-4000-8000-000000000212",
+      "reason": "On leave from 8 December."
+    }
+  ]
+}

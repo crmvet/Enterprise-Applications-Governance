@@ -7,7 +7,7 @@
 // whose application, domain, location or purpose) hold the words, and the matrix keeps only the domains with a cell left,
 // so a search reads as a short list. Its count in the tab bar is the mappings in the shared scope.
 import { Bot, TriangleAlert } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { domainHref, useQueryParam } from '../../app/links';
 import { Empty, Muted, Panel, PanelFailure, SwitchTabs, TextLink, ToneBadge, useNarrow } from '../../components/blocks';
 import { DataOriginBadge, DataUseStateBadge } from '../../components/dataChips';
@@ -19,17 +19,20 @@ import { plural } from '../../data/format';
 import { useLabels } from '../../data/labels';
 import { cn } from '../../lib/utils';
 import {
-  appColumns,
+  appBlockGroups,
   cellKey,
   copiesToWatch,
   domainRows,
+  locationBlockGroups,
   mappingCells,
   mappingMatches,
+  matrixBlocks,
   matrixColumns,
   sameId,
   useCells,
   useMatches,
   type DomainRow,
+  type MatrixBlock,
   type MatrixColumnGroup,
 } from './logic';
 import { ListSearch, useListText } from '../../components/listSearch';
@@ -202,7 +205,7 @@ const cellButton = 'inline-flex max-w-full cursor-pointer items-center gap-1 rou
 
 function DomainHeader({ row }: { row: DomainRow }) {
   return (
-    <th scope="row" className="sticky left-0 z-[1] min-w-[180px] max-w-[220px] border-b border-line bg-card py-2 pr-3 text-left align-top font-normal">
+    <th scope="row" className="sticky left-0 z-[1] w-[180px] max-w-[180px] min-w-[180px] border-b border-line bg-card py-2 pr-3 text-left align-top font-normal">
       <span className="flex flex-col" style={{ paddingLeft: `${row.depth * 14}px` }}>
         <TextLink href={domainHref(row.key)} className="text-sm">{row.item.label}</TextLink>
         <span className="text-[11px] text-navy-3">{row.item.level?.label ?? ''}</span>
@@ -211,116 +214,138 @@ function DomainHeader({ row }: { row: DomainRow }) {
   );
 }
 
-function LocationMatrix({ rows, groups, mappings, selected, onPick }: { rows: DomainRow[]; groups: MatrixColumnGroup[]; mappings: DataMappingItem[]; selected: string | undefined; onPick: (id: string) => void }) {
-  const cells = mappingCells(mappings);
-  const columns = groups.flatMap(g => g.columns);
+// Wave 9, W9-01-2 and W9-01-3: each matrix draws one block per stage (or run of applications), at most eight columns a
+// block, each a table of its own with a caption, so no table scrolls sideways at 1024 px or wider. A block lists only
+// the domains with a cell in it.
+function MatrixBlocks({ blocks, rows, children }: { blocks: MatrixBlock[]; rows: DomainRow[]; children: (block: MatrixBlock, rows: DomainRow[]) => ReactNode }) {
   return (
-    <div className="-mx-1 overflow-x-auto pb-1">
-      <table className="border-separate border-spacing-0 text-sm">
-        <caption className="sr-only">Domains against the locations that hold their data, grouped by stage. Each cell names where the data comes from.</caption>
-        <thead>
-          <tr>
-            <th scope="col" rowSpan={2} className="sticky left-0 z-[2] border-b border-line bg-card py-2 pr-3 text-left align-bottom text-xs font-medium text-navy-3">Domain</th>
-            {groups.map(g => (
-              <th key={g.stage?.key ?? 'none'} scope="colgroup" colSpan={g.columns.length} className="border-b border-l border-line px-2 py-1.5 text-left text-xs font-semibold text-navy">
-                {g.stage?.label ?? 'No stage'}
-              </th>
-            ))}
-          </tr>
-          <tr>
-            {groups.flatMap((g, gi) => g.columns.map((c, ci) => {
-              const href = locationHref({ dataLocationId: c.id });
-              return (
-                <th key={c.id} scope="col" className={cn('min-w-[78px] max-w-[120px] border-b border-line px-1.5 py-1.5 text-left align-bottom text-xs font-medium', ci === 0 && 'border-l', gi === 0 && ci === 0 && 'border-l')}>
-                  <span className="flex flex-col gap-0.5">
-                    {href ? <TextLink href={href} className="text-xs [overflow-wrap:anywhere]">{c.label}</TextLink> : <span className="[overflow-wrap:anywhere] text-navy">{c.label}</span>}
-                    {c.platform && <span className="text-[11px] font-normal text-navy-3">{c.platform.label}</span>}
-                  </span>
-                </th>
-              );
-            }))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.key} className="align-top">
-              <DomainHeader row={r} />
-              {columns.map((c, i) => {
-                const list = cells.get(cellKey(r.key, c.id)) ?? [];
-                const groupStart = groups.some(g => g.columns[0]?.id === c.id);
-                return (
-                  <td key={c.id} className={cn('border-b border-line px-1.5 py-1.5', (groupStart || i === 0) && 'border-l')}>
-                    <span className="flex flex-col items-start gap-0.5">
-                      {list.map(m => {
-                        const attention = !!m.copyState && needsAttention(m.copyState);
-                        const words = `${DATA_ORIGIN_SHORT[m.origin]}: ${r.item.path} at ${c.label}, ${DATA_ORIGIN_TEXT[m.origin].toLowerCase()}${m.copyState ? `, ${DATA_USE_STATE_TEXT[m.copyState].toLowerCase()}` : ''}. Show its details.`;
-                        return (
-                          <button key={m.dataMappingId} type="button" className={cn(cellButton, sameId(selected, m.dataMappingId) && 'ring-2 ring-primary')} aria-label={words} aria-pressed={sameId(selected, m.dataMappingId)} onClick={() => onPick(m.dataMappingId.toLowerCase())}>
-                            <DataOriginBadge origin={m.origin} short />
-                            {attention && <TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden />}
-                          </button>
-                        );
-                      })}
-                    </span>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex flex-col gap-4">
+      {blocks.map(b => {
+        const keep = new Set(b.domainKeys);
+        return <div key={b.key} className="-mx-1 overflow-x-auto pb-1">{children(b, rows.filter(r => keep.has(r.key)))}</div>;
+      })}
     </div>
   );
 }
 
-function AppMatrix({ rows, uses, selected, onPick }: { rows: DomainRow[]; uses: DataUseItem[]; selected: string | undefined; onPick: (id: string) => void }) {
-  const columns = appColumns(uses);
-  const cells = useCells(uses);
+function BlockCaption({ block }: { block: MatrixBlock }) {
+  const rest = block.caption.slice(block.title.length);
   return (
-    <div className="-mx-1 overflow-x-auto pb-1">
-      <table className="border-separate border-spacing-0 text-sm">
-        <caption className="sr-only">Domains against the applications that use them. Each cell names the access, whether the data reaches AI, and the decision state.</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="sticky left-0 z-[2] border-b border-line bg-card py-2 pr-3 text-left align-bottom text-xs font-medium text-navy-3">Domain</th>
-            {columns.map(c => {
-              const href = appHref(c.id);
-              return (
-                <th key={c.id} scope="col" className="min-w-[96px] max-w-[140px] border-b border-l border-line px-1.5 py-1.5 text-left align-bottom text-xs font-medium">
-                  {href ? <TextLink href={href} className="text-xs [overflow-wrap:anywhere]">{c.label}</TextLink> : c.label}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.key} className="align-top">
-              <DomainHeader row={r} />
-              {columns.map(c => {
-                const list = cells.get(cellKey(r.key, c.id)) ?? [];
+    <caption className="pb-1.5 text-left text-xs font-semibold text-navy">
+      {block.title}
+      {rest && <span className="sr-only">{rest}</span>}
+    </caption>
+  );
+}
+
+const domainHead = 'sticky left-0 z-[2] w-[180px] min-w-[180px] border-b border-line bg-card py-2 pr-3 text-left align-bottom text-xs font-medium text-navy-3';
+
+function LocationMatrix({ rows, groups, mappings, selected, onPick }: { rows: DomainRow[]; groups: MatrixColumnGroup[]; mappings: DataMappingItem[]; selected: string | undefined; onPick: (id: string) => void }) {
+  const cells = mappingCells(mappings);
+  const blocks = matrixBlocks(locationBlockGroups(groups, mappings), undefined, 'Domains against the locations that hold their data. Each cell names where the data comes from.');
+  return (
+    <MatrixBlocks blocks={blocks} rows={rows}>
+      {(block, blockRows) => (
+        <table className="border-separate border-spacing-0 text-sm">
+          <BlockCaption block={block} />
+          <thead>
+            <tr>
+              <th scope="col" className={domainHead}>Domain</th>
+              {block.columns.map(c => {
+                const href = locationHref({ dataLocationId: c.id });
                 return (
-                  <td key={c.id} className="border-b border-l border-line px-1.5 py-1.5">
-                    <span className="flex flex-col items-start gap-1">
-                      {list.map(u => {
-                        const words = `${DATA_ACCESS_SHORT[u.access]} ${STATE_SHORT[u.state]}: ${c.label} ${DATA_ACCESS_TEXT[u.access].toLowerCase()} ${r.item.path}${u.reachesAi ? ', with AI' : ''}, ${DATA_USE_STATE_TEXT[u.state].toLowerCase()}. Show its details.`;
-                        return (
-                          <button key={u.dataUseId} type="button" className={cn(cellButton, 'flex-wrap', sameId(selected, u.dataUseId) && 'ring-2 ring-primary')} aria-label={words} aria-pressed={sameId(selected, u.dataUseId)} onClick={() => onPick(u.dataUseId.toLowerCase())}>
-                            <span className="font-mono text-xs font-semibold text-navy" aria-hidden>{DATA_ACCESS_SHORT[u.access]}</span>
-                            {u.reachesAi && <Bot className="size-3.5 text-info" aria-hidden />}
-                            <ToneBadge tone={DATA_USE_STATE_TONE[u.state]} className="text-[11px]">{STATE_SHORT[u.state]}</ToneBadge>
-                          </button>
-                        );
-                      })}
+                  <th key={c.id} scope="col" className="min-w-[78px] max-w-[112px] border-b border-l border-line px-1.5 py-1.5 text-left align-bottom text-xs font-medium">
+                    <span className="flex flex-col gap-0.5">
+                      {href ? <TextLink href={href} className="text-xs [overflow-wrap:anywhere]">{c.label}</TextLink> : <span className="[overflow-wrap:anywhere] text-navy">{c.label}</span>}
+                      {c.platform && <span className="text-[11px] font-normal text-navy-3">{c.platform.label}</span>}
                     </span>
-                  </td>
+                  </th>
                 );
               })}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {blockRows.map(r => (
+              <tr key={r.key} className="align-top">
+                <DomainHeader row={r} />
+                {block.columns.map(c => {
+                  const list = cells.get(cellKey(r.key, c.id)) ?? [];
+                  return (
+                    <td key={c.id} className="border-b border-l border-line px-1.5 py-1.5">
+                      <span className="flex flex-col items-start gap-0.5">
+                        {list.map(m => {
+                          const attention = !!m.copyState && needsAttention(m.copyState);
+                          const words = `${DATA_ORIGIN_SHORT[m.origin]}: ${r.item.path} at ${c.label}, ${DATA_ORIGIN_TEXT[m.origin].toLowerCase()}${m.copyState ? `, ${DATA_USE_STATE_TEXT[m.copyState].toLowerCase()}` : ''}. Show its details.`;
+                          return (
+                            <button key={m.dataMappingId} type="button" className={cn(cellButton, sameId(selected, m.dataMappingId) && 'ring-2 ring-primary')} aria-label={words} aria-pressed={sameId(selected, m.dataMappingId)} onClick={() => onPick(m.dataMappingId.toLowerCase())}>
+                              <DataOriginBadge origin={m.origin} short />
+                              {attention && <TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden />}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </MatrixBlocks>
+  );
+}
+
+function AppMatrix({ rows, uses, selected, onPick }: { rows: DomainRow[]; uses: DataUseItem[]; selected: string | undefined; onPick: (id: string) => void }) {
+  const cells = useCells(uses);
+  const blocks = matrixBlocks(appBlockGroups(uses), undefined, 'Domains against the applications that use them. Each cell names the access, whether the data reaches AI, and the decision state.');
+  return (
+    <MatrixBlocks blocks={blocks} rows={rows}>
+      {(block, blockRows) => (
+        <table className="border-separate border-spacing-0 text-sm">
+          <BlockCaption block={block} />
+          <thead>
+            <tr>
+              <th scope="col" className={domainHead}>Domain</th>
+              {block.columns.map(c => {
+                const href = appHref(c.id);
+                return (
+                  <th key={c.id} scope="col" className="min-w-[96px] max-w-[112px] border-b border-l border-line px-1.5 py-1.5 text-left align-bottom text-xs font-medium">
+                    {href ? <TextLink href={href} className="text-xs [overflow-wrap:anywhere]">{c.label}</TextLink> : c.label}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {blockRows.map(r => (
+              <tr key={r.key} className="align-top">
+                <DomainHeader row={r} />
+                {block.columns.map(c => {
+                  const list = cells.get(cellKey(r.key, c.id)) ?? [];
+                  return (
+                    <td key={c.id} className="border-b border-l border-line px-1.5 py-1.5">
+                      <span className="flex flex-col items-start gap-1">
+                        {list.map(u => {
+                          const words = `${DATA_ACCESS_SHORT[u.access]} ${STATE_SHORT[u.state]}: ${c.label} ${DATA_ACCESS_TEXT[u.access].toLowerCase()} ${r.item.path}${u.reachesAi ? ', with AI' : ''}, ${DATA_USE_STATE_TEXT[u.state].toLowerCase()}. Show its details.`;
+                          return (
+                            <button key={u.dataUseId} type="button" className={cn(cellButton, 'flex-wrap', sameId(selected, u.dataUseId) && 'ring-2 ring-primary')} aria-label={words} aria-pressed={sameId(selected, u.dataUseId)} onClick={() => onPick(u.dataUseId.toLowerCase())}>
+                              <span className="font-mono text-xs font-semibold text-navy" aria-hidden>{DATA_ACCESS_SHORT[u.access]}</span>
+                              {u.reachesAi && <Bot className="size-3.5 text-info" aria-hidden />}
+                              <ToneBadge tone={DATA_USE_STATE_TONE[u.state]} className="text-[11px]">{STATE_SHORT[u.state]}</ToneBadge>
+                            </button>
+                          );
+                        })}
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </MatrixBlocks>
   );
 }
 

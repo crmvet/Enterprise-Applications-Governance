@@ -150,7 +150,7 @@ test('an item shows the fixes whoami gives the person, names who can act otherwi
 test('each fix names a write tool a person can hold under the Tool Policy, and a sheet or a page that exists', () => {
   const tools = new Set((catalog.tools as { name: string }[]).map(t => t.name));
   const rows = (policy as { rows: { toolKey: string; allowedRoleKeys: string[] }[] }).rows;
-  const keys: HealthFixKey[] = ['assign-holder', 'name-deputy', 'name-successor', 'confirm-leave', 'propose-outcome', 'complete-review', 'ask-again', 'link-document', 'confirm-document', 'claim', 'dismiss', 'run-gap-check', 'correct-deployment', 'propose-exception', 'record-signal-decision'];
+  const keys: HealthFixKey[] = ['assign-holder', 'name-deputy', 'name-successor', 'confirm-leave', 'propose-outcome', 'complete-review', 'ask-again', 'link-document', 'confirm-document', 'claim', 'dismiss', 'run-gap-check', 'correct-deployment', 'propose-exception', 'record-signal-decision', 'hand-off', 'ask-for-fix'];
   assert.deepEqual(Object.keys(FIX_MAP).sort(), [...keys].sort());
   for (const [key, fix] of Object.entries(FIX_MAP)) {
     assert.ok(tools.has(fix.tool), `${key}: ${fix.tool} is a tool`);

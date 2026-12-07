@@ -279,6 +279,81 @@ public sealed class ComposedCall
         return _runtime.ComposedRenewApprovalRequest(_call, approvalRecordId);
     }
 
+    // ---- Wave 9 (W9-03 to W9-05) ----
+
+    // Hands a pending approval request to another holder (reassign_approval_request; wave 9, W9-03): the engine cancels it
+    // and opens a new pending request for the same requirement and Expires On, asking the one person it is handed to, who
+    // must hold the role it asks and pass the approval answer check now. Who may answer does not change. Only a person
+    // the request asks, the decision's proposer or a platform admin, as a person. preview judges and writes nothing.
+    // Returns { approvalRecordId, decisionId, newRecordId, handedTo, askedBefore, expiresOn }.
+    public JsonTreeNode ReassignApprovalRequest(string approvalRecordId, ReassignTarget target, string reason, bool preview = false)
+    {
+        if (target == null)
+        {
+            throw new ArgumentNullException(nameof(target));
+        }
+
+        if (!preview)
+        {
+            RequireWrite();
+        }
+
+        return _runtime.ComposedReassignApprovalRequest(_call, approvalRecordId, target, reason, preview);
+    }
+
+    // Why the request cannot be handed off by the caller at all (its kind, its state, or who the caller is), or null when it
+    // can (the reads' reassignable flag). Read only.
+    public (string Code, string Message)? ReassignBlock(string approvalRecordId)
+    {
+        return _runtime.ComposedReassignBlock(_call, approvalRecordId);
+    }
+
+    // Why the request cannot be handed to this person now, or null when the engine would take it. Read only.
+    public (string Code, string Message)? ReassignTargetBlock(string approvalRecordId, ReassignTarget target)
+    {
+        if (target == null)
+        {
+            throw new ArgumentNullException(nameof(target));
+        }
+
+        return _runtime.ComposedReassignTargetBlock(_call, approvalRecordId, target);
+    }
+
+    // Asks a named person to fix one health board item (ask_for_fix; wave 9, W9-04). Returns { fixRequestId, recordNumber }.
+    public JsonTreeNode AskForFix(FixAsk ask)
+    {
+        RequireWrite();
+        return _runtime.ComposedAskForFix(_call, ask);
+    }
+
+    // Answers (done, declined) or withdraws (withdraw) a fix request (answer_fix_request). Returns { fixRequestId, closeReason }.
+    public JsonTreeNode AnswerFixRequest(string fixRequestId, string action, string? note)
+    {
+        RequireWrite();
+        return _runtime.ComposedAnswerFixRequest(_call, fixRequestId, action, note);
+    }
+
+    // The daily check's clear step: closes, as cleared (or handed-off, where reasons says so), the open fix requests named
+    // here (their items are gone). Only the engine's own caller (W9-SEC-6).
+    public IReadOnlyList<string> CloseClearedFixRequests(IReadOnlyCollection<string> fixRequestIds, IReadOnlyDictionary<string, string>? reasons = null)
+    {
+        RequireWrite();
+        return _runtime.ComposedCloseClearedFixRequests(_call, fixRequestIds ?? Array.Empty<string>(), reasons);
+    }
+
+    // Names or clears a team's lead (save_team_lead; wave 9, W9-05). Returns { groupObjectId, principalReferenceId,
+    // leadObjectId, previousLeadObjectId, changed }.
+    public JsonTreeNode SaveTeamLead(string groupObjectId, string? leadObjectId, bool groupKnown, string? groupLabel, string? leadKind)
+    {
+        RequireWrite();
+        if (string.IsNullOrEmpty(groupObjectId))
+        {
+            throw new ArgumentException("A team lead names its group.", nameof(groupObjectId));
+        }
+
+        return _runtime.ComposedSaveTeamLead(_call, groupObjectId, string.IsNullOrEmpty(leadObjectId) ? null : leadObjectId, groupKnown, groupLabel, leadKind);
+    }
+
     // A change the tool made to a host table outside the engine's rows (the approval outbox row a platform admin retries):
     // the composed call's Audit Entry lists it, so the change is recorded though no engine row changed (B25-24). A dry run
     // records nothing.

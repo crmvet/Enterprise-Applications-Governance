@@ -18,7 +18,8 @@
           "claim",
           "draft",
           "owner-gap",
-          "data-gap"
+          "data-gap",
+          "fix-request"
         ]
       },
       "description": "Only these kinds of items. Leave out for every kind."

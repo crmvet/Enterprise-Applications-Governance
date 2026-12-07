@@ -22,7 +22,9 @@ namespace Product.Mcp.Core.Backend.InProcess;
 // record_change_authorization, is a person's attestation of a linked change's authorization, served only on the person
 // entry like answer_approval: AI never attests, and the change tool's step reports through the record endpoint; tool 104,
 // get_reporting, is the Reporting page's one read of the figures a governance board asks about, wave 8, in
-// ReportingTools.cs, with the daily state figures in StateFigures.cs). Read
+// ReportingTools.cs, with the daily state figures in StateFigures.cs; tools 106 to 110 are wave 9's: the approval hand-off
+// in ApprovalUpkeepTools.cs, the fix requests in FixRequestTools.cs and the team lead in TeamTools.cs, the four writes
+// served only on the person entry). Read
 // tools run as read-only composed calls; write tools as write calls (validateOnly a dry run, clientRequestId the
 // idempotency key). The record step tools and record_change_authorization use their report's own idempotency key
 // instead. check_change_approval is Later (D-03) and has no handler.
@@ -88,6 +90,11 @@ internal static partial class ToolHandlers
         ["get_evidence"] = Read(GetEvidence),
         ["request_security_review"] = Write(RequestSecurityReview),
         ["renew_approval_request"] = Write(RenewApprovalRequest),
+        ["reassign_approval_request"] = Write(ReassignApprovalRequest),
+        ["ask_for_fix"] = Write(AskForFix),
+        ["answer_fix_request"] = Write(AnswerFixRequest),
+        ["list_fix_requests"] = Read(ListFixRequests),
+        ["save_team_lead"] = Write(SaveTeamLead),
 
         // Change
         ["save_change_request_draft"] = Write(SaveChangeRequestDraft),

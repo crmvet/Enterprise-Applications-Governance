@@ -33,6 +33,62 @@ internal static partial class ToolHandlers
     // The latest answers a team page lists.
     private const int RecentAnswerLimit = 20;
 
+    // ---- 110. save_team_lead (wave 9, W9-05-2) ----
+
+    // A platform admin names or clears a team's lead: one person per team, a relation on the group's Principal Reference
+    // (Team Lead). It decides where the lead lands, not what they may read (W9-05-6). Served only on the person entry; the
+    // engine checks the admin, the group and the lead (ComposedCall.SaveTeamLead).
+    private static JsonTreeNode SaveTeamLead(ToolScope s)
+    {
+        string group = s.RequireText("groupObjectId");
+        string? lead = s.Text("leadObjectId");
+        TeamFacts? team = TeamWorld.Read(s).Teams.FirstOrDefault(t => Same(t.ObjectId, group));
+        // A group the install knows (security review S9-03, W9-SEC-3): a group reference or a role-group binding (TeamWorld),
+        // else a group the directory confirms. An owner assignment alone never makes an object a group: a user who owns an
+        // application and never signed in has no reference either.
+        IDirectoryReader? directory = s.Options.Directory;
+        bool known = team != null;
+        if (!known && directory != null)
+        {
+            DirectoryAnswer<DirectoryObject?> found = directory.Group(s.Session.Caller, group);
+            known = found.Answered && found.Value != null && found.Value.PrincipalKind == "group";
+        }
+
+        // The lead's kind as the directory reads it: a member's kind when the team's members are read, else KindOf.
+        string? kind = null;
+        if (lead != null && directory != null && team != null)
+        {
+            DirectoryAnswer<IReadOnlyList<DirectoryObject>> members = directory.GroupMembers(s.Session.Caller, group);
+            kind = members.Answered ? members.Value.FirstOrDefault(m => Same(m.ObjectId, lead))?.PrincipalKind : null;
+        }
+
+        if (lead != null)
+        {
+            kind ??= KindOf(s, lead);
+        }
+
+        string label = team?.Label ?? s.DisplayLabel(group);
+        JsonTreeNode payload = s.Call.SaveTeamLead(group, lead, known, label, kind);
+        StoredRow? reference = s.Principal(group);
+        JsonTreeNode data = Js.Obj(
+            ("team", Js.Obj(("objectId", JsonTreeNode.FromString(group)), ("displayLabel", JsonTreeNode.FromString(label)))),
+            ("lead", s.Call.IsDryRun ? (lead == null ? JsonTreeNode.Null : Js.Obj(("person", s.PrincipalRef(lead)), ("canAct", JsonTreeNode.FromBoolean(s.Call.CanAct(lead))))) : TeamLeadJson(s, reference)),
+            ("previousLead", Js.Text(payload, "previousLeadObjectId") is string previous ? s.PrincipalRef(previous) : JsonTreeNode.Null),
+            ("changed", JsonTreeNode.FromBoolean(Js.Flag(payload, "changed") == true)),
+            ("performedBy", s.CallerPerformedBy()),
+            ("dryRun", JsonTreeNode.FromBoolean(s.Call.IsDryRun)));
+        string summary = (s.Call.IsDryRun ? "A dry run: nothing was written. " : string.Empty)
+            + (lead == null ? label + " has no team lead now." : s.DisplayLabel(lead) + " leads " + label + ".");
+        return s.Answer(data, summary, s.RecordUrl("team", group));
+    }
+
+    // The team's lead, as the Teams page shows it: the person and whether they can still act (W9-05-7), or null.
+    private static JsonTreeNode TeamLeadJson(ToolScope s, StoredRow? reference)
+    {
+        string? lead = reference?.Text("teamLead");
+        return lead == null ? JsonTreeNode.Null : Js.Obj(("person", s.PrincipalRef(lead)), ("canAct", JsonTreeNode.FromBoolean(s.Call.CanAct(lead))));
+    }
+
     // ---- 95. list_teams ----
 
     private static JsonTreeNode ListTeams(ToolScope s)
@@ -132,6 +188,7 @@ internal static partial class ToolHandlers
             items.Add(Js.Obj(
                 ("teamId", JsonTreeNode.FromString(team.ObjectId)),
                 ("team", Js.Obj(("objectId", JsonTreeNode.FromString(team.ObjectId)), ("displayLabel", JsonTreeNode.FromString(team.Label)))),
+                ("lead", TeamLeadJson(s, team.Reference)),
                 ("kinds", Js.Strs(team.Kinds)),
                 ("roles", Arr(team.RoleKeys.Select(r => s.LabelledKey("role", r)))),
                 ("directoryState", Js.Str(team.Reference?.Text("directoryState"))),
@@ -428,6 +485,7 @@ internal static partial class ToolHandlers
 
         JsonTreeNode data = Js.Obj(
             ("team", Js.Obj(("objectId", JsonTreeNode.FromString(team.ObjectId)), ("displayLabel", JsonTreeNode.FromString(team.Label)))),
+            ("lead", TeamLeadJson(s, team.Reference)),
             ("kinds", Js.Strs(team.Kinds)),
             ("directoryState", Js.Str(team.Reference?.Text("directoryState"))),
             ("isKnownToProduct", JsonTreeNode.FromBoolean(team.Reference != null)),

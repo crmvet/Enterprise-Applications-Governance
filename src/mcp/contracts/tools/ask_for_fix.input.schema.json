@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ask_for_fix input",
+  "description": "Ask a named person to fix one health board item (wave 9, W9-04). The ask is a record of its own (Fix Request, FIX-0001): it shows in the asked person's My work and on the board, and closes when they answer, when the asker withdraws it, or when the daily check finds the item gone. It never fixes anything. A platform admin, a PMO, the portfolio's accountable person or the team's lead asks, in the web app. With validateOnly and no askedPrincipalId it suggests people who can fix it.",
+  "x-tool": "ask_for_fix",
+  "type": "object",
+  "required": [
+    "signal",
+    "itemEntity",
+    "itemId"
+  ],
+  "properties": {
+    "signal": {
+      "enum": [
+        "owner-coverage",
+        "deputies",
+        "reviews-overdue",
+        "approvals-expiring",
+        "documents-current",
+        "share-registered",
+        "flags-open",
+        "owners-leaving",
+        "slide-back-signals"
+      ],
+      "description": "The board signal of the item."
+    },
+    "itemEntity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The board item's entity, as get_health gives it."
+    },
+    "itemId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "The board item's ID, as get_health gives it."
+    },
+    "askedPrincipalId": {
+      "$ref": "../common.schema.json#/$defs/guid",
+      "description": "The Entra object ID of the person asked. Omit with validateOnly for suggestions."
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 1000,
+      "x-untrusted": true,
+      "description": "What the asker wants."
+    },
+    "dueOn": {
+      "$ref": "../common.schema.json#/$defs/date",
+      "description": "When the asker hopes it is done."
+    },
+    "clientRequestId": {
+      "$ref": "../common.schema.json#/$defs/clientRequestId"
+    },
+    "validateOnly": {
+      "$ref": "../common.schema.json#/$defs/validateOnly"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "signal": "reviews-overdue",
+      "itemEntity": "review",
+      "itemId": "00000000-0000-4000-8000-000000000701",
+      "validateOnly": true
+    }
+  ]
+}

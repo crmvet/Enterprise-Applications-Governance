@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // Check runner for src/. The same command runs on a developer machine and in the public repository's CI workflow
 // (.github/workflows/ci.yml runs "node tools/ci.mjs --no-scrub" from src/).
-// Checks, in order: tool packages, restore, build, offline tests, test, Azure adapter, preset build, fixtures, replay,
-// dash check, scrub gate, JSON check, model check, content check (and its tests), UI harness packages, the web app
-// (lint, unit tests, both builds), pipeline record step samples and the change tool's step samples, demo kit, the
+// Checks, in order: tool packages, restore, build, offline tests, test, Azure adapter, Azure templates, preset build,
+// fixtures, replay, dash check, scrub gate, JSON check, model check, content check (and its tests), UI harness
+// packages, the web app (lint, unit tests, both builds), pipeline record step samples and the change tool's step samples, demo kit, the
 // second MCP client (the official TypeScript SDK against a local server), end-to-end suite (packages and specs, no
 // browser), product docs, model generators.
 // Every check runs. Then a summary prints, and the exit code is 1 if any check failed.
 //
 // Usage: node tools/ci.mjs [--configuration Release] [--skip <name,name>] [--no-scrub]
-//   --skip       skip checks by name: packages, restore, build, offline, test, azure, presets, fixtures, replay, dash,
-//                scrub, json, model, content, ui, web, samples, kit, mcp-clients, e2e, docs, generated
+//   --skip       skip checks by name: packages, restore, build, offline, test, azure, infra, presets, fixtures, replay,
+//                dash, scrub, json, model, content, ui, web, samples, kit, mcp-clients, e2e, docs, generated
 //   --no-scrub   for a published copy of src/, such as the public repository: the scrub gate is skipped (its script
 //                and terms are not published) and the content check runs with --no-sources, so a file that carries
 //                the source pointers line fails it. A copy that keeps the source pointers file but not the scrub
@@ -138,6 +138,57 @@ check('azure', `Azure adapter: build and test (${configuration})`, () => {
   }
   return { code: 0, note: `${AZURE_TESTS.length} test projects` };
 }, ['build']);
+
+// The Azure templates (adapters/azure/infra; wave 9, W9-06-6): main.bicep compiled with the Bicep CLI to a temporary
+// ARM JSON file, then adapters/azure/infra/test/infra.test.mjs (node:test, no packages) on that JSON: the custom domain's
+// parameter, condition and order (binding, certificate, SNI), its outputs and the public base URL. The Bicep CLI is
+// "bicep" on the path, else the copy "az bicep install" puts in ~/.azure/bin, else "az bicep build"; none needs a
+// sign-in, and nothing here touches a subscription. Any Bicep error fails the check, and so does any warning except
+// BCP081 (a resource type the Bicep type index may not know yet, such as a site-scoped certificate's newer API version).
+// With no Bicep CLI at all the check is skipped and says so; CI runners carry the Azure CLI.
+const INFRA = path.join(AZURE, 'infra');
+const BICEP_TOLERATED = new Set(['BCP081']);
+function findBicep() {
+  const works = (cmd, cmdArgs, useShell = false) => {
+    const r = spawnSync(cmd, cmdArgs, { env, stdio: 'ignore', shell: useShell });
+    return !r.error && r.status === 0;
+  };
+  if (works('bicep', ['--version'])) return { command: 'bicep', prefix: ['build'], shell: false, label: 'bicep' };
+  const local = path.join(os.homedir(), '.azure', 'bin', process.platform === 'win32' ? 'bicep.exe' : 'bicep');
+  if (fs.existsSync(local) && works(local, ['--version'])) return { command: local, prefix: ['build'], shell: false, label: '~/.azure/bin/bicep' };
+  const shell = process.platform === 'win32';
+  if (works('az', ['version'], shell)) return { command: 'az', prefix: ['bicep', 'build', '--file'], shell, label: 'az bicep' };
+  return null;
+}
+check('infra', 'Azure templates (Bicep build, structure tests)', () => {
+  const bicep = findBicep();
+  if (!bicep) {
+    console.log('  skipped: no Bicep CLI (bicep, ~/.azure/bin/bicep or az)');
+    return { code: 'skip', note: 'skipped: no Bicep CLI' };
+  }
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'infra-build-'));
+  try {
+    const out = path.join(outDir, 'main.json');
+    const r = spawnSync(bicep.command, [...bicep.prefix, 'main.bicep', '--outfile', out],
+      { cwd: INFRA, env, encoding: 'utf8', shell: bicep.shell });
+    if (r.error) return { code: 1, note: `cannot start ${bicep.label}: ${r.error.message}` };
+    const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    if (text.trim()) console.log(text.trimEnd());
+    const diagnostics = [...text.matchAll(/\b(Error|Warning) ([A-Za-z][\w-]*):/g)].map(m => ({ level: m[1], code: m[2] }));
+    const errors = diagnostics.filter(d => d.level === 'Error');
+    const warnings = diagnostics.filter(d => d.level === 'Warning' && !BICEP_TOLERATED.has(d.code));
+    // The Bicep CLI can exit 0 with errors in a module, so the diagnostics and the output file decide, not the exit code.
+    if (r.status !== 0 || errors.length || !fs.existsSync(out)) {
+      return { code: 1, note: `${bicep.label} build failed${errors.length ? `: ${[...new Set(errors.map(e => e.code))].join(', ')}` : ''}` };
+    }
+    if (warnings.length) return { code: 1, note: `warnings not tolerated: ${[...new Set(warnings.map(w => w.code))].join(', ')} (only ${[...BICEP_TOLERATED].join(', ')})` };
+    const tolerated = diagnostics.length - errors.length - warnings.length;
+    const code = run(process.execPath, ['--test', path.join('adapters', 'azure', 'infra', 'test', 'infra.test.mjs')], SRC, false, { INFRA_TEMPLATE_JSON: out });
+    return { code, note: `${bicep.label} build, structure tests${tolerated ? `, ${tolerated} BCP081 warning(s) tolerated` : ''}` };
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true });
+  }
+});
 
 // The engine command line. It reads files only.
 const CLI = path.join(SRC, 'engine', 'Product.Engine.Cli', 'bin', configuration, 'net10.0', 'Product.Engine.Cli.dll');

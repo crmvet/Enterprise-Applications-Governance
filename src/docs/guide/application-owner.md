@@ -69,9 +69,9 @@ Sarah Mitchell plays the application owner. She is business owner of Inspection 
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
 - **Demo persona:** Sarah Mitchell (`sarah`).
-- **Reads:** 59 of the 63 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
+- **Reads:** 60 of the 64 read tools, among them the ones only some roles get: `list_claims`, `list_gap_check_runs`.
 
-The shipped Tool Policy lets this role call 29 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
+The shipped Tool Policy lets this role call 32 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 
 | No. | Tool | What it does | Who exactly | Served |
 |---|---|---|---|---|
@@ -104,4 +104,7 @@ The shipped Tool Policy lets this role call 29 write tools. The engine then chec
 | 94 | `request_security_review` | Please review the security of this agent or app | Owner of the app, ai-lead, security-reviewer, architect, platform-admin | Web app and AI clients |
 | 100 | `renew_approval_request` | Ask an expired approval request again | The proposer of the decision, or a platform admin (the engine checks it) | Web app only |
 | 103 | `record_change_authorization` | This linked change is authorized, as I attest | A holder of an attester role for the change: the accountable holder of change authorization in its scope (the business owner in Balanced, who holds application-owner only through the change-attester relation) or the change manager (the engine checks the role) | Web app only |
+| 106 | `reassign_approval_request` | Hand this approval request to another holder of the same role | A person the request asks, the proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 107 | `ask_for_fix` | Ask a named person to fix one health board item | A platform admin, a PMO, the portfolio's accountable person or the team's lead (the engine checks it) | Web app only |
+| 108 | `answer_fix_request` | Answer or withdraw a fix request | The person asked (done or declined), the asker or a platform admin (withdraw); the engine checks it | Web app only |
 <!-- end generated: role-tools -->

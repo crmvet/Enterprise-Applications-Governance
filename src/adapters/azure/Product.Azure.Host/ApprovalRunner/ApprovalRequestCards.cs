@@ -139,6 +139,22 @@ internal sealed class ApprovalRequestCards
                 ("groups", Js.Strs(groups)));
         }
 
+        // A product role request handed to a person (wave 9, W9-03-8; critique fix 9) asks the person it was handed to, from
+        // its stored asked set, not the whole role. Who may answer does not change; the card goes to who is asked.
+        if (ownerRole == null && role != null && record.Text("reassignedFrom") != null && StoredAsked(record).Count > 0)
+        {
+            foreach (string principal in StoredAsked(record).Where(p => IsAskableUser(p) && !CannotAct(_records, p, nowUtc)))
+            {
+                principals.Add(principal);
+            }
+
+            return Js.Obj(
+                ("kind", JsonTreeNode.FromString("person")),
+                ("roleKey", Js.Str(role)),
+                ("principals", Js.Strs(principals)),
+                ("groups", Js.Strs(groups)));
+        }
+
         if (ownerRole != null)
         {
             foreach (string principal in OwnerRolePeople(record, decision, ownerRole, nowUtc))
@@ -318,7 +334,9 @@ internal sealed class ApprovalRequestCards
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { current };
         while (true)
         {
+            // A request asked again (Moved From) or handed off (Reassigned From, wave 9) points to the one to answer now.
             StoredRow? next = records.Query(RowQuery.For("approval-record").Where("decision", decision).Where("movedFrom", current))
+                .Concat(records.Query(RowQuery.For("approval-record").Where("decision", decision).Where("reassignedFrom", current)))
                 .OrderBy(r => string.Equals(r.Text("outcomeMeaning"), "pending", StringComparison.Ordinal) ? 0 : 1)
                 .ThenBy(r => r.Id, StringComparer.Ordinal)
                 .FirstOrDefault();

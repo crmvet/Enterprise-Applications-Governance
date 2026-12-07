@@ -42,6 +42,10 @@ import { PortfolioActiveSheet, PortfolioSheet, ProposeDecisionSheet } from './pm
 import { Sticky } from './work-approvals/parts';
 
 const stack = 'flex min-w-0 flex-col gap-4 narrow:gap-3';
+// The list page (wave 9, W9-01-1): the Portfolios panel full width, then the side panels three in a row, one column
+// below 1024 px.
+const listStack = 'mb-4 flex min-w-0 flex-col gap-4 narrow:mb-3 narrow:gap-3';
+const sideRow = 'grid grid-cols-3 items-start gap-4 medium:grid-cols-1 narrow:gap-3';
 
 // A figure that opens its rows. aria-label says what the number counts, so a screen reader hears more than "3".
 function CountLink({ n, href, what }: { n: number; href: string; what: string }) {
@@ -97,7 +101,9 @@ export function Portfolios() {
         <KpiTile label="Open decisions" value={totals?.openDecisions ?? null} failed={readFailed(list)} caption="Proposed, not decided yet" onClick={() => navigate(all.decisions)} />
       </div>
 
-      <div className={twoColumnClass}>
+      {/* Wave 9, W9-01-1: the list spans the frame, so its six columns fit at 1024 px and wider; the three side panels
+          sit under it in one row of three. */}
+      <div className={listStack}>
         <Panel
           title="Portfolios"
           count={dataOf(list) ? (text ? found.matched.size : rows.length) : undefined}
@@ -191,7 +197,7 @@ export function Portfolios() {
             </>
           )}
         </Panel>
-        <div className={stack}>
+        <div className={sideRow}>
           <Panel title="Applications by portfolio" subtitle="The top of the tree; each one counts the portfolios inside it" state={list} skeletonRows={5} notes={[]}>
             {() => {
               const top = rows.filter(r => r.depth === 0 && r.item.isActive);

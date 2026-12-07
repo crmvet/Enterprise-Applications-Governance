@@ -1,8 +1,8 @@
 {
   "$schema": "./logical-model.schema.json",
   "title": "Product logical data model",
-  "modelVersion": "0.2.0",
-  "date": "2026-12-05",
+  "modelVersion": "0.3.0",
+  "date": "2026-12-06",
   "sources": [
     "document 22, logical data model (attributes, keys, relationships, history, delete policy)",
     "document 20, glossary and entities (names, purposes, engine contract, C40, reserved IDs)",
@@ -11,7 +11,8 @@
     "document 26, security model (C43 to C45, proposals)",
     "document 28, working defaults",
     "data taxonomy design (docs/architecture/data-taxonomy.md, D-37, settled by D-41): C47 to C50, O25 to O27, subjects on O06 and O09; L01 Data Area withdrawn",
-    "wave 8, state history (W8-01): O28 State Snapshot, one row of counts per UTC day, written only by the engine"
+    "wave 8, state history (W8-01): O28 State Snapshot, one row of counts per UTC day, written only by the engine",
+    "wave 9 (W9-03 to W9-05): O29 Fix Request, the hand-off columns of O10, and Team Lead on O05"
   ],
   "conventions": [
     "Names are the logical names of document 20: singular Title Case English with no prefix. A generator turns them into physical names, for example <prefix>_BusinessApplication on Dataverse and ops.BusinessApplication on Azure SQL.",
@@ -23,11 +24,11 @@
     "Relationship ids follow the catalog of document 22, section 6. A catalog row that covers several columns gets a letter per column. RX ids are relationships the catalog does not list."
   ],
   "counts": {
-    "entities": 82,
+    "entities": 83,
     "document22FirstRelease": 72,
     "document22Configuration": 45,
     "document22Operational": 27,
-    "adoptedOutsideDocument22": 2,
+    "adoptedOutsideDocument22": 3,
     "proposals": 4,
     "later": 4
   },
@@ -174,7 +175,7 @@
       "id": "M",
       "name": "Mutable with history",
       "rule": "Updated in place. Every version kept",
-      "entities": "O01, O02, O05, O07, O11, O12, O15, O16, O17, O18, O19, O21, O23",
+      "entities": "O01, O02, O05, O07, O11, O12, O15, O16, O17, O18, O19, O21, O23, O29",
       "dataverse": "Auditing on",
       "azureSql": "System-versioned temporal table [S19]"
     },
@@ -936,6 +937,31 @@
         "usedBy": "C04 Setting data-taxonomy-mode",
         "status": "adopted",
         "source": "data taxonomy (D-37; docs/architecture/data-taxonomy.md, The main fields)"
+      },
+      {
+        "key": "fix-request-state",
+        "name": "Fix request state",
+        "values": [
+          "open",
+          "closed"
+        ],
+        "usedBy": "O29 Fix Request",
+        "status": "adopted",
+        "source": "wave 9, W9-04-1"
+      },
+      {
+        "key": "fix-close-reason",
+        "name": "Fix request close reason",
+        "values": [
+          "cleared",
+          "done",
+          "declined",
+          "withdrawn",
+          "handed-off"
+        ],
+        "usedBy": "O29 Fix Request",
+        "status": "adopted",
+        "source": "wave 9, W9-04-6"
       }
     ]
   },
@@ -6751,6 +6777,16 @@
           "required": "Y",
           "new": true,
           "description": "Yes after an erasure request was carried out (section 2.7)"
+        },
+        {
+          "name": "Team Lead",
+          "type": "ref",
+          "ref": "PR",
+          "target": "O05",
+          "required": "N",
+          "status": "proposal",
+          "source": "wave 9 (W9-05-1)",
+          "description": "The person who leads the team, set only on a group's reference by a platform admin (save_team_lead). It decides where the lead lands, not what they may read. Written only through the engine's team lead call"
         }
       ],
       "keys": [
@@ -6781,6 +6817,14 @@
           "cardinality": "0..1 to 0..n",
           "delete": "Restrict",
           "note": "Not in the catalog of document 22. Self. A proposal of wave 5 (document 25, B25-26)"
+        },
+        {
+          "id": "RX36",
+          "column": "Team Lead",
+          "target": "O05",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. Self. A proposal of wave 9 (W9-05-1)"
         }
       ]
     },
@@ -8088,6 +8132,35 @@
           "status": "proposal",
           "source": "document 25, B25-26; proposal of the engine runtime",
           "description": "The request this one was asked again from, because nobody that request asked can act any more (document 23, P08 step 3). Written once by the engine at create"
+        },
+        {
+          "name": "Reassigned From",
+          "type": "ref",
+          "ref": "OPS",
+          "target": "O10",
+          "required": "N",
+          "status": "proposal",
+          "source": "wave 9 (W9-03-7)",
+          "description": "The request this one was handed off from: a person the request asked, the decision's proposer or a platform admin handed that request to another holder of the same role. Written once by the engine at create. Who may answer does not change"
+        },
+        {
+          "name": "Reassigned By",
+          "type": "ref",
+          "ref": "PR",
+          "target": "O05",
+          "required": "N",
+          "status": "proposal",
+          "source": "wave 9 (W9-03-7)",
+          "description": "The person who handed the request off. Written once by the engine at create"
+        },
+        {
+          "name": "Reassign Reason",
+          "type": "text",
+          "length": 500,
+          "required": "N",
+          "status": "proposal",
+          "source": "wave 9 (W9-03-7)",
+          "description": "Why it was handed off, as the person typed it (10 to 500 characters). The person it is handed to reads it. Written once by the engine at create"
         }
       ],
       "keys": [
@@ -8191,6 +8264,22 @@
           "cardinality": "0..1 to 0..n",
           "delete": "Restrict",
           "note": "Not in the catalog of document 22. Proposal of the engine runtime: an accountable card names the decision right it asks for"
+        },
+        {
+          "id": "RX34",
+          "column": "Reassigned From",
+          "target": "O10",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. Self. A proposal of wave 9 (W9-03-7)"
+        },
+        {
+          "id": "RX35",
+          "column": "Reassigned By",
+          "target": "O05",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. A proposal of wave 9 (W9-03-7)"
         }
       ],
       "constraints": [
@@ -11205,6 +11294,188 @@
         }
       ],
       "relationships": []
+    },
+    {
+      "id": "O29",
+      "name": "Fix Request",
+      "kind": "operational",
+      "status": "adopted",
+      "release": "R1",
+      "historyClass": "M",
+      "deletePolicy": "never",
+      "purpose": "One person asking a named person to fix one item of the health board",
+      "source": "wave 9, ask a named person to fix an item (W9-04)",
+      "notes": [
+        "Class M. Created, answered, withdrawn and cleared only through the engine's composed calls (AskForFix, AnswerFixRequest, CloseClearedFixRequests); never deleted.",
+        "It stores the item's keys, never words about the item: each reader's label is computed when read, by the health board's own item builder, so a leave date or a hidden intake never reaches a reader the board hides it from (W9-04-2).",
+        "A fix request never changes the item. Only the existing write tools change it, and the engine checks them as it always does (W9-04-6)."
+      ],
+      "columnSets": [
+        "common",
+        "operational"
+      ],
+      "attributes": [
+        {
+          "name": "Record Number",
+          "type": "text",
+          "length": 20,
+          "required": "Y",
+          "description": "A number such as FIX-0001, assigned by the engine when the ask is made, never reused"
+        },
+        {
+          "name": "Signal Key",
+          "type": "text",
+          "length": 40,
+          "required": "Y",
+          "description": "The board signal the item belongs to: one of the health signal keys (MeasureSettings.HealthSignalKeys)"
+        },
+        {
+          "name": "Item Entity",
+          "type": "text",
+          "length": 64,
+          "required": "Y",
+          "description": "The board item's own entity, such as business-application or review"
+        },
+        {
+          "name": "Item Id",
+          "type": "text",
+          "length": 200,
+          "required": "Y",
+          "description": "The board item's own ID, such as <application id>|business-owner"
+        },
+        {
+          "name": "Subject Application",
+          "type": "ref",
+          "ref": "OPS",
+          "target": "O02",
+          "required": "N",
+          "description": "The item's application, when it has one"
+        },
+        {
+          "name": "Asked Principal",
+          "type": "ref",
+          "ref": "PR",
+          "target": "O05",
+          "required": "Y",
+          "description": "The person asked to fix it"
+        },
+        {
+          "name": "Asked By",
+          "type": "ref",
+          "ref": "PR",
+          "target": "O05",
+          "required": "Y",
+          "description": "The person asking"
+        },
+        {
+          "name": "Asked On",
+          "type": "datetime",
+          "required": "Y",
+          "description": "When the ask was made. Written by the engine at create"
+        },
+        {
+          "name": "Note",
+          "type": "text",
+          "length": 1000,
+          "required": "N",
+          "description": "What the asker wants"
+        },
+        {
+          "name": "Due On",
+          "type": "date",
+          "required": "N",
+          "description": "When the asker hopes it is done"
+        },
+        {
+          "name": "State",
+          "type": "meaning",
+          "meaning": "fix-request-state",
+          "required": "Y",
+          "description": "open or closed"
+        },
+        {
+          "name": "Close Reason",
+          "type": "meaning",
+          "meaning": "fix-close-reason",
+          "required": "C",
+          "description": "Why it closed: cleared (the engine, the board no longer lists the item), done or declined (the asked person), withdrawn (the asker or a platform admin). Required when closed"
+        },
+        {
+          "name": "Closed On",
+          "type": "datetime",
+          "required": "C",
+          "description": "When it closed. Required when closed"
+        },
+        {
+          "name": "Closed By",
+          "type": "ref",
+          "ref": "PR",
+          "target": "O05",
+          "required": "C",
+          "description": "Who closed it. Required when closed, except a clear by the engine"
+        },
+        {
+          "name": "Close Note",
+          "type": "text",
+          "length": 1000,
+          "required": "C",
+          "description": "The answer's note. Required for a decline"
+        }
+      ],
+      "keys": [
+        {
+          "kind": "business",
+          "columns": [
+            "Record Number"
+          ],
+          "enforcement": "store"
+        },
+        {
+          "kind": "business",
+          "columns": [
+            "Signal Key",
+            "Item Entity",
+            "Item Id"
+          ],
+          "enforcement": "engine",
+          "note": "One open request per item: the engine refuses a second ask while one is open (fix.already-asked)"
+        }
+      ],
+      "relationships": [
+        {
+          "id": "RX37",
+          "column": "Subject Application",
+          "target": "O02",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. A proposal of wave 9 (W9-04-1)"
+        },
+        {
+          "id": "RX38",
+          "column": "Asked Principal",
+          "target": "O05",
+          "cardinality": "1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. A proposal of wave 9 (W9-04-1)"
+        },
+        {
+          "id": "RX39",
+          "column": "Asked By",
+          "target": "O05",
+          "cardinality": "1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. A proposal of wave 9 (W9-04-1)"
+        },
+        {
+          "id": "RX40",
+          "column": "Closed By",
+          "target": "O05",
+          "cardinality": "0..1 to 0..n",
+          "delete": "Restrict",
+          "note": "Not in the catalog of document 22. A proposal of wave 9 (W9-04-1)"
+        }
+      ],
+      "recordNumberPrefix": "FIX"
     },
     {
       "id": "L02",

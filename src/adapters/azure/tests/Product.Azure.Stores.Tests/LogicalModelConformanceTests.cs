@@ -35,7 +35,8 @@ public sealed class LogicalModelConformanceTests
     private static string TableScripts()
     {
         return File.ReadAllText(Path.Combine(Paths.Sql, "0001-tables.sql")) + File.ReadAllText(Path.Combine(Paths.Sql, "0008-data-taxonomy.sql"))
-            + File.ReadAllText(Path.Combine(Paths.Sql, "0012-state-snapshot.sql"));
+            + File.ReadAllText(Path.Combine(Paths.Sql, "0012-state-snapshot.sql"))
+            + File.ReadAllText(Path.Combine(Paths.Sql, "0013-fix-request.sql"));
     }
 
     [Fact]
@@ -85,8 +86,8 @@ public sealed class LogicalModelConformanceTests
 
         string[] created = Regex.Matches(tables, @"^    CREATE TABLE (\[[a-z]+\]\.\[[A-Za-z]+\])\n", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToArray();
         Assert.Equal(expected.OrderBy(t => t, StringComparer.Ordinal), created.OrderBy(t => t, StringComparer.Ordinal));
-        // Wave 8 (W8-01-5): 0012 creates the 77th, O28 State Snapshot.
-        Assert.Equal(77, created.Length);
+        // Wave 8 (W8-01-5): 0012 creates the 77th, O28 State Snapshot; wave 9: 0013 creates the 78th, O29 Fix Request.
+        Assert.Equal(78, created.Length);
     }
 
     [Fact]
@@ -147,8 +148,9 @@ public sealed class LogicalModelConformanceTests
         string[] left = all.Where(k => !indexed.Contains(k) && !tabled.Contains(k, StringComparer.Ordinal)).ToArray();
         Assert.Equal(StoreKeysHeldBack.OrderBy(k => k, StringComparer.Ordinal), left);
         // Wave 8 (W8-01-5): O28's key on Snapshot Day is the 84th, held by its unique index, not the store key table.
-        Assert.Equal(84, all.Length);
-        Assert.Equal(77, tabled.Count);
+        // Wave 9 (W9-04-11): O29's Record Number is the 85th, held in the store key table like the other record numbers.
+        Assert.Equal(85, all.Length);
+        Assert.Equal(78, tabled.Count);
     }
 
     // The model keys the store holds on narrower terms than the model states them, each to match what the engine itself

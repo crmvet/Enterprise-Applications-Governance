@@ -5,6 +5,11 @@
 // sheet that takes it, shown only when the person's roles give them its tool, else who can act.
 //   /app/health                   the whole estate
 //   ?portfolio=<id>               one portfolio, the portfolios below it and the teams that hold an application in it
+//   ?team=<objectId>              wave 9 (W9-05-5): the estate and one team's row, a team lead's landing; a team that
+//                                 holds no application shows its row grey, "holds no application"
+// Wave 9 also adds, on each item: the second fix of an expiring approval, "Hand to someone else" (W9-03-11); "Ask
+// someone to fix" beside the item's own fix for a person who may ask (W9-04-8), and the ask's line in its three states,
+// with "Withdraw" for the asker.
 // At 1280 px the grid is a table; below 1024 px each row is a card with its yellow and red signals first. Light theme,
 // navy text, no animation, nothing reachable only by hover.
 import { ChevronDown, ChevronUp, CircleCheck, CircleDashed, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
@@ -24,6 +29,9 @@ import { useSession } from '../../data/session';
 import { dataOf } from '../../data/toolClient';
 import { cn } from '../../lib/utils';
 import { FixActions } from './fixes';
+import { AnswerFixSheet, AskFixSheet } from './FixRequestSheets';
+import { Sticky } from '../work-approvals/parts';
+import type { HealthAsked, HealthFixAction } from '../../data/contracts';
 import {
   GONE_TEXT,
   keepGone,
@@ -35,9 +43,12 @@ import {
   changeWords,
   gridSections,
   linkRoute,
+  askedLine,
   pendingText,
   reddestLines,
+  showWhoCan,
   splitActions,
+  teamRowCaption,
   STATUS_META,
   statusWord,
   thresholdLine,
@@ -80,7 +91,8 @@ function linkHref(link: string | null | undefined): string | null {
 
 export function HealthPage({ route }: { route: RouteOf<'health'> }) {
   const portfolio = route.portfolioId;
-  const state = useRead('get_health', portfolio ? { portfolio } : {});
+  const team = portfolio ? undefined : route.teamId;
+  const state = useRead('get_health', portfolio ? { portfolio } : team ? { team } : {});
   const portfolios = useRead('list_portfolios', { top: 100 });
   const envelope = state.status === 'done' ? state.envelope : undefined;
   const data = dataOf(state);
@@ -94,7 +106,13 @@ export function HealthPage({ route }: { route: RouteOf<'health'> }) {
       subtitle="Each portfolio and support team against nine signals, judged against the thresholds the configuration holds. Every cell opens what needs fixing."
       meta={(
         <span className="flex flex-col gap-0.5">
-          {data && <span>{`As of ${fmtDate(data.asOf)}, ${data.dayBasis === 'caller' ? 'your calendar day' : 'a UTC day'}. Flags count the last ${data.windowDays} days.${data.portfolio ? ` Portfolio: ${data.portfolio.name}.` : ''}`}</span>}
+          {data && <span>{`As of ${fmtDate(data.asOf)}, ${data.dayBasis === 'caller' ? 'your calendar day' : 'a UTC day'}. Flags count the last ${data.windowDays} days.${data.portfolio ? ` Portfolio: ${data.portfolio.name}.` : ''}${data.team ? ` Team: ${data.team.name}.` : ''}`}</span>}
+          {team && (
+            <span>
+              {'The estate and one team. '}
+              <TextLink small href={hrefTo({ page: 'health' })}>Show every portfolio and team</TextLink>
+            </span>
+          )}
           <span><DataStamp envelope={envelope} /></span>
         </span>
       )}
@@ -117,6 +135,7 @@ export function HealthPage({ route }: { route: RouteOf<'health'> }) {
       <HealthView
         data={data}
         portfolio={portfolio}
+        team={team}
         notes={envelope && envelope.ok && (envelope.couldNotRead.length > 0 || envelope.warnings.length > 0)
           ? <EnvelopeNotes couldNotRead={envelope.couldNotRead} warnings={envelope.warnings} />
           : null}
@@ -126,7 +145,7 @@ export function HealthPage({ route }: { route: RouteOf<'health'> }) {
 }
 
 // The board, drawn from one answer. Exported for a design preview.
-export function HealthView({ data, portfolio, notes }: { data: Health; portfolio?: string; notes?: ReactNode }) {
+export function HealthView({ data, portfolio, team, notes }: { data: Health; portfolio?: string; team?: string; notes?: ReactNode }) {
   const medium = useMedium();
   const [open, setOpen] = useState<{ rowId: string; signal: string } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -170,6 +189,7 @@ export function HealthView({ data, portfolio, notes }: { data: Health; portfolio
       <SidePanel
         data={data}
         portfolio={portfolio}
+        team={team}
         row={row}
         cell={cell}
         signal={signal}
@@ -220,6 +240,8 @@ function ItemLabel({ item, onLeave }: { item: HealthItem; onLeave: () => void })
 // The fix actions stay mounted, hidden, once the item turns pending: the re-read after a proposal marks the item pending
 // while the sheet's own follow-up ("Send it for approval now?") is still open, and unmounting the actions would close
 // that follow-up, leaving the decision proposed and nobody asked (wave 8 review, round 1, found by S-25.3).
+// Wave 9: "Ask someone to fix" (W9-04-8) and the ask's "Withdraw" stay mounted, hidden, once the re-read takes them away
+// (an open ask removes the action; a withdrawn ask removes the line), so their sheet keeps the engine's answer.
 function ItemFix({ item, onLeave }: { item: HealthItem; onLeave: () => void }) {
   const session = useSession();
   const pending = pendingText(item);
@@ -227,6 +249,12 @@ function ItemFix({ item, onLeave }: { item: HealthItem; onLeave: () => void }) {
   const { mine, others } = item.fix && item.fix.actions.length > 0
     ? splitActions(item, tool => session.can(tool as Parameters<typeof session.can>[0]))
     : { mine: [], others: [] };
+  const own = mine.filter(a => a.key !== 'ask-for-fix');
+  const ask = mine.find(a => a.key === 'ask-for-fix') ?? null;
+  const lastAsk = useLast(ask);
+  const asked = item.asked ?? null;
+  const withdrawable = !!asked && asked.state === 'open' && asked.mayWithdraw && session.isPerson && session.can('answer_fix_request');
+  const lastAsked = useLast(withdrawable ? asked : null);
   return (
     <span className="flex flex-col gap-1">
       {pending && (
@@ -235,10 +263,53 @@ function ItemFix({ item, onLeave }: { item: HealthItem; onLeave: () => void }) {
           {href ? <TextLink small href={href} onClick={onLeave}>{pending}</TextLink> : <span>{pending}</span>}
         </span>
       )}
+      <AskedLine asked={asked} />
       {!pending && mine.length === 0 && others.length === 0 && <Muted>No fix action in the product for this item.</Muted>}
-      {mine.length > 0 && <span hidden={!!pending}><FixActions actions={mine} item={item} onLeave={onLeave} /></span>}
-      {!pending && others.length > 0 && mine.length === 0 && <Muted>{whoCanText(others)}</Muted>}
+      {own.length > 0 && <span hidden={!!pending}><FixActions actions={own} item={item} onLeave={onLeave} /></span>}
+      {/* The ask is not a fix: it stays offered while a proposed fix waits for approval. */}
+      {(lastAsk || lastAsked) && (
+        <span className="flex flex-wrap items-center gap-2">
+          {lastAsk && <Sticky show={!!ask}><AskFixButton action={lastAsk} item={item} /></Sticky>}
+          {lastAsked && <Sticky show={withdrawable}><WithdrawButton asked={lastAsked} item={item} /></Sticky>}
+        </span>
+      )}
+      {!pending && showWhoCan(mine, others) && <Muted>{whoCanText(others)}</Muted>}
     </span>
+  );
+}
+
+// The last value that was not null, so a sheet opened from an action survives the action leaving the item.
+function useLast<T>(value: T | null): T | null {
+  const [last, setLast] = useState<T | null>(value);
+  if (value !== null && value !== last) setLast(value);
+  return value ?? last;
+}
+
+// The ask's line: who was asked, by whom and when; or their answer. The cell's status never changes for it.
+function AskedLine({ asked }: { asked: HealthAsked | null }) {
+  const line = askedLine(asked);
+  if (!line || !asked) return null;
+  return <span className={cn('text-xs', asked.state === 'open' ? 'text-navy' : 'font-medium text-navy')}>{line}</span>;
+}
+
+function AskFixButton({ action, item }: { action: HealthFixAction; item: HealthItem }) {
+  const a = action.args;
+  if (!a.signal || !a.itemEntity || !a.itemId) return null;
+  return (
+    <AskFixSheet
+      item={{ signal: a.signal, itemEntity: a.itemEntity, itemId: a.itemId, itemLabel: a.itemLabel ?? item.label }}
+      trigger={<Button size="sm" variant="outline" aria-label={`${action.label}: ${item.label}`}>{action.label}</Button>}
+    />
+  );
+}
+
+function WithdrawButton({ asked, item }: { asked: HealthAsked; item: HealthItem }) {
+  return (
+    <AnswerFixSheet
+      action="withdraw"
+      fixRequest={{ fixRequestId: asked.fixRequestId, recordNumber: asked.recordNumber, subject: item.label, askedBy: asked.askedBy?.displayLabel ?? null, askedPerson: asked.askedPerson?.displayLabel ?? null }}
+      trigger={<Button size="sm" variant="ghost" aria-label={`Withdraw: ${asked.recordNumber ?? 'the ask'}, ${item.label}`}>Withdraw</Button>}
+    />
   );
 }
 
@@ -301,7 +372,7 @@ function HealthGrid({ data, signals, onOpen }: { data: Health; signals: Map<stri
       <th scope="row" className="sticky left-0 z-[1] w-[220px] bg-card px-3 py-1.5 text-left align-middle text-sm font-semibold text-navy">
         <span className="flex flex-col" style={{ paddingLeft: `${row.depth * 16}px` }}>
           <span className="[overflow-wrap:anywhere]">{row.name}</span>
-          <span className="text-xs font-normal text-navy-3">{plural(row.applications, 'application', 'applications')}</span>
+          <span className="text-xs font-normal text-navy-3">{teamRowCaption(row, data.team) ?? plural(row.applications, 'application', 'applications')}</span>
         </span>
       </th>
       {data.signals.map(s => {
@@ -365,6 +436,7 @@ function HealthCards({ data, signals, onOpen }: { data: Health; signals: Map<str
                 <h3 id={`card-${i}`} className="m-0 text-sm font-semibold text-navy [overflow-wrap:anywhere]">{row.name}</h3>
                 <StatusChip status={row.status} />
               </header>
+              {teamRowCaption(row, data.team) && <Muted>{teamRowCaption(row, data.team)}</Muted>}
               {shown.length > 0 && (
                 <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
                   {shown.map(c => <li key={c.signal}><CellButton row={row} cell={c} signal={signals.get(c.signal)} onOpen={onOpen} layout="list" /></li>)}
@@ -398,9 +470,10 @@ function FoldedSignals({ row, folded, summary, signals, onOpen }: { row: HealthR
 
 // ---------- the side panel ----------
 
-function SidePanel({ data, portfolio, row, cell, signal, onClose, opener }: {
+function SidePanel({ data, portfolio, team, row, cell, signal, onClose, opener }: {
   data: Health;
   portfolio?: string;
+  team?: string;
   row: HealthRow | null;
   cell: HealthCell | null;
   signal: HealthSignal | null;
@@ -439,7 +512,7 @@ function SidePanel({ data, portfolio, row, cell, signal, onClose, opener }: {
                 <span className="text-sm text-navy-2">{cell.status === 'estate-only' ? 'This figure belongs to no application: the estate row holds it.' : thresholdLine(signal)}</span>
                 {change && <span className="text-sm text-navy-2">{`${change[0].toUpperCase()}${change.slice(1)}.`}</span>}
               </div>
-              <PanelItems key={`${row.id}|${cell.signal}`} portfolio={portfolio} rowId={row.id} cell={cell} statusWord={statusWord(cell.status)} onLeave={onClose} />
+              <PanelItems key={`${row.id}|${cell.signal}`} portfolio={portfolio} team={team} rowId={row.id} cell={cell} statusWord={statusWord(cell.status)} onLeave={onClose} />
               {full && <TextLink small href={full} onClick={onClose} className="self-start">{`The full list: ${signal.label.toLowerCase()}`}</TextLink>}
               <Muted>{`Counted ${fmtDate(data.asOf)}.`}</Muted>
             </div>
@@ -452,7 +525,7 @@ function SidePanel({ data, portfolio, row, cell, signal, onClose, opener }: {
 
 // The items of one cell, 20 at a time: each page is its own read of get_health with the cell's row and signal, so a
 // write that succeeds reads every shown page again in place.
-function PanelItems({ portfolio, rowId, cell, statusWord: word, onLeave }: { portfolio?: string; rowId: string; cell: HealthCell; statusWord: string; onLeave: () => void }) {
+function PanelItems({ portfolio, team, rowId, cell, statusWord: word, onLeave }: { portfolio?: string; team?: string; rowId: string; cell: HealthCell; statusWord: string; onLeave: () => void }) {
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined]);
   const [lastToken, setLastToken] = useState<string | null>(null);
   return (
@@ -462,6 +535,7 @@ function PanelItems({ portfolio, rowId, cell, statusWord: word, onLeave }: { por
         <PanelPage
           key={t ?? 'first'}
           portfolio={portfolio}
+          team={team}
           rowId={rowId}
           cell={cell}
           word={word}
@@ -479,8 +553,9 @@ function PanelItems({ portfolio, rowId, cell, statusWord: word, onLeave }: { por
   );
 }
 
-function PanelPage({ portfolio, rowId, cell, word, skipToken, onLeave, onNext }: {
+function PanelPage({ portfolio, team, rowId, cell, word, skipToken, onLeave, onNext }: {
   portfolio?: string;
+  team?: string;
   rowId: string;
   cell: HealthCell;
   word: string;
@@ -488,7 +563,7 @@ function PanelPage({ portfolio, rowId, cell, word, skipToken, onLeave, onNext }:
   onLeave: () => void;
   onNext?: (token: string | null) => void;
 }) {
-  const state = useRead('get_health', { ...(portfolio ? { portfolio } : {}), row: rowId, signal: cell.signal, top: PAGE_SIZE, ...(skipToken ? { skipToken } : {}) });
+  const state = useRead('get_health', { ...(portfolio ? { portfolio } : team ? { team } : {}), row: rowId, signal: cell.signal, top: PAGE_SIZE, ...(skipToken ? { skipToken } : {}) });
   const data = dataOf(state);
   const items = data?.items ?? null;
   const next = items?.skipToken ?? null;

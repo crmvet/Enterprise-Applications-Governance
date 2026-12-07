@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "answer_fix_request input",
+  "description": "Answer a fix request (wave 9, W9-04-6): the asked person marks it done or declines it with a note; the asker or a platform admin withdraws it. Only an open request. It never changes the item.",
+  "x-tool": "answer_fix_request",
+  "type": "object",
+  "required": [
+    "fixRequestId",
+    "action"
+  ],
+  "properties": {
+    "fixRequestId": {
+      "$ref": "../common.schema.json#/$defs/id",
+      "x-entity": "O29 Fix Request",
+      "description": "The fix request."
+    },
+    "action": {
+      "enum": [
+        "done",
+        "declined",
+        "withdraw"
+      ],
+      "description": "done or declined (the asked person), withdraw (the asker or a platform admin)."
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 1000,
+      "x-untrusted": true,
+      "description": "Required for a decline: who can fix it, or why it cannot be fixed."
+    },
+    "clientRequestId": {
+      "$ref": "../common.schema.json#/$defs/clientRequestId"
+    },
+    "validateOnly": {
+      "$ref": "../common.schema.json#/$defs/validateOnly"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "fixRequestId": "00000000-0000-4000-8000-000000000701",
+      "action": "declined",
+      "note": "Marcus Reed leads Quote Builder's design; ask him."
+    }
+  ]
+}

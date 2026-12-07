@@ -38,9 +38,9 @@ few writes; the engine checks each one, and an auditor is asked for nothing.
 
 <!-- generated: role-tools (node tools/docs-gen.mjs) -->
 - **Demo persona:** Amanda Price (`amanda`).
-- **Reads:** 62 of the 63 read tools, among them the ones only some roles get: `list_claims`, `export_configuration`, `get_audit_trail`, `list_gap_check_runs`, `get_admin_status`.
+- **Reads:** 63 of the 64 read tools, among them the ones only some roles get: `list_claims`, `export_configuration`, `get_audit_trail`, `list_gap_check_runs`, `get_admin_status`.
 
-The shipped Tool Policy lets this role call 4 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
+The shipped Tool Policy lets this role call 7 write tools. The engine then checks the relation each one names, so a tool on this list can still refuse a person who is not, for example, an owner of the application.
 
 | No. | Tool | What it does | Who exactly | Served |
 |---|---|---|---|---|
@@ -48,4 +48,7 @@ The shipped Tool Policy lets this role call 4 write tools. The engine then check
 | 52 | `answer_approval` | Approve or reject a request I was asked | The person the approval request asks, through any role (the engine checks the role or owner role, the separation rules and the request's state) | Web app only |
 | 62 | `complete_review` | This review is done | The person whose review it is (the engine checks the lead owner role, the decision right or the approval rule, and the accepted outcome decision) | Web app only |
 | 100 | `renew_approval_request` | Ask an expired approval request again | The proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 106 | `reassign_approval_request` | Hand this approval request to another holder of the same role | A person the request asks, the proposer of the decision, or a platform admin (the engine checks it) | Web app only |
+| 107 | `ask_for_fix` | Ask a named person to fix one health board item | A platform admin, a PMO, the portfolio's accountable person or the team's lead (the engine checks it) | Web app only |
+| 108 | `answer_fix_request` | Answer or withdraw a fix request | The person asked (done or declined), the asker or a platform admin (withdraw); the engine checks it | Web app only |
 <!-- end generated: role-tools -->

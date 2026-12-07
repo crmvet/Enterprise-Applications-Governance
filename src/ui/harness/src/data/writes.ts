@@ -850,6 +850,32 @@ function readResultFacts<N extends WriteToolName>(tool: N, raw: WriteToolData[N]
         'A deployment recorded after it would take its missing-approval flag from this. Deployments already recorded would keep their flags.');
       break;
     }
+    // ---- wave 9: tools 106, 107, 108 and 110 (docs/plan/wave-9.md) ----
+    case 'reassign_approval_request': {
+      // W9-03-1: a hand-off changes who is asked, never who may answer. The engine's summary says who it is handed to,
+      // when it still expires and that any holder may still answer; this says what happened to the old request.
+      say('The old request is canceled and stays on record. The new one keeps its time to answer.',
+        'The old request would be canceled and stay on record. The new one would keep its time to answer.');
+      break;
+    }
+    case 'ask_for_fix': {
+      // W9-04-6: an ask never changes the item.
+      say('The ask changes nothing on the item: the board keeps its status until the item\'s own fix is in.',
+        'The ask would change nothing on the item: the board would keep its status until the item\'s own fix is in.');
+      break;
+    }
+    case 'answer_fix_request': {
+      const d = raw as WriteToolData['answer_fix_request'];
+      if (d.closeReason === 'withdrawn') say('The item can be asked of someone else now.', 'The item could be asked of someone else then.');
+      say('Nothing on the item changes.', 'Nothing on the item would change.');
+      break;
+    }
+    case 'save_team_lead': {
+      const d = raw as WriteToolData['save_team_lead'];
+      if (d.changed === false && !preview) facts.push('The team had this lead already, so nothing new was written.');
+      if (d.lead?.person) say('The lead lands on the team\'s health board. What they may read does not change.', 'The lead would land on the team\'s health board. What they may read would not change.');
+      break;
+    }
     default:
       break;
   }

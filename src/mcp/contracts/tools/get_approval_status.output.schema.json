@@ -220,6 +220,12 @@
               "movedTo": {
                 "$ref": "../common.schema.json#/$defs/movedTo"
               },
+              "handoff": {
+                "$ref": "../common.schema.json#/$defs/handoff"
+              },
+              "reassignable": {
+                "$ref": "../common.schema.json#/$defs/reassignable"
+              },
               "nobodyCanAnswer": {
                 "$ref": "../common.schema.json#/$defs/nobodyCanAnswer"
               }
