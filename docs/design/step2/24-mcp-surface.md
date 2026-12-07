@@ -2623,7 +2623,7 @@ walkthrough transcript with its documented command (17 `schemaCharacters` values
   `demo.click` finds a control again when its first click fails: S-22.32 timed out once on an option list that redrew.
   S-22.4 pins the one wording of the leave check and answer. Reason: a run that crossed midnight failed S-20.1, and a
   fixed moment would fall outside the moved window. Evidence: the browser suite at 390 px and at 1280 px, 214 of 214
-  each, with 75 side sheets and 41 write tools at each width.
+  each, with 75 side sheets and 41 write tools at each width (the wave 5 run; wave 9's run is in B24-30).
 - **A key-figure tile never shows a figure from a read that failed** (the web app). On Agents, No autonomy level,
   Security review and Go-live gate say "Not read" when the lifecycle-stage configuration read fails, and Go-live gate
   also when the gate read fails (`useLabels` returns failed). On Portfolios, Owner gaps shows only
@@ -3009,3 +3009,132 @@ walkthrough transcript with its documented command, where only two `schemaCharac
     first commit may have been saved. Tests: `FailureCallbackTests.AnUnknownCommitOutcomeIsAnEnvelopeNotAnInternalError`
     and the host's `FailureAnswerTests.AnUnknownCommitOutcomeIs503WithTheReadFirstWords`. A machine signal for this case
     beside the fixed code (a contract change across the twelve codes and the web client) is carried.
+
+### B24-29 Wave 8 in the tools: the Reporting page's read and the health board's read (built 2026-12-06, D-41 and D-51)
+
+Each choice is the AI sessions' under D-41, with the reason. The full design is in `docs/plan/wave-8-reporting.md`,
+sections 7 (W8-02) and 13 (W8-05). The catalog grows from 103 to 105 tools: 64 read and 41 write. Both new tools are
+reads an AI client may make, so an AI client is served 95 tools. Changed contracts: each `get_measures` trend point
+gains the required `source`, and `whoami` gains the required `accountablePortfolioIds`.
+
+1. **Tool 104, `get_reporting`** (portfolio toolset, read, any role). The Reporting page's one read: the portfolio by
+   tier and stage, owner coverage, documents current and share registered over six windows against their targets, the
+   approval flow, AI drafts against person decisions with AI approvals (always 0), flagged deployments by flag type,
+   overdue reviews and the dependency network. Every bucket carries `link`, the web app route of the records behind
+   it, and a drill (`figure` with `bucket`) lists them, paged. `portfolio` narrows every figure. Reason for any role:
+   every figure is a count of rows every role reads already, and a snapshot holds counts only. An intake the caller
+   may not read is left out and counted. Reason for one read: the page's charts agree with each other at one moment.
+2. **Tool 105, `get_health`** (portfolio toolset, read, any role). Nine signals for the estate, each portfolio and each
+   support team. Each cell is green, yellow, red or grey by the `health-thresholds` setting and the measure targets,
+   never by a number of its own. `reddest` holds the five items that most need a person, and `row` with `signal` lists
+   one cell's items, each naming the existing write tool that fixes it and who may use it. Reason: the board reuses
+   the read rules of each row, so it shows nothing a list would not, and a read handler can never write.
+3. **Who sees what.** Both tools apply the visibility rules every read applies, and nothing new: intake visibility,
+   claim visibility, and leave dates only for a platform admin. `scopeNotes` says which rule applied.
+4. **The tool-policy rows.** Each tool has a row in `tool-policy.seed.json` and in the preset bundles. An existing
+   install gets them through the upgrade command's draft, which a configuration admin accepts.
+5. **The security review of wave 8** (S8-01 to S8-06; `docs/plan/wave-8-reporting.md`, section 13.11). A count bound of
+   `health-thresholds` is at most 1,000,000, and the estate's scaled bound saturates instead of failing (W8-05-19).
+   Under `portfolio`, the side panel opens only a row the board shows (W8-05-20). The AI approvals drill of
+   `get_reporting` leaves out an answer on an intake the reader may not read and counts it in `couldNotRead` (S8-02).
+6. **Tests.** `PolicyTests.TheCatalogHolds110ToolsAndAnAiClientIsServed96` (now at wave 9's counts; neither tool is
+   served only to a person); `ReportingTests` and `HealthTests` in the MCP core tests, among them
+   `HealthTests.AnOversizedCountBoundIsRefusedAndTheEstateScalingSaturates`,
+   `HealthTests.ThePanelHonoursThePortfolioFilter` and
+   `ReportingTests.AnAiApprovalOnAHiddenIntakeIsCountedNotListed`; the host's `HealthTests`; presenter steps on the
+   Reporting page and the health board in the test report of 2026-12-06.
+
+### B24-30 Wave 9 in the tools: hand an approval request to another holder, ask a named person to fix an item, and team leads (built 2026-12-06, D-41)
+
+Each choice is the AI sessions' under D-41, with the reason. The full design is in `docs/plan/wave-9.md`, sections 5
+(W9-03), 6 (W9-04), 7 (W9-05) and 9.1 (the security review). The catalog grows from 105 to 110 tools: 65 read and 45
+write. The web app calls all 45 write tools, and the browser suite performs each of them at each width (the test report
+of 2026-12-06b, section 3). Four of the five new tools are served only to a person in the web app, so an AI client is
+served 96 tools: the 95 of wave 8 and `list_fix_requests`. Each new tool has a row in `tool-policy.seed.json` (110 rows),
+with Max AI State read-only.
+
+**The five tools.**
+
+| # | Tool | Toolset | Read or write | Entry | Who may call it (the engine checks it) |
+|---|---|---|---|---|---|
+| 106 | `reassign_approval_request` | decisions | write | person only | A person the request asks, the decision's proposer, or a platform admin |
+| 107 | `ask_for_fix` | portfolio | write | person only | A platform admin, a PMO, the portfolio's accountable person or the team's lead |
+| 108 | `answer_fix_request` | portfolio | write | person only | The person asked (done or declined), or the asker or a platform admin (withdraw) |
+| 109 | `list_fix_requests` | portfolio | read | person and AI client | Any role |
+| 110 | `save_team_lead` | session | write | person only | A platform admin |
+
+1. **`reassign_approval_request` hands a pending request to another holder of the same role** (W9-03). The engine
+   cancels the request and opens a new one for the same requirement, with the same role and the same Expires On, and
+   asks the one person it is handed to. Who may answer does not change: any holder of the role still may. Only a
+   request asked through a role or an owner role can be handed off, never a request that names its person, such as a
+   consent. The person it is handed to must be a user who can act, must not be the caller, already asked or the
+   decision's proposer, must hold the role, and must pass the approval answer check run as them now. A typed reason,
+   10 to 500 characters, is required, and the new person reads it. With `dryRun` and no person, it lists who it may be
+   handed to, each with whether they may answer and why not. Reason: a hand-off is a person's choice of who should look
+   at a request now; the rules still decide who may answer, so D-38 and D-40 hold as they are.
+2. **`ask_for_fix` asks a named person to fix one health board item** (W9-04). It writes a Fix Request (O29, migration
+   0013) and never changes the item. The item must stand on the board now, and an item has at most one open ask. The
+   record stores keys, never words about the item: each reader's label is computed when read. Reason: an ask is a small
+   piece of work with an owner and an end, and a copied label would carry words past the read rules.
+3. **`answer_fix_request` closes an ask.** The person asked marks it done (a note is optional) or declined (a note is
+   required); the asker or a platform admin withdraws it. The daily check closes an ask whose item is gone as cleared.
+   Done while the item still stands leaves the item on the board.
+4. **`list_fix_requests` reads who was asked to fix what, and what they said.** It is paged and filters by request,
+   asked of me, asked by me, state, application and portfolio. It feeds the record page and the "Asked by me" view.
+5. **`save_team_lead` names or clears a team's lead** (W9-05). The lead is a relation on the group's Principal
+   Reference, not a product role, and decides where the lead lands, not what they may read. The one right it adds is
+   that a lead may ask for a fix on an item of an application their team holds.
+
+**Changed contracts.** `get_decision` and `list_approvals` items gain `reassignable`; `get_health` items gain `asked`,
+`get_health` takes `team`, and the approvals expiring item gets the hand-off as a second fix; `get_my_queue` gains the
+kind `fix-request`; `whoami` gains `ledTeamIds`; `list_teams` and `get_team` items carry `lead`. New reason codes:
+`approval.reassign-not-allowed`, `approval.reassign-not-holder`, `approval.reassign-by-name`, `fix.ask-not-allowed`,
+`fix.asked-cannot-fix`, `fix.item-not-open`, `fix.already-asked`, `fix.answer-not-allowed`, `fix.closed`,
+`fix.engine-only`, `team.lead-not-allowed`, `team.lead-invalid` and `team.unknown-group`.
+
+**Never an AI client.** Tools 106, 107, 108 and 110 are served only on the person entry, and the engine refuses any actor
+kind but a person. An AI client asked to hand off a request or ask for a fix says a person does it in the web app. Reason:
+who looks at an approval is part of the approval (D-36, D-38), and an ask is a person's request to a person. An AI client
+may read the asks through `list_fix_requests`.
+
+**The security review of wave 9** (`docs/plan/wave-9.md`, section 9.1). The decisions that touch the tools:
+
+6. **W9-SEC-1.** `list_fix_requests` gives the note, the decline note and the application only to the asker, the asked
+   person, a platform admin, or a reader who may see the item. Keys, people and dates stay. Reason: free text must not
+   carry an item's words past the read rules.
+7. **W9-SEC-2.** For a hand-off target, an asked person and a team lead, the object's kind comes from the directory, and
+   the engine refuses an unknown kind or any kind but a user. Reason: a missing reference row let a nested group or a
+   service principal through.
+8. **W9-SEC-3.** `save_team_lead` takes only a group the install knows as a group: a group reference, a role group
+   binding, or a group the directory confirms. An owner assignment alone no longer counts. Reason: a user who owned an
+   application and never signed in was written as a group.
+9. **W9-SEC-4.** Who can be asked to fix is narrowed: the role path holds only for a role the fix tool names in its own
+   contract and the policy row allows, never the reader role, and a tool every role may call gives no role path. Two item
+   paths join the owner and accountable paths: the decision's proposer for an approval request, and the person whose
+   review it is. Reason: the commonest fix tools allow all 15 roles, so a plain reader could be asked.
+10. **W9-SEC-5.** At most 25 open fix requests per asked person; the 26th is refused with `fix.asked-cannot-fix`. No cap
+    per asker. Reason: enough for any real triage, and one My work cannot fill with a whole board.
+11. **W9-SEC-6.** Only the engine closes a fix request as cleared (`fix.engine-only`). Reason: the clear step trusted its
+    caller.
+12. **W9-SEC-7.** A hand-off closes an open ask on that request as `handed-off`, not `cleared`. Reason: nothing was fixed
+    when the request moved to another person.
+13. **W9-SEC-8.** The hand-off's Audit Entry records `callerBasis`: `asked`, `platform-admin` or `proposer`. Reason: a
+    reviewer can see on what basis a request was handed off.
+14. **W9-SEC-10.** Tools 106 to 108 are marked not idempotent (`idempotentHint: false`). Reason: a repeat is refused or
+    does a second hand-off, so a client must not retry them on its own. `save_team_lead` stays idempotent.
+15. **W9-SEC-11.** A hand-off's dry run lists at most 40 candidates, as the fix ask's suggestions do. Reason: one dry run
+    on a large group made a directory read per member.
+16. **W9-SEC-12.** An erased group leads nothing: the team lead basis for an ask skips erased group references. Reason: a
+    stale Team Lead on an erased group still let its former lead ask.
+17. **Accepted and carried.** One open ask per item stays an engine check inside the call's transaction, with no unique
+    index; the worst race is two open asks on one item, which either asker can withdraw. A filtered unique index is
+    listed for wave 10 (S9-06).
+
+**Tests.** `PolicyTests.TheCatalogHolds110ToolsAndAnAiClientIsServed96` (110 tools, 110 seed rows, 96 served to an AI
+client, and no AI client is served `reassign_approval_request`); `Wave9Tests` in the MCP core tests (the hand-off, its
+dry run, its refusals, the board's second fix, a group or unknown kind never handed a request, the audit's caller basis;
+the ask, its refusals, decline, withdraw, the daily clear, an AI client that reads the asks but never makes one, the
+hidden words, a reader never asked through a tool every role may call, the cap of 25, the engine-only clear, the
+handed-off close; the lead named and cleared, the board narrowed to one team, an owner who is not a group, an erased
+group's lead); `PersonEntryTests` and `ToolContractTests`; presenter steps S-16.7, S-16.8 and S-25.7 to S-25.10 (the
+test report of 2026-12-06b, section 3).

@@ -20,7 +20,7 @@ the change tool's step.
 | `tools/<tool>.output.schema.json` | One per tool: the envelope, with `data` typed for that tool |
 | `resources.json`, `resources.schema.json` | The three R1 resources (`guideline://G{n}`, `configuration://in-force`, `playbook://chapter/{n}`; document 24, section 6.12) |
 | `resources/<resource>.content.schema.json` | One per resource: the JSON a read returns |
-| `tool-policy.seed.json` | 105 Tool Policy seed rows, one per tool. Checked with `config/schema/config-bundle.schema.json#/$defs/entityFile` (C41, a proposal) |
+| `tool-policy.seed.json` | 110 Tool Policy seed rows, one per tool. Checked with `config/schema/config-bundle.schema.json#/$defs/entityFile` (C41, a proposal) |
 | `record-endpoint.json`, `record-endpoint.schema.json` | The record endpoint for pipeline record steps and the change tool's step in linked change mode: paths, app-only auth (an app role and a workload role per endpoint), fail-soft, idempotency, HTTP statuses |
 | `record-endpoint/<request or response>.schema.json` | Requests and responses for deployments, corrections and change authorizations |
 
