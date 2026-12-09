@@ -85,7 +85,15 @@ public sealed class DemoKeeper
     private DemoKeeperRun? RunOnce(string trigger)
     {
         DateTime now = CallerFacts.Utc(_runtime.Clock.UtcNow);
-        CompiledSnapshot? snapshot = _runtime.Cache.Load(_configuration, SnapshotPurpose.Read, now).Snapshot;
+
+        // The configuration is read under the engine's store context, as the due-state refresh reads it: on Azure SQL the
+        // row-level security predicates return no configuration row to a call with no context (seen on the demo install,
+        // 2026-12-09), and the persona is only known once the configuration is read.
+        CompiledSnapshot? snapshot;
+        using (StoreCallContext.Enter(new StoreCallContext(EngineKeys.EnginePrincipalId, CallerEntry.Engine, ActorKindMeaning.Engine, "demo-keeper-configuration", clientApp: EngineKeys.EngineClientApp, clientAppVerified: true)))
+        {
+            snapshot = _runtime.Cache.Load(_configuration, SnapshotPurpose.Read, now).Snapshot;
+        }
         if (snapshot == null)
         {
             _logger.LogWarning("The demo keeper ({Trigger}) did not run: no configuration version is in force.", trigger);
