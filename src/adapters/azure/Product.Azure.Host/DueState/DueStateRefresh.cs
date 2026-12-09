@@ -71,14 +71,16 @@ public sealed class DueStateRefreshRunner
     private readonly ProductDueStateRefreshOptions _options;
     private readonly ILogger _logger;
     private readonly InProcessBackend? _backend;
+    private readonly DemoKeeper? _keeper;
 
     /// <summary>Creates the runner.</summary>
-    public DueStateRefreshRunner(EngineRuntime runtime, IOptions<ProductDueStateRefreshOptions> options, ILogger<DueStateRefreshRunner> logger, InProcessBackend? backend = null)
+    public DueStateRefreshRunner(EngineRuntime runtime, IOptions<ProductDueStateRefreshOptions> options, ILogger<DueStateRefreshRunner> logger, InProcessBackend? backend = null, DemoKeeper? keeper = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _backend = backend;
+        _keeper = keeper;
     }
 
     /// <summary>True when the schedule is on and <paramref name="utcNow"/> falls in its hour.</summary>
@@ -87,15 +89,16 @@ public sealed class DueStateRefreshRunner
         return _options.HourUtc.HasValue && utcNow.ToUniversalTime().Hour == _options.HourUtc.Value;
     }
 
-    /// <summary>The timer's call: runs the refresh when the schedule is on and this is its hour, else does nothing.</summary>
+    /// <summary>
+    /// The timer's call: runs the refresh when the schedule is on and this is its hour, else does nothing. On a demo
+    /// install the demo keeper then runs every hour, whatever the schedule (wave 10, W10-01): it asks again the story's
+    /// requests that expired or expire within 48 hours. Returns the refresh's outcome, or null when it did not run.
+    /// </summary>
     public RuntimeOutcome? RunIfDue(DateTime utcNow)
     {
-        if (!IsDue(utcNow))
-        {
-            return null;
-        }
-
-        return Run(DueStateRefreshRequest.TimerTrigger);
+        RuntimeOutcome? outcome = IsDue(utcNow) ? Run(DueStateRefreshRequest.TimerTrigger) : null;
+        _keeper?.Run(DueStateRefreshRequest.TimerTrigger);
+        return outcome;
     }
 
     /// <summary>Runs the refresh now as the engine, whatever the schedule.</summary>
@@ -173,6 +176,7 @@ public static class DueStateRefreshRegistration
 
         services.AddOptions<ProductDueStateRefreshOptions>().Bind(configuration.GetSection(ProductDueStateRefreshOptions.SectionName)).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ProductDueStateRefreshOptions>, ProductDueStateRefreshOptionsValidator>());
+        services.TryAddSingleton<DemoKeeper>();
         services.TryAddSingleton<DueStateRefreshRunner>();
         return services;
     }

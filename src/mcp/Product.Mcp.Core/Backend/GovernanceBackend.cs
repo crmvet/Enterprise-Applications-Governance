@@ -120,8 +120,9 @@ public sealed class BackendCaller
     public IReadOnlyList<string> DirectoryRoleIds { get; }
 
     // The client's label, set by the core: from the Known Client check once it passed on the MCP endpoint, or the host's
-    // web app label on the person entry.
-    public string? ClientAppLabel { get; internal set; }
+    // web app label on the person entry. A host that calls the backend itself, as a demo install's keeper does (wave 10),
+    // sets it to the label its writes are stamped with.
+    public string? ClientAppLabel { get; set; }
 
     // The engine itself, for the reads the backend makes as the engine (InProcessBackend.TakeStateSnapshot, wave 8): never
     // a caller of a tool, so the public constructors keep refusing the engine entry.

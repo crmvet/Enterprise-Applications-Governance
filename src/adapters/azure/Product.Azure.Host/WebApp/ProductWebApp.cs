@@ -91,6 +91,22 @@ public sealed class ProductWebAppOptions
     /// </summary>
     public string DemoPersonasFile { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The demo presenter (wave 10, W10-02): the Microsoft Entra object ID of one real account in the tenant the approval
+    /// runner sends cards in. On a demo install only, every approval card a demo persona is asked for goes to this account,
+    /// titled for the persona, and the account's answer counts as that persona's answer, as the persona switch does on the
+    /// decision page (D-39). Empty, the default: the cards ask the fictional personas, so none reaches an inbox. A host
+    /// that names it outside the Demo environment refuses to start, as it does for the demo personas.
+    /// </summary>
+    public string DemoPresenterObjectId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// When the demo presenter starts to get cards: a UTC date and time, such as <c>2026-12-09T12:00:00Z</c>. Required
+    /// with <see cref="DemoPresenterObjectId"/>. Only a decision whose first approval request a demo operator asked
+    /// through the persona switch at or after it gets cards, so the story's open requests never fill the inbox.
+    /// </summary>
+    public string DemoPresenterFrom { get; set; } = string.Empty;
+
     /// <summary>The personas read from <see cref="DemoPersonasFile"/> when the host started in the Demo environment.</summary>
     internal List<ProductDemoPersona> FileDemoPersonas { get; } = new();
 
@@ -205,6 +221,7 @@ public sealed class ProductWebAppOptionsValidator : IValidateOptions<ProductWebA
         // The demo persona switch (D-39) works on the API whether or not this host serves the page, so its settings are
         // checked either way.
         failures.AddRange(ProductDemo.Problems(options, _environment));
+        failures.AddRange(ProductDemo.PresenterProblems(options, _environment));
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }

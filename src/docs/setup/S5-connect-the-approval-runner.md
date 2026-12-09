@@ -85,6 +85,26 @@ Every runner route takes only an app-only token with the `Approval.Write` app ro
 - **Expiry and restart.** On each poll the engine writes expired on the records past their Expires On and opens a new record for each, with a new Expires On. An answer to an expired record is refused with 409.
 - **Settling.** When the decision is accepted or rejected, the engine cancels the records still pending; an answer to one of them is refused with 409.
 
+## On a demo install
+
+A demo install's people are fictional, so the cards they are asked for can reach no inbox. To show real cards, name one
+real account of the tenant the runner sends cards in as the **demo presenter** (wave 10):
+
+- `Product:WebApp:DemoPresenterObjectId`: the account's Microsoft Entra object ID (on Azure,
+  `azd env set PRODUCT_DEMO_PRESENTER_OBJECT_ID <object ID>`).
+- `Product:WebApp:DemoPresenterFrom`: when it starts, a UTC date and time such as `2026-12-09T12:00:00Z` (on Azure,
+  `PRODUCT_DEMO_PRESENTER_FROM`). Required with the presenter. Set it to the time the runner is turned on.
+
+Both work only on a demo install with the persona switch on; any other host refuses to start with them. Then:
+
+- A card goes only for the requests of a decision a demo operator asked live, through the persona switch, at or after
+  the start. It asks the presenter, its title begins "For <persona label>: ", and the presenter's answer counts as that
+  persona's answer, checked as the persona's answer on the decision page is. The audit entry reads "approval runner,
+  demo presenter"; no ID of the presenter is stored.
+- The story's requests, and the ones the hourly demo keeper asks again, get no card: their outbox rows are settled as
+  `cancelled`, so the Admin page shows none of them as failed, and they stay open on the decision page.
+- A request that asks no demo persona gets no card either; answer it on the decision page.
+
 ## What the runner cannot do yet
 
 - **Cancel a card.** The Approvals connector has no action that cancels an open approval, so a card for an expired or canceled record can still be answered; the product then answers 409 and records nothing.

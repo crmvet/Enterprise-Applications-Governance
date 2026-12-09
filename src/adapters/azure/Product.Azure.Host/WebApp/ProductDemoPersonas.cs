@@ -38,6 +38,21 @@ public static class ProductDemo
     /// <summary>The configuration key of the persona file.</summary>
     public const string PersonasFileKey = ProductWebAppOptions.SectionName + ":DemoPersonasFile";
 
+    /// <summary>The configuration key of the demo presenter's object ID (wave 10, W10-02).</summary>
+    public const string PresenterKey = ProductWebAppOptions.SectionName + ":DemoPresenterObjectId";
+
+    /// <summary>The configuration key of the moment the demo presenter starts to get cards.</summary>
+    public const string PresenterFromKey = ProductWebAppOptions.SectionName + ":DemoPresenterFrom";
+
+    /// <summary>
+    /// What follows the approval runner's Client App label on an answer the demo presenter gave for a persona: the audit
+    /// entry then reads "approval runner, demo presenter".
+    /// </summary>
+    public const string PresenterLabelSuffix = ", demo presenter";
+
+    /// <summary>What follows the web app's Client App label on every request the demo keeper asks again.</summary>
+    public const string KeeperLabelSuffix = ", demo keeper";
+
     /// <summary>
     /// The form of every fictional ID in this product's demo data: <c>00000000-0000-4000-8000-</c> and twelve hex digits.
     /// A random Entra object ID never starts this way, so a persona that passes this check is never a real person or group.
@@ -77,6 +92,11 @@ public static class ProductDemo
         {
             throw new InvalidOperationException(Refusal(environment.EnvironmentName));
         }
+
+        if (!string.IsNullOrWhiteSpace(configuration[PresenterKey]) || !string.IsNullOrWhiteSpace(configuration[PresenterFromKey]))
+        {
+            throw new InvalidOperationException(PresenterRefusal(environment.EnvironmentName));
+        }
     }
 
     /// <summary>The startup refusal outside the Demo environment.</summary>
@@ -84,6 +104,86 @@ public static class ProductDemo
     {
         return "Product:WebApp:DemoPersonas and Product:WebApp:DemoPersonasFile work only in the " + EnvironmentName + " environment (D-39), and this host runs in the "
             + environmentName + " environment. Remove them, or run the demo install in the environment named " + EnvironmentName + ".";
+    }
+
+    /// <summary>The startup refusal of the demo presenter outside the Demo environment.</summary>
+    public static string PresenterRefusal(string environmentName)
+    {
+        return "Product:WebApp:DemoPresenterObjectId and Product:WebApp:DemoPresenterFrom work only in the " + EnvironmentName + " environment (wave 10), and this host runs in the "
+            + environmentName + " environment. Remove them: on a real install every card goes to the people the request asks.";
+    }
+
+    /// <summary>
+    /// Reads <see cref="ProductWebAppOptions.DemoPresenterFrom"/>: a date and time, read as UTC when it names no zone. False
+    /// for anything else, a date with no time among them.
+    /// </summary>
+    public static bool TryParsePresenterFrom(string? text, out DateTime utc)
+    {
+        utc = default;
+        if (string.IsNullOrWhiteSpace(text) || text!.Trim().Length < 16 || text.IndexOf('T') < 0)
+        {
+            return false;
+        }
+
+        if (!DateTimeOffset.TryParse(text.Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset value))
+        {
+            return false;
+        }
+
+        utc = value.UtcDateTime;
+        return true;
+    }
+
+    /// <summary>The problems of the demo presenter settings, for the options validator. Empty when they are sound or unset.</summary>
+    internal static IEnumerable<string> PresenterProblems(ProductWebAppOptions options, IHostEnvironment environment)
+    {
+        bool presenter = !string.IsNullOrWhiteSpace(options.DemoPresenterObjectId);
+        bool from = !string.IsNullOrWhiteSpace(options.DemoPresenterFrom);
+        if (!presenter && !from)
+        {
+            yield break;
+        }
+
+        if (!IsDemo(environment))
+        {
+            yield return PresenterRefusal(environment.EnvironmentName);
+            yield break;
+        }
+
+        if (!presenter)
+        {
+            yield return "Product:WebApp:DemoPresenterFrom says when the demo presenter starts to get cards, so it needs Product:WebApp:DemoPresenterObjectId too.";
+            yield break;
+        }
+
+        if (!options.Demo)
+        {
+            yield return "The demo presenter works only on a demo install: set Product:WebApp:Demo to true (the install holds the fictional demo estate), or remove Product:WebApp:DemoPresenterObjectId.";
+        }
+
+        if (options.AllDemoPersonas.Count == 0)
+        {
+            yield return "The demo presenter answers for the demo personas, so it needs them: Product:WebApp:DemoPersonasFile or Product:WebApp:DemoPersonas.";
+        }
+
+        string id = options.DemoPresenterObjectId.Trim();
+        if (id.Length != 36 || !Guid.TryParseExact(id, "D", out _))
+        {
+            yield return "Product:WebApp:DemoPresenterObjectId is the Microsoft Entra object ID of the account that gets the cards: a GUID of 36 characters with hyphens.";
+        }
+        else if (IsFictionalId(id))
+        {
+            yield return "Product:WebApp:DemoPresenterObjectId names a fictional ID of the demo data. The presenter is a real account of the tenant the approval runner sends cards in.";
+        }
+
+        if (!from)
+        {
+            yield return "Product:WebApp:DemoPresenterObjectId needs Product:WebApp:DemoPresenterFrom, the UTC date and time from which a request asked live gets a card, such as 2026-12-09T12:00:00Z. Requests asked before it stay on the decision page.";
+        }
+        else if (!TryParsePresenterFrom(options.DemoPresenterFrom, out _))
+        {
+            yield return "Product:WebApp:DemoPresenterFrom is a UTC date and time, such as 2026-12-09T12:00:00Z.";
+        }
     }
 
     /// <summary>True when the text is a fictional ID of the product's demo data (<see cref="FictionalIdPrefix"/>).</summary>

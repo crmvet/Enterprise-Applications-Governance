@@ -77,8 +77,12 @@ internal sealed class ApprovalRequestCards
         return decision == null || decision.Text("statusMeaning") != "proposed" ? ApprovalOutboxStates.Cancelled : null;
     }
 
-    /// <summary>One claimed item, as the claims route returns it.</summary>
-    public JsonTreeNode Item(ApprovalOutboxItem claimed, StoredRow record, StoredRow decision, DateTime nowUtc)
+    /// <summary>
+    /// One claimed item, as the claims route returns it. With <paramref name="demo"/> (a demo install with a presenter,
+    /// wave 10), the card asks the presenter only, by one principal and no group, so the runner's flows take it as any
+    /// card; its title begins "For &lt;persona&gt;: " and <c>demoPersona</c> names the persona it stands for.
+    /// </summary>
+    public JsonTreeNode Item(ApprovalOutboxItem claimed, StoredRow record, StoredRow decision, DateTime nowUtc, DemoPresenterCard? demo = null)
     {
         CompiledSnapshot stamped = Stamped(decision);
         string? ruleKey = record.Text("approvalRule");
@@ -89,22 +93,46 @@ internal sealed class ApprovalRequestCards
         string subject = SubjectLabel(decision) ?? decision.Text("recordNumber") ?? "a record";
         DateTime? requested = RecordEndpoints.Moment(record.Text("requestedOn"));
         DateTime? expires = RecordEndpoints.Moment(record.Text("expiresOn"));
+        string title = Title(consultation ? "Consultation" : "Approval requested", typeLabel, subject);
+        string details = Details(decision, typeLabel, subject, typedReason, consultation, requested, expires, _linkOnly, AskedAgain(record));
+        JsonTreeNode ask = Ask(record, decision, nowUtc);
+        if (demo != null)
+        {
+            string persona = Plain(demo.Persona.Label);
+            title = Clip("For " + persona + ": " + title, MaxTitle);
+            details = "**Demo:** this card is asked of " + Markdown(persona, 120) + ". Your answer counts as theirs.  \n" + details;
+            ask = Js.Obj(
+                ("kind", Js.Member(ask, "kind") ?? JsonTreeNode.Null),
+                ("roleKey", Js.Member(ask, "roleKey") ?? JsonTreeNode.Null),
+                ("principals", Js.Strs(new[] { demo.PresenterObjectId })),
+                ("groups", Js.Strs(Array.Empty<string>())));
+        }
 
-        return Js.Obj(
+        var members = new List<(string, JsonTreeNode?)>
+        {
             ("approvalRecordId", JsonTreeNode.FromString(record.Id)),
             ("claimId", JsonTreeNode.FromString(claimed.ClaimId ?? string.Empty)),
             ("decisionId", JsonTreeNode.FromString(decision.Id)),
-            ("title", JsonTreeNode.FromString(Title(consultation ? "Consultation" : "Approval requested", typeLabel, subject))),
+            ("title", JsonTreeNode.FromString(title)),
             ("delivery", JsonTreeNode.FromString(_linkOnly ? LinkOnlyDelivery : CardDelivery)),
-            ("detailsMarkdown", JsonTreeNode.FromString(Details(decision, typeLabel, subject, typedReason, consultation, requested, expires, _linkOnly, AskedAgain(record)))),
+            ("detailsMarkdown", JsonTreeNode.FromString(details)),
             ("recordUrl", _recordUrlBase == null ? JsonTreeNode.Null : JsonTreeNode.FromString(_recordUrlBase + "/decision/" + Uri.EscapeDataString(decision.Id))),
             ("requestedOn", requested.HasValue ? Js.Utc(requested.Value) : JsonTreeNode.Null),
             ("expiresOn", expires.HasValue ? Js.Utc(expires.Value) : JsonTreeNode.Null),
             ("requiresTypedReason", JsonTreeNode.FromBoolean(typedReason)),
             ("isConsultation", JsonTreeNode.FromBoolean(consultation)),
             ("channel", JsonTreeNode.FromString(Channel(record))),
-            ("ask", Ask(record, decision, nowUtc)),
-            ("answerHints", AnswerHints()));
+            ("ask", ask),
+            ("answerHints", AnswerHints()),
+        };
+        if (demo != null)
+        {
+            members.Add(("demoPersona", Js.Obj(
+                ("name", JsonTreeNode.FromString(demo.Persona.Name)),
+                ("label", JsonTreeNode.FromString(demo.Persona.Label)))));
+        }
+
+        return Js.Obj(members.ToArray());
     }
 
     // ---- Who to ask (document 26, AN-04) ----
@@ -245,7 +273,7 @@ internal sealed class ApprovalRequestCards
 
     // O10 Asked Principals Json: the Entra object IDs the engine asked when it opened the record. Empty for a record an
     // earlier build made.
-    private static IReadOnlyList<string> StoredAsked(StoredRow record)
+    internal static IReadOnlyList<string> StoredAsked(StoredRow record)
     {
         JsonTreeNode? stored = record.Column("askedPrincipalsJson");
         return stored == null || stored.Kind != JsonTreeKind.Array
@@ -376,6 +404,23 @@ internal sealed class ApprovalRequestCards
         string? application = ApplicationOf(records, decision);
         return application != null
             && CurrentAssignments(records, application, ownerRole, onUtc).Any(a => string.Equals(a.Text("principal"), principal, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The holders of the owner role on the decision's application on the day of <paramref name="onUtc"/>, else its
+    /// deputies, in ID order, as the engine lists who a new request asks.
+    /// </summary>
+    internal static IReadOnlyList<string> OwnerHolders(IRecordReader records, StoredRow decision, string ownerRole, DateTime onUtc)
+    {
+        string? application = ApplicationOf(records, decision);
+        if (application == null)
+        {
+            return Array.Empty<string>();
+        }
+
+        List<StoredRow> current = CurrentAssignments(records, application, ownerRole, onUtc).Where(a => a.Text("principal") != null).ToList();
+        List<StoredRow> holders = current.Where(a => !a.Flag("isDeputy")).ToList();
+        return (holders.Count > 0 ? holders : current).Select(a => a.Text("principal")!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p, StringComparer.Ordinal).ToList();
     }
 
     private static List<StoredRow> CurrentAssignments(IRecordReader records, string application, string ownerRole, DateTime onUtc)

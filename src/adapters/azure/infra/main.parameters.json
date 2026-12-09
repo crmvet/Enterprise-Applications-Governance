@@ -41,6 +41,12 @@
     "demoPersonas": {
       "value": "${PRODUCT_DEMO_PERSONAS=false}"
     },
+    "demoPresenterObjectId": {
+      "value": "${PRODUCT_DEMO_PRESENTER_OBJECT_ID=}"
+    },
+    "demoPresenterFrom": {
+      "value": "${PRODUCT_DEMO_PRESENTER_FROM=}"
+    },
     "approvalRunnerEnabled": {
       "value": "${PRODUCT_APPROVAL_RUNNER_ENABLED=false}"
     },

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Product.Azure.Stores;
 using Product.Engine.Configuration.Snapshots;
@@ -56,6 +57,9 @@ public static class ApprovalOutcomeEndpoint
 {
     /// <summary>The header that carries the answer's idempotency key.</summary>
     public const string IdempotencyHeader = "Idempotency-Key";
+
+    // The Client App label of the approval runner's writes.
+    private const string RunnerLabel = "approval runner";
 
     private const int MaxKeyLength = 400;
 
@@ -156,6 +160,31 @@ public static class ApprovalOutcomeEndpoint
             return;
         }
 
+        // The demo presenter (wave 10, W10-02; demo installs only): the presenter's answer on a card is the answer of the
+        // persona the card stood for, as the persona switch makes it on the decision page. The approver and the key then
+        // name the persona, so the store keeps no ID of the presenter, and the audit entry says the runner relayed it for
+        // the demo presenter. Every check below then runs on the persona's answer.
+        string runnerLabel = RunnerLabel;
+        DemoPresenter? presenter = DemoPresenter.Of(services);
+        if (presenter != null && presenter.Is(Js.Text(body, "approver")) && records.Get("approval-record", id) is StoredRow askedOf)
+        {
+            ProductDemoPersona? persona = inForce == null ? null : presenter.StandsFor(records, inForce.Snapshot, askedOf);
+            if (persona == null)
+            {
+                await HttpJson.WriteFailure(context, new McpError(McpErrorCodes.NotAuthorized, "Approval request " + id + " asks no demo persona, so the demo presenter's answer stands for nobody and nothing is recorded. Answer it on the decision page as the persona it asks."), contracts, now, inForce?.VersionNumber).ConfigureAwait(false);
+                return;
+            }
+
+            body = DemoPresenter.AsPersona(body, persona, askedOf, inForce!.Snapshot);
+            key = key == null ? null : DemoPresenter.KeyFor(id, persona, Js.Text(body, "respondedOn")!);
+            runnerLabel = RunnerLabel + ProductDemo.PresenterLabelSuffix;
+            services.GetRequiredService<ILoggerFactory>().CreateLogger("Product.Azure.Host.Demo").LogInformation(
+                "The demo presenter answered approval request {ApprovalRecordId} for the demo persona {Persona}; correlation {CorrelationId}.",
+                id,
+                persona.Name,
+                ProductRequest.CorrelationId(context));
+        }
+
         body = WithRecordedPrincipalKind(body, facts);
 
         StoredRow? stored = records.Get("approval-record", id);
@@ -183,7 +212,7 @@ public static class ApprovalOutcomeEndpoint
             }
         }
 
-        CallerIdentity identity = facts.Identity(caller, "approval runner");
+        CallerIdentity identity = facts.Identity(caller, runnerLabel);
         RuntimeOutcome outcome = runtime.Write(identity, new WriteCommand("approval-record", WriteOperation.Update, id, body, key));
         if (!outcome.Succeeded)
         {

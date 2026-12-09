@@ -91,6 +91,12 @@ param demo string = 'false'
 ])
 param demoPersonas string = 'false'
 
+@description('The demo presenter (wave 10), for a demo install with the persona switch on: the Microsoft Entra object ID of one real account that gets every approval card a demo persona is asked for, titled for the persona; its answer counts as the persona\'s. Empty, the default, leaves it off. Ignored unless demo, demoPersonas and webAppClientId are set; the app refuses it anywhere but the Demo environment.')
+param demoPresenterObjectId string = ''
+
+@description('When the demo presenter starts to get cards: a UTC date and time, such as 2026-12-09T12:00:00Z. Required with demoPresenterObjectId. Only a decision whose first request a demo operator asked through the persona switch at or after it gets cards; the story\'s requests stay on the decision page.')
+param demoPresenterFrom string = ''
+
 @description('Serve the approval runner\'s routes (the Power Automate runner pulls approval requests). Turn it on once the runner flows, the runner\'s app registration and its Workload Grant exist.')
 @allowed([
   'true'
@@ -354,6 +360,8 @@ module appSettings 'modules/function-app-settings.bicep' = {
     webAppApiScope: webAppApiScope
     demo: demo
     demoPersonas: demoPersonas
+    demoPresenterObjectId: demoPresenterObjectId
+    demoPresenterFrom: demoPresenterFrom
     approvalRunnerEnabled: approvalRunnerEnabled
     directoryReads: directoryReads
     directoryIdentityClientId: directoryReads == 'Live' ? directoryIdentity!.outputs.clientId : ''

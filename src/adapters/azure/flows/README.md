@@ -95,6 +95,22 @@ nor a request nobody else can answer.
 - The first card cannot be withdrawn (below). An answer to it is a 409 whose message names the request opened in its
   place. The child does not give the request back for a 409.
 
+### On a demo install: the presenter
+
+A demo install's people are fictional, so no card asks them could reach an inbox. With
+`Product:WebApp:DemoPresenterObjectId` and `Product:WebApp:DemoPresenterFrom` set (wave 10; a demo install only), the
+product hands the runner cards for one real account, the presenter. The flows need no change:
+
+- Each item asks one principal, the presenter, and no group. Its title begins "For <persona label>: ", its details say
+  the answer counts as that persona's, and `demoPersona` names the persona.
+- Only the requests of a decision a demo operator asked live, through the persona switch at or after the start, come to
+  the runner (and the later requests of a decision whose earlier request already went to the presenter). The story's
+  requests, the requests the demo keeper asks again and anything asked before the start are settled as `cancelled` in
+  the outbox with no card; they stay open on the decision page. The claim counts them in `demoPresenter`.
+- The child posts the presenter's answer as it posts any answer. The product records it as the answer of the persona the
+  card named, with the Idempotency-Key rewritten to name the persona, and the audit entry reads "approval runner, demo
+  presenter". A request no persona stands for gets no card, and a presenter's answer to it is refused (403).
+
 ### Pull, not push
 
 Document 23 (S1, bindings) has the API push each request to an HTTP-triggered flow. This template pulls instead: the

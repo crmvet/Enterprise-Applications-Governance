@@ -102,6 +102,13 @@ public static class ApprovalRunnerEndpoints
         var refresh = new ApprovalRefresh(runtime, call.Identity, call.Logger, records);
         refresh.Due(call.Options.MaxRefresh);
 
+        // A demo install with a presenter (wave 10, W10-02): only the requests of a decision a demo operator asked live get
+        // a card, and each asks the presenter for the persona it stands for. The rest settle here with no card and stay
+        // open on the decision page.
+        DemoPresenter? presenter = DemoPresenter.Of(services);
+        int notLive = 0;
+        int noPersona = 0;
+
         var items = new List<JsonTreeNode>();
         int settled = 0;
         foreach (ApprovalOutboxItem candidate in call.Outbox.Candidates(call.Now, max + CandidateSlack))
@@ -129,11 +136,46 @@ public static class ApprovalRunnerEndpoints
                 continue;
             }
 
+            DemoPresenterCard? demo = null;
+            if (presenter != null)
+            {
+                bool live = presenter.AsksPresenter(records, call.Outbox, record!);
+                ProductDemoPersona? persona = live ? presenter.StandsFor(records, snapshot.Snapshot, record!) : null;
+                if (persona == null)
+                {
+                    // No card: a story request, one asked before the presenter's start, or one no demo persona stands for.
+                    // Cancelled is the outbox's state for "no card is needed"; the Approval Record stays pending.
+                    if (call.Outbox.Settle(candidate.ApprovalRecordId, ApprovalOutboxStates.Cancelled, call.Now))
+                    {
+                        if (live)
+                        {
+                            noPersona++;
+                        }
+                        else
+                        {
+                            notLive++;
+                        }
+                    }
+
+                    continue;
+                }
+
+                demo = new DemoPresenterCard(presenter.ObjectId, persona);
+            }
+
             ApprovalOutboxItem? claimed = call.Outbox.TryClaim(candidate, NewClaimId(), call.Now, TimeSpan.FromSeconds(lease), call.Options.MaxAttempts);
             if (claimed != null)
             {
-                items.Add(cards.Item(claimed, record!, decision!, call.Now));
+                items.Add(cards.Item(claimed, record!, decision!, call.Now, demo));
             }
+        }
+
+        if (presenter != null && notLive + noPersona > 0)
+        {
+            call.Logger.LogInformation(
+                "Demo install with a presenter: {NotLive} request(s) were not asked live through the persona switch after the presenter's start, and {NoPersona} ask no demo persona, so they got no card; their outbox rows are settled as cancelled and the requests stay open on the decision page.",
+                notLive,
+                noPersona);
         }
 
         call.Logger.LogInformation(
@@ -150,13 +192,23 @@ public static class ApprovalRunnerEndpoints
             ("items", Js.Arr(items)),
             ("leaseSeconds", JsonTreeNode.FromInt64(lease)),
             ("delivery", JsonTreeNode.FromString(linkOnly ? ApprovalRequestCards.LinkOnlyDelivery : ApprovalRequestCards.CardDelivery)),
-            ("refresh", refresh.Summary()));
+            ("refresh", refresh.Summary()),
+            ("demoPresenter", presenter == null ? null : Js.Obj(
+                ("notAskedLive", JsonTreeNode.FromInt64(notLive)),
+                ("noPersona", JsonTreeNode.FromInt64(noPersona)))));
         string summary = items.Count == 0
             ? "No approval request is waiting for a card."
             : items.Count.ToString(CultureInfo.InvariantCulture) + (items.Count == 1 ? " approval request is" : " approval requests are") + " claimed for " + lease.ToString(CultureInfo.InvariantCulture) + " seconds. "
                 + (linkOnly
                     ? "Step-up sign-in is on: send each person a notification that links to the decision page, never an answerable card, then report it as sent. The answer comes from the page."
                     : "Send one card for each, then report it as sent.");
+        if (presenter != null)
+        {
+            summary += " Demo install: each card asks the demo presenter for the persona it names" + (notLive + noPersona > 0
+                ? ", and " + (notLive + noPersona).ToString(CultureInfo.InvariantCulture) + " request(s) not asked live got no card and stay open on the decision page."
+                : ".");
+        }
+
         await call.Succeed(data, summary).ConfigureAwait(false);
     }
 

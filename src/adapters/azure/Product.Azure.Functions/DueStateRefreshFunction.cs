@@ -9,7 +9,9 @@ namespace Product.Azure.Functions;
 /// timer trigger. The timer fires at five past every hour; the host setting <c>Product:DueStateRefresh:HourUtc</c> picks
 /// the hour it runs in, and with the setting unset it runs nothing. The refresh runs as the engine itself
 /// (<see cref="DueStateRefreshRunner"/>), so every row it changes is the engine's own nested write with an Audit Entry,
-/// and a second run on the same day changes and sends nothing new.
+/// and a second run on the same day changes and sends nothing new. On a demo install the same timer also runs the demo
+/// keeper every hour (<see cref="DemoKeeper"/>, wave 10): it asks again the story's approval requests that expired or
+/// expire within 48 hours.
 /// </summary>
 public sealed class DueStateRefreshFunction
 {

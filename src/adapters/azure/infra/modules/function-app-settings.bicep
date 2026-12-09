@@ -54,6 +54,12 @@ param demo string
 @description('The demo persona switch (D-39): true or false. Applies only with demo true and the web app on.')
 param demoPersonas string
 
+@description('The demo presenter\'s object ID (wave 10), or empty. Applies only with the demo persona switch.')
+param demoPresenterObjectId string = ''
+
+@description('When the demo presenter starts to get cards, a UTC date and time, or empty.')
+param demoPresenterFrom string = ''
+
 @description('Serve the approval runner\'s routes: true or false.')
 param approvalRunnerEnabled string
 
@@ -105,11 +111,21 @@ var webAppSettings = empty(webAppClientId)
 // named Demo, or it refuses to start with demo personas: AZURE_FUNCTIONS_ENVIRONMENT names the environment of a function
 // app, and DOTNET_ENVIRONMENT is the .NET host's own setting, set too in case the worker reads that one. The personas
 // are the fictional ones the package carries (seed/demo-personas.json): names, labels and fictional IDs, no secret.
-var demoPersonaSettings = demo == 'true' && demoPersonas == 'true' && !empty(webAppClientId)
+var demoPersonasOn = demo == 'true' && demoPersonas == 'true' && !empty(webAppClientId)
+var demoPersonaSettings = demoPersonasOn
   ? {
       AZURE_FUNCTIONS_ENVIRONMENT: 'Demo'
       DOTNET_ENVIRONMENT: 'Demo'
       Product__WebApp__DemoPersonasFile: 'seed/demo-personas.json'
+    }
+  : {}
+
+// The demo presenter (wave 10), only with the persona switch: every card a demo persona is asked for goes to this one
+// real account, and its answer counts as the persona's. The app checks both values when it starts.
+var demoPresenterSettings = demoPersonasOn && !empty(demoPresenterObjectId)
+  ? {
+      Product__WebApp__DemoPresenterObjectId: demoPresenterObjectId
+      Product__WebApp__DemoPresenterFrom: demoPresenterFrom
     }
   : {}
 
@@ -150,7 +166,7 @@ var saltSettings = empty(keyVaultName)
 resource appSettings 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(coreSettings, webAppSettings, demoPersonaSettings, runnerAndDirectorySettings, dueStateSettings, entraTelemetrySettings, saltSettings)
+  properties: union(coreSettings, webAppSettings, demoPersonaSettings, demoPresenterSettings, runnerAndDirectorySettings, dueStateSettings, entraTelemetrySettings, saltSettings)
 }
 
 output publicBaseUrl string = baseUrl
