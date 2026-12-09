@@ -54,6 +54,9 @@ Exit code: 0 clean, 1 problems, 2 setup error (ajv missing, a file does not pars
 - O28 State Snapshot (wave 8, W8-01, model 0.2.0) holds the state figures of one UTC day: counts only, class A, written
   once by the engine after the daily check (or by the seed of a Demo or Development store), so a measure reads a past
   window from what the engine counted on that day.
+- O29 Fix Request (wave 9, W9-04, model 0.3.0) is one person asking a named person to fix one item of the health board.
+  Its key on Signal Key, Item Entity and Item Id, among open requests, is the store's to enforce since model 0.3.1
+  (wave 10, W10-06), so two asks that race for one item cannot both commit.
 - C41 Tool Policy (document 24) and C43 Column Protection Rule, C44 Portfolio Access and C45 Known Client (document 26) are proposals, marked `"status": "proposal"`.
 - L02 to L05 are later entities, marked `"status": "later"`. L01 Data Area was withdrawn by the data taxonomy (D-37).
 - C03 Preset has no table. It is stored as a C01 row (`"storedIn": "C01"`).

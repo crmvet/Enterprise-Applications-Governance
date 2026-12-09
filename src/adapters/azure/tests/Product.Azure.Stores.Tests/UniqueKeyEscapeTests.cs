@@ -24,8 +24,9 @@ public sealed class UniqueKeyEscapeTests
             .SelectMany(e => e.Promoted.Where(p => p.EscapesPadding).Select(p => e.Key + "." + p.JsonName))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
-        // Wave 8 (W8-01-5) adds state-snapshot.snapshotDay: a unique text key like the others.
-        Assert.Equal(new[] { "audit-entry.requestKey", "configuration-set-version.configurationSet", "deployment-record.idempotencyKey", "state-snapshot.snapshotDay" }, escaped);
+        // Wave 8 (W8-01-5) adds state-snapshot.snapshotDay: a unique text key like the others. Wave 10 (W10-06) adds the
+        // three columns of fix-request's open item, so "x" and "x " stay two items on Azure SQL.
+        Assert.Equal(new[] { "audit-entry.requestKey", "configuration-set-version.configurationSet", "deployment-record.idempotencyKey", "fix-request.itemEntity", "fix-request.itemId", "fix-request.signalKey", "state-snapshot.snapshotDay" }, escaped);
 
         PromotedColumn actorKind = EntityCatalog.Embedded.Get("audit-entry").Promoted.Single(p => p.JsonName == "performedByActorKind");
         Assert.Equal("person ", actorKind.StoredText("person "));

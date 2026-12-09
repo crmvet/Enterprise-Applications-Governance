@@ -30,13 +30,14 @@ public sealed class LogicalModelConformanceTests
 
     private static JsonElement Model => LazyModel.Value.RootElement;
 
-    // The tables come from 0001 (the first release), 0008 (the data taxonomy, D-37) and 0012 (O28 State Snapshot, wave 8),
-    // each table from one of them.
+    // The tables come from 0001 (the first release), 0008 (the data taxonomy, D-37), 0012 (O28 State Snapshot, wave 8) and
+    // 0013 (O29 Fix Request, wave 9), each table from one of them; 0014 (wave 10) adds O29's unique index to its table.
     private static string TableScripts()
     {
         return File.ReadAllText(Path.Combine(Paths.Sql, "0001-tables.sql")) + File.ReadAllText(Path.Combine(Paths.Sql, "0008-data-taxonomy.sql"))
             + File.ReadAllText(Path.Combine(Paths.Sql, "0012-state-snapshot.sql"))
-            + File.ReadAllText(Path.Combine(Paths.Sql, "0013-fix-request.sql"));
+            + File.ReadAllText(Path.Combine(Paths.Sql, "0013-fix-request.sql"))
+            + File.ReadAllText(Path.Combine(Paths.Sql, "0014-fix-request-open-item.sql"));
     }
 
     [Fact]
@@ -120,8 +121,9 @@ public sealed class LogicalModelConformanceTests
             Assert.Contains(index, tables, StringComparison.Ordinal);
         }
 
-        // Wave 8 (W8-01-5): O28's key on Snapshot Day is a unique index on its promoted column.
-        Assert.Equal(new[] { "C02 Configuration Set+Version Number", "O14 Idempotency Key", "O24 Operation+Request Key", "O28 Snapshot Day" }, indexed.OrderBy(k => k, StringComparer.Ordinal));
+        // Wave 8 (W8-01-5): O28's key on Snapshot Day is a unique index on its promoted column. Wave 10 (W10-06): O29's one
+        // open request per item is a unique index on its three promoted columns, filtered to open requests (migration 14).
+        Assert.Equal(new[] { "C02 Configuration Set+Version Number", "O14 Idempotency Key", "O24 Operation+Request Key", "O28 Snapshot Day", "O29 Signal Key+Item Entity+Item Id" }, indexed.OrderBy(k => k, StringComparer.Ordinal));
 
         // Held in the store key table: each model key once, by the entity it belongs to.
         var tabled = new List<string>();
@@ -149,7 +151,8 @@ public sealed class LogicalModelConformanceTests
         Assert.Equal(StoreKeysHeldBack.OrderBy(k => k, StringComparer.Ordinal), left);
         // Wave 8 (W8-01-5): O28's key on Snapshot Day is the 84th, held by its unique index, not the store key table.
         // Wave 9 (W9-04-11): O29's Record Number is the 85th, held in the store key table like the other record numbers.
-        Assert.Equal(85, all.Length);
+        // Wave 10 (W10-06): O29's Signal Key, Item Entity and Item Id is the 86th, held by its unique index (S9-06).
+        Assert.Equal(86, all.Length);
         Assert.Equal(78, tabled.Count);
     }
 
@@ -162,9 +165,24 @@ public sealed class LogicalModelConformanceTests
     //   registered again after its component retired is a new component.
     // - C07 Key within the set is held as Value List and Key (the key path holds the list's key): every shipped preset
     //   uses one value key in several lists (other, low, medium, high, power-platform), which Key alone would refuse.
+    // - O29 Signal Key, Item Entity and Item Id counts open requests only (wave 10, W10-06), as the model's key says and
+    //   the engine checks it: a unique index with a scope (EntityInfo.UniqueScope), not a store key row.
     [Fact]
     public void TheKeysTheStoreHoldsOnNarrowerTermsThanTheModelAreListed()
     {
+        EntityInfo[] scoped = EntityCatalog.Embedded.Entities.Where(e => e.UniqueScope != null).ToArray();
+        Assert.Equal(new[] { "fix-request" }, scoped.Select(e => e.Key));
+        EntityInfo fix = scoped[0];
+        Assert.Equal(new[] { "signalKey", "itemEntity", "itemId" }, fix.UniqueColumns.Select(c => c.JsonName));
+        Assert.Equal("state", fix.UniqueScope!.Column.JsonName);
+        Assert.Equal("open", fix.UniqueScope.Value);
+        JsonElement o29 = FirstReleaseEntities().Single(e => e.GetProperty("id").GetString() == "O29");
+        Assert.Contains(fix.UniqueScope.Column.JsonName, ModelColumns(o29));
+        JsonElement openItem = o29.GetProperty("keys").EnumerateArray()
+            .Single(k => k.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!).SequenceEqual(new[] { "Signal Key", "Item Entity", "Item Id" }));
+        Assert.Equal("store", openItem.GetProperty("enforcement").GetString());
+        Assert.Equal("Among open requests (State open)", openItem.GetProperty("condition").GetString());
+
         string[] narrowed = EntityCatalog.Embedded.Entities
             .SelectMany(e => e.StoreKeys)
             .Where(k => k.Scope != StoreKeyScope.AllRows)

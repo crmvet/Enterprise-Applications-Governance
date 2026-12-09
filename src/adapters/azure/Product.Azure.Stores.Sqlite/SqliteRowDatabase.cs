@@ -9,19 +9,25 @@ using Product.Engine.Runtime.Ports;
 namespace Product.Azure.Stores.Sqlite;
 
 // One SQLite file: every row of every entity in one table, keyed by entity and ID, with the row's columns as canonical
-// JSON, an optimistic version and the entity's unique key value; the store keys of the rows (StoreKeys.cs); plus the
+// JSON, an optimistic version and the entity's unique key value (null for a row outside the key's scope, such as a closed
+// Fix Request, so the partial unique index leaves it out); the store keys of the rows (StoreKeys.cs); plus the
 // rate limit counters, the approval outbox and the schema version. A pooled connection per operation. The caller
 // context is ignored (SQLite has no row-level security).
 internal sealed class SqliteRowDatabase : IRowDatabase
 {
     // The schema this build creates. 2 adds the approval outbox; 3 adds the store keys; 4 builds the store keys again,
     // because the data location key now counts locations in service only (a withdrawn draft no longer holds its External
-    // Id; StoreKeyScope.InServiceRows); 5 adds the seed bundles. A file at an earlier version gets the new tables on first
-    // use, and a file before version 4 gets its store keys built from the rows it holds.
-    public const int SchemaVersion = 5;
+    // Id; StoreKeyScope.InServiceRows); 5 adds the seed bundles; 6 sets the unique key values again, because O29 Fix
+    // Request has a unique key now, one open request per item (wave 10, W10-06; EntityInfo.UniqueScope). A file at an
+    // earlier version gets the new tables on first use, a file before version 4 gets its store keys built from the rows it
+    // holds, and a file before version 6 gets its unique key values set from them.
+    public const int SchemaVersion = 6;
 
     // The last schema version that changed how store keys are built. A file recorded below it builds them again.
     private const int StoreKeysVersion = 4;
+
+    // The last schema version that changed which rows hold a unique key value. A file recorded below it sets them again.
+    private const int UniqueKeysVersion = 6;
 
     // SQLite result codes for a constraint failure (19) on a unique index (2067) or on the primary key (1555).
     private const int ConstraintError = 19;
@@ -610,6 +616,63 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         }
     }
 
+    // Sets the unique key value of every row an earlier build wrote, from its columns, inside the schema transaction, as
+    // a write of this build sets it (RowChange.UniqueKey): a key the entity did not have then (O29's one open request per
+    // item) gains its values. Values that change are cleared first and set after, so none meets its own earlier row. A file
+    // that holds two rows with one value cannot be used: the message names the key, and nothing changes.
+    private void RebuildUniqueKeys(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        foreach (EntityInfo entity in _catalog.Entities.Where(e => e.UniqueColumns.Any()))
+        {
+            var changed = new List<(string Id, string? Value, Product.Engine.Core.Canonical.JsonTreeNode Columns)>();
+            using (SqliteCommand read = Command(connection, "SELECT \"Id\", \"Columns\", \"UniqueKey\" FROM \"Row\" WHERE \"Entity\" = $entity ORDER BY \"Id\""))
+            {
+                read.Transaction = transaction;
+                read.Parameters.AddWithValue("$entity", entity.Key);
+                using SqliteDataReader reader = read.ExecuteReader();
+                while (reader.Read())
+                {
+                    Product.Engine.Core.Canonical.JsonTreeNode columns = RowJson.Parse(reader.GetString(1));
+                    string? value = RowJson.UniqueValue(entity, columns, "\u001f");
+                    string? stored = reader.IsDBNull(2) ? null : reader.GetString(2);
+                    if (!string.Equals(value, stored, StringComparison.Ordinal))
+                    {
+                        changed.Add((reader.GetString(0), value, columns));
+                    }
+                }
+            }
+
+            foreach (bool clear in new[] { true, false })
+            {
+                foreach ((string id, string? value, Product.Engine.Core.Canonical.JsonTreeNode columns) in changed)
+                {
+                    if (!clear && value == null)
+                    {
+                        continue;
+                    }
+
+                    using SqliteCommand set = Command(connection, "UPDATE \"Row\" SET \"UniqueKey\" = $unique WHERE \"Entity\" = $entity AND \"Id\" = $id");
+                    set.Transaction = transaction;
+                    set.Parameters.AddWithValue("$unique", clear ? DBNull.Value : (object)value!);
+                    set.Parameters.AddWithValue("$entity", entity.Key);
+                    set.Parameters.AddWithValue("$id", id);
+                    try
+                    {
+                        set.ExecuteNonQuery();
+                    }
+                    catch (SqliteException e) when (e.SqliteErrorCode == ConstraintError && e.SqliteExtendedErrorCode == UniqueError)
+                    {
+                        throw new InvalidOperationException(
+                            "The SQLite file holds two rows with one value of a unique key (" + entity.Key + " " + string.Join(" and ", entity.UniqueColumns.Select(c => c.JsonName))
+                            + " \"" + RowJson.UniqueValue(entity, columns, "/") + "\"" + (entity.UniqueScope == null ? string.Empty : ", among the rows whose " + entity.UniqueScope.Column.JsonName + " is " + entity.UniqueScope.Value)
+                            + "). Change or remove one of them with an earlier build (for two open fix requests on one item, withdraw one), or start a new file.",
+                            e);
+                    }
+                }
+            }
+        }
+    }
+
     private static void AddRowValues(SqliteCommand command, RowChange change, string now)
     {
         command.Parameters.AddWithValue("$key", (object?)change.Key ?? DBNull.Value);
@@ -741,9 +804,15 @@ internal sealed class SqliteRowDatabase : IRowDatabase
                     using (SqliteCommand recorded = Command(connection, "SELECT COALESCE(MAX(\"Version\"), 0) FROM \"SchemaVersion\""))
                     {
                         recorded.Transaction = transaction;
-                        if (Convert.ToInt64(recorded.ExecuteScalar(), CultureInfo.InvariantCulture) < StoreKeysVersion)
+                        long recordedVersion = Convert.ToInt64(recorded.ExecuteScalar(), CultureInfo.InvariantCulture);
+                        if (recordedVersion < StoreKeysVersion)
                         {
                             RebuildStoreKeys(connection, transaction);
+                        }
+
+                        if (recordedVersion < UniqueKeysVersion)
+                        {
+                            RebuildUniqueKeys(connection, transaction);
                         }
                     }
 

@@ -5,9 +5,9 @@
   "generatedBy": "model/generate.mjs. Do not edit by hand: change the model and run \"node model/generate.mjs write\"",
   "source": {
     "model": "model/logical-model.json",
-    "modelVersion": "0.3.0",
-    "modelDate": "2026-12-06",
-    "modelSha256": "5a5624ff296d3828477a8c7d9eda5598ded145479f25d088bee3071df81b1456",
+    "modelVersion": "0.3.1",
+    "modelDate": "2026-12-09",
+    "modelSha256": "ce881e747d865ca6c8414b63317c6f5aeaa3ddca7acaa8cd332762b3f87f9030",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "purpose": "Maps every logical entity and column name of the model to its Dataverse schema name and its Azure SQL name. The engine core uses logical names only; adapters use this map (document 25, sections 3.2 and 11.1)",

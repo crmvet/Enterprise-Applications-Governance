@@ -40,8 +40,9 @@ public sealed class SqlScriptTests
         Assert.Equal(files, SqlServerMigrations.All.Select(m => m.Name));
         // Wave 8 (W8-01-5): 0012 creates O28 State Snapshot's table, so the host requires schema version 12.
         // Wave 9 (W9-04-11): 0013 creates O29 Fix Request's table, so the host requires schema version 13.
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }, SqlServerMigrations.All.Select(m => m.Version));
-        Assert.Equal(13, SqlServerMigrations.RequiredVersion);
+        // Wave 10 (W10-06): 0014 holds one open Fix Request per item, so the host requires schema version 14.
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 }, SqlServerMigrations.All.Select(m => m.Version));
+        Assert.Equal(14, SqlServerMigrations.RequiredVersion);
         foreach (SqlMigration migration in SqlServerMigrations.All)
         {
             Assert.Equal(Normalize(File.ReadAllText(Path.Combine(Paths.Sql, migration.Name))), Normalize(migration.Text));
@@ -159,10 +160,10 @@ public sealed class SqlScriptTests
             Assert.Equal(SqlServerSchemaScript.TableMigration(e) == 1, first.Contains(filter + ",\n", StringComparison.Ordinal) || first.Contains(filter + "\n", StringComparison.Ordinal));
         }
 
-        // Wave 9 (W9-04-11): the newest script, 0013, holds the policy over every table. 0008 holds it over the tables that
+        // Wave 10 (W10-06): the newest script, 0014, holds the policy over every table. 0008 holds it over the tables that
         // exist once it has run, never a table a later migration creates.
         string taxonomy = SqlServerSchemaScript.GenerateDataTaxonomy(EntityCatalog.Embedded);
-        string security = SqlServerSchemaScript.GenerateFixRequest(EntityCatalog.Embedded);
+        string security = SqlServerSchemaScript.GenerateFixRequestOpenItem(EntityCatalog.Embedded);
         foreach (EntityInfo e in EntityCatalog.Embedded.Entities)
         {
             string filter = "ADD FILTER PREDICATE [security].[fn_HasCaller]([Id]) ON " + e.QualifiedTable;
@@ -553,14 +554,97 @@ public sealed class SqlScriptTests
         Assert.Contains("IF @deny IS NOT NULL EXEC sys.sp_executesql @deny;", script);
     }
 
-    // The fill: one batch loop per promoted column of 0011, which sets the column from the row's JSON where it is null or
-    // differs, with the value the store writes (a non-empty JSON string no longer than the column), and stops when a
-    // batch changes fewer rows than it may. It never touches the row's JSON, version or times.
+    // 0014 (wave 10, W10-06; S9-06): one open O29 Fix Request per item, held by the database. In one transaction, in this
+    // order: the policy dropped; the promoted Signal Key, Item Entity and Item Id added empty to the table 0013 created
+    // (no new table, versioning stays on); each filled from the rows' JSON with the runner's own fill statement; a stop
+    // with error 50014 when two open requests already share an item; the unique index on the three, filtered to open
+    // requests; then the policy of 0013, unchanged, and the history reads denied again. 0013 still names model 0.3.0.
     [Fact]
-    public void TheFillSetsEachPromotedColumnOf0011FromTheJsonInBatches()
+    public void TheOpenItemScriptFillsTheKeyColumnsAndHoldsOneOpenFixRequestPerItem()
+    {
+        SqlMigration migration = SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.FixRequestOpenItemMigration);
+        string script = Normalize(migration.Text);
+        Assert.Equal(SqlServerSchemaScript.FixRequestOpenItemFile, migration.Name);
+        Assert.Equal("0014-fix-request-open-item.sql", migration.Name);
+        Assert.True(SqlServerMigrations.RunsInOneTransaction(migration));
+        Assert.Empty(SqlServerMigrations.VariablesOf(script));
+        Assert.DoesNotContain("CREATE TABLE", script);
+        Assert.DoesNotContain("SYSTEM_VERSIONING = OFF", script);
+        Assert.DoesNotContain(" AS JSON_VALUE", script);
+        Assert.Contains("(model " + EntityCatalog.Embedded.ModelVersion + ")", script);
+        Assert.Equal("0.3.1", EntityCatalog.Embedded.ModelVersion);
+        Assert.Contains("(model 0.3.0)", Normalize(SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.FixRequestMigration).Text));
+
+        EntityInfo fix = EntityCatalog.Embedded.Get("fix-request");
+        PromotedColumn[] added = SqlServerSchemaScript.AddedColumns(fix, EntityCatalog.FixRequestOpenItemMigration).ToArray();
+        Assert.Equal(new[] { "SignalKey", "ItemEntity", "ItemId" }, added.Select(c => c.SqlName));
+        Assert.Equal(added, fix.UniqueColumns);
+        Assert.All(added, c => Assert.True(c.IsUnique && c.EscapesPadding && !c.Indexed && c.UniqueGroup == "OpenItem", c.SqlName));
+        Assert.Equal(new[] { 41, 65, 201 }, added.Select(c => c.MaxLength));
+        Assert.Equal("state", fix.UniqueScope!.Column.JsonName);
+        Assert.Equal("[State] = N'open'", fix.UniqueScope.SqlFilter);
+        Assert.Equal(added.Length, Count(script, "ALTER TABLE "));
+        Assert.Contains("IF COL_LENGTH(N'[ops].[FixRequest]', N'SignalKey') IS NULL\n    ALTER TABLE [ops].[FixRequest] ADD [SignalKey] nvarchar(41) COLLATE Latin1_General_BIN2 NULL;", script);
+        Assert.Contains("IF COL_LENGTH(N'[ops].[FixRequest]', N'ItemEntity') IS NULL\n    ALTER TABLE [ops].[FixRequest] ADD [ItemEntity] nvarchar(65) COLLATE Latin1_General_BIN2 NULL;", script);
+        Assert.Contains("IF COL_LENGTH(N'[ops].[FixRequest]', N'ItemId') IS NULL\n    ALTER TABLE [ops].[FixRequest] ADD [ItemId] nvarchar(201) COLLATE Latin1_General_BIN2 NULL;", script);
+
+        // The fill of each column is the runner's own, so the migration and every later run write the same values.
+        int[] fills = added.Select(c => script.IndexOf(SqlServerMigrations.FillStatement(fix, c), StringComparison.Ordinal)).ToArray();
+        Assert.All(fills, at => Assert.True(at > 0));
+
+        string drop = "IF OBJECT_ID(N'[security].[" + SqlServerSchemaScript.PolicyName + "]', N'SP') IS NOT NULL DROP SECURITY POLICY [security].[" + SqlServerSchemaScript.PolicyName + "];";
+        string stop = "THROW 50014, N'Migration 0014 makes the database hold one open fix request per item, but two open fix requests already ask for one item. Withdraw one of them with the earlier build, then run the migration again.', 1;";
+        string check = "IF EXISTS\n(\n    SELECT 1 FROM [ops].[FixRequest]\n    WHERE [SignalKey] IS NOT NULL AND [ItemEntity] IS NOT NULL AND [ItemId] IS NOT NULL AND [State] = N'open'\n"
+            + "    GROUP BY [SignalKey], [ItemEntity], [ItemId]\n    HAVING COUNT(*) > 1\n)\nBEGIN\n    " + stop + "\nEND;";
+        string index = "IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [object_id] = OBJECT_ID(N'[ops].[FixRequest]') AND [name] = N'UX_FixRequest_OpenItem')\n"
+            + "    CREATE UNIQUE INDEX [UX_FixRequest_OpenItem] ON [ops].[FixRequest] ([SignalKey], [ItemEntity], [ItemId]) WHERE [SignalKey] IS NOT NULL AND [ItemEntity] IS NOT NULL AND [ItemId] IS NOT NULL AND [State] = N'open';";
+        Assert.Contains(check, script);
+        Assert.Contains(index, script);
+        Assert.Equal(1, Count(script, "CREATE UNIQUE INDEX "));
+        int[] order =
+        {
+            script.IndexOf(drop, StringComparison.Ordinal),
+            script.IndexOf("ALTER TABLE ", StringComparison.Ordinal),
+            fills.Min(),
+            fills.Max(),
+            script.IndexOf(check, StringComparison.Ordinal),
+            script.IndexOf(index, StringComparison.Ordinal),
+            script.IndexOf("CREATE SECURITY POLICY ", StringComparison.Ordinal),
+        };
+        Assert.Equal(order.OrderBy(i => i), order);
+        Assert.True(order[0] > 0);
+
+        // Each step is a batch of its own: the columns exist before the fill compiles, and the stop ends the transaction.
+        IReadOnlyList<string> batches = SqlServerMigrations.SplitBatches(script);
+        Assert.Contains(batches, b => b.Contains(stop, StringComparison.Ordinal) && !b.Contains("CREATE UNIQUE INDEX", StringComparison.Ordinal));
+        Assert.All(added, c => Assert.Contains(batches, b => b.TrimStart('\n') == "-- " + c.SqlName + " from each row's " + c.JsonName + ".\n" + SqlServerMigrations.FillStatement(fix, c) + "\n"));
+
+        // The policy of 0013, unchanged, and the history reads denied again.
+        string fixes = Normalize(SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.FixRequestMigration).Text);
+        Assert.Equal(1, Count(script, "CREATE SECURITY POLICY "));
+        Assert.Equal(Policy(fixes), Policy(script));
+        Assert.Contains("history_table_id", script);
+        Assert.Contains("IF @deny IS NOT NULL EXEC sys.sp_executesql @deny;", script);
+        Assert.DoesNotContain("UX_FixRequest_OpenItem", fixes);
+        Assert.DoesNotContain("[SignalKey]", fixes);
+    }
+
+    // The fill: one batch loop per promoted column of 0011 and 0014, which sets the column from the row's JSON where it is
+    // null or differs, with the value the store writes (a non-empty JSON string whose stored form fits the column), and
+    // stops when a batch changes fewer rows than it may. It never touches the row's JSON, version or times. A unique text
+    // column of 0014 takes the escaped form (PromotedColumn.StoredText), as the store writes it, so a second fill finds it
+    // equal.
+    [Fact]
+    public void TheFillSetsEachPromotedColumnOf0011And0014FromTheJsonInBatches()
     {
         IReadOnlyList<KeyValuePair<string, string>> fills = SqlServerMigrations.FillStatements(EntityCatalog.Embedded);
-        Assert.Equal(EntityCatalog.Embedded.IndexedReads.Count(r => r.SqlName != null), fills.Count);
+        Assert.Equal(new[] { EntityCatalog.IndexedReadsMigration, EntityCatalog.FixRequestOpenItemMigration }, SqlServerMigrations.FilledMigrations);
+        Assert.Equal(EntityCatalog.Embedded.IndexedReads.Count(r => r.SqlName != null) + 3, fills.Count);
+        Assert.Equal(new[] { "[ops].[FixRequest].[SignalKey]", "[ops].[FixRequest].[ItemEntity]", "[ops].[FixRequest].[ItemId]" }, fills.Where(f => f.Key.StartsWith("[ops].[FixRequest].", StringComparison.Ordinal)).Select(f => f.Key));
+        string itemId = fills.Single(f => f.Key == "[ops].[FixRequest].[ItemId]").Value;
+        Assert.Contains("CROSS APPLY (SELECT (CASE WHEN UNICODE(RIGHT(j.[value], 1)) IN (32, 65535) THEN j.[value] + NCHAR(65535) ELSE j.[value] END) COLLATE Latin1_General_BIN2 AS [v]) AS e", itemId);
+        Assert.Contains("WHERE j.[key] = N'itemId' AND j.[type] = 1 AND DATALENGTH(e.[v]) BETWEEN 2 AND 402) AS s", itemId);
+        Assert.DoesNotContain("NCHAR(65535)", fills.Single(f => f.Key == "[ops].[Decision].[SubjectApplicationId]").Value);
         KeyValuePair<string, string> decision = fills.Single(f => f.Key == "[ops].[Decision].[SubjectApplicationId]");
         Assert.Contains("UPDATE TOP (" + SqlServerMigrations.FillBatch + ") t SET t.[SubjectApplicationId] = s.[v]", decision.Value);
         Assert.Contains("WHERE j.[key] = N'subjectApplication' AND j.[type] = 1 AND DATALENGTH(j.[value]) BETWEEN 2 AND 128", decision.Value);

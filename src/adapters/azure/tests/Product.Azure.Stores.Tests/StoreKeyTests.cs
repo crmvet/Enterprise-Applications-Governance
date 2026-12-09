@@ -451,8 +451,9 @@ public sealed class StoreKeyTests
                 Assert.Throws<StoreConflictException>(() => upgraded.Seed("data-location", "{\"dataPlatform\":\"sharepoint\",\"externalId\":\"ext-0001\",\"statusMeaning\":\"draft\"}", Guid.NewGuid().ToString("D")));
             }
 
-            // The file goes to the schema version this build creates (5 adds the seed bundles).
-            Assert.Equal(5L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
+            // The file goes to the schema version this build creates (5 adds the seed bundles, 6 sets the unique key values
+            // again).
+            Assert.Equal(6L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
         }
         finally
         {

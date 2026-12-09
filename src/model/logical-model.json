@@ -1,8 +1,8 @@
 {
   "$schema": "./logical-model.schema.json",
   "title": "Product logical data model",
-  "modelVersion": "0.3.0",
-  "date": "2026-12-06",
+  "modelVersion": "0.3.1",
+  "date": "2026-12-09",
   "sources": [
     "document 22, logical data model (attributes, keys, relationships, history, delete policy)",
     "document 20, glossary and entities (names, purposes, engine contract, C40, reserved IDs)",
@@ -12,7 +12,8 @@
     "document 28, working defaults",
     "data taxonomy design (docs/architecture/data-taxonomy.md, D-37, settled by D-41): C47 to C50, O25 to O27, subjects on O06 and O09; L01 Data Area withdrawn",
     "wave 8, state history (W8-01): O28 State Snapshot, one row of counts per UTC day, written only by the engine",
-    "wave 9 (W9-03 to W9-05): O29 Fix Request, the hand-off columns of O10, and Team Lead on O05"
+    "wave 9 (W9-03 to W9-05): O29 Fix Request, the hand-off columns of O10, and Team Lead on O05",
+    "wave 10 (W10-06): O29's one open request per item is a key the store enforces, among open requests"
   ],
   "conventions": [
     "Names are the logical names of document 20: singular Title Case English with no prefix. A generator turns them into physical names, for example <prefix>_BusinessApplication on Dataverse and ops.BusinessApplication on Azure SQL.",
@@ -11437,8 +11438,9 @@
             "Item Entity",
             "Item Id"
           ],
-          "enforcement": "engine",
-          "note": "One open request per item: the engine refuses a second ask while one is open (fix.already-asked)"
+          "enforcement": "store",
+          "condition": "Among open requests (State open)",
+          "note": "One open request per item: the engine refuses a second ask while one is open (fix.already-asked), and the store holds the key too, so two asks that race cannot both commit (wave 10, W10-06). Azure SQL holds it as a unique index on the promoted Signal Key, Item Entity and Item Id, filtered to open requests (migration 0014)"
         }
       ],
       "relationships": [

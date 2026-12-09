@@ -5,9 +5,9 @@
   "generatedBy": "model/generate.mjs. Do not edit by hand: change the model and run \"node model/generate.mjs write\"",
   "source": {
     "model": "model/logical-model.json",
-    "modelVersion": "0.3.0",
-    "modelDate": "2026-12-06",
-    "modelSha256": "5a5624ff296d3828477a8c7d9eda5598ded145479f25d088bee3071df81b1456",
+    "modelVersion": "0.3.1",
+    "modelDate": "2026-12-09",
+    "modelSha256": "ce881e747d865ca6c8414b63317c6f5aeaa3ddca7acaa8cd332762b3f87f9030",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "binding": "Document 22, section 10 (Dataverse). Names: document 20, section 3.4",
@@ -36,7 +36,7 @@
     "lookups": 609,
     "choiceColumns": 183,
     "globalChoices": 36,
-    "alternateKeys": 82,
+    "alternateKeys": 83,
     "relationships": 609,
     "autonumberColumns": 8
   },
@@ -5743,10 +5743,8 @@
         {"logicalColumnName":"Close Note","set":null,"schemaName":"<prefix>_CloseNote","logicalName":"<prefix>_closenote","kind":"column","attributeType":"String","format":"Text","maxLength":1000,"logicalRequired":"C","requiredLevel":"None","audited":true,"description":"The answer's note. Required for a decline"}
       ],
       "alternateKeys": [
-        {"schemaName":"<prefix>_FixRequestKey1","logicalName":"<prefix>_fixrequestkey1","displayName":"Record Number","kind":"business","columns":["Record Number"],"physical":["<prefix>_recordnumber"],"estimatedBytes":40,"condition":null,"note":null}
-      ],
-      "keysCheckedByEngine": [
-        {"kind":"business","columns":["Signal Key","Item Entity","Item Id"],"condition":null,"note":"One open request per item: the engine refuses a second ask while one is open (fix.already-asked)"}
+        {"schemaName":"<prefix>_FixRequestKey1","logicalName":"<prefix>_fixrequestkey1","displayName":"Record Number","kind":"business","columns":["Record Number"],"physical":["<prefix>_recordnumber"],"estimatedBytes":40,"condition":null,"note":null},
+        {"schemaName":"<prefix>_FixRequestKey2","logicalName":"<prefix>_fixrequestkey2","displayName":"Signal Key + Item Entity + Item Id","kind":"business","columns":["Signal Key","Item Entity","Item Id"],"physical":["<prefix>_signalkey","<prefix>_itementity","<prefix>_itemid"],"estimatedBytes":608,"condition":"Among open requests (State open)","note":null}
       ],
       "relationships": [
         {"id":"R00a","schemaName":"<prefix>_principalreference_fixrequest_createdbyprincipalid","lookup":"<prefix>_createdbyprincipalid","referencedTable":"<prefix>_principalreference","cardinality":"1 to 0..n","behaviour":"Referential, Restrict Delete"},

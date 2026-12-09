@@ -17,7 +17,8 @@ applied in file order by `SqlServerMigrations`, which records each one in `host.
 | `0010-seed-bundle.sql` | By hand | `host.SeedBundle`, the seed each version of the working set came from: the shipped presets and overlays composed as one bundle (never the client binding patch), its preset keys, its Content Hash and when it was staged, written by the local server's `seed`, `bootstrap` and `upgrade-configuration` commands. A row names either the version it gave (seed and bootstrap) or its upgrade draft (upgrade). The app reads and inserts rows and never updates or deletes them. Builds nothing from existing rows: a version from an earlier build has no kept seed |
 | `0011-promoted-indexes.sql` | Generated | The promoted columns of the engine's filtered reads (`EntityCatalog.IndexedReads`): a nullable column with a nonclustered index of its own for each reference or key the engine narrows a read by, on the temporal and updatable ledger tables that take one; the one security policy dropped and created again over every table, and the app's history reads denied again, as `0008` does. The columns are added empty; the migration runner fills them from the rows' JSON on every run once the schema is at version 11 (see "Reads that grow with the rows") |
 | `0012-state-snapshot.sql` | Generated | O28 State Snapshot (wave 8, W8-01): the daily state figures, counts only, one row per UTC day, as an append-only ledger table created with its promoted `SnapshotDay` (`nvarchar(10)`, binary collation) and that column's unique index `UX_StateSnapshot_SnapshotDay`, which holds the model's key and which the snapshot reads seek by; the one security policy dropped and created again over every table, with the new table's filter predicate (no block predicate: the ledger table refuses an update, and the engine's guard refuses every writer but the daily check); the app's delete denied and its history and ledger view reads denied again. In one transaction, like `0011`. The host requires schema version 12. Built and tested offline (its text in `SqlScriptTests`, the drift test, and the same entity on SQLite) and on Azure SQL on 2026-12-06: `StateSnapshotSqlTests` is written and runs at the next Azure SQL run ("Run against a live database") |
-| `0013-fix-request.sql` | Generated | O29 Fix Request and the team lead (wave 9, W9-04 and W9-05): the one security policy dropped first; a table for O29 Fix Request in the shape of `0001`, a class M entity, so a system-versioned temporal table, with its promoted Asked Principal, Subject Application and State and an index on each of the first two (the asked person's My work and the health board's "asked" line read by them); on O05 Principal Reference the promoted Team Lead, added empty with its own index, which whoami reads; then the security policy created again over every table, the new one included. Written by `SqlServerSchemaScript.GenerateFixRequest`; the host requires schema version 13. Applied from empty on Azure SQL on 2026-12-06 ("`0013` on Azure SQL" below) |
+| `0013-fix-request.sql` | Generated | O29 Fix Request and the team lead (wave 9, W9-04 and W9-05): the one security policy dropped first; a table for O29 Fix Request in the shape of `0001`, a class M entity, so a system-versioned temporal table, with its promoted Asked Principal, Subject Application and State and an index on each of the first two (the asked person's My work and the health board's "asked" line read by them); on O05 Principal Reference the promoted Team Lead, added empty with its own index, which whoami reads; then the security policy created again over every table, the new one included. Written by `SqlServerSchemaScript.GenerateFixRequest`. Applied from empty on Azure SQL on 2026-12-06 ("`0013` on Azure SQL" below) |
+| `0014-fix-request-open-item.sql` | Generated | One open O29 Fix Request per item (wave 10, W10-06; S9-06), in one transaction: the policy dropped; the promoted `SignalKey`, `ItemEntity` and `ItemId` (`nvarchar(41)`, `(65)`, `(201)`, binary collation: one more than the engine's limit, for the escape) added empty and filled from the rows' JSON with the runner's own fill statements; a stop with error 50014 when two open requests already share an item; the unique index `UX_FixRequest_OpenItem` on the three, filtered to `[State] = N'open'`; the policy again, unchanged. Written by `SqlServerSchemaScript.GenerateFixRequestOpenItem`; the host requires schema version 14. Built and tested offline; not yet run on Azure SQL ("One open fix request per item" below) |
 
 ## Who runs them
 
@@ -34,7 +35,7 @@ The app's managed identity never runs DDL. At startup `SqlServerProductStore.Ens
 Microsoft Entra ID shows it. An empty value skips the user, for a test server without Microsoft Entra ID.
 
 Every statement checks before it acts, so a script that stops part way can run again from the start. A recorded
-script never runs again. A script that holds the line `-- Runs in one transaction.` (`0011`, `0012`) runs with its record in
+script never runs again. A script that holds the line `-- Runs in one transaction.` (`0011` to `0014`) runs with its record in
 one transaction: a stop part way rolls back every batch it ran, so a script that drops the security policy never leaves
 it off. Requests wait while that transaction holds its locks.
 
@@ -54,7 +55,8 @@ what the engine's replay lookup reads.
 **Unique keys and trailing spaces.** SQL Server pads the shorter of two strings with spaces before it compares them,
 under the columns' binary collation (`Latin1_General_BIN2`) and in a unique index too, so "k" and "k " would be one
 key there. On the other stores they are two, and the engine's per-caller key rule and its reserved key check count on
-that. So the store writes a unique text key (Request Key, Idempotency Key and the Configuration Set Version's set key)
+that. So the store writes a unique text key (Request Key, Idempotency Key, the Configuration Set Version's set key, the
+State Snapshot day and, from `0014`, a Fix Request's Signal Key, Item Entity and Item Id)
 that ends in a space or in U+FFFF with one U+FFFF appended (`PromotedColumn.StoredText`). The mapping is one to one: a
 stored value ends in U+FFFF only when it was escaped, and no stored value ends in a space, so padding never equates two
 keys. The row's JSON keeps the key as sent; only the promoted column holds the escaped form. Every read by one of these
@@ -113,7 +115,8 @@ Request and Deployment Target by External Id.
   the case for Azure SQL; it passed there in the run of 2026-12-02.
 - **The fill.** `0011` adds the columns empty. Once the schema is at version 11, every run of the migration runner
   sets each column from its row's JSON where the column is null or differs, in batches of 5,000 rows, table by table,
-  so it also mends a value an older build left stale when it changed a row's JSON without the column. It is safe to run
+  so it also mends a value an older build left stale when it changed a row's JSON without the column. Since `0014` it
+  fills that script's three Fix Request columns too, in the escaped form the store writes. It is safe to run
   again: a row whose column already holds its value is not touched. Each change is an update, so a temporal or ledger
   table keeps a history row for it. The fill runs as the deployment identity; the app identity never runs it.
 - **The order of an upgrade.** The template's post-provision hook runs the migrations before the code is deployed, so
@@ -192,6 +195,30 @@ share a value.
 
 The fully typed schema in `model/generated/azure-sql-0001-initial.draft.sql` stays the target of a later migration, once
 its open questions (circular required foreign keys at the bootstrap, constraints on ledger tables) are settled.
+
+## One open fix request per item
+
+The model's key on O29 Signal Key, Item Entity and Item Id counts open requests only (model 0.3.1, wave 10, W10-06).
+The engine refuses a second ask while one is open (`fix.already-asked`), but it checks inside the call's transaction,
+so two calls that race could both pass and both commit. The database now refuses the second:
+
+- **Azure SQL** (`0014-fix-request-open-item.sql`): the three promoted columns and `UX_FixRequest_OpenItem`, a unique
+  index on them filtered to `[State] = N'open'`. Values are written in the escaped form, so items that differ only by a
+  trailing space stay two. The script fills the columns of the rows already there and stops with error 50014, changing
+  nothing, when two open requests already share an item. A request an older build writes during the upgrade has the
+  columns empty, so the index does not hold it until the runner's fill sets them (the post-deploy hook runs it); a fill
+  that meets two open asks for one item stops with the key named, and one of them must be withdrawn first.
+- **SQLite**: the same key through the file's one unique index (`UX_Row_UniqueKey`): a closed request writes no unique
+  value (`EntityInfo.UniqueScope`). Schema version 6 sets the unique values of a file from an earlier build on first
+  use, and refuses a file that holds two open asks for one item, with the key named.
+- **How a race surfaces.** The second commit is a `StoreConflictException`; the engine runs the call once more, sees the
+  first ask, and refuses as `fix.already-asked` naming it, the same refusal as without a race. No 500.
+- The in-memory store leaves the key to the engine, as before.
+
+Tests: `RowStoresHoldOneOpenFixRequestPerItem` (store conformance, every row store), `FixRequestOpenItemTests` (the race
+through the engine, a SQLite file from version 5), `SqlScriptTests.TheOpenItemScriptFillsTheKeyColumnsAndHoldsOneOpenFixRequestPerItem`,
+and on Azure SQL `FixRequestOpenItemSqlTests` and the Azure SQL case of the conformance test, which run at the next live
+run ("Run against a live database").
 
 ## The approval outbox
 
@@ -295,6 +322,12 @@ tests applied 0001 to 0013 from empty: of 316 cases, 286 passed, 1 failed and 29
 stale assertion, not a store fault: `StateSnapshotSqlTests.Migration12CreatesAnAppendOnlyLedgerTableUnderTheFilterPredicate`
 pinned the applied schema version to exactly 12, and with 0013 it is 13. The test now asks for at least 12; it was not
 run again against a live database.
+
+**`0014` (wave 10).** Not yet run on Azure SQL. Its text, its order and its fill are tested offline (`SqlScriptTests`,
+the drift test, `MigrationTransactionTests`), and the same key on SQLite. At the next live run these cases cover it:
+`FixRequestOpenItemSqlTests.Migration14HoldsOneOpenFixRequestPerItemAsAFilteredUniqueIndex`,
+`FixRequestOpenItemSqlTests.TheFillSetsTheColumnsAnOlderBuildLeftEmptyAndStopsAtTwoOpenAsksForOneItem` and
+`SqlServerConformanceTests.RowStoresHoldOneOpenFixRequestPerItem`.
 
 To run the store suite and the migrations against a database again, set `PRODUCT_TEST_SQLSERVER` to the connection
 string of a new, empty Azure SQL Database (or SQL Server 2022) database whose identity owns it, and optionally

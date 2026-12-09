@@ -37,8 +37,8 @@ public sealed class SqlMigration
 // Applies the Azure SQL scripts in file order and records each in host.SchemaVersion. Run by a deployment identity (the
 // local server's migrate command, from the template's post-provision hook), never by the app: the app identity holds no
 // DDL rights and only checks the version (SqlServerProductStore.EnsureSchema). Once the schema is at version 11 or later,
-// every run also fills the promoted columns of 0011 from the rows' JSON (Fill), so a row written before them, or by an
-// older build during an upgrade, is read by its column.
+// every run also fills the promoted columns of 0011 and 0014 from the rows' JSON (Fill), so a row written before them,
+// or by an older build during an upgrade, is read by its column and held by its unique index.
 //
 // Each script is a list of batches separated by GO lines, as sqlcmd reads them, and every statement in it checks before
 // it acts, so a script that stops part way can run again from the start. A script is recorded once all its batches ran;
@@ -191,11 +191,18 @@ public static class SqlServerMigrations
     // The rows a fill changes in one statement: small enough that a statement holds its locks briefly.
     public const int FillBatch = 5000;
 
-    // Sets each promoted column of 0011 from the row's JSON where it is null or differs (a row written before the column,
-    // or one an older build changed without it), in batches of FillBatch, table by table. Safe to run again: a row whose
-    // column already holds its value is not touched. The value is the one the store writes (PromotedColumn.ValueOf): the
-    // member when it is a non-empty JSON string no longer than the column, else null. Run as the deployment identity,
-    // which the row-level security predicates let through.
+    // The migrations whose promoted columns the runner fills from the rows' JSON: 0011 (the engine's filtered reads) and
+    // 0014 (O29's one open request per item). Each adds its columns empty to a table that may hold rows already.
+    public static readonly IReadOnlyList<int> FilledMigrations = new ReadOnlyCollection<int>(new[] { EntityCatalog.IndexedReadsMigration, EntityCatalog.FixRequestOpenItemMigration });
+
+    // Sets each promoted column of FilledMigrations, up to the version the database is at, from the row's JSON where it
+    // is null or differs (a row written before the column, or one an older build changed without it), in batches of
+    // FillBatch, table by table. Safe to run again: a row whose column already holds its value is not touched. The value
+    // is the one the store writes (PromotedColumn.StoredValueOf): the member when it is a non-empty JSON string whose
+    // stored form fits the column, else null. Run as the deployment identity, which the row-level security predicates
+    // let through. A unique column whose value another row of its key holds already (two open fix requests for one item,
+    // asked through an older build while the upgrade ran) stops the fill with the key named; nothing of that statement
+    // is written.
     public static long Fill(SqlConnection connection, EntityCatalog catalog, TextWriter log)
     {
         if (connection == null)
@@ -204,59 +211,108 @@ public static class SqlServerMigrations
         }
 
         log ??= TextWriter.Null;
+        int applied = AppliedVersion(connection);
         long total = 0;
-        foreach (KeyValuePair<string, string> fill in FillStatements(catalog))
+        foreach ((EntityInfo entity, PromotedColumn column) in FillColumns(catalog).Where(f => f.Column.Migration <= applied))
         {
+            string name = FillName(entity, column);
             using SqlCommand command = connection.CreateCommand();
-            command.CommandText = fill.Value;
+            command.CommandText = FillStatement(entity, column);
             command.CommandTimeout = 600;
-            long rows = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            long rows;
+            try
+            {
+                rows = Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+            }
+            catch (SqlException e) when (column.IsUnique && (e.Number == 2601 || e.Number == 2627))
+            {
+                UniqueScope? scope = entity.UniqueScope;
+                throw new InvalidOperationException(
+                    "The fill of " + name + " found two rows of " + entity.Key + " with one value of its unique key ("
+                    + string.Join(", ", entity.UniqueColumns.Select(c => c.JsonName))
+                    + (scope == null ? string.Empty : ", among the rows whose " + scope.Column.JsonName + " is " + scope.Value)
+                    + "): an older build wrote them while the upgrade ran. Change one of them (for two open fix requests on one item, withdraw one), then run the migration again.",
+                    e);
+            }
+
             if (rows > 0)
             {
-                log.WriteLine("Filled " + rows + " rows of " + fill.Key + ".");
+                log.WriteLine("Filled " + rows + " rows of " + name + ".");
             }
 
             total += rows;
         }
 
-        log.WriteLine("Filled the promoted columns of migration " + EntityCatalog.IndexedReadsMigration + ": " + total + " rows changed.");
+        log.WriteLine("Filled the promoted columns of migrations " + string.Join(" and ", FilledMigrations.Where(m => m <= applied)) + ": " + total + " rows changed.");
         return total;
     }
 
-    // One batch loop per promoted column of 0011, by table then column: the column's name ("[ops].[Decision].[SubjectApplicationId]")
-    // and the statement, which answers the rows it changed.
+    // One batch loop per promoted column of FilledMigrations, by table then column: the column's name
+    // ("[ops].[Decision].[SubjectApplicationId]") and the statement, which answers the rows it changed.
     public static IReadOnlyList<KeyValuePair<string, string>> FillStatements(EntityCatalog catalog)
+    {
+        return FillColumns(catalog).Select(f => new KeyValuePair<string, string>(FillName(f.Entity, f.Column), FillStatement(f.Entity, f.Column))).ToList();
+    }
+
+    // The statement that sets one promoted text column from each row's JSON where it is null or differs, in batches, and
+    // answers the rows it changed. A unique text column takes the value in its stored form (PromotedColumn.StoredText): a
+    // value that ends in a space or in U+FFFF gains one U+FFFF, and that form must fit the column. Migration 14 runs the
+    // same statements for its own columns before it creates their unique index.
+    public static string FillStatement(EntityInfo entity, PromotedColumn column)
+    {
+        if (entity == null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        if (column == null || column.Kind != PromotedKind.Text || !entity.Promoted.Contains(column))
+        {
+            throw new ArgumentException("A fill sets a promoted text column of the entity.", nameof(column));
+        }
+
+        string batch = FillBatch.ToString(CultureInfo.InvariantCulture);
+        string longest = (2 * column.MaxLength).ToString(CultureInfo.InvariantCulture);
+        string c = "t.[" + column.SqlName + "]";
+        string source = column.EscapesPadding
+            ? "    OUTER APPLY (SELECT TOP (1) e.[v] FROM OPENJSON(t.[Columns]) AS j\n"
+                + "        CROSS APPLY (SELECT (CASE WHEN UNICODE(RIGHT(j.[value], 1)) IN (32, 65535) THEN j.[value] + NCHAR(65535) ELSE j.[value] END) COLLATE Latin1_General_BIN2 AS [v]) AS e\n"
+                + "        WHERE j.[key] = N'" + column.JsonName + "' AND j.[type] = 1 AND DATALENGTH(e.[v]) BETWEEN 2 AND " + longest + ") AS s\n"
+            : "    OUTER APPLY (SELECT TOP (1) j.[value] COLLATE Latin1_General_BIN2 AS [v] FROM OPENJSON(t.[Columns]) AS j\n"
+                + "        WHERE j.[key] = N'" + column.JsonName + "' AND j.[type] = 1 AND DATALENGTH(j.[value]) BETWEEN 2 AND " + longest + ") AS s\n";
+        return "SET NOCOUNT ON;\n"
+            + "DECLARE @n int = " + batch + ", @total bigint = 0;\n"
+            + "WHILE @n = " + batch + "\n"
+            + "BEGIN\n"
+            + "    UPDATE TOP (" + batch + ") t SET " + c + " = s.[v]\n"
+            + "    FROM " + entity.QualifiedTable + " AS t\n"
+            + source
+            + "    WHERE (" + c + " IS NULL AND s.[v] IS NOT NULL) OR (" + c + " IS NOT NULL AND (s.[v] IS NULL OR " + c + " <> s.[v] OR DATALENGTH(" + c + ") <> DATALENGTH(s.[v])));\n"
+            + "    SET @n = @@ROWCOUNT;\n"
+            + "    SET @total += @n;\n"
+            + "END;\n"
+            + "SELECT @total;";
+    }
+
+    // Every promoted text column of FilledMigrations, by table then column.
+    private static IEnumerable<(EntityInfo Entity, PromotedColumn Column)> FillColumns(EntityCatalog catalog)
     {
         if (catalog == null)
         {
             throw new ArgumentNullException(nameof(catalog));
         }
 
-        var statements = new List<KeyValuePair<string, string>>();
         foreach (EntityInfo entity in catalog.Entities)
         {
-            foreach (PromotedColumn column in entity.Promoted.Where(p => p.Migration == EntityCatalog.IndexedReadsMigration && p.Kind == PromotedKind.Text))
+            foreach (PromotedColumn column in entity.Promoted.Where(p => FilledMigrations.Contains(p.Migration) && p.Kind == PromotedKind.Text))
             {
-                string c = "t.[" + column.SqlName + "]";
-                string text =
-                    "SET NOCOUNT ON;\n"
-                    + "DECLARE @n int = " + FillBatch.ToString(CultureInfo.InvariantCulture) + ", @total bigint = 0;\n"
-                    + "WHILE @n = " + FillBatch.ToString(CultureInfo.InvariantCulture) + "\n"
-                    + "BEGIN\n"
-                    + "    UPDATE TOP (" + FillBatch.ToString(CultureInfo.InvariantCulture) + ") t SET " + c + " = s.[v]\n"
-                    + "    FROM " + entity.QualifiedTable + " AS t\n"
-                    + "    OUTER APPLY (SELECT TOP (1) j.[value] COLLATE Latin1_General_BIN2 AS [v] FROM OPENJSON(t.[Columns]) AS j\n"
-                    + "        WHERE j.[key] = N'" + column.JsonName + "' AND j.[type] = 1 AND DATALENGTH(j.[value]) BETWEEN 2 AND " + (2 * column.MaxLength).ToString(CultureInfo.InvariantCulture) + ") AS s\n"
-                    + "    WHERE (" + c + " IS NULL AND s.[v] IS NOT NULL) OR (" + c + " IS NOT NULL AND (s.[v] IS NULL OR " + c + " <> s.[v] OR DATALENGTH(" + c + ") <> DATALENGTH(s.[v])));\n"
-                    + "    SET @n = @@ROWCOUNT;\n"
-                    + "    SET @total += @n;\n"
-                    + "END;\n"
-                    + "SELECT @total;";
-                statements.Add(new KeyValuePair<string, string>(entity.QualifiedTable + ".[" + column.SqlName + "]", text));
+                yield return (entity, column);
             }
         }
+    }
 
-        return statements;
+    private static string FillName(EntityInfo entity, PromotedColumn column)
+    {
+        return entity.QualifiedTable + ".[" + column.SqlName + "]";
     }
 
     // The batches of a script: the text between lines that hold only GO (any case, an optional comment after it). Batches

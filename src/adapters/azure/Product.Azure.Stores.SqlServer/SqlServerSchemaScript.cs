@@ -11,7 +11,9 @@ namespace Product.Azure.Stores.SqlServer;
 // entity), sql/0002-security.sql (row-level security on SESSION_CONTEXT), sql/0003-app-user.sql (the app's database
 // user and its least-privilege role), sql/0008-data-taxonomy.sql (the data taxonomy's tables, the subject check on
 // Owner Assignment, and the security policy again over every table), sql/0011-promoted-indexes.sql (the promoted
-// columns and indexes of the engine's filtered reads) and sql/0012-state-snapshot.sql (O28 State Snapshot's table, wave 8).
+// columns and indexes of the engine's filtered reads), sql/0012-state-snapshot.sql (O28 State Snapshot's table, wave 8),
+// sql/0013-fix-request.sql (O29 Fix Request's table and the Team Lead column, wave 9) and
+// sql/0014-fix-request-open-item.sql (one open Fix Request per item, wave 10).
 // The text is deterministic: the checked-in files must equal it
 // (the drift test), and the local server's schema-script command writes it. sql/0004-host.sql to
 // sql/0007-record-numbers.sql, 0009 and 0010 are written by hand.
@@ -36,6 +38,9 @@ public static class SqlServerSchemaScript
     // O29 Fix Request and the Principal Reference's promoted Team Lead (wave 9, W9-04-11 and W9-05-3).
     public const string FixRequestFile = "0013-fix-request.sql";
 
+    // One open O29 Fix Request per item, held by the database (wave 10, W10-06; S9-06).
+    public const string FixRequestOpenItemFile = "0014-fix-request-open-item.sql";
+
     // The model version each generated script was first generated from. A deployed database never runs a recorded script
     // again, so an earlier script keeps the model it was written for, and a later model version changes only the scripts
     // that follow it. A script not listed here names the model compiled into the engine core.
@@ -45,6 +50,7 @@ public static class SqlServerSchemaScript
         [8] = "0.1.0",
         [11] = "0.1.0",
         [12] = "0.2.0",
+        [13] = "0.3.0",
     };
 
     // The migration that creates each table the first release did not have. A deployed database never runs a script it
@@ -85,6 +91,7 @@ public static class SqlServerSchemaScript
             new KeyValuePair<string, string>(PromotedIndexesFile, GeneratePromotedIndexes(catalog)),
             new KeyValuePair<string, string>(StateSnapshotFile, GenerateStateSnapshot(catalog)),
             new KeyValuePair<string, string>(FixRequestFile, GenerateFixRequest(catalog)),
+            new KeyValuePair<string, string>(FixRequestOpenItemFile, GenerateFixRequestOpenItem(catalog)),
         };
     }
 
@@ -226,7 +233,7 @@ public static class SqlServerSchemaScript
             Index(w, e, "IX_" + e.Table + "_Key", unique: false, new[] { "Key" });
             foreach (IGrouping<string?, PromotedColumn> group in promoted.Where(p => p.IsUnique).GroupBy(p => p.UniqueGroup))
             {
-                Index(w, e, "UX_" + e.Table + "_" + group.Key, unique: true, group.Select(p => p.SqlName).ToArray());
+                Index(w, e, "UX_" + e.Table + "_" + group.Key, unique: true, group.Select(p => p.SqlName).ToArray(), e.UniqueScope);
             }
 
             foreach (PromotedColumn column in promoted.Where(p => p.Indexed))
@@ -741,6 +748,95 @@ public static class SqlServerSchemaScript
         return w.ToString();
     }
 
+    // ---- 0014: one open O29 Fix Request per item ----
+
+    // Wave 10 (W10-06; S9-06). The engine refuses a second ask while one is open, inside the call's transaction, so two
+    // calls that race could both pass that check and both commit. This script makes the database hold the model's key:
+    // O29's promoted Signal Key, Item Entity and Item Id, added empty and filled from the rows' JSON with the runner's own
+    // fill statements, a stop when two open requests already share an item, then the unique index on the three, filtered
+    // to open requests, and the security of 0013 again.
+    public static string GenerateFixRequestOpenItem(EntityCatalog catalog)
+    {
+        if (catalog == null)
+        {
+            throw new ArgumentNullException(nameof(catalog));
+        }
+
+        int migration = EntityCatalog.FixRequestOpenItemMigration;
+        EntityInfo e = catalog.Get("fix-request");
+        PromotedColumn[] added = AddedColumns(e, migration).ToArray();
+        UniqueScope scope = e.UniqueScope ?? throw new InvalidOperationException(e + ": the one open request per item counts open requests, so its unique key has a scope.");
+        if (added.Length == 0 || !added.SequenceEqual(e.UniqueColumns) || added.Select(c => c.UniqueGroup).Distinct(StringComparer.Ordinal).Count() != 1)
+        {
+            throw new InvalidOperationException(e + ": migration " + migration + " adds exactly the columns of its one unique key.");
+        }
+
+        string index = "UX_" + e.Table + "_" + added[0].UniqueGroup;
+        string[] names = added.Select(c => c.SqlName).ToArray();
+        var w = new Writer();
+        w.Line("-- Azure SQL migration 0014: one open O29 Fix Request per item, held by the database (wave 10, W10-06).");
+        w.Line("-- Generated by SqlServerSchemaScript.GenerateFixRequestOpenItem from the entity catalog and the logical model compiled into the engine core (model " + ModelVersion(catalog, migration) + ").");
+        w.Line("-- Do not edit by hand: run the local server's schema-script command, or the store tests with PRODUCT_WRITE_SQL=1.");
+        w.Line("--");
+        w.Line("-- A deployed database has run 0001 to 0013 and never runs them again. The engine refuses a second ask for an item while");
+        w.Line("-- one is open (fix.already-asked), inside the call's transaction, so two calls that race could both pass that check and");
+        w.Line("-- both commit. This script makes the database refuse the second, as the model's key says (" + e.ModelId + " Signal Key, Item Entity");
+        w.Line("-- and Item Id, among open requests):");
+        w.Line("--   1. The one security policy of 0002 to 0013 is dropped first: it is schema-bound to every table it names.");
+        w.Line("--   2. On " + e.ModelId + " " + e.LogicalName + ": the promoted " + string.Join(", ", names.Take(names.Length - 1)) + " and " + names[names.Length - 1] + ", added empty (a nullable");
+        w.Line("--      column is the one schema change a temporal table takes, with its history table). Each holds one character more");
+        w.Line("--      than the engine's own limit, so the escape of a value that ends in a space always fits.");
+        w.Line("--   3. Each column is filled from the rows' JSON in the form the store writes (a value that ends in a space or in U+FFFF");
+        w.Line("--      gains one U+FFFF, so SQL Server's padding never makes two items one), with the statements the migration runner");
+        w.Line("--      runs on every run after it (SqlServerMigrations.Fill), which fill a row an older build writes during the upgrade.");
+        w.Line("--   4. The script stops with error 50014, and nothing of it stays, when two open requests already ask for one item:");
+        w.Line("--      withdraw one of them with the earlier build, then run the migration again.");
+        w.Line("--   5. " + index + ": a unique index on the three, filtered to open requests (" + scope.SqlFilter + "). A closed");
+        w.Line("--      request holds no value, so the item can be asked again once its request closes. The store answers the index's");
+        w.Line("--      refusal as a conflict, and the engine runs the call once more and refuses it as fix.already-asked.");
+        w.Line("--   6. The security policy is created again over every table, unchanged, and the app's reads of history tables and");
+        w.Line("--      ledger views are denied again, as 0013 does.");
+        w.Line("-- Every statement checks before it acts, so the script can run again after a stop part way.");
+        w.Line("-- The runner applies the script in one transaction (the line below), so a stop part way rolls it all back and the");
+        w.Line("-- policy is never left off. Requests wait for the transaction while it holds its locks.");
+        w.Line(SqlServerMigrations.OneTransactionMarker);
+        w.Line();
+        w.Line("IF OBJECT_ID(N'[security].[" + PolicyName + "]', N'SP') IS NOT NULL DROP SECURITY POLICY [security].[" + PolicyName + "];");
+        w.Go();
+        w.Line("-- " + e.ModelId + " " + e.LogicalName + " (" + e.Key + "): " + StorageText(e.Storage) + ".");
+        foreach (PromotedColumn column in added)
+        {
+            w.Line("IF COL_LENGTH(N'" + e.QualifiedTable + "', N'" + column.SqlName + "') IS NULL");
+            w.Line("    ALTER TABLE " + e.QualifiedTable + " ADD [" + column.SqlName + "] " + column.SqlType + " NULL;");
+        }
+
+        w.Go();
+        foreach (PromotedColumn column in added)
+        {
+            w.Line("-- " + column.SqlName + " from each row's " + column.JsonName + ".");
+            w.Line(SqlServerMigrations.FillStatement(e, column));
+            w.Go();
+        }
+
+        string where = string.Join(" AND ", names.Select(n => "[" + n + "] IS NOT NULL").Concat(new[] { scope.SqlFilter }));
+        w.Line("IF EXISTS");
+        w.Line("(");
+        w.Line("    SELECT 1 FROM " + e.QualifiedTable);
+        w.Line("    WHERE " + where);
+        w.Line("    GROUP BY " + string.Join(", ", names.Select(n => "[" + n + "]")));
+        w.Line("    HAVING COUNT(*) > 1");
+        w.Line(")");
+        w.Line("BEGIN");
+        w.Line("    THROW 50014, N'Migration 0014 makes the database hold one open fix request per item, but two open fix requests already ask for one item. Withdraw one of them with the earlier build, then run the migration again.', 1;");
+        w.Line("END;");
+        w.Go();
+        Index(w, e, index, unique: true, names, scope);
+        w.Go();
+        Policy(w, PolicyName, PolicyPredicates(TablesUpTo(catalog, migration)));
+        DenyHistoryReads(w);
+        return w.ToString();
+    }
+
     // The tables that exist once a migration has run: those it and every earlier migration created. A script's security
     // policy names exactly these, so an earlier script, generated again from a later model, never names a table it does
     // not create.
@@ -774,10 +870,14 @@ public static class SqlServerSchemaScript
         }
     }
 
-    private static void Index(Writer w, EntityInfo e, string name, bool unique, string[] columns)
+    // A unique index leaves out the rows with an empty part, as a Dataverse alternate key does, and the rows outside its
+    // key's scope (EntityInfo.UniqueScope), when it has one.
+    private static void Index(Writer w, EntityInfo e, string name, bool unique, string[] columns, UniqueScope? scope = null)
     {
         w.Line("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [object_id] = OBJECT_ID(N'" + e.QualifiedTable + "') AND [name] = N'" + name + "')");
-        string filter = unique ? " WHERE " + string.Join(" AND ", columns.Select(c => "[" + c + "] IS NOT NULL")) : string.Empty;
+        string filter = unique
+            ? " WHERE " + string.Join(" AND ", columns.Select(c => "[" + c + "] IS NOT NULL").Concat(scope == null ? Enumerable.Empty<string>() : new[] { scope.SqlFilter }))
+            : string.Empty;
         w.Line("    CREATE " + (unique ? "UNIQUE " : string.Empty) + "INDEX [" + name + "] ON " + e.QualifiedTable + " (" + string.Join(", ", columns.Select(c => "[" + c + "]")) + ")" + filter + ";");
     }
 

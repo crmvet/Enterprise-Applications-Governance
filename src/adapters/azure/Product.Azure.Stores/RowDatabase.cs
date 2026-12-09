@@ -179,7 +179,7 @@ public sealed class RowChange
     public string ColumnsText => Columns == null ? string.Empty : RowJson.Write(Columns);
 
     // The value of the entity's single-column or multi-column unique key, joined with U+001F, or null when any part is
-    // empty (the unique index ignores such rows, as the in-memory store does).
+    // empty (the unique index ignores such rows, as the in-memory store does) or the row is outside the key's scope.
     public string? UniqueKey => Columns == null ? null : RowJson.UniqueValue(Entity, Columns, "\u001f");
 
     public override string ToString()
@@ -249,9 +249,15 @@ public static class RowJson
         return JsonTreeNode.CreateObject(merged);
     }
 
-    // The value of the entity's unique key in these columns, its parts joined by the separator, or null.
+    // The value of the entity's unique key in these columns, its parts joined by the separator, or null: a part is empty,
+    // or the row is outside the key's scope (EntityInfo.UniqueScope, such as a closed Fix Request).
     public static string? UniqueValue(EntityInfo entity, JsonTreeNode columns, string separator)
     {
+        if (entity.UniqueScope != null && !entity.UniqueScope.Holds(columns))
+        {
+            return null;
+        }
+
         var parts = new List<string>();
         foreach (PromotedColumn column in entity.UniqueColumns)
         {

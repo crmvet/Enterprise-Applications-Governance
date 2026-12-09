@@ -103,16 +103,27 @@ public sealed class EntityCatalogTests
         }
     }
 
-    // Exactly the unique keys the in-memory store enforces, plus the version pair of C02.
+    // Exactly the unique keys the in-memory store enforces, plus the version pair of C02 and O29's one open request per
+    // item, which the row stores hold and the in-memory store leaves to the engine.
     [Fact]
-    public void TheUniqueKeysAreTheInMemoryStoresPlusTheVersionPair()
+    public void TheUniqueKeysAreTheInMemoryStoresPlusTheVersionPairAndTheOpenFixRequest()
     {
         var unique = EntityCatalog.Embedded.Entities
             .SelectMany(e => e.UniqueColumns.Select(c => e.Key + "." + c.JsonName))
             .OrderBy(k => k, StringComparer.Ordinal)
             .ToArray();
-        // Wave 8 (W8-01-5): the in-memory store holds state-snapshot.snapshotDay too, one row per UTC day.
-        Assert.Equal(new[] { "audit-entry.requestKey", "configuration-set-version.configurationSet", "configuration-set-version.versionNumber", "deployment-record.idempotencyKey", "state-snapshot.snapshotDay" }, unique);
+        // Wave 8 (W8-01-5): the in-memory store holds state-snapshot.snapshotDay too, one row per UTC day. Wave 10
+        // (W10-06): fix-request's signal, item entity and item ID among open requests (EntityInfo.UniqueScope).
+        Assert.Equal(new[] { "audit-entry.requestKey", "configuration-set-version.configurationSet", "configuration-set-version.versionNumber", "deployment-record.idempotencyKey", "fix-request.itemEntity", "fix-request.itemId", "fix-request.signalKey", "state-snapshot.snapshotDay" }, unique);
+        Assert.Equal(new[] { "fix-request" }, EntityCatalog.Embedded.Entities.Where(e => e.UniqueScope != null).Select(e => e.Key));
+
+        // A closed request is outside the key's scope, so it holds no unique value; an open one holds its item.
+        EntityInfo fix = EntityCatalog.Embedded.Get("fix-request");
+        Assert.Equal("owner-coverage|business-application|a ", RowJson.UniqueValue(fix, CanonicalJson.Parse("{\"signalKey\":\"owner-coverage\",\"itemEntity\":\"business-application\",\"itemId\":\"a \",\"state\":\"open\"}"), "|"));
+        Assert.Null(RowJson.UniqueValue(fix, CanonicalJson.Parse("{\"signalKey\":\"owner-coverage\",\"itemEntity\":\"business-application\",\"itemId\":\"a\",\"state\":\"closed\"}"), "|"));
+        Assert.Null(RowJson.UniqueValue(fix, CanonicalJson.Parse("{\"signalKey\":\"owner-coverage\",\"itemEntity\":\"business-application\",\"itemId\":\"a\",\"state\":\"open \"}"), "|"));
+        Assert.Null(RowJson.UniqueValue(fix, CanonicalJson.Parse("{\"signalKey\":\"owner-coverage\",\"itemEntity\":\"business-application\",\"itemId\":\"\",\"state\":\"open\"}"), "|"));
+        Assert.Null(RowJson.UniqueValue(fix, CanonicalJson.Parse("{\"signalKey\":\"owner-coverage\",\"itemEntity\":\"business-application\",\"itemId\":\"a\"}"), "|"));
         Assert.All(EntityCatalog.Embedded.Entities, e => Assert.Equal(new[] { "PerformedByPrincipalId", "PerformedByActorKind" }, e.Promoted.Take(2).Select(p => p.SqlName)));
     }
 

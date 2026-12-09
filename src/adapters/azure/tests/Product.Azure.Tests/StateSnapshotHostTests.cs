@@ -41,11 +41,12 @@ public sealed class StateSnapshotHostTests
     }
 
     [Fact]
-    public void TheHostRequiresSchemaVersion13()
+    public void TheHostRequiresSchemaVersion14()
     {
-        // Wave 9 (W9-04-11): 0013 follows, so the host requires schema version 13; 0012 still creates the snapshot table.
-        Assert.Equal(13, Product.Azure.Stores.SqlServer.SqlServerMigrations.RequiredVersion);
-        Assert.Equal("0013-fix-request.sql", Product.Azure.Stores.SqlServer.SqlServerMigrations.All.Last().Name);
+        // Wave 9 (W9-04-11): 0013 follows; wave 10 (W10-06): 0014 holds one open fix request per item, so the host requires
+        // schema version 14. 0012 still creates the snapshot table.
+        Assert.Equal(14, Product.Azure.Stores.SqlServer.SqlServerMigrations.RequiredVersion);
+        Assert.Equal("0014-fix-request-open-item.sql", Product.Azure.Stores.SqlServer.SqlServerMigrations.All.Last().Name);
         Assert.Contains(Product.Azure.Stores.SqlServer.SqlServerMigrations.All, m => m.Name == "0012-state-snapshot.sql");
     }
 }

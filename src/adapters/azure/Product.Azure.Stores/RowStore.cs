@@ -19,7 +19,8 @@ namespace Product.Azure.Stores;
 //   it read, so a row another transaction changed first throws StoreConflictException, as does a unique key another
 //   transaction took first. The engine retries a conflict once and so sees the first result;
 // - the two unique keys of document 25, section 8 (Audit Entry Request Key, Deployment Record Idempotency Key), with the
-//   in-memory store's message;
+//   in-memory store's message, and O29's one open request per item (wave 10, W10-06), a unique key among open requests
+//   only (EntityInfo.UniqueScope) that the in-memory store leaves to the engine's check;
 // - the other keys the logical model asks the store to enforce (StoreKeys.cs), which the in-memory store does not hold:
 //   the database refuses a second row with the same value at commit, as a StoreConflictException, so the engine's retry
 //   sees the first result (document 25, section 8, concurrent duplicates);

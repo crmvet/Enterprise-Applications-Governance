@@ -149,8 +149,9 @@ public sealed class SqliteSeedBundleTests : SeedBundleStoreTests
                 Assert.Single(upgraded.Store.SeedBundles(set));
             }
 
+            // The file goes to the schema version this build creates (6 sets the unique key values again).
             SqliteConnection.ClearAllPools();
-            Assert.Equal(5L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
+            Assert.Equal(6L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
 
             // A file of version 4 keeps its store keys as they are: the marker row is still there.
             Assert.Equal(1L, Scalar(file, "SELECT COUNT(*) FROM \"RowKey\" WHERE \"KeyName\" = 'marker'"));

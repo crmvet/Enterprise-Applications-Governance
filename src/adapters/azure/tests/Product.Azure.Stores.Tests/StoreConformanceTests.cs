@@ -939,6 +939,60 @@ public abstract class StoreConformanceTests
         Assert.Null(store.Records.Get("audit-entry", firstId));
     }
 
+    // One open Fix Request per item (wave 10, W10-06; S9-06). The engine's check inside a call cannot see an ask another
+    // call has not committed yet, so of two asks for one item that race, the database lets the first commit and the
+    // second is a conflict that writes nothing (the engine then runs the call again and refuses it as already asked). A
+    // closed ask holds no value: the item takes a new open ask once its ask closes, and any number of closed ones. The
+    // same item under another signal, another item, and an item that differs only by a trailing space are free; two open
+    // asks in one transaction, and a closed ask opened again while another is open, are refused. The in-memory store
+    // leaves the key to the engine.
+    [Fact]
+    public void RowStoresHoldOneOpenFixRequestPerItem()
+    {
+        using IStoreUnderTest store = Stores.Create(Kind);
+        Assert.SkipUnless(store.IsRowStore, "The in-memory store holds no key on Fix Request; the engine checks it (fix.already-asked).");
+        using IDisposable caller = TestCaller.Enter();
+        string item = "fixture-item-" + Marker();
+        string firstId = Id();
+        string secondId = Id();
+        IStoreTransaction first = store.Records.Begin();
+        IStoreTransaction second = store.Records.Begin();
+        first.Create("fix-request", firstId, null, OpenItemAsk("owner-coverage", item, "open"));
+        second.Create("fix-request", secondId, null, OpenItemAsk("owner-coverage", item, "open"));
+        first.Commit();
+
+        StoreConflictException conflict = Assert.Throws<StoreConflictException>(() => second.Commit());
+        Assert.Equal("fix-request signalKey and itemEntity and itemId \"owner-coverage/business-application/" + item + "\" is taken by a transaction that committed first.", conflict.Message);
+        second.Dispose();
+        first.Dispose();
+        Assert.NotNull(store.Records.Get("fix-request", firstId));
+        Assert.Null(store.Records.Get("fix-request", secondId));
+
+        Commit(store, tx =>
+        {
+            tx.Create("fix-request", Id(), null, OpenItemAsk("deputies", item, "open"));
+            tx.Create("fix-request", Id(), null, OpenItemAsk("owner-coverage", item + "-other", "open"));
+            tx.Create("fix-request", Id(), null, OpenItemAsk("owner-coverage", item + " ", "open"));
+            tx.Create("fix-request", Id(), null, OpenItemAsk("owner-coverage", item, "closed"));
+            tx.Create("fix-request", Id(), null, OpenItemAsk("owner-coverage", item, "closed"));
+        });
+
+        using (IStoreTransaction tx = store.Records.Begin())
+        {
+            tx.Create("fix-request", Id(), null, OpenItemAsk("owner-coverage", item + "-twice", "open"));
+            tx.Create("fix-request", Id(), null, OpenItemAsk("owner-coverage", item + "-twice", "open"));
+            Assert.Throws<StoreConflictException>(() => tx.Commit());
+        }
+
+        // The first ask closes (withdrawn), so the item takes a new open ask; the first, opened again, meets it.
+        Commit(store, tx => tx.Update("fix-request", firstId, J("{\"state\":\"closed\",\"closeReason\":\"withdrawn\"}")));
+        string next = Id();
+        Commit(store, tx => tx.Create("fix-request", next, null, OpenItemAsk("owner-coverage", item, "open")));
+        Assert.Throws<StoreConflictException>(() => Commit(store, tx => tx.Update("fix-request", firstId, J("{\"state\":\"open\"}"))));
+        Assert.Equal(new[] { next }, Ids(store.Records.Query(RowQuery.For("fix-request").Where("signalKey", "owner-coverage").Where("itemId", item).Where("state", "open"))));
+        Assert.Single(store.Records.Query(RowQuery.For("fix-request").Where("signalKey", "owner-coverage").Where("itemId", item + " ").Where("state", "open")));
+    }
+
     [Fact]
     public void RowStoresHoldOnlyIdsAndKeysAzureSqlCanStore()
     {
@@ -1220,6 +1274,19 @@ public abstract class StoreConformanceTests
     private static JsonTreeNode KeyColumns(string column, string value)
     {
         return JsonTreeNode.CreateObject(new Dictionary<string, JsonTreeNode>(StringComparer.Ordinal) { { column, JsonTreeNode.FromString(value) } });
+    }
+
+    // A Fix Request's item and state, the values as they are.
+    private static JsonTreeNode OpenItemAsk(string signal, string itemId, string state)
+    {
+        return JsonTreeNode.CreateObject(new Dictionary<string, JsonTreeNode>(StringComparer.Ordinal)
+        {
+            { "signalKey", JsonTreeNode.FromString(signal) },
+            { "itemEntity", JsonTreeNode.FromString("business-application") },
+            { "itemId", JsonTreeNode.FromString(itemId) },
+            { "askedPrincipal", JsonTreeNode.FromString(World.Person1) },
+            { "state", JsonTreeNode.FromString(state) },
+        });
     }
 
     protected static string Id()

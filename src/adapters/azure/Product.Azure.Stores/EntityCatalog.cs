@@ -152,6 +152,39 @@ public sealed class PromotedColumn
     }
 }
 
+// The rows an entity's unique key counts, when it does not count every row: those whose promoted column holds one value.
+// O29 Fix Request's one open request per item counts open requests only (State open), so a closed request frees its
+// item for the next ask. Azure SQL filters the unique index on it (sql/0014-fix-request-open-item.sql), and both row
+// stores write no unique value for a row outside it (RowJson.UniqueValue), so the SQLite store's index leaves it out too.
+public sealed class UniqueScope
+{
+    internal UniqueScope(PromotedColumn column, string value)
+    {
+        Column = column ?? throw new ArgumentNullException(nameof(column));
+        if (string.IsNullOrEmpty(value) || value.Any(c => !((c >= 'a' && c <= 'z') || c == '-')))
+        {
+            throw new ArgumentException("A unique key's scope value is a lower-case meaning, such as \"open\".", nameof(value));
+        }
+
+        Value = value;
+    }
+
+    // The promoted column the scope reads, such as State.
+    public PromotedColumn Column { get; }
+
+    // The value a row in the scope holds, such as "open".
+    public string Value { get; }
+
+    // The filter the Azure SQL unique index adds to its own: "[State] = N'open'".
+    public string SqlFilter => "[" + Column.SqlName + "] = N'" + Value + "'";
+
+    // True when the row is in the scope: its column holds exactly this value.
+    public bool Holds(JsonTreeNode columns)
+    {
+        return Column.ValueOf(columns) is string text && string.Equals(text, Value, StringComparison.Ordinal);
+    }
+}
+
 // A check on a row's subject columns (document 22, section 2.6): exactly one subject column holds a value, and the
 // row's Subject Kind names it. An empty Subject Kind means the first subject, the one every row had before the others
 // existed (O06 Owner Assignment: business-application, the only subject before the data taxonomy, D-37). The store makes
@@ -238,9 +271,10 @@ public sealed class SubjectCheck
 // One entity of the logical model as the stores keep it: its key, its table and its history class.
 public sealed class EntityInfo
 {
-    internal EntityInfo(string key, string modelId, string logicalName, string schema, string table, char historyClass, bool isConfiguration, string deletePolicy, EntityStorage storage, IEnumerable<PromotedColumn> promoted, IEnumerable<StoreKey>? storeKeys = null, SubjectCheck? subjectCheck = null)
+    internal EntityInfo(string key, string modelId, string logicalName, string schema, string table, char historyClass, bool isConfiguration, string deletePolicy, EntityStorage storage, IEnumerable<PromotedColumn> promoted, IEnumerable<StoreKey>? storeKeys = null, SubjectCheck? subjectCheck = null, UniqueScope? uniqueScope = null)
     {
         SubjectCheck = subjectCheck;
+        UniqueScope = uniqueScope;
         Key = key;
         ModelId = modelId;
         LogicalName = logicalName;
@@ -291,6 +325,9 @@ public sealed class EntityInfo
     public string? QualifiedHistoryTable => HistoryTable == null ? null : "[" + Schema + "].[" + HistoryTable + "]";
 
     public IEnumerable<PromotedColumn> UniqueColumns => Promoted.Where(p => p.IsUnique);
+
+    // The rows the unique key counts, or null when it counts every row whose unique columns all hold a value.
+    public UniqueScope? UniqueScope { get; }
 
     // The other keys of the model the store enforces for this entity, held in the store key table (StoreKeys.cs). The
     // keys the promoted unique columns hold are not repeated here.
@@ -367,6 +404,10 @@ public sealed class EntityCatalog
     // The migration that creates O29 Fix Request's table with its promoted columns, and adds the promoted Team Lead of the
     // Principal Reference table (wave 9, W9-04-11 and W9-05-3).
     public const int FixRequestMigration = 13;
+
+    // The migration that adds O29 Fix Request's promoted Signal Key, Item Entity and Item Id with their unique index,
+    // filtered to open requests: one open request per item (wave 10, W10-06; S9-06).
+    public const int FixRequestOpenItemMigration = 14;
 
     // See IndexedReads. By entity, then column. Found by the read recorder (ReadGrowthTests in the store tests) and the
     // static inventory of the engine's query sites; every column holds a reference to another row or a key.
@@ -489,10 +530,24 @@ public sealed class EntityCatalog
                 storage,
                 promoted,
                 StoreKeyCatalog.For(entity, key, promoted),
-                SubjectCheckFor(key)));
+                SubjectCheckFor(key),
+                UniqueScopeFor(key, promoted)));
         }
 
         return new EntityCatalog(model.ModelVersion, entities);
+    }
+
+    // The unique keys that count some rows only. O29's one open request per item counts open requests (wave 10, W10-06),
+    // as the model's key says ("among open requests") and as the engine checks it (fix.already-asked).
+    private static UniqueScope? UniqueScopeFor(string key, IReadOnlyList<PromotedColumn> promoted)
+    {
+        switch (key)
+        {
+            case "fix-request":
+                return new UniqueScope(promoted.Single(p => p.JsonName == "state"), "open");
+            default:
+                return null;
+        }
     }
 
     // The subject checks the store makes (document 22, section 2.6). O06 Owner Assignment gained its data subjects with
@@ -560,8 +615,9 @@ public sealed class EntityCatalog
     }
 
     // The promoted columns of an entity. Every table carries the performer of the last write (document 22, section
-    // 2.4); the rest are the two unique keys the in-memory store enforces, the version probe and version read, and the
-    // columns the row-level security block predicates read.
+    // 2.4); the rest are the unique keys the in-memory store enforces, O29's one open request per item (the row stores
+    // only; the in-memory store leaves it to the engine), the version probe and version read, and the columns the
+    // row-level security block predicates read.
     private static IEnumerable<PromotedColumn> PromotedFor(string key)
     {
         yield return new PromotedColumn("performedByPrincipal", "PerformedByPrincipalId", PromotedKind.Text, 64);
@@ -610,6 +666,14 @@ public sealed class EntityCatalog
                 yield return new PromotedColumn("askedPrincipal", "AskedPrincipalId", PromotedKind.Text, 64, indexed: true, migration: FixRequestMigration);
                 yield return new PromotedColumn("subjectApplication", "SubjectApplicationId", PromotedKind.Text, 64, indexed: true, migration: FixRequestMigration);
                 yield return new PromotedColumn("state", "State", PromotedKind.Text, 16, migration: FixRequestMigration);
+
+                // One open request per item (wave 10, W10-06; S9-06): the model's key on these three, among open requests
+                // (EntityInfo.UniqueScope), so two asks that race cannot both commit. Added by migration 14 to the table
+                // 0013 created. Each holds one character more than the engine's own limit (40, 64 and 200), so the escape
+                // of a value that ends in a space (StoredText) never makes a value the engine takes too long to store.
+                yield return new PromotedColumn("signalKey", "SignalKey", PromotedKind.Text, 41, uniqueGroup: "OpenItem", migration: FixRequestOpenItemMigration);
+                yield return new PromotedColumn("itemEntity", "ItemEntity", PromotedKind.Text, 65, uniqueGroup: "OpenItem", migration: FixRequestOpenItemMigration);
+                yield return new PromotedColumn("itemId", "ItemId", PromotedKind.Text, 201, uniqueGroup: "OpenItem", migration: FixRequestOpenItemMigration);
                 break;
             case "state-snapshot":
                 // One row per UTC day (wave 8, W8-01-5): the unique index holds the model's key on Snapshot Day, so two daily
