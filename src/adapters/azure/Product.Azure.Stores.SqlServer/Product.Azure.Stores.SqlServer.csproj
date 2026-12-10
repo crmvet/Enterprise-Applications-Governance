@@ -18,6 +18,8 @@
     <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" />
     <!-- Lifts the vulnerable transitive 9.0.18 to a patched version (see Directory.Packages.props). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <!-- Lifts the vulnerable transitive 10.0.2 to a patched version (see Directory.Packages.props). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 
   <!-- The Azure SQL scripts, found by the part of the name after ".Sql/", in file name order. -->

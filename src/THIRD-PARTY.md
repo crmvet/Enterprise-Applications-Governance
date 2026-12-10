@@ -51,7 +51,7 @@ Add a row here for every new package, direct or transitive, in the same change.
 |---|---|---|---|---|
 | Microsoft.NETFramework.ReferenceAssemblies | 1.0.3 | MIT (license URL to the Microsoft/dotnet repo; the package holds no license file) | Every net48 build, build only | Compiles net48 without a .NET Framework developer pack on the machine |
 | Microsoft.NETCore.Platforms | 7.0.4 | MIT | Every netstandard2.0 build, build only | Lifts the transitive 1.1.0 from NETStandard.Library, which carries the older Microsoft .NET Library license. Runtime identifier graph only, no code |
-| System.Text.Json | 10.0.15 | MIT | Product.Engine.Configuration on net48 and netstandard2.0 | Snapshot and preset JSON. On net10.0 the runtime has it. Packed explicitly into the plug-in package (document 25, section 4.2) |
+| System.Text.Json | 10.0.16 | MIT | Product.Engine.Configuration on net48 and netstandard2.0 | Snapshot and preset JSON. On net10.0 the runtime has it. Packed explicitly into the plug-in package (document 25, section 4.2) |
 | xunit.v3 | 4.0.3 | Apache-2.0 | Test projects | Test framework on Microsoft.Testing.Platform |
 
 The SDK also adds NETStandard.Library 2.0.3 (MIT) to every netstandard2.0 build by itself.
@@ -61,7 +61,7 @@ The SDK also adds NETStandard.Library 2.0.3 (MIT) to every netstandard2.0 build 
 | Package | Version | License | Comes from |
 |---|---|---|---|
 | Microsoft.ApplicationInsights | 2.23.0 | MIT | xunit.v3 via the telemetry extension. Never called: `Directory.Build.targets` removes the extension's hook |
-| Microsoft.Bcl.AsyncInterfaces | 10.0.15 | MIT | System.Text.Json |
+| Microsoft.Bcl.AsyncInterfaces | 10.0.16 | MIT | System.Text.Json |
 | Microsoft.Bcl.AsyncInterfaces | 6.0.0 | MIT | xunit.v3 |
 | Microsoft.NETFramework.ReferenceAssemblies.net48 | 1.0.3 | MIT (license URL to the Microsoft/dotnet repo) | Microsoft.NETFramework.ReferenceAssemblies |
 | Microsoft.Testing.Extensions.Telemetry | 2.5.2 | MIT | xunit.v3. Its hook is removed, so it never registers |
@@ -74,7 +74,7 @@ The SDK also adds NETStandard.Library 2.0.3 (MIT) to every netstandard2.0 build 
 | System.Buffers | 4.5.1 | MIT (license file in the package) | xunit.v3 on net48 |
 | System.Collections.Immutable | 6.0.0 | MIT | xunit.v3 on net48 |
 | System.Diagnostics.DiagnosticSource | 6.0.0 | MIT | xunit.v3 on net48 |
-| System.IO.Pipelines | 10.0.15 | MIT | System.Text.Json |
+| System.IO.Pipelines | 10.0.16 | MIT | System.Text.Json |
 | System.Memory | 4.6.3 | MIT | System.Text.Json |
 | System.Memory | 4.5.5 | MIT (license file in the package) | xunit.v3 on net48 |
 | System.Numerics.Vectors | 4.6.1 | MIT | System.Memory |
@@ -83,7 +83,7 @@ The SDK also adds NETStandard.Library 2.0.3 (MIT) to every netstandard2.0 build 
 | System.Runtime.CompilerServices.Unsafe | 6.0.0 | MIT | xunit.v3 on net48 |
 | System.Security.AccessControl | 6.0.1 | MIT | Microsoft.Win32.Registry |
 | System.Security.Principal.Windows | 5.0.0 | MIT | Microsoft.Win32.Registry |
-| System.Text.Encodings.Web | 10.0.15 | MIT | System.Text.Json |
+| System.Text.Encodings.Web | 10.0.16 | MIT | System.Text.Json |
 | System.Threading.Tasks.Extensions | 4.6.3 | MIT | System.Text.Json |
 | System.Threading.Tasks.Extensions | 4.5.4 | MIT (license file in the package) | xunit.v3 on net48 |
 | System.ValueTuple | 4.6.2 | MIT | System.Text.Json on net48 |
@@ -153,6 +153,7 @@ source: the repository holds no copy of them, and its MIT license does not cover
 | Microsoft.Data.SqlClient | 7.1.1 | MIT | Product.Azure.Stores.SqlServer | The Azure SQL store | Functions app, server |
 | Microsoft.Data.SqlClient.Extensions.Azure | 7.1.1 | MIT | Product.Azure.Stores.SqlServer | Microsoft Entra authentication for SqlClient (managed identity, default credential). Brings the broker runtime listed under "Licenses outside MIT, Apache 2.0 and BSD" | Functions app, server |
 | System.Security.Cryptography.Pkcs | 10.0.14 | MIT | Product.Azure.Stores.SqlServer | Lifts the vulnerable 9.0.18 that Microsoft.Data.SqlClient asks for | Functions app, server |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Product.Azure.Stores.SqlServer, Product.Azure.Host | Lifts the vulnerable 10.0.2 that Microsoft.Data.SqlClient and Microsoft.IdentityModel.Tokens ask for (CVE-2026-128145) | Functions app, server |
 | Azure.Identity | 1.21.0 | MIT | Product.Azure.Functions | The managed identity credential of the telemetry exporter; one home for the credential types | Functions app |
 | Azure.Functions.Sdk | 1.0.1 | MIT | Product.Azure.Functions | The project SDK of the Functions wrapper (pinned in the project file's `Sdk` attribute) | Functions app: one file, the function metadata loader in `.azurefunctions/` |
 | Microsoft.Azure.Functions.Worker | 2.52.0 | MIT | Product.Azure.Functions | The isolated worker | Functions app |
@@ -206,8 +207,6 @@ version per package.
 | Microsoft.Bcl.AsyncInterfaces | 10.0.2 | MIT | Azure.Core | Library and test builds only |
 | Microsoft.Bcl.AsyncInterfaces | 10.0.9 | MIT | Azure.Core | Server |
 | Microsoft.Bcl.AsyncInterfaces | 10.0.10 | MIT | Azure.Core | Functions app |
-| Microsoft.Bcl.Cryptography | 9.0.18 | MIT | Microsoft.Data.SqlClient | Library and test builds only |
-| Microsoft.Bcl.Cryptography | 10.0.2 | MIT | Microsoft.Data.SqlClient | Functions app, server |
 | Microsoft.Data.SqlClient.Extensions.Abstractions | 7.1.1 | MIT | Microsoft.Data.SqlClient | Functions app, server |
 | Microsoft.Data.SqlClient.Internal.Logging | 7.1.1 | MIT | Microsoft.Data.SqlClient | Functions app, server |
 | Microsoft.Data.SqlClient.SNI.runtime | 7.1.0 | Microsoft Software License Terms (see "Licenses outside MIT, Apache 2.0 and BSD") | Microsoft.Data.SqlClient | Functions app, server |

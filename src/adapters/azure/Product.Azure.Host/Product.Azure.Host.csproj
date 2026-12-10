@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Identity.Web" />
+    <!-- Lifts the vulnerable 10.0.2 that Microsoft.IdentityModel.Tokens asks for (see Directory.Packages.props). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <!-- The official MCP C# SDK server transport, stateless streamable HTTP, selectable with Product:Mcp:Transport = sdk. -->
     <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>

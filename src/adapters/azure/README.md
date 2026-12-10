@@ -381,6 +381,7 @@ Every version is pinned in `Directory.Packages.props`, which imports `../../Dire
 | Microsoft.Data.SqlClient | 7.1.1 | MIT | Azure SQL store |
 | Microsoft.Data.SqlClient.Extensions.Azure | 7.1.1 | MIT | Azure SQL store: managed identity authentication |
 | System.Security.Cryptography.Pkcs | 10.0.14 | MIT | Azure SQL store: lifts a vulnerable transitive version |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Azure SQL store and host: lifts a vulnerable transitive version |
 | Azure.Identity | 1.21.0 | MIT | Functions wrapper: the managed identity credential of the telemetry exporter |
 | Azure.Functions.Sdk (project SDK) | 1.0.1 | MIT | Functions wrapper |
 | Microsoft.Azure.Functions.Worker | 2.52.0 | MIT | Functions wrapper |
