@@ -130,8 +130,7 @@
           "runtimeConfiguration": {
             "secureData": {
               "properties": [
-                "inputs",
-                "outputs"
+                "inputs"
               ]
             }
           }
@@ -393,7 +392,7 @@
           }
         },
         "Check_link_only": {
-          "description": "Step-up sign-in is on (D-38): the claim says delivery link-only, so each person gets an email that links to the decision page and takes no answer. A person answers on the page, where the fresh sign-in is checked; no approval is created and nothing waits here.",
+          "description": "Step-up sign-in is on (D-38): the claim says delivery link-only, so each person gets an email that links to the decision page and takes no answer. They answer on the page, where the fresh sign-in is checked; no approval is made, nothing waits.",
           "runAfter": {
             "Check_someone_to_ask": [
               "Succeeded"

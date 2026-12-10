@@ -237,6 +237,42 @@ public sealed class FlowTemplateTests
         Assert.Equal("Check_link_only", Assert.Single(actions["Create_an_approval"]["runAfter"]!.AsObject()).Key);
     }
 
+    // Power Automate refuses to turn on a flow whose action asks for a secure setting its type does not have (seen
+    // 2026-12-10: "InvalidSecureDataConfiguration" on the Compose action Item). Compose, Parse JSON and Response have
+    // only Secure Inputs, which also hides their outputs; the control and variable actions have neither. Source:
+    // learn.microsoft.com/azure/logic-apps/set-up-security-permissions, "Access to workflow run history".
+    [Fact]
+    public void Every_secure_setting_is_one_the_action_type_supports()
+    {
+        string[] noSecureInputs = { "AppendToArrayVariable", "AppendToStringVariable", "DecrementVariable", "Foreach", "If", "IncrementVariable", "InitializeVariable", "Scope", "SetVariable", "Switch", "Terminate", "Until" };
+        string[] noSecureOutputs = noSecureInputs.Concat(new[] { "Compose", "ParseJson", "Response", "Wait" }).ToArray();
+        foreach ((string file, JsonObject definition) in Definitions())
+        {
+            foreach ((string name, JsonObject action) in AllActions(definition))
+            {
+                string type = action["type"]!.GetValue<string>();
+                string[] secure = Secure(action);
+                Assert.False(secure.Contains("inputs") && noSecureInputs.Contains(type), Path.GetFileName(file) + ": " + name + " (" + type + ") cannot secure its inputs");
+                Assert.False(secure.Contains("outputs") && noSecureOutputs.Contains(type), Path.GetFileName(file) + ": " + name + " (" + type + ") cannot secure its outputs; Secure Inputs hides them");
+            }
+        }
+    }
+
+    // Power Automate refuses to turn on a flow with an action note over 256 characters (seen 2026-12-10:
+    // "ActionDescriptionTooLong" on Check_link_only, 259).
+    [Fact]
+    public void Every_action_note_fits_the_256_character_limit()
+    {
+        foreach ((string file, JsonObject definition) in Definitions())
+        {
+            foreach ((string name, JsonObject action) in AllActions(definition))
+            {
+                int length = action["description"]?.GetValue<string>().Length ?? 0;
+                Assert.True(length <= 256, Path.GetFileName(file) + ": the note on " + name + " has " + length + " characters; the limit is 256");
+            }
+        }
+    }
+
     // ---- Reading the workflows ----
 
     private static IEnumerable<(string File, JsonObject Definition)> Definitions()
