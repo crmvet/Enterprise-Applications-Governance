@@ -5,7 +5,7 @@ import { scenario } from '../lib/demo';
 scenario('S-14', 'Platform admin: run the product', step => {
   step('S-14.1 The product at a glance', async ({ demo }) => {
     await demo.open('admin', 'mike');
-    for (const figure of ['Configuration', 'Open drafts', 'Refused calls', 'Notices sent']) await demo.see(figure, { what: `the figure "${figure}"` });
+    for (const figure of ['Configuration', 'Open drafts', 'Refused calls', 'Notices recorded']) await demo.see(figure, { what: `the figure "${figure}"` });
     await demo.count('Clients that called', 2);
     await demo.count('Outbox needs a look', 0);
   });

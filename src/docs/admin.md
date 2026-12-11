@@ -216,8 +216,9 @@ demo binding sets thresholds for the demo.
   mode, the refresh hour, the store kind and the schema version. Never a key, a connection string, a client ID or a
   tenant.
 - **Configuration in force** and the role bindings.
-- **The daily check:** its last runs, with the reviews opened, the documents turned stale and the notices sent, and
-  the button to run it now.
+- **The daily check:** its last runs, with the reviews opened, the documents turned stale and the notices recorded,
+  the delivery line (how many notices the approval runner delivered by email or Teams, and how many wait, failed or
+  were skipped; delivered counts only what the runner reported sent), and the button to run it now.
 - **Clients:** every client that wrote or drafted, or has a refused call on record, and every client on the Known
   Client list, each opening AI activity for that client.
 - **The approval outbox:** the requests the approval runner sends as cards or links, by state. A platform admin sends

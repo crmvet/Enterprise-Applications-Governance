@@ -184,9 +184,10 @@ credential. Never a client secret.
 
 The approval route takes only app-only tokens with `Approval.Write`. People and AI clients cannot write an approval
 outcome on any route. The approval runner itself is a Power Automate template (`../flows/README.md`): it pulls waiting
-requests from `/engine/v1/approval-runner/claims` and posts each answer with an `Idempotency-Key`. Turn its routes on
-with `azd env set PRODUCT_APPROVAL_RUNNER_ENABLED true` once the runner's app registration, its `Approval.Write`
-assignment and its Workload Grant exist.
+requests from `/engine/v1/approval-runner/claims` and posts each answer with an `Idempotency-Key`, and since wave 10
+its third flow pulls the notices of the daily check from `/engine/v1/notice-runner/claims` and delivers each by Outlook
+email or a Teams chat message. Turn its routes on with `azd env set PRODUCT_APPROVAL_RUNNER_ENABLED true` once the
+runner's app registration, its `Approval.Write` assignment and its Workload Grant exist.
 
 ### 4. The web app
 
@@ -259,7 +260,8 @@ Set these with `azd env set <NAME> <value>` before `azd up`. azd passes them thr
 | `PRODUCT_DEMO_PERSONAS` | `demoPersonas` | `false` | `true` turns on the demo persona switch (D-39) of a demo install: the app runs in the environment named `Demo` and reads the fictional personas the package carries (`seed/demo-personas.json`), so the person signed in to the web app may act as any of them. Applies only with `PRODUCT_DEMO` `true` and `PRODUCT_WEB_APP_CLIENT_ID` set. Never on a real install |
 | `PRODUCT_DEMO_PRESENTER_OBJECT_ID` | `demoPresenterObjectId` | Empty: off | The demo presenter (wave 10): the Microsoft Entra object ID of one real account in the tenant the approval runner sends cards in. Every card a demo persona is asked for goes to it, titled for the persona, and its answer counts as the persona's (`Product:WebApp:DemoPresenterObjectId`). Applies only with the demo persona switch on. Never on a real install |
 | `PRODUCT_DEMO_PRESENTER_FROM` | `demoPresenterFrom` | Empty | Required with the presenter: a UTC date and time such as `2026-12-09T12:00:00Z` (`Product:WebApp:DemoPresenterFrom`). Only a decision whose first request a demo operator asked through the persona switch at or after it gets cards; the story's requests stay on the decision page |
-| `PRODUCT_APPROVAL_RUNNER_ENABLED` | `approvalRunnerEnabled` | `false` | `true` serves the approval runner's routes |
+| `PRODUCT_DEMO_PRESENTER_NOTICES_PER_DAY` | `demoPresenterNoticesPerDay` | `3` | The flood guard of the demo presenter's notices (wave 10, W10-03): how many reminders, escalations and flag notices the approval runner's notice flow may deliver to the presenter in one UTC day, 0 to 100 (`Product:WebApp:DemoPresenterNoticesPerDay`). 0 delivers none; the rest are settled with no message and stay recorded. Applies only with the presenter |
+| `PRODUCT_APPROVAL_RUNNER_ENABLED` | `approvalRunnerEnabled` | `false` | `true` serves the approval runner's routes (the approval routes and, since wave 10, the notice routes) |
 | `PRODUCT_DIRECTORY_READS` | `directoryReads` | `Off` | `Live` turns the directory reads on and adds their managed identity (step 5) |
 | `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC` | `dueStateRefreshHourUtc` | Empty | The UTC hour, 0 to 23, the daily check runs in (`Product:DueStateRefresh:HourUtc`): the due-state refresh, then the day's State Snapshot for the Reporting page (wave 8). Empty: the Functions timer runs nothing, and only a platform admin's run on the web app or the local server's `refresh-due-states` command runs it. The demo kit's sandbox rebuild sets 6 |
 | `SQL_CLIENT_IP_ADDRESS` | `sqlClientIpAddress` | None | Public IPv4 address of the machine that runs azd, let through the SQL firewall for the migration |

@@ -47,6 +47,9 @@
     "demoPresenterFrom": {
       "value": "${PRODUCT_DEMO_PRESENTER_FROM=}"
     },
+    "demoPresenterNoticesPerDay": {
+      "value": "${PRODUCT_DEMO_PRESENTER_NOTICES_PER_DAY=3}"
+    },
     "approvalRunnerEnabled": {
       "value": "${PRODUCT_APPROVAL_RUNNER_ENABLED=false}"
     },

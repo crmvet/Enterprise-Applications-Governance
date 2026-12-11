@@ -41,8 +41,9 @@ public sealed class SqlScriptTests
         // Wave 8 (W8-01-5): 0012 creates O28 State Snapshot's table, so the host requires schema version 12.
         // Wave 9 (W9-04-11): 0013 creates O29 Fix Request's table, so the host requires schema version 13.
         // Wave 10 (W10-06): 0014 holds one open Fix Request per item, so the host requires schema version 14.
-        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 }, SqlServerMigrations.All.Select(m => m.Version));
-        Assert.Equal(14, SqlServerMigrations.RequiredVersion);
+        // Wave 10 (W10-03): 0015 creates the notice outbox, so the host requires schema version 15.
+        Assert.Equal(new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }, SqlServerMigrations.All.Select(m => m.Version));
+        Assert.Equal(15, SqlServerMigrations.RequiredVersion);
         foreach (SqlMigration migration in SqlServerMigrations.All)
         {
             Assert.Equal(Normalize(File.ReadAllText(Path.Combine(Paths.Sql, migration.Name))), Normalize(migration.Text));
@@ -308,6 +309,45 @@ public sealed class SqlScriptTests
         Assert.DoesNotContain("GRANT DELETE", script, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(SqlServerMigrations.VariablesOf(script));
         Assert.Equal(3, SqlServerMigrations.SplitBatches(script).Count);
+    }
+
+    // 0015 (wave 10, W10-03): the notice outbox is a host table beside the approval outbox, with the same grants: the app
+    // reads, inserts and updates it but never deletes from it, and it has no row-level security (IDs, states and times
+    // only). Its states and skip reasons are the store's, it holds the columns the store reads, it runs in batches, not
+    // in one transaction, and every statement checks before it acts. It touches no engine table and no security policy.
+    [Fact]
+    public void TheNoticeOutboxScriptMatchesTheStoreAndGrantsNoDelete()
+    {
+        SqlMigration migration = SqlServerMigrations.All.Single(m => m.Version == 15);
+        string script = Normalize(migration.Text);
+        Assert.Equal("0015-notice-outbox.sql", migration.Name);
+        Assert.Contains("IF OBJECT_ID(N'[host].[NoticeOutbox]', N'U') IS NULL", script);
+        Assert.Contains("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE [name] = N'IX_NoticeOutbox_State'", script);
+        Assert.Contains("CHECK ([State] IN (" + string.Join(", ", NoticeOutboxStates.All.Select(s => "'" + s + "'")) + "))", script);
+        Assert.Contains("CHECK ([SkipReason] IS NULL OR [SkipReason] IN (" + string.Join(", ", NoticeSkipReasons.All.Select(s => "'" + s + "'")) + "))", script);
+        foreach (string column in new[] { "AuditEntryId", "EnqueuedOn", "State", "ClaimId", "ClaimedUntil", "Attempts", "MessageRef", "RunnerRunUrl", "SkipReason", "UpdatedOn", "RowVersion" })
+        {
+            Assert.Contains("[" + column + "] ", script);
+        }
+
+        Assert.Contains("[AuditEntryId] varchar(36) COLLATE Latin1_General_BIN2 NOT NULL CONSTRAINT [PK_NoticeOutbox] PRIMARY KEY", script);
+        Assert.Contains("GRANT SELECT, INSERT, UPDATE ON [host].[NoticeOutbox] TO [product_app];", script);
+        Assert.Contains("DENY DELETE ON [host].[NoticeOutbox] TO [product_app];", script);
+        Assert.DoesNotContain("GRANT DELETE", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SECURITY POLICY", script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("[ops].", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("[audit].", script, StringComparison.Ordinal);
+        Assert.False(SqlServerMigrations.RunsInOneTransaction(migration));
+        Assert.Empty(SqlServerMigrations.VariablesOf(script));
+        Assert.Equal(3, SqlServerMigrations.SplitBatches(script).Count);
+
+        // The same grants as the approval outbox (0005), word for word but the table's name.
+        string approval = Normalize(SqlServerMigrations.All.Single(m => m.Version == 5).Text);
+        foreach (string grant in new[] { "GRANT SELECT, INSERT, UPDATE ON [host].[{0}] TO [product_app];", "DENY DELETE ON [host].[{0}] TO [product_app];" })
+        {
+            Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, grant, "ApprovalOutbox"), approval);
+            Assert.Contains(string.Format(System.Globalization.CultureInfo.InvariantCulture, grant, "NoticeOutbox"), script);
+        }
     }
 
     // 0007: the record number counters are a host table the app reads, inserts and updates but never deletes from, keyed

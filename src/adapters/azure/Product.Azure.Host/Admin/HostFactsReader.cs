@@ -13,8 +13,8 @@ namespace Product.Azure.Host;
 /// <summary>
 /// The host settings that are safe to show a platform admin on the Admin page (<c>get_admin_status</c>; document 24,
 /// B24-18): the environment's name, whether it is the demo, the step-up sign-in mode, the hour of the daily due-state
-/// refresh, the store's kind and schema version, and the approval outbox by state with the rows that need a person's eye.
-/// Read fresh for each call. No URL, key, connection string, client ID or tenant ID leaves the host's configuration.
+/// refresh, the store's kind and schema version, the approval outbox by state with the rows that need a person's eye, and
+/// the notice outbox by state (wave 10, W10-03). Read fresh for each call. No URL, key, connection string, client ID or tenant ID leaves the host's configuration.
 /// </summary>
 public static class HostFactsReader
 {
@@ -62,6 +62,11 @@ public static class HostFactsReader
                 .OrderBy(i => i.State == ApprovalOutboxStates.Failed ? 0 : 1).ThenBy(i => i.EnqueuedOnUtc)
                 .Select(i => new OutboxAttention(i.ApprovalRecordId, i.DecisionId, i.State, i.Attempts, i.EnqueuedOnUtc, i.UpdatedOnUtc));
             facts.Outbox = new OutboxFacts(counts, attention);
+        }
+
+        if (store is INoticeOutboxStore notices)
+        {
+            facts.NoticeOutbox = new NoticeOutboxFacts(notices.NoticeCounts());
         }
 
         return facts;

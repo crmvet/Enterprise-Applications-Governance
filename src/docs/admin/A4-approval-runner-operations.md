@@ -2,7 +2,7 @@
 
 - **Status:** 0.3 draft, 2026-11-27 (a request that asks only people who can no longer answer moves; a consent and a product role request never move, and a request also asked of someone who can still act stays). Nothing here was run against a tenant. The runner's flows have not been imported anywhere; the outbox, its routes and the approval outcome endpoint are built and tested on the local server.
 - **Guide set:** setup guides S1 to S7 and admin guides A1 to A4. Index: [README](../README.md).
-- **See also:** [admin.md](../admin.md), [concepts.md](../concepts.md); `src/adapters/azure/flows/README.md`; `src/adapters/azure/README.md`, "The approval runner"; `src/adapters/azure/sql/0005-approval-outbox.sql`.
+- **See also:** [admin.md](../admin.md), [concepts.md](../concepts.md); `src/adapters/azure/flows/README.md`; `src/adapters/azure/README.md`, "The approval runner"; `src/adapters/azure/sql/0005-approval-outbox.sql` and, for the notices, `src/adapters/azure/sql/0015-notice-outbox.sql`.
 - **Open design questions that touch this guide:** none.
 
 ## Purpose
@@ -99,9 +99,17 @@ The runner's side of this is tested through a stand-in for the runner, not with 
 
 A flow that waited past its limit, or a card for a record that has since settled, leaves an approval in the Power Automate action center with no flow waiting on it. The Approvals connector has no action that cancels it, so the product cannot. Microsoft: the requestor or an environment admin deletes such approvals from the action center by hand. An answer on an old card reaches nothing, or is refused with 409 when its record has expired, been canceled or been answered.
 
+### The notices of the daily check (wave 10)
+
+The runner's third flow, "Approval runner: deliver notices", delivers the reminders, escalations and flag notices the daily check records, by Outlook email or a Teams chat message from the Flow bot. Each notice's Audit Entry has a row in the notice outbox (`host.NoticeOutbox`, `0015-notice-outbox.sql`), with the states `pending`, `claimed`, `sent` (delivered; never changes again), `failed` (given back as many times as `Product:ApprovalRunner:MaxAttempts` allows) and `skipped` (the product found no message to send; never changes again). The Admin page's daily check shows the notices recorded and, apart from them, a delivery line with the notice outbox by state; delivered counts only the notices the flow reported sent.
+
+- **Many `skipped`.** A notice is skipped when it tells nobody (no person who can still act, and no Entra group bound to its roles: run `check_role_bindings`), when the record it is about is gone, or on a demo install by the presenter's rules. Skipped notices stay recorded in the audit trail.
+- **`failed` notices.** The flow gave the notice back because nobody it names has an address for its channel (`no-address`; check the people's mailboxes, or their user principal names for Teams) or because the email or Teams message failed (`send-failed`; check the flow's run history and its Office 365 Outlook and Microsoft Teams connections). A failed notice is not sent again; the next day's check records its next step.
+- **Nothing moves from `pending`.** The notice flow is off, or the runner's routes are (`not_found`). The notice outbox kept filling, so the notices go out once the flow runs, oldest first.
+
 ## Routine
 
-- **Weekly:** read the release log lines and the refresh warnings; look for `failed` requests (open point 1) and for decisions whose `get_approval_status` shows a record pending for longer than its rule's timeout, a sign that the runner did not poll.
+- **Weekly:** read the release log lines and the refresh warnings; look at the delivery line of the daily check for `failed` notices; look for `failed` requests (open point 1) and for decisions whose `get_approval_status` shows a record pending for longer than its rule's timeout, a sign that the runner did not poll.
 - **Monthly:** `check_role_bindings` for the runner's grant and assignment; the flow group's capacity page; the old approvals in the action center.
 - **Thirty days before the runner's grant expires:** renew it (guide A3, part C).
 - **Never:** grant an AI client app the Microsoft Graph permissions that answer approvals (`ApprovalSolution.ReadWrite`, `ApprovalSolutionResponse.ReadWrite`), add reassignment to the cards, or give anyone but the runner the `Approval.Write` app role.

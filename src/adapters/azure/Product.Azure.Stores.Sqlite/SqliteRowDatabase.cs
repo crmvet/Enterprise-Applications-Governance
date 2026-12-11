@@ -11,17 +11,19 @@ namespace Product.Azure.Stores.Sqlite;
 // One SQLite file: every row of every entity in one table, keyed by entity and ID, with the row's columns as canonical
 // JSON, an optimistic version and the entity's unique key value (null for a row outside the key's scope, such as a closed
 // Fix Request, so the partial unique index leaves it out); the store keys of the rows (StoreKeys.cs); plus the
-// rate limit counters, the approval outbox and the schema version. A pooled connection per operation. The caller
-// context is ignored (SQLite has no row-level security).
+// rate limit counters, the approval outbox, the notice outbox and the schema version. A pooled connection per operation.
+// The caller context is ignored (SQLite has no row-level security).
 internal sealed class SqliteRowDatabase : IRowDatabase
 {
     // The schema this build creates. 2 adds the approval outbox; 3 adds the store keys; 4 builds the store keys again,
     // because the data location key now counts locations in service only (a withdrawn draft no longer holds its External
     // Id; StoreKeyScope.InServiceRows); 5 adds the seed bundles; 6 sets the unique key values again, because O29 Fix
-    // Request has a unique key now, one open request per item (wave 10, W10-06; EntityInfo.UniqueScope). A file at an
-    // earlier version gets the new tables on first use, a file before version 4 gets its store keys built from the rows it
-    // holds, and a file before version 6 gets its unique key values set from them.
-    public const int SchemaVersion = 6;
+    // Request has a unique key now, one open request per item (wave 10, W10-06; EntityInfo.UniqueScope); 7 adds the
+    // notice outbox (wave 10, W10-03). A file at an earlier version gets the new tables on first use, a file before
+    // version 4 gets its store keys built from the rows it holds, and a file before version 6 gets its unique key values
+    // set from them. A file before version 7 gets the notice outbox empty: the notices it recorded earlier stay recorded
+    // only, as they were, and only notices recorded from then on are delivered.
+    public const int SchemaVersion = 7;
 
     // The last schema version that changed how store keys are built. A file recorded below it builds them again.
     private const int StoreKeysVersion = 4;
@@ -52,6 +54,15 @@ internal sealed class SqliteRowDatabase : IRowDatabase
             + "\"ClaimId\" TEXT NULL, \"ClaimedUntil\" TEXT NULL, \"Attempts\" INTEGER NOT NULL, \"CardRef\" TEXT NULL, \"RunnerRunUrl\" TEXT NULL, "
             + "\"UpdatedOn\" TEXT NOT NULL, \"RowVersion\" INTEGER NOT NULL) WITHOUT ROWID",
         "CREATE INDEX IF NOT EXISTS \"IX_ApprovalOutbox_State\" ON \"ApprovalOutbox\" (\"State\", \"EnqueuedOn\")",
+
+        // The notice outbox (sql/0015-notice-outbox.sql on Azure SQL): IDs, states and times only.
+        "CREATE TABLE IF NOT EXISTS \"NoticeOutbox\" ("
+            + "\"AuditEntryId\" TEXT NOT NULL PRIMARY KEY, \"EnqueuedOn\" TEXT NOT NULL, "
+            + "\"State\" TEXT NOT NULL CHECK (\"State\" IN ('pending', 'claimed', 'sent', 'failed', 'skipped')), "
+            + "\"ClaimId\" TEXT NULL, \"ClaimedUntil\" TEXT NULL, \"Attempts\" INTEGER NOT NULL, \"MessageRef\" TEXT NULL, \"RunnerRunUrl\" TEXT NULL, "
+            + "\"SkipReason\" TEXT NULL CHECK (\"SkipReason\" IS NULL OR \"SkipReason\" IN ('no-recipient', 'no-subject', 'no-persona', 'before-presenter', 'demo-cap')), "
+            + "\"UpdatedOn\" TEXT NOT NULL, \"RowVersion\" INTEGER NOT NULL) WITHOUT ROWID",
+        "CREATE INDEX IF NOT EXISTS \"IX_NoticeOutbox_State\" ON \"NoticeOutbox\" (\"State\", \"EnqueuedOn\")",
 
         // The store keys (sql/0006-store-keys.sql on Azure SQL): the SHA-256 of each key value, never the value itself.
         "CREATE TABLE IF NOT EXISTS \"RowKey\" (\"Entity\" TEXT NOT NULL, \"KeyName\" TEXT NOT NULL, \"ValueHash\" BLOB NOT NULL, \"Id\" TEXT NOT NULL, "
@@ -177,6 +188,8 @@ internal sealed class SqliteRowDatabase : IRowDatabase
 
     private const string OutboxColumns = "\"ApprovalRecordId\", \"DecisionId\", \"EnqueuedOn\", \"State\", \"ClaimId\", \"ClaimedUntil\", \"Attempts\", \"CardRef\", \"RunnerRunUrl\", \"UpdatedOn\", \"RowVersion\"";
 
+    private const string NoticeColumns = "\"AuditEntryId\", \"EnqueuedOn\", \"State\", \"ClaimId\", \"ClaimedUntil\", \"Attempts\", \"MessageRef\", \"RunnerRunUrl\", \"SkipReason\", \"UpdatedOn\", \"RowVersion\"";
+
     private const string SeedBundleColumns = "\"SeedBundleId\", \"ConfigurationSetKey\", \"Source\", \"VersionNumber\", \"ConfigurationDraftId\", \"PresetKeys\", \"ContentHash\", \"Content\", \"StagedOn\"";
 
     private readonly string _connectionString;
@@ -272,7 +285,7 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         return Read(command, "configuration-set-version");
     }
 
-    public void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null)
+    public void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null, IReadOnlyList<NoticeOutboxWrite>? notices = null)
     {
         using SqliteConnection connection = Open();
         using SqliteTransaction transaction = connection.BeginTransaction(deferred: false);
@@ -298,6 +311,18 @@ internal sealed class SqliteRowDatabase : IRowDatabase
                 command.Parameters.AddWithValue("$state", write.State);
             }
 
+            command.ExecuteNonQuery();
+        }
+
+        // The notice outbox rows, once per notice Audit Entry, in the same transaction.
+        foreach (NoticeOutboxWrite write in notices ?? Array.Empty<NoticeOutboxWrite>())
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "INSERT INTO \"NoticeOutbox\" (" + NoticeColumns + ") VALUES ($id, $on, 'pending', NULL, NULL, 0, NULL, NULL, NULL, $on, 1) "
+                + "ON CONFLICT (\"AuditEntryId\") DO NOTHING";
+            command.Parameters.AddWithValue("$id", write.AuditEntryId);
+            command.Parameters.AddWithValue("$on", ApprovalOutboxItem.FormatUtc(write.EnqueuedOnUtc));
             command.ExecuteNonQuery();
         }
 
@@ -428,6 +453,68 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         command.Parameters.AddWithValue("$attempts", next.Attempts);
         command.Parameters.AddWithValue("$card", (object?)next.CardRef ?? DBNull.Value);
         command.Parameters.AddWithValue("$run", (object?)next.RunnerRunUrl ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updated", ApprovalOutboxItem.FormatUtc(next.UpdatedOnUtc));
+        command.Parameters.AddWithValue("$version", next.RowVersion);
+        command.Parameters.AddWithValue("$expected", next.RowVersion - 1);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    public NoticeOutboxItem? NoticeGet(string auditEntryId)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT " + NoticeColumns + " FROM \"NoticeOutbox\" WHERE \"AuditEntryId\" = $id");
+        command.Parameters.AddWithValue("$id", auditEntryId);
+        List<NoticeOutboxItem> items = ReadNotices(command);
+        return items.Count == 0 ? null : items[0];
+    }
+
+    public IReadOnlyList<NoticeOutboxItem> NoticeClaimable(DateTime nowUtc, int limit)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT " + NoticeColumns + " FROM \"NoticeOutbox\" "
+            + "WHERE \"State\" = 'pending' OR (\"State\" = 'claimed' AND \"ClaimedUntil\" <= $now) "
+            + "ORDER BY \"EnqueuedOn\", \"AuditEntryId\" LIMIT $limit");
+        command.Parameters.AddWithValue("$now", ApprovalOutboxItem.FormatUtc(nowUtc));
+        command.Parameters.AddWithValue("$limit", limit);
+        return ReadNotices(command);
+    }
+
+    public IReadOnlyList<NoticeOutboxItem> NoticeAll(int limit)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT " + NoticeColumns + " FROM \"NoticeOutbox\" ORDER BY \"EnqueuedOn\", \"AuditEntryId\" LIMIT $limit");
+        command.Parameters.AddWithValue("$limit", limit);
+        return ReadNotices(command);
+    }
+
+    public IReadOnlyDictionary<string, int> NoticeCounts()
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT \"State\", COUNT(*) FROM \"NoticeOutbox\" GROUP BY \"State\" ORDER BY \"State\"");
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            counts[reader.GetString(0)] = reader.GetInt32(1);
+        }
+
+        return counts;
+    }
+
+    public bool NoticeSet(NoticeOutboxItem next)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "UPDATE \"NoticeOutbox\" SET \"State\" = $state, \"ClaimId\" = $claim, \"ClaimedUntil\" = $until, "
+            + "\"Attempts\" = $attempts, \"MessageRef\" = $message, \"RunnerRunUrl\" = $run, \"SkipReason\" = $skip, \"UpdatedOn\" = $updated, \"RowVersion\" = $version "
+            + "WHERE \"AuditEntryId\" = $id AND \"RowVersion\" = $expected AND \"State\" NOT IN ('sent', 'skipped')");
+        command.Parameters.AddWithValue("$id", next.AuditEntryId);
+        command.Parameters.AddWithValue("$state", next.State);
+        command.Parameters.AddWithValue("$claim", (object?)next.ClaimId ?? DBNull.Value);
+        command.Parameters.AddWithValue("$until", next.ClaimedUntilUtc.HasValue ? ApprovalOutboxItem.FormatUtc(next.ClaimedUntilUtc.Value) : (object)DBNull.Value);
+        command.Parameters.AddWithValue("$attempts", next.Attempts);
+        command.Parameters.AddWithValue("$message", (object?)next.MessageRef ?? DBNull.Value);
+        command.Parameters.AddWithValue("$run", (object?)next.RunnerRunUrl ?? DBNull.Value);
+        command.Parameters.AddWithValue("$skip", (object?)next.SkipReason ?? DBNull.Value);
         command.Parameters.AddWithValue("$updated", ApprovalOutboxItem.FormatUtc(next.UpdatedOnUtc));
         command.Parameters.AddWithValue("$version", next.RowVersion);
         command.Parameters.AddWithValue("$expected", next.RowVersion - 1);
@@ -727,6 +814,29 @@ internal sealed class SqliteRowDatabase : IRowDatabase
                 reader.IsDBNull(4) ? null : reader.GetString(4),
                 reader.IsDBNull(5) ? null : ApprovalOutboxItem.ParseUtc(reader.GetString(5)),
                 reader.GetInt32(6),
+                reader.IsDBNull(7) ? null : reader.GetString(7),
+                reader.IsDBNull(8) ? null : reader.GetString(8),
+                ApprovalOutboxItem.ParseUtc(reader.GetString(9)),
+                reader.GetInt64(10)));
+        }
+
+        return items;
+    }
+
+    private static List<NoticeOutboxItem> ReadNotices(SqliteCommand command)
+    {
+        var items = new List<NoticeOutboxItem>();
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            items.Add(new NoticeOutboxItem(
+                reader.GetString(0),
+                ApprovalOutboxItem.ParseUtc(reader.GetString(1)),
+                reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.IsDBNull(4) ? null : ApprovalOutboxItem.ParseUtc(reader.GetString(4)),
+                reader.GetInt32(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
                 reader.IsDBNull(7) ? null : reader.GetString(7),
                 reader.IsDBNull(8) ? null : reader.GetString(8),
                 ApprovalOutboxItem.ParseUtc(reader.GetString(9)),

@@ -46,6 +46,9 @@ public sealed class RouteParityTests
         "POST /engine/v1/approval-runner/claims",
         "POST /engine/v1/approval-runner/items/{id}/release",
         "POST /engine/v1/approval-runner/items/{id}/sent",
+        "POST /engine/v1/notice-runner/claims",
+        "POST /engine/v1/notice-runner/items/{id}/release",
+        "POST /engine/v1/notice-runner/items/{id}/sent",
         "POST /mcp",
     };
 
@@ -102,6 +105,10 @@ public sealed class RouteParityTests
             ("POST", "/engine/v1/approval-records/00000000-0000-4000-9000-000000000001/outcome", Personas.Runner, "{}", false),
             ("POST", "/engine/v1/approval-runner/claims", Personas.Runner, "{}", true),
             ("POST", "/engine/v1/approval-runner/claims", Personas.Emily, "{}", false),
+            ("POST", "/engine/v1/notice-runner/claims", Personas.Runner, "{}", true),
+            ("POST", "/engine/v1/notice-runner/claims", Personas.Emily, "{}", false),
+            ("POST", "/engine/v1/notice-runner/items/00000000-0000-4000-9000-000000000001/sent", Personas.Runner, "{\"claimId\":\"c\",\"messageRef\":\"run:1\",\"runnerRunUrl\":\"https://flows.example/run\"}", true),
+            ("POST", "/engine/v1/notice-runner/items/00000000-0000-4000-9000-000000000001/release", Personas.Pipeline, "{\"claimId\":\"c\",\"reason\":\"other\"}", false),
             ("GET", "/api/me", Personas.SarahWeb, null, true),
             ("POST", "/api/get_portfolio_summary", Personas.SarahWeb, "{}", true),
             ("POST", "/api/save_intake_draft", Personas.EmilyWeb, "{\"title\":\"Depot key register\",\"need\":\"Keys go missing.\",\"proposedKindKey\":\"power-platform-app\"}", false),

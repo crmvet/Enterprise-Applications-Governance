@@ -44,6 +44,9 @@ public static class ProductDemo
     /// <summary>The configuration key of the moment the demo presenter starts to get cards.</summary>
     public const string PresenterFromKey = ProductWebAppOptions.SectionName + ":DemoPresenterFrom";
 
+    /// <summary>The configuration key of the demo presenter's notices per UTC day (wave 10, W10-03).</summary>
+    public const string PresenterNoticesPerDayKey = ProductWebAppOptions.SectionName + ":DemoPresenterNoticesPerDay";
+
     /// <summary>
     /// What follows the approval runner's Client App label on an answer the demo presenter gave for a persona: the audit
     /// entry then reads "approval runner, demo presenter".
@@ -137,6 +140,12 @@ public static class ProductDemo
     /// <summary>The problems of the demo presenter settings, for the options validator. Empty when they are sound or unset.</summary>
     internal static IEnumerable<string> PresenterProblems(ProductWebAppOptions options, IHostEnvironment environment)
     {
+        if (options.DemoPresenterNoticesPerDay < 0 || options.DemoPresenterNoticesPerDay > ProductWebAppOptions.MaxDemoPresenterNoticesPerDay)
+        {
+            yield return "Product:WebApp:DemoPresenterNoticesPerDay is how many notices the demo presenter may get in one UTC day: a whole number from 0 to "
+                + ProductWebAppOptions.MaxDemoPresenterNoticesPerDay + ". 0 delivers none.";
+        }
+
         bool presenter = !string.IsNullOrWhiteSpace(options.DemoPresenterObjectId);
         bool from = !string.IsNullOrWhiteSpace(options.DemoPresenterFrom);
         if (!presenter && !from)

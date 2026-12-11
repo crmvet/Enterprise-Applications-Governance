@@ -107,6 +107,18 @@ public sealed class ProductWebAppOptions
     /// </summary>
     public string DemoPresenterFrom { get; set; } = string.Empty;
 
+    /// <summary>The most notices the demo presenter may get in one UTC day, as the options validator allows.</summary>
+    public const int MaxDemoPresenterNoticesPerDay = 100;
+
+    /// <summary>
+    /// The flood guard of the demo presenter's notices (wave 10, W10-03): how many reminders, escalations and flag notices
+    /// the approval runner's notice flow may deliver to the presenter in one UTC day, 0 to
+    /// <see cref="MaxDemoPresenterNoticesPerDay"/>. Default 3; 0 delivers none. Every notice past the day's count is
+    /// settled with no message (skip reason <c>demo-cap</c>) and stays recorded on the Admin page. Applies only with
+    /// <see cref="DemoPresenterObjectId"/>.
+    /// </summary>
+    public int DemoPresenterNoticesPerDay { get; set; } = 3;
+
     /// <summary>The personas read from <see cref="DemoPersonasFile"/> when the host started in the Demo environment.</summary>
     internal List<ProductDemoPersona> FileDemoPersonas { get; } = new();
 

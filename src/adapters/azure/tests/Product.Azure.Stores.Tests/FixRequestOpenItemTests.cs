@@ -131,7 +131,8 @@ public sealed class FixRequestOpenItemTests
                 upgraded.Seed("fix-request", Ask("item-closed", "open", "FIX-0004").ToString(), Guid.NewGuid().ToString("D"));
             }
 
-            Assert.Equal(6L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
+            // Wave 10 (W10-03): 7 adds the notice outbox, so the file goes to version 7.
+            Assert.Equal(7L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
             Assert.Equal(2L, Scalar(file, "SELECT COUNT(*) FROM \"Row\" WHERE \"Entity\" = 'fix-request' AND \"UniqueKey\" IS NOT NULL"));
         }
         finally

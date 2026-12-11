@@ -3,7 +3,9 @@
 The product never approves anything. A person approves, on a Power Automate approval card in Outlook, Teams or the
 Power Automate action center, and the engine decides whether that answer counts. This folder holds the template of the
 **approval runner**: two solution-aware cloud flows in the client's tenant that carry approval requests from the
-product to the people asked, and carry each person's answer back (document 23, S1; working default Q19).
+product to the people asked, and carry each person's answer back (document 23, S1; working default Q19), and since wave
+10 a third flow that delivers the reminders, escalations and flag notices of the product's daily check by Outlook email
+or a Teams chat message (document 23, S2; "The notices" below).
 
 Early work, not a release: nobody has imported this template into a tenant yet, so no card has gone out from it. The
 tests check the template's files, and a stand-in plays the runner in the local steps. "Not verified yet" at the end
@@ -16,9 +18,10 @@ guide [A4](../../../docs/admin/A4-approval-runner-operations.md), and the Admin 
 
 | File | What it is |
 |---|---|
-| `approval-runner/solution.json` | The solution manifest: its name, the six environment variables, the five connection references and the two flows. `{{prefix}}` stands for the client's publisher prefix |
+| `approval-runner/solution.json` | The solution manifest: its name, the six environment variables, the six connection references and the three flows. `{{prefix}}` stands for the client's publisher prefix |
 | `approval-runner/workflows/pull-approval-requests.json` | The parent flow. Every five minutes it claims waiting requests from the product's API and starts the child flow once for each |
 | `approval-runner/workflows/send-card-and-wait.json` | The child flow. It sends one approval card for one request, reports the card as sent, waits for the first answer and posts it to the product. With step-up sign-in on it sends a link-only email instead, reports it as sent and stops |
+| `approval-runner/workflows/deliver-notices.json` | The notice flow (wave 10). Every five minutes it claims waiting notices from the product's API, sends each by Outlook email or a Teams chat message from the Flow bot, and reports it as sent or gives it back |
 | `build-solution.mjs` | Writes the unpacked solution for one prefix, outside the repository, for `pac solution pack`. Node 20 or later, no packages |
 
 Nothing generated is kept here: no solution XML, no zip, no tenant ID, client ID, certificate or URL of a real tenant.
@@ -111,6 +114,29 @@ product hands the runner cards for one real account, the presenter. The flows ne
   card named, with the Idempotency-Key rewritten to name the persona, and the audit entry reads "approval runner, demo
   presenter". A request no persona stands for gets no card, and a presenter's answer to it is refused (403).
 
+### The notices: the third flow (wave 10)
+
+The product's daily check (the due-state refresh) records each reminder, repeat, escalation, overdue review, expired
+approval request and flagged deployment as an Audit Entry, with who to tell and the channel (document 23, S2). Since
+wave 10 the same database transaction adds a row to a **notice outbox**, and the runner's third flow, "Approval runner:
+deliver notices", pulls from it. Same identity and checks as the approval routes: an app-only token with
+`Approval.Write`, a current `approval-writer` Workload Grant, and `Product:ApprovalRunner:Enabled`.
+
+| Step | Call |
+|---|---|
+| 1. Claim | Every five minutes: `POST /engine/v1/notice-runner/claims` with `{"max": 10, "leaseSeconds": 900}`. Each item: the Audit Entry ID, a claim ID, the notice kind, the channel (`outlook`, else `teams`), a subject line, a short plain body and an HTML body (the product's words; text a person wrote is encoded), the record link (the decision page for an approval notice, the record's page otherwise) and `recipients`: `principalIds` (the people the notice names, the current holders of its owner role and, for an escalation to the deputies, its deputies, users who can still act only) and `groupIds` (the Entra groups bound to the roles it names). A notice with nobody to tell, or about a record that is gone, never reaches the flow: the product settles it as skipped |
+| 2. Resolve addresses | For each person, Office 365 Users **Get user profile (V2)** (the mail address, else the user principal name); for each group, Office 365 Groups **List group members**, users only. A person the directory cannot find is left out |
+| 3. Nobody to reach | No address for the notice's channel: `POST /engine/v1/notice-runner/items/{id}/release` with `"reason": "no-address"` |
+| 4. Send it | `outlook`: Office 365 Outlook **Send an email (V2)** to every address, with the product's subject and HTML body. `teams`: Microsoft Teams **Post message in a chat or channel**, posted as the Flow bot in its chat with each person (by user principal name), with the HTML body |
+| 5. Report it | `POST /engine/v1/notice-runner/items/{id}/sent` with the claim ID, the message reference (the run's name and the Audit Entry ID: a Foreach gives no item index) and the run's link. The notice is delivered and never changes again |
+| 6. Give it back | The email or a Teams message failed: `release` with `"reason": "send-failed"`. The notice is pending again with one more attempt, and becomes failed after `Product:ApprovalRunner:MaxAttempts` |
+
+On a demo install with a presenter, every notice goes to the presenter alone, its subject beginning "For <persona
+label>: "; notices recorded before `Product:WebApp:DemoPresenterFrom`, and notices no demo persona stands for, are
+skipped, and `Product:WebApp:DemoPresenterNoticesPerDay` (default 3, 0 sends none) caps them per UTC day. The Admin page
+shows the notices recorded and, apart from them, the notice outbox by state: delivered is only what the flow reported
+sent.
+
 ### Pull, not push
 
 Document 23 (S1, bindings) has the API push each request to an HTTP-triggered flow. This template pulls instead: the
@@ -139,7 +165,9 @@ minutes by default) and the Power Platform requests of the polls. This is a prop
    Give the Power Platform environment read access to them as Microsoft describes in
    [Use environment variables for Azure Key Vault secrets](https://learn.microsoft.com/power-apps/maker/data-platform/environmentvariables-azure-key-vault-secrets).
 4. **Connections.** One connection each for Approvals, Office 365 Users, Office 365 Groups, Office 365 Outlook (the
-   link-only email when step-up sign-in is on) and Microsoft Dataverse, owned by the account that owns the flows. Microsoft notes for the Approvals connector
+   link-only email when step-up sign-in is on, and the notices sent by email), Microsoft Teams (the notices sent as a
+   chat message from the Flow bot; connection reference `<prefix>_RunnerTeams`, wave 10) and Microsoft Dataverse,
+   owned by the account that owns the flows. The notice emails go out from that account's mailbox. Microsoft notes for the Approvals connector
    ([Standard approvals connector](https://learn.microsoft.com/connectors/approvals/)): "The creator of the flow will
    always be shown in the Approval details (email content and all clients)."
 5. **The product.** Set `Product:ApprovalRunner:Enabled` to `true` on the API (on Azure,
@@ -158,7 +186,8 @@ pac solution import --path <file>.zip --settings-file <settings>.json
 
 The prefix is the client's own publisher prefix. A second build for the same prefix gives the same flow IDs, so an
 import upgrades the flows. Fill the settings file with the connection IDs and the environment variable values below,
-or set them in the maker portal after import. The flows import turned off: turn on the child flow, then the parent.
+or set them in the maker portal after import. The flows import turned off: turn on the child flow, then the parent,
+then "Approval runner: deliver notices".
 
 | Environment variable | Type | Value |
 |---|---|---|
@@ -181,7 +210,7 @@ the certificate never shows in the run history.
 Checked on Microsoft Learn on 2026-11-23. Prices change and are not given here: see Microsoft's
 [Power Automate pricing](https://www.microsoft.com/power-platform/products/power-automate/pricing) page.
 
-**The runner's flows.** Both flows use the HTTP action, and the flows run unattended for many requesters. Microsoft on
+**The runner's flows.** All three flows use the HTTP action, and the flows run unattended for many requesters. Microsoft on
 the HTTP action
 ([Migrate from classic workflows to Power Automate flows in SharePoint](https://learn.microsoft.com/sharepoint/dev/business-apps/power-automate/guidance/migrate-from-classic-workflows-to-power-automate-flows)):
 "Flow also has a generic HTTP connector (as an action), but it is a Premium connector." The working default is one
@@ -206,8 +235,8 @@ Process license on a flow group that holds both flows.
 - [Create and manage a flow group](https://learn.microsoft.com/power-automate/create-flow-group): "Flow groups start
   rolling out in July 2026. The feature becomes available automatically; no admin action is required to enable it."
 
-So: create one flow group in the approvals environment, assign it one Process license, and add **both** flows to it
-(the parent and the child), as two of the group's 25 members.
+So: create one flow group in the approvals environment, assign it one Process license, and add **all three** flows to
+it (the parent, the child and, since wave 10, the notice flow), as three of the group's 25 members.
 
 **The approvers.**
 
@@ -268,3 +297,8 @@ These need a test import in an approvals environment, which nobody has done for 
 - That **Send an email (V2)** from the flow owner's mailbox reaches each person asked, and that **Get user profile (V2)**
   gives a mail address for every user the product asks; a user with no mailbox makes the email fail and the request is
   given back.
+- The notice flow (wave 10): that **Post message in a chat or channel** posts as the Flow bot in its chat with a user
+  named by user principal name, with the parameters the template writes (`poster` "Flow bot", `location` "Chat with
+  Flow bot", `body/recipient`, `body/messageBody`), and that its HTML body shows as the product wrote it; that **Get
+  user profile (V2)** with `$select=id,mail,userPrincipalName` answers for every person the product names; and that a
+  notice whose people have no address goes back and becomes failed after its attempts, as the product counts it.

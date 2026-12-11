@@ -17,6 +17,7 @@ This guide connects the runner to a deployed product: its identity, its app role
 2. Every five minutes the runner's parent flow claims waiting requests with a lease (`POST /engine/v1/approval-runner/claims`) and starts one child flow per request. Each claim first has the engine, as the runner, expire the records past their Expires On, open their restarts, and cancel the records that settled decisions still hold open.
 3. The child flow works out who to ask (the current holders of an owner role, or the user members of the Entra groups bound to a product role), sends one card (with step-up sign-in on, a link-only email instead, and then it stops), reports it as sent, waits for the first answer, and posts it to `POST /engine/v1/approval-records/{id}/outcome` with `Idempotency-Key: <recordId>:<responderId>:<respondedOn>`.
 4. A request the child cannot send or wait for is given back (`release`). After `Product:ApprovalRunner:MaxAttempts` (default 3) it becomes failed and an admin looks at it (guide [A4](../admin/A4-approval-runner-operations.md)).
+5. Since wave 10 a third flow, "Approval runner: deliver notices", delivers the reminders, escalations and flag notices the daily check records. Each notice's Audit Entry adds a row to a **notice outbox** in the same transaction. Every five minutes the flow claims waiting notices (`POST /engine/v1/notice-runner/claims`), sends each by Outlook email or a Teams chat message from the Flow bot (the notice's channel), and reports it as sent (`.../items/{id}/sent`) or gives it back (`.../items/{id}/release`). It needs one more connection, Microsoft Teams. Built and tested offline; not yet run in a tenant.
 
 Every runner route takes only an app-only token with the `Approval.Write` app role, and then serves only a caller that the configuration in force resolves as the approval runner: a workload with a current `approval-writer` Workload Grant. A person, an AI client, a pipeline and an agent identity get 403 on every runner route.
 
@@ -35,7 +36,7 @@ Every runner route takes only an app-only token with the `Approval.Write` app ro
 - The product is deployed (guide [S4](S4-prepare-entra-and-deploy.md)), and version 1 with the client binding patch is in force (guide [S1](S1-pick-presets-and-overlays.md), steps 7 and 8, built and tested on the SQLite store and not yet run against a real install).
 - Every role a rule asks has a bound group with at least one user member, and every application whose rules ask an owner role has a current owner.
 - A Power Platform environment with Dataverse for the runner only (the approvals environment), and an Azure Key Vault.
-- A Power Automate Process license for a flow group that holds both flows. That is the product's working default; the licensing rules are Microsoft's, quoted under "Microsoft facts used" below and in `flows/README.md`, "Licenses: what Microsoft says". Prices are not given here; Microsoft publishes them. Microsoft lets an approver answer from Outlook, Teams or the action center "if they have a Power Automate license or an Office 365 or a Dynamics 365 license with built-in Power Automate capabilities"; a guest approver needs a Power Automate license (both quoted below).
+- A Power Automate Process license for a flow group that holds the three flows. That is the product's working default; the licensing rules are Microsoft's, quoted under "Microsoft facts used" below and in `flows/README.md`, "Licenses: what Microsoft says". Prices are not given here; Microsoft publishes them. Microsoft lets an approver answer from Outlook, Teams or the action center "if they have a Power Automate license or an Office 365 or a Dynamics 365 license with built-in Power Automate capabilities"; a guest approver needs a Power Automate license (both quoted below).
 
 ## Steps
 
@@ -104,6 +105,10 @@ Both work only on a demo install with the persona switch on; any other host refu
 - The story's requests, and the ones the hourly demo keeper asks again, get no card: their outbox rows are settled as
   `cancelled`, so the Admin page shows none of them as failed, and they stay open on the decision page.
 - A request that asks no demo persona gets no card either; answer it on the decision page.
+- The notices of the daily check (wave 10) go to the presenter too, each titled "For <persona label>: ", but only those
+  recorded at or after the start and only for a persona: the rest are settled with no message and stay recorded.
+  `Product:WebApp:DemoPresenterNoticesPerDay` (on Azure, `PRODUCT_DEMO_PRESENTER_NOTICES_PER_DAY`; default 3, 0 sends
+  none) caps them per UTC day, so the story's notices never fill the inbox.
 
 ## What the runner cannot do yet
 

@@ -1,8 +1,8 @@
 {
-  "description": "The approval runner as a Power Platform solution: two solution-aware cloud flows that pull approval requests from the product's API, send one Power Automate approval card per request, and post each answer back. build-solution.mjs turns this manifest and the two workflow files into an unpacked solution for one publisher prefix. {{prefix}} stands for that prefix and {{childFlowId}} for the ID the script gives the child flow.",
+  "description": "The approval runner as a Power Platform solution: three solution-aware cloud flows that pull approval requests from the product's API, send one Power Automate approval card per request and post each answer back, and deliver the notices of the product's daily check by Outlook email or a Teams chat message. build-solution.mjs turns this manifest and the three workflow files into an unpacked solution for one publisher prefix. {{prefix}} stands for that prefix and {{childFlowId}} for the ID the script gives the child flow.",
   "uniqueName": "{{prefix}}_ApprovalRunner",
   "displayName": "Approval runner",
-  "solutionDescription": "Sends the product's approval cards through Power Automate approvals and posts each answer to the product's approval outcome endpoint. It never approves anything itself.",
+  "solutionDescription": "Sends the product's approval cards through Power Automate approvals and posts each answer to the product's approval outcome endpoint, and delivers the product's reminders, escalations and flag notices by Outlook email or Teams. It never approves anything itself.",
   "version": "1.0.0.0",
   "publisher": {
     "uniqueName": "{{prefix}}",
@@ -73,6 +73,11 @@
       "logicalName": "{{prefix}}_RunnerOutlook",
       "displayName": "Approval runner: Office 365 Outlook",
       "connectorId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+    },
+    {
+      "logicalName": "{{prefix}}_RunnerTeams",
+      "displayName": "Approval runner: Microsoft Teams",
+      "connectorId": "/providers/Microsoft.PowerApps/apis/shared_teams"
     }
   ],
   "workflows": [
@@ -89,6 +94,13 @@
       "displayName": "Approval runner: send card and wait",
       "description": "Sends one approval card for one claimed request, reports it as sent, waits for the first answer and posts it to the approval outcome endpoint.",
       "kind": "child"
+    },
+    {
+      "key": "deliver-notices",
+      "file": "workflows/deliver-notices.json",
+      "displayName": "Approval runner: deliver notices",
+      "description": "Every five minutes, claims waiting notices of the product's daily check and delivers each by Outlook email or a Teams chat message from the Flow bot, then reports it as sent or gives it back.",
+      "kind": "automated"
     }
   ]
 }

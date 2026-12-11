@@ -9,8 +9,9 @@ using Xunit;
 
 namespace Product.Azure.Tests;
 
-// The approval runner's flow template (src/adapters/azure/flows): the manifest and both workflows parse; every HTTP
-// action calls only the runner's routes and the approval outcome route on the configured host; credentials come only
+// The approval runner's flow template (src/adapters/azure/flows): the manifest and the three workflows parse; every HTTP
+// action calls only the runner's routes (approval and notice) and the approval outcome route on the configured host;
+// credentials come only
 // from environment variables (the certificate and its password from Key Vault-backed secrets, read with secure inputs
 // and outputs); no secret, tenant or client ID is written in a file; and each request body carries exactly the members
 // its route takes. Nothing here imports or runs a flow.
@@ -24,6 +25,9 @@ public sealed class FlowTemplateTests
         "/engine/v1/approval-runner/items/{id}/sent",
         "/engine/v1/approval-runner/items/{id}/release",
         "/engine/v1/approval-records/{id}/outcome",
+        "/engine/v1/notice-runner/claims",
+        "/engine/v1/notice-runner/items/{id}/sent",
+        "/engine/v1/notice-runner/items/{id}/release",
     };
 
     private static readonly string[] AllowedUrls =
@@ -38,11 +42,11 @@ public sealed class FlowTemplateTests
     private static JsonObject Manifest => (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "approval-runner", "solution.json")))!;
 
     [Fact]
-    public void TheManifestAndBothWorkflowsParseAndNothingGeneratedIsCommitted()
+    public void TheManifestAndEveryWorkflowParseAndNothingGeneratedIsCommitted()
     {
         JsonObject manifest = Manifest;
         string[] files = manifest["workflows"]!.AsArray().Select(w => w!["file"]!.GetValue<string>()).ToArray();
-        Assert.Equal(new[] { "workflows/pull-approval-requests.json", "workflows/send-card-and-wait.json" }, files);
+        Assert.Equal(new[] { "workflows/pull-approval-requests.json", "workflows/send-card-and-wait.json", "workflows/deliver-notices.json" }, files);
         foreach (string file in files)
         {
             JsonNode workflow = JsonNode.Parse(File.ReadAllText(Path.Combine(Folder, "approval-runner", file)))!;
@@ -63,6 +67,7 @@ public sealed class FlowTemplateTests
     public void EveryHttpActionCallsOnlyTheRunnerAndOutcomeRoutesOnTheConfiguredHost()
     {
         Assert.Equal(new[] { ApprovalRunnerRegistration.ClaimsRoute, ApprovalRunnerRegistration.SentRoute, ApprovalRunnerRegistration.ReleaseRoute }, Routes.Take(3));
+        Assert.Equal(new[] { ApprovalRunnerRegistration.NoticeClaimsRoute, ApprovalRunnerRegistration.NoticeSentRoute, ApprovalRunnerRegistration.NoticeReleaseRoute }, Routes.Skip(4));
         int calls = 0;
         foreach ((string file, string name, JsonObject action) in HttpActions())
         {
@@ -76,7 +81,8 @@ public sealed class FlowTemplateTests
             Assert.Equal("application/json", inputs["headers"]!["Content-Type"]!.GetValue<string>());
         }
 
-        Assert.Equal(9, calls);
+        // Nine in the approval flows, four in the notice flow (wave 10, W10-03).
+        Assert.Equal(13, calls);
     }
 
     [Fact]
@@ -148,7 +154,27 @@ public sealed class FlowTemplateTests
         {
             string uri = action["inputs"]!["uri"]!.GetValue<string>();
             string[] members = action["inputs"]!["body"]!.AsObject().Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
-            if (uri.EndsWith("/claims", StringComparison.Ordinal))
+            if (uri.Contains("/notice-runner/", StringComparison.Ordinal))
+            {
+                if (uri.EndsWith("/claims", StringComparison.Ordinal))
+                {
+                    Assert.All(members, m => Assert.Contains(m, NoticeRunnerEndpoints.ClaimMembers));
+                    seen.Add("notice claims");
+                }
+                else if (uri.EndsWith("/sent", StringComparison.Ordinal))
+                {
+                    Assert.Equal(NoticeRunnerEndpoints.SentMembers.OrderBy(m => m, StringComparer.Ordinal), members);
+                    seen.Add("notice sent");
+                }
+                else
+                {
+                    Assert.EndsWith("/release", uri, StringComparison.Ordinal);
+                    Assert.Equal(NoticeRunnerEndpoints.ReleaseMembers.OrderBy(m => m, StringComparer.Ordinal), members);
+                    Assert.Contains(action["inputs"]!["body"]!["reason"]!.GetValue<string>(), NoticeRunnerEndpoints.ReleaseReasons);
+                    seen.Add("notice release");
+                }
+            }
+            else if (uri.EndsWith("/claims", StringComparison.Ordinal))
             {
                 Assert.All(members, m => Assert.Contains(m, ApprovalRunnerEndpoints.ClaimMembers));
                 seen.Add("claims");
@@ -175,7 +201,7 @@ public sealed class FlowTemplateTests
             }
         }
 
-        Assert.Equal(new[] { "claims", "outcome", "release", "sent" }, seen.OrderBy(s => s, StringComparer.Ordinal));
+        Assert.Equal(new[] { "claims", "notice claims", "notice release", "notice sent", "outcome", "release", "sent" }, seen.OrderBy(s => s, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -271,6 +297,81 @@ public sealed class FlowTemplateTests
                 Assert.True(length <= 256, Path.GetFileName(file) + ": the note on " + name + " has " + length + " characters; the limit is 256");
             }
         }
+    }
+
+    // Wave 10 (W10-03; claim C-094): the notice flow runs every five minutes, signs in with the runner's certificate as
+    // the other flows do, claims notices from the notice routes and, for each, finds the addresses of the people and the
+    // members of the groups the product names, gives the notice back when nobody has an address, sends it by the channel
+    // the product gives (an Outlook email to every address, or a Teams chat message from the Flow bot to each person),
+    // then reports it as sent with the run's link, or gives it back when the message failed. The solution declares its
+    // Teams connection reference, and the flow names no route outside the product's.
+    [Fact]
+    public void TheNoticeFlowClaimsSendsByChannelAndReportsEachNotice()
+    {
+        (string file, JsonObject flow) = Definitions().Single(d => d.File.EndsWith("deliver-notices.json", StringComparison.Ordinal));
+        Assert.DoesNotContain("send", Path.GetFileName(file), StringComparison.OrdinalIgnoreCase);
+        JsonObject trigger = flow["triggers"]!["Every_five_minutes"]!.AsObject();
+        Assert.Equal("Recurrence", trigger["type"]!.GetValue<string>());
+        Assert.Equal("Minute", trigger["recurrence"]!["frequency"]!.GetValue<string>());
+        Assert.Equal(5, trigger["recurrence"]!["interval"]!.GetValue<int>());
+
+        // The three notice routes, and no approval route.
+        string[] paths = HttpActions().Where(h => h.File == file)
+            .Select(h => Regex.Replace(h.Action["inputs"]!["uri"]!.GetValue<string>().Substring(BaseUrl.Length), @"@\{[^}]*\}", "{id}"))
+            .Distinct().OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        Assert.Equal(new[] { ApprovalRunnerRegistration.NoticeClaimsRoute, ApprovalRunnerRegistration.NoticeReleaseRoute, ApprovalRunnerRegistration.NoticeSentRoute }, paths);
+
+        Dictionary<string, JsonObject> actions = AllActions(flow).ToDictionary(a => a.Name, a => a.Action);
+        Assert.Equal("@body('Claim_notices')?['data']?['items']", actions["For_each_notice"]["foreach"]!.GetValue<string>());
+        Assert.Equal(1, actions["For_each_notice"]["runtimeConfiguration"]!["concurrency"]!["repetitions"]!.GetValue<int>());
+        Assert.Equal("@items('For_each_notice')?['recipients']?['principalIds']", actions["For_each_person"]["foreach"]!.GetValue<string>());
+        Assert.Equal("@items('For_each_notice')?['recipients']?['groupIds']", actions["For_each_group"]["foreach"]!.GetValue<string>());
+        Assert.Equal("UserProfile_V2", actions["Get_person"]["inputs"]!["host"]!["operationId"]!.GetValue<string>());
+        Assert.Equal("ListGroupMembers", actions["List_group_members"]["inputs"]!["host"]!["operationId"]!.GetValue<string>());
+        Assert.Equal("@equals(item()?['@odata.type'], '#microsoft.graph.user')", actions["Keep_users_only"]["inputs"]!["where"]!.GetValue<string>());
+
+        // No address: the notice goes back with no-address and nothing is sent.
+        string[] whenNone = AllActions(new JsonObject { ["actions"] = JsonNode.Parse(actions["Check_an_address"]["actions"]!.ToJsonString()) }).Select(a => a.Name).ToArray();
+        Assert.Equal(new[] { "Release_no_address" }, whenNone);
+        Assert.Equal("no-address", actions["Release_no_address"]["inputs"]!["body"]!["reason"]!.GetValue<string>());
+
+        // The channel: an Outlook email (Send an email (V2)) to every address, else a Teams chat message from the Flow bot
+        // to each user principal name, both with the product's HTML body.
+        Assert.Equal("@equals(items('For_each_notice')?['channel'], 'outlook')", actions["Check_channel"]["expression"]!.GetValue<string>());
+        Assert.Equal("outlook", NoticeMessages.OutlookChannel);
+        JsonObject email = actions["Email_the_notice"]["inputs"]!.AsObject();
+        Assert.Equal("SendEmailV2", email["host"]!["operationId"]!.GetValue<string>());
+        Assert.Equal("shared_office365", email["host"]!["connectionName"]!.GetValue<string>());
+        Assert.Equal("@join(body('Keep_addresses'), ';')", email["parameters"]!["emailMessage/To"]!.GetValue<string>());
+        Assert.Equal("@items('For_each_notice')?['subject']", email["parameters"]!["emailMessage/Subject"]!.GetValue<string>());
+        Assert.Equal("@items('For_each_notice')?['bodyHtml']", email["parameters"]!["emailMessage/Body"]!.GetValue<string>());
+        JsonObject teams = actions["Post_the_notice"]["inputs"]!.AsObject();
+        Assert.Equal("PostMessageToConversation", teams["host"]!["operationId"]!.GetValue<string>());
+        Assert.Equal("shared_teams", teams["host"]!["connectionName"]!.GetValue<string>());
+        Assert.Equal("Flow bot", teams["parameters"]!["poster"]!.GetValue<string>());
+        Assert.Equal("Chat with Flow bot", teams["parameters"]!["location"]!.GetValue<string>());
+        Assert.Equal("@items('For_each_user_name')", teams["parameters"]!["body/recipient"]!.GetValue<string>());
+        Assert.Equal("@body('Keep_user_names')", actions["For_each_user_name"]["foreach"]!.GetValue<string>());
+        Assert.Equal("@items('For_each_notice')?['bodyHtml']", teams["parameters"]!["body/messageBody"]!.GetValue<string>());
+
+        // Sent after the channel succeeded, with the run's name and the notice as the message reference and the run's
+        // link; given back with send-failed when it failed or timed out.
+        Assert.Equal(new[] { "Succeeded" }, actions["Report_notice_sent"]["runAfter"]!["Check_channel"]!.AsArray().Select(s => s!.GetValue<string>()));
+        Assert.Equal("@concat(workflow()?['run']?['name'], ':', items('For_each_notice')?['auditEntryId'])", actions["Report_notice_sent"]["inputs"]!["body"]!["messageRef"]!.GetValue<string>());
+        Assert.Equal("@outputs('Run_link')", actions["Report_notice_sent"]["inputs"]!["body"]!["runnerRunUrl"]!.GetValue<string>());
+        Assert.Equal(new[] { "Failed", "TimedOut" }, actions["Release_send_failed"]["runAfter"]!["Check_channel"]!.AsArray().Select(s => s!.GetValue<string>()));
+        Assert.Equal("send-failed", actions["Release_send_failed"]["inputs"]!["body"]!["reason"]!.GetValue<string>());
+        Assert.Equal(new[] { "inputs", "outputs" }, Secure(actions["Claim_notices"]));
+
+        // The solution declares the Teams connection reference (with the prefix) and the flow as automated, not child.
+        JsonObject manifest = Manifest;
+        Assert.Contains(manifest["connectionReferences"]!.AsArray(), r => r!["logicalName"]!.GetValue<string>() == "{{prefix}}_RunnerTeams"
+            && r["connectorId"]!.GetValue<string>() == "/providers/Microsoft.PowerApps/apis/shared_teams");
+        JsonNode workflow = manifest["workflows"]!.AsArray().Single(w => w!["key"]!.GetValue<string>() == "deliver-notices")!;
+        Assert.Equal("Approval runner: deliver notices", workflow["displayName"]!.GetValue<string>());
+        Assert.Equal("automated", workflow["kind"]!.GetValue<string>());
+        JsonObject references = ((JsonObject)JsonNode.Parse(File.ReadAllText(file))!)["properties"]!["connectionReferences"]!.AsObject();
+        Assert.Equal("{{prefix}}_RunnerTeams", references["shared_teams"]!["connection"]!["connectionReferenceLogicalName"]!.GetValue<string>());
     }
 
     // ---- Reading the workflows ----

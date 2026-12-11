@@ -437,7 +437,7 @@ export const STORY_STEPS: StoryStep[] = [
     title: 'Admin: run the product',
     personas: [P.mike],
     points: [
-      pt('S-14.1', 'Admin: the configuration, the clients that called, the refused calls, the notices sent and the outbox.'),
+      pt('S-14.1', 'Admin: the configuration, the clients that called, the refused calls, the notices recorded and the outbox.'),
       pt('S-14.2', 'The daily check ran before the demo: it opened the access check of Identity Directory Sync and sent its notices.'),
       pt('S-14.3', 'Run the daily check now: check first, then run; nothing was due, and a rerun changes nothing.'),
       pt('S-14.4', 'Clients and the approval outbox: Claude Code sanctioned; nothing failed.'),

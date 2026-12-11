@@ -97,6 +97,9 @@ param demoPresenterObjectId string = ''
 @description('When the demo presenter starts to get cards: a UTC date and time, such as 2026-12-09T12:00:00Z. Required with demoPresenterObjectId. Only a decision whose first request a demo operator asked through the persona switch at or after it gets cards; the story\'s requests stay on the decision page.')
 param demoPresenterFrom string = ''
 
+@description('The flood guard of the demo presenter\'s notices (wave 10, W10-03): how many reminders, escalations and flag notices the approval runner\'s notice flow may deliver to the presenter in one UTC day, 0 to 100. 0 delivers none; the rest stay recorded. Applies only with demoPresenterObjectId.')
+param demoPresenterNoticesPerDay string = '3'
+
 @description('Serve the approval runner\'s routes (the Power Automate runner pulls approval requests). Turn it on once the runner flows, the runner\'s app registration and its Workload Grant exist.')
 @allowed([
   'true'
@@ -362,6 +365,7 @@ module appSettings 'modules/function-app-settings.bicep' = {
     demoPersonas: demoPersonas
     demoPresenterObjectId: demoPresenterObjectId
     demoPresenterFrom: demoPresenterFrom
+    demoPresenterNoticesPerDay: demoPresenterNoticesPerDay
     approvalRunnerEnabled: approvalRunnerEnabled
     directoryReads: directoryReads
     directoryIdentityClientId: directoryReads == 'Live' ? directoryIdentity!.outputs.clientId : ''

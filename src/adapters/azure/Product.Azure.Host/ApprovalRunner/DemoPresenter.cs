@@ -29,14 +29,20 @@ namespace Product.Azure.Host;
 /// </list>
 /// Who a card stands for depends only on what the request stored when it was opened, the configuration's role bindings
 /// and the persona list, so the claim and the answer name the same persona.
+/// <para>
+/// The notices of the daily check (wave 10, W10-03) follow the same rule: every claimed notice goes to the presenter only,
+/// titled for the persona it stands for (<see cref="StandsForNotice"/>), and only notices recorded at or after the start.
+/// <c>Product:WebApp:DemoPresenterNoticesPerDay</c> caps how many go out in one UTC day (<see cref="NoticesPerDay"/>).
+/// </para>
 /// </summary>
 internal sealed class DemoPresenter
 {
-    private DemoPresenter(string objectId, DateTime fromUtc, IReadOnlyList<ProductDemoPersona> personas)
+    private DemoPresenter(string objectId, DateTime fromUtc, IReadOnlyList<ProductDemoPersona> personas, int noticesPerDay)
     {
         ObjectId = objectId;
         FromUtc = fromUtc;
         Personas = personas;
+        NoticesPerDay = noticesPerDay;
     }
 
     /// <summary>The presenter's object ID, in lower case.</summary>
@@ -47,6 +53,9 @@ internal sealed class DemoPresenter
 
     /// <summary>The demo personas a card may stand for, in the order the install lists them.</summary>
     public IReadOnlyList<ProductDemoPersona> Personas { get; }
+
+    /// <summary>How many notices the presenter may get in one UTC day; 0 delivers none.</summary>
+    public int NoticesPerDay { get; }
 
     /// <summary>The presenter of this host, or null when the host is not a demo install with a presenter.</summary>
     public static DemoPresenter? Of(IServiceProvider services)
@@ -71,7 +80,8 @@ internal sealed class DemoPresenter
         }
 
         List<ProductDemoPersona> personas = options.AllDemoPersonas.Where(p => ProductDemo.IsFictionalId(p.ObjectId)).ToList();
-        return personas.Count == 0 ? null : new DemoPresenter(id.ToLowerInvariant(), from, personas);
+        int noticesPerDay = Math.Max(0, Math.Min(options.DemoPresenterNoticesPerDay, ProductWebAppOptions.MaxDemoPresenterNoticesPerDay));
+        return personas.Count == 0 ? null : new DemoPresenter(id.ToLowerInvariant(), from, personas, noticesPerDay);
     }
 
     /// <summary>True when the object ID is the presenter's.</summary>
@@ -158,6 +168,37 @@ internal sealed class DemoPresenter
         }
 
         return personas[Turn(records, record) % personas.Count];
+    }
+
+    /// <summary>
+    /// The demo persona a notice stands for, or null when none is among the people it tells (wave 10, W10-03): the first of
+    /// the notice's people, in the order the notice gives them, that a demo persona is; else the first persona, in the
+    /// order the install lists them, who is in one of the Entra groups the notice tells (the groups bound to the roles it
+    /// names), as a card for a product role stands for the persona of the role.
+    /// </summary>
+    public ProductDemoPersona? StandsForNotice(IReadOnlyList<string> principalIds, IReadOnlyList<string> groupIds)
+    {
+        if (principalIds == null)
+        {
+            throw new ArgumentNullException(nameof(principalIds));
+        }
+
+        if (groupIds == null)
+        {
+            throw new ArgumentNullException(nameof(groupIds));
+        }
+
+        foreach (string id in principalIds)
+        {
+            ProductDemoPersona? persona = Personas.FirstOrDefault(p => string.Equals(p.ObjectId?.Trim(), id?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (persona != null)
+            {
+                return persona;
+            }
+        }
+
+        var groups = new HashSet<string>(groupIds.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()), StringComparer.OrdinalIgnoreCase);
+        return Personas.FirstOrDefault(p => p.Groups.Any(g => g != null && groups.Contains(g.Trim())));
     }
 
     /// <summary>

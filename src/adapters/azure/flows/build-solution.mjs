@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Writes the approval runner as an unpacked Power Platform solution for one publisher prefix, ready for
-// "pac solution pack". No packages; Node 20 or later. It reads approval-runner/solution.json and the two workflow files
-// next to it, replaces the placeholders, and writes the folder layout the Power Platform CLI packs: Other/Solution.xml,
+// "pac solution pack". No packages; Node 20 or later. It reads approval-runner/solution.json and the workflow files it
+// names (the parent and child approval flows and, from wave 10, the notice flow), replaces the placeholders, and writes
+// the folder layout the Power Platform CLI packs: Other/Solution.xml,
 // Other/Customizations.xml (with the connection references), Workflows/ (each flow as JSON and its .data.xml) and
 // environmentvariabledefinitions/. It never signs in, never calls a tenant, and never packs or imports anything.
 //

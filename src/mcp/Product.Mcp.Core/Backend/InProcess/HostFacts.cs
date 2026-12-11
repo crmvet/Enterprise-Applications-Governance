@@ -6,7 +6,8 @@ namespace Product.Mcp.Core.Backend.InProcess;
 
 // The host settings that are safe to show a platform admin on the Admin page (document 24, B24-18): where the service
 // runs, whether it is the demo, how a person signs in again to answer an approval, when the daily refresh runs, the store
-// and its schema version, and the approval outbox. No URL, key, connection string, client ID or tenant ID: those stay in
+// and its schema version, the approval outbox, and the notice outbox. No URL, key, connection string, client ID or tenant
+// ID: those stay in
 // the host's configuration. The host builds a fresh value per read (InProcessBackendOptions.HostFacts); without one,
 // get_admin_status says the host gave no facts.
 public sealed class HostFacts
@@ -38,6 +39,21 @@ public sealed class HostFacts
 
     // The approval outbox the runner pulls from, when the host keeps one.
     public OutboxFacts? Outbox { get; set; }
+
+    // The notice outbox the runner's notice flow pulls from (wave 10, W10-03), when the host keeps one.
+    public NoticeOutboxFacts? NoticeOutbox { get; set; }
+}
+
+// The notice outbox as the Admin page shows it (wave 10, W10-03): rows by state, counted by the store over every row.
+// Sent rows are the notices the runner reported delivered; the notices the daily refresh recorded are its Audit Entries.
+public sealed class NoticeOutboxFacts
+{
+    public NoticeOutboxFacts(IReadOnlyDictionary<string, int> counts)
+    {
+        Counts = counts ?? throw new ArgumentNullException(nameof(counts));
+    }
+
+    public IReadOnlyDictionary<string, int> Counts { get; }
 }
 
 // The approval outbox as the Admin page shows it: rows by state, and the rows that need a person's eye (failed, or sent

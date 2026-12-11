@@ -359,8 +359,9 @@ internal static partial class ToolHandlers
                 ("drafts", JsonTreeNode.FromInt64(c.Drafts)),
                 ("lastCallOn", c.LastCallOn.HasValue ? Js.Utc(c.LastCallOn.Value) : JsonTreeNode.Null))).ToList();
 
-        // What the daily refresh sent in the window: counts for every reader, the notices themselves (they name people) for
-        // the platform admin and the auditor.
+        // What the daily refresh recorded in the window: counts for every reader, the notices themselves (they name people)
+        // for the platform admin and the auditor. A notice is recorded as an Audit Entry; it is delivered only when the
+        // approval runner's notice flow reports it sent (wave 10, W10-03), which the delivery counts below show.
         var notices = entries.Where(e => e.Text("operation") is EngineRuntime.ReminderSentOperation or EngineRuntime.FlagNoticeSentOperation).OrderByDescending(e => e.Text("occurredOn") ?? string.Empty, StringComparer.Ordinal).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         DateTime? lastRefresh = null;
         foreach (StoredRow refresh in s.Rows.Query(RowQuery.For("audit-entry").Where("operation", EngineRuntime.DueStateRefreshedOperation)))
@@ -391,6 +392,17 @@ internal static partial class ToolHandlers
                     ("enqueuedOn", Js.Utc(DateTime.SpecifyKind(a.EnqueuedOnUtc, DateTimeKind.Utc))),
                     ("updatedOn", Js.Utc(DateTime.SpecifyKind(a.UpdatedOnUtc, DateTimeKind.Utc))),
                     ("recordUrl", ToolScope.IsGuid(a.DecisionId) ? JsonTreeNode.FromString(s.RecordUrl("decision", a.DecisionId)) : JsonTreeNode.Null))))));
+        }
+
+        // The notice outbox (wave 10, W10-03): every row by state, counted by the store. Delivered is the sent rows only, so
+        // the page never calls a notice delivered that the runner did not report sent. Null when the host keeps none.
+        JsonTreeNode delivery = JsonTreeNode.Null;
+        if (host?.NoticeOutbox is NoticeOutboxFacts noticeBox)
+        {
+            int State(string state) => noticeBox.Counts.TryGetValue(state, out int n) ? n : 0;
+            delivery = Js.Obj(
+                ("counts", Js.Obj(NoticeDeliveryStates.Select(state => new KeyValuePair<string, JsonTreeNode>(state, JsonTreeNode.FromInt64(State(state)))))),
+                ("delivered", JsonTreeNode.FromInt64(State("sent"))));
         }
 
         bool mayRefresh = s.HoldsRole("platform-admin");
@@ -431,7 +443,8 @@ internal static partial class ToolHandlers
                 ("escalations", JsonTreeNode.FromInt64(Kind("escalate"))),
                 ("overdue", JsonTreeNode.FromInt64(Kind("overdue") + Kind("expired"))),
                 ("flagNotices", JsonTreeNode.FromInt64(Kind("flag"))),
-                ("items", noticesListed ? Arr(notices.Take(25).Select(n => NoticeJson(s, n.Column("changedValuesJson") ?? Js.EmptyObject))) : Js.EmptyArray))),
+                ("items", noticesListed ? Arr(notices.Take(25).Select(n => NoticeJson(s, n.Column("changedValuesJson") ?? Js.EmptyObject))) : Js.EmptyArray),
+                ("delivery", delivery))),
             ("outbox", outbox),
             ("actions", Arr(new[]
             {
@@ -442,13 +455,17 @@ internal static partial class ToolHandlers
                     ("why", JsonTreeNode.FromString(mayRefresh ? "A platform admin runs it now on the web app; the daily timer also runs it on a host that turns it on." : "Only a platform admin runs it now, on the web app."))),
             })));
         string summary = "Version " + s.Call.Snapshot.VersionNumber + " is in force" + (host == null ? "; the host gave no settings" : ", on " + (host.IsDemo ? "the demo install" : host.EnvironmentName)) + ". "
-            + Count(clients.Count, "client", "clients") + " called in the last " + days + " days; " + Count(notices.Count, "notice was", "notices were") + " sent.";
+            + Count(clients.Count, "client", "clients") + " called in the last " + days + " days; " + Count(notices.Count, "notice was", "notices were") + " recorded."
+            + (host?.NoticeOutbox is NoticeOutboxFacts delivered ? " The notice outbox reports " + Count(delivered.Counts.TryGetValue("sent", out int sent) ? sent : 0, "notice", "notices") + " delivered in all." : string.Empty);
         return s.Answer(data, summary, null, mayRefresh ? new[] { ToolScope.Next("run_due_state_refresh", ("validateOnly", JsonTreeNode.True)) } : Array.Empty<NextStep>());
     }
 
-    // The notice kinds the daily refresh sends (EngineRuntime.DueStates): reminders (remind, repeat), escalations
+    // The states of the notice outbox the Admin page counts (wave 10, W10-03), as the host's store writes them.
+    private static readonly string[] NoticeDeliveryStates = { "pending", "claimed", "sent", "failed", "skipped" };
+
+    // The notice kinds the daily refresh records (EngineRuntime.DueStates): reminders (remind, repeat), escalations
     // (escalate), overdue reviews (overdue), expired approval requests (expired) and flagged deployments (flag). The
-    // "Notices sent" tile and each run's total add up these six (wave 4b review), so a run's total and the tile agree.
+    // "Notices recorded" tile and each run's total add up these six (wave 4b review), so a run's total and the tile agree.
     private static readonly string[] NoticeKinds = { "remind", "repeat", "escalate", "overdue", "expired", "flag" };
 
     // The last runs of the due-state refresh, from their run audit entries (newest first, at most 5): when, who, the

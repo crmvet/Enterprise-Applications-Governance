@@ -23,7 +23,7 @@
 - **Say:** "Run the product: the rules in force, the clients that call it, what the daily check sent, and the approval
   outbox."
 - **Proof on screen:** the figures Configuration (the version in force), Open drafts, Clients that called 2, Refused
-  calls, Notices sent, and "Outbox needs a look" 0.
+  calls, Notices recorded, and "Outbox needs a look" 0.
 - **Reset:** nothing.
 
 ### S-14.2 What the daily check did

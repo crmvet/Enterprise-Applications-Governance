@@ -60,6 +60,9 @@ param demoPresenterObjectId string = ''
 @description('When the demo presenter starts to get cards, a UTC date and time, or empty.')
 param demoPresenterFrom string = ''
 
+@description('How many notices the demo presenter may get in one UTC day, 0 to 100 (wave 10).')
+param demoPresenterNoticesPerDay string = '3'
+
 @description('Serve the approval runner\'s routes: true or false.')
 param approvalRunnerEnabled string
 
@@ -121,11 +124,13 @@ var demoPersonaSettings = demoPersonasOn
   : {}
 
 // The demo presenter (wave 10), only with the persona switch: every card a demo persona is asked for goes to this one
-// real account, and its answer counts as the persona's. The app checks both values when it starts.
+// real account, and its answer counts as the persona's; so does every notice of the daily check, at most
+// demoPresenterNoticesPerDay in one UTC day (W10-03). The app checks the values when it starts.
 var demoPresenterSettings = demoPersonasOn && !empty(demoPresenterObjectId)
   ? {
       Product__WebApp__DemoPresenterObjectId: demoPresenterObjectId
       Product__WebApp__DemoPresenterFrom: demoPresenterFrom
+      Product__WebApp__DemoPresenterNoticesPerDay: demoPresenterNoticesPerDay
     }
   : {}
 

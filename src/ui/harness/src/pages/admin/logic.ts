@@ -654,7 +654,8 @@ export function clientState(c: Pick<ClientItem, 'isKnown' | 'isAllowed'>): { tex
   return c.isAllowed === false ? { text: 'Blocked', tone: 'danger' } : { text: 'Sanctioned', tone: 'success' };
 }
 
-// What one run of the due-state refresh changed, as lines with a count, for the page's "What the run changed" panel.
+// What one run of the due-state refresh changed, as lines with a count, for the page's "What the run changed" panel. A
+// notice is recorded by the run; the approval runner delivers it later (wave 10, W10-03), so the lines say recorded.
 export function refreshLines(counts: DueStateRefreshResult['counts']): { key: string; text: string; count: number; attention: boolean }[] {
   const line = (key: keyof DueStateRefreshResult['counts'], one: string, many: string, attention = false) => ({ key, text: counts[key] === 1 ? one : many, count: counts[key], attention });
   return [
@@ -665,11 +666,26 @@ export function refreshLines(counts: DueStateRefreshResult['counts']): { key: st
     line('approvalsExpired', 'Approval request expired', 'Approval requests expired', true),
     line('approvalsCancelled', 'Approval request canceled', 'Approval requests canceled'),
     line('approvalsOpened', 'Approval request opened again', 'Approval requests opened again'),
-    line('reminders', 'Reminder sent', 'Reminders sent'),
-    line('escalations', 'Escalation sent', 'Escalations sent', true),
-    line('flagNotices', 'Flag notice sent', 'Flag notices sent', true),
+    line('reminders', 'Reminder recorded', 'Reminders recorded'),
+    line('escalations', 'Escalation recorded', 'Escalations recorded', true),
+    line('flagNotices', 'Flag notice recorded', 'Flag notices recorded', true),
     line('failed', 'Item failed, the rest were kept', 'Items failed, the rest were kept', true),
   ];
+}
+
+// The delivery line of the notice outbox (wave 10, W10-03): how many notices the approval runner reported delivered,
+// and how many wait, failed or were skipped. Delivered counts only the notices the runner reported sent.
+export function deliveryText(delivery: AdminStatus['notices']['delivery']): string {
+  if (!delivery) return 'This host keeps no notice outbox, so no notice goes out by email or Teams here. The notices stay recorded.';
+  const c = delivery.counts;
+  const waiting = c.pending + c.claimed;
+  const parts = [
+    `${delivery.delivered} delivered by email or Teams`,
+    waiting ? `${waiting} waiting for the approval runner` : '',
+    c.failed ? `${c.failed} failed after every attempt` : '',
+    c.skipped ? `${c.skipped} skipped with no message to send` : '',
+  ].filter(Boolean);
+  return `Delivery, every notice so far: ${parts.join(', ')}.`;
 }
 
 export function refreshTotal(counts: DueStateRefreshResult['counts']): number {

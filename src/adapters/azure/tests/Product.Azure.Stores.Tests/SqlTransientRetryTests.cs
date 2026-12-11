@@ -471,6 +471,10 @@ public sealed class SqlTransientRetryTests
         yield return ("outbox get", () => database.OutboxGet(id));
         yield return ("outbox claimable", () => database.OutboxClaimable(new DateTime(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc), 5));
         yield return ("outbox all", () => database.OutboxAll(5));
+        yield return ("notice get", () => database.NoticeGet(id));
+        yield return ("notice claimable", () => database.NoticeClaimable(new DateTime(2026, 12, 2, 9, 0, 0, DateTimeKind.Utc), 5));
+        yield return ("notice all", () => database.NoticeAll(5));
+        yield return ("notice counts", () => database.NoticeCounts());
         yield return ("seed bundle list", () => database.SeedBundleList("balanced"));
         yield return ("schema version", () => database.EnsureSchema(EntityCatalog.Embedded));
     }
@@ -482,6 +486,7 @@ public sealed class SqlTransientRetryTests
         yield return ("increment", () => database.Increment("calls:retry", on, TimeSpan.FromHours(1)));
         yield return ("record number", () => database.NextRecordNumber(EntityCatalog.Embedded.Get("intake-request"), "REQ"));
         yield return ("outbox set", () => database.OutboxSet(new ApprovalOutboxItem(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), on, ApprovalOutboxStates.Pending, null, null, 0, null, null, on, 2)));
+        yield return ("notice set", () => database.NoticeSet(new NoticeOutboxItem(Guid.NewGuid().ToString("D"), on, NoticeOutboxStates.Pending, null, null, 0, null, null, null, on, 2)));
         yield return ("seed bundle add", () => database.SeedBundleAdd(new SeedBundle(Guid.NewGuid().ToString("D"), "balanced", SeedBundleSources.Seed, 1, null, new[] { "starter" }, CanonicalJson.Parse("{}"), on)));
     }
 

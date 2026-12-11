@@ -275,6 +275,110 @@ public sealed class DemoPresenterTests
         Assert.Null(DemoPresenter.Of(options, Named(ProductDemo.EnvironmentName)));
     }
 
+    // Wave 10 (W10-03): on a demo install with a presenter, every notice the runner claims goes to the presenter only (one
+    // principal, no group), its subject begins "For <persona>: " for the first of its people a demo persona is (or the
+    // persona of a role it names), and only notices recorded at or after the start go out. A notice no persona stands for,
+    // and one recorded before the start, is settled as skipped with its reason.
+    [Fact]
+    public async Task EveryNoticeGoesToThePresenterForItsPersonaAndOnlyFromTheStart()
+    {
+        await using ProductTestHost host = ProductTestHost.Start(Demo());
+        string review = NoticeSeed.Review(host, Personas.InspectionScheduler, "REV-0050", "2026-12-14");
+
+        // Before the start (the clock is at 09:00, the start at 10:00): a notice to Sarah, a persona.
+        string early = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow, principalIds: new[] { Personas.SarahId });
+
+        // After it: Megan (no persona) then Sarah; the platform admin role only; and Megan alone.
+        host.Clock.Advance(TimeSpan.FromHours(2));
+        string owner = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow, dueOn: "2026-12-14", principalIds: new[] { MeganId, Personas.SarahId });
+        string role = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow.AddSeconds(1), roleKeys: new[] { "platform-admin" });
+        string nobody = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow.AddSeconds(2), principalIds: new[] { MeganId });
+
+        (IReadOnlyList<NoticeItem> items, JsonNode data) = await new FakeNoticeRunner(host, setup: Runner()).Claim();
+        Assert.Equal(new[] { owner, role }, items.Select(i => i.AuditEntryId));
+        Assert.Equal(3, data["demoPresenter"]!["noticesPerDay"]!.GetValue<int>());
+        Assert.Equal(1, data["skipped"]!["before-presenter"]!.GetValue<int>());
+        Assert.Equal(1, data["skipped"]!["no-persona"]!.GetValue<int>());
+
+        NoticeItem toSarah = items[0];
+        Assert.Equal(new[] { PresenterId }, toSarah.PrincipalIds);
+        Assert.Empty(toSarah.GroupIds);
+        Assert.Equal("For Sarah Mitchell, application owner: Reminder: review REV-0050 for Inspection Scheduler is due on 2026-12-14", toSarah.Subject);
+        Assert.Equal("sarah", toSarah.Json["demoPersona"]!["name"]!.GetValue<string>());
+        Assert.StartsWith("Demo: this message is for Sarah Mitchell, application owner.", toSarah.Json["bodyText"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        NoticeItem toMike = items[1];
+        Assert.Equal(new[] { PresenterId }, toMike.PrincipalIds);
+        Assert.Empty(toMike.GroupIds);
+        Assert.StartsWith("For Mike Donovan, platform admin: Reminder: ", toMike.Subject, StringComparison.Ordinal);
+
+        NoticeOutbox outbox = host.Get<NoticeOutbox>();
+        Assert.Equal(NoticeSkipReasons.BeforePresenter, outbox.Get(early)!.SkipReason);
+        Assert.Equal(NoticeSkipReasons.NoPersona, outbox.Get(nobody)!.SkipReason);
+        Assert.Equal(NoticeOutboxStates.Skipped, outbox.Get(nobody)!.State);
+    }
+
+    // Wave 10 (W10-03): Product:WebApp:DemoPresenterNoticesPerDay caps the notices the presenter gets in one UTC day; the
+    // rest are settled as skipped (demo-cap), the next day has its own count, and 0 sends none. The setting is checked
+    // when the host starts.
+    [Fact]
+    public async Task TheDailyCapHoldsBackTheRestAndZeroSendsNone()
+    {
+        HostSettings two = Demo();
+        two.Settings[ProductDemo.PresenterNoticesPerDayKey] = "2";
+        await using (ProductTestHost host = ProductTestHost.Start(two))
+        {
+            string review = NoticeSeed.Review(host, Personas.InspectionScheduler, "REV-0051", "2026-12-14");
+            host.Clock.Advance(TimeSpan.FromHours(2));
+            string[] ids = Enumerable.Range(0, 3).Select(n => NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow.AddSeconds(n), principalIds: new[] { Personas.SarahId })).ToArray();
+            (IReadOnlyList<NoticeItem> items, JsonNode data) = await new FakeNoticeRunner(host, setup: Runner()).Claim();
+            Assert.Equal(new[] { ids[0], ids[1] }, items.Select(i => i.AuditEntryId));
+            Assert.Equal(1, data["skipped"]!["demo-cap"]!.GetValue<int>());
+            Assert.Equal(NoticeSkipReasons.DemoCap, host.Get<NoticeOutbox>().Get(ids[2])!.SkipReason);
+            foreach (NoticeItem item in items)
+            {
+                Assert.Equal(200, (await new FakeNoticeRunner(host, setup: Runner()).Sent(item)).Status);
+            }
+
+            // The next UTC day counts again.
+            host.Clock.Advance(TimeSpan.FromDays(1));
+            string next = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow, principalIds: new[] { Personas.SarahId });
+            Assert.Equal(new[] { next }, (await new FakeNoticeRunner(host, setup: Runner()).Claim()).Items.Select(i => i.AuditEntryId));
+        }
+
+        HostSettings none = Demo();
+        none.Settings[ProductDemo.PresenterNoticesPerDayKey] = "0";
+        await using (ProductTestHost host = ProductTestHost.Start(none))
+        {
+            string review = NoticeSeed.Review(host, Personas.InspectionScheduler, "REV-0052", "2026-12-14");
+            host.Clock.Advance(TimeSpan.FromHours(2));
+            string id = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow, principalIds: new[] { Personas.SarahId });
+            (IReadOnlyList<NoticeItem> items, JsonNode data) = await new FakeNoticeRunner(host, setup: Runner()).Claim();
+            Assert.Empty(items);
+            Assert.Equal(1, data["skipped"]!["demo-cap"]!.GetValue<int>());
+            Assert.Equal(NoticeOutboxStates.Skipped, host.Get<NoticeOutbox>().Get(id)!.State);
+        }
+
+        Assert.Contains("DemoPresenterNoticesPerDay", Failure(s => s.Settings[ProductDemo.PresenterNoticesPerDayKey] = "-1"), StringComparison.Ordinal);
+        Assert.Contains("from 0 to 100", Failure(s => s.Settings[ProductDemo.PresenterNoticesPerDayKey] = "101"), StringComparison.Ordinal);
+        Assert.Equal(3, new ProductWebAppOptions().DemoPresenterNoticesPerDay);
+    }
+
+    // Without a presenter, a demo install's notices go to the people they name, as on any install.
+    [Fact]
+    public async Task WithoutAPresenterANoticeGoesToItsOwnPeople()
+    {
+        await using ProductTestHost host = ProductTestHost.Start(Demo(presenter: false));
+        string review = NoticeSeed.Review(host, Personas.InspectionScheduler, "REV-0053", "2026-12-14");
+        string id = NoticeSeed.Record(host, "review", review, "review", Personas.InspectionScheduler, host.Clock.UtcNow, principalIds: new[] { Personas.SarahId });
+        (IReadOnlyList<NoticeItem> items, JsonNode data) = await new FakeNoticeRunner(host, setup: Runner()).Claim();
+        NoticeItem item = Assert.Single(items);
+        Assert.Equal(id, item.AuditEntryId);
+        Assert.Equal(new[] { Personas.SarahId }, item.PrincipalIds);
+        Assert.False(item.Json.AsObject().ContainsKey("demoPersona"));
+        Assert.Null(data["demoPresenter"]);
+    }
+
     // ---- Helpers ----
 
     // A demo install: the Demo environment, the demo flag, the demo personas, the runner's routes on and, unless told

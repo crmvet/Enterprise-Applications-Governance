@@ -40,11 +40,11 @@ public interface IRowDatabase : IDisposable
 
     // Applies the changes in one database transaction. An update or a delete whose row no longer has the expected
     // version, and a unique key, store key or primary key taken by another row, throw StoreConflictException; nothing is
-    // applied then. engineOperation is one of RowStoreOperations. The outbox writes (the commit hook, ApprovalOutboxHook)
-    // go into the same transaction, before the row changes, so they commit or roll back with them. After the row changes
-    // come the store keys (RowChange.StoreKeys): first every removal of the commit, then every addition, so a value that
-    // moves between rows in one transaction never collides with itself.
-    void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null);
+    // applied then. engineOperation is one of RowStoreOperations. The outbox writes (the commit hooks, ApprovalOutboxHook
+    // and NoticeOutboxHook) go into the same transaction, before the row changes, so they commit or roll back with them.
+    // After the row changes come the store keys (RowChange.StoreKeys): first every removal of the commit, then every
+    // addition, so a value that moves between rows in one transaction never collides with itself.
+    void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null, IReadOnlyList<NoticeOutboxWrite>? notices = null);
 
     // ---- The approval outbox (ApprovalOutbox.cs): a host table outside the entity catalog ----
 
@@ -60,6 +60,24 @@ public interface IRowDatabase : IDisposable
     // Replaces the row's changeable columns when its stored version is next.RowVersion - 1 and the stored row is not
     // settled (answered, expired or cancelled). False otherwise.
     bool OutboxSet(ApprovalOutboxItem next);
+
+    // ---- The notice outbox (NoticeOutbox.cs; wave 10, W10-03): a host table outside the entity catalog ----
+
+    // One notice outbox row, or null.
+    NoticeOutboxItem? NoticeGet(string auditEntryId);
+
+    // Pending rows and claimed rows whose lease ended at or before nowUtc, by Enqueued On then Audit Entry ID.
+    IReadOnlyList<NoticeOutboxItem> NoticeClaimable(DateTime nowUtc, int limit);
+
+    // Every row, by Enqueued On then Audit Entry ID.
+    IReadOnlyList<NoticeOutboxItem> NoticeAll(int limit);
+
+    // How many rows are in each state, in one grouped read.
+    IReadOnlyDictionary<string, int> NoticeCounts();
+
+    // Replaces the row's changeable columns when its stored version is next.RowVersion - 1 and the stored row is not
+    // settled (sent or skipped). False otherwise.
+    bool NoticeSet(NoticeOutboxItem next);
 
     // ---- The seed bundles (SeedBundles.cs): a host table outside the entity catalog ----
 

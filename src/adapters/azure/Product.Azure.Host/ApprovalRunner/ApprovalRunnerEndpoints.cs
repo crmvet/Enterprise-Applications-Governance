@@ -46,9 +46,9 @@ public static class ApprovalRunnerEndpoints
     /// <summary>Why a runner gives an item back. A closed list, so nothing a person wrote reaches the log.</summary>
     internal static readonly string[] ReleaseReasons = { "timeout", "send-failed", "no-approvers", "outcome-refused", "other" };
 
-    private const int MaxClaimIdLength = 64;
-    private const int MaxCardRefLength = 400;
-    private const int MaxRunUrlLength = 2048;
+    internal const int MaxClaimIdLength = 64;
+    internal const int MaxCardRefLength = 400;
+    internal const int MaxRunUrlLength = 2048;
 
     // Candidates read per claim beyond the items it may return, so rows that settle on the way do not starve it.
     private const int CandidateSlack = 50;
@@ -311,9 +311,9 @@ public static class ApprovalRunnerEndpoints
         await call.Succeed(data, summary).ConfigureAwait(false);
     }
 
-    // ---- Shared ----
+    // ---- Shared (the notice routes use the same call and checks; NoticeRunnerEndpoints) ----
 
-    private sealed class RunnerCall
+    internal sealed class RunnerCall
     {
         private readonly HttpContext _context;
         private readonly ContractSet _contracts;
@@ -359,8 +359,9 @@ public static class ApprovalRunnerEndpoints
 
     // The checks every runner route makes before it acts: an app-only caller, the routes switched on, a configuration in
     // force, the caller resolved as the approval runner, and a closed JSON body. Writes the refusal and returns null when
-    // one fails.
-    private static async Task<RunnerCall?> Begin(HttpContext context, string[] allowed, string[] required)
+    // one fails. The notice routes (wave 10, W10-03) make the same checks: the notice flow is a flow of the same runner,
+    // under the same app registration and Workload Grant.
+    internal static async Task<RunnerCall?> Begin(HttpContext context, string[] allowed, string[] required)
     {
         if (context == null)
         {
@@ -559,7 +560,7 @@ public static class ApprovalRunnerEndpoints
         return new McpError(McpErrorCodes.Conflict, "The claim is not the current claim of approval request " + id + " (it is " + state + " now): another runner call claimed it, its lease ran out and it was claimed again, or it moved on. Drop this card's work; do not send a second card.");
     }
 
-    private static string RouteId(HttpContext context)
+    internal static string RouteId(HttpContext context)
     {
         return context.Request.RouteValues.TryGetValue("id", out object? value) ? value as string ?? string.Empty : string.Empty;
     }
@@ -569,13 +570,13 @@ public static class ApprovalRunnerEndpoints
         return string.IsNullOrWhiteSpace(id) || id.Length > RowStore.MaxIdLength ? new McpError(McpErrorCodes.Validation, "The route names the Approval Record by its ID.", "id") : null;
     }
 
-    private static McpError? CheckClaimId(string claimId)
+    internal static McpError? CheckClaimId(string claimId)
     {
         return claimId.Length > MaxClaimIdLength ? new McpError(McpErrorCodes.Validation, "claimId is at most " + MaxClaimIdLength + " characters, as the claim gave it.", "claimId") : null;
     }
 
     // True when the member is absent, null or a whole number; the value when it is a number.
-    private static bool WholeNumber(JsonTreeNode body, string name, out long? value)
+    internal static bool WholeNumber(JsonTreeNode body, string name, out long? value)
     {
         value = null;
         JsonTreeNode? member = Js.Member(body, name);
@@ -593,7 +594,7 @@ public static class ApprovalRunnerEndpoints
         return value.HasValue;
     }
 
-    private static string NewClaimId()
+    internal static string NewClaimId()
     {
         return "claim-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
     }

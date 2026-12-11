@@ -29,8 +29,10 @@ namespace Product.Azure.Stores;
 //
 // Beside the engine's rows it keeps the approval outbox (ApprovalOutbox.cs), a host table outside the entity catalog:
 // an engine commit that inserts a pending Approval Record opens its outbox row, and one that writes a final outcome
-// settles it, in the same database transaction (the commit hook). Seeding never touches it, and Dump leaves it out. It
-// also keeps the seed bundles (SeedBundles.cs), which only the seed, bootstrap and upgrade-configuration commands write.
+// settles it, in the same database transaction (the commit hook). The notice outbox (NoticeOutbox.cs; wave 10, W10-03)
+// works the same way: an engine commit that inserts a notice Audit Entry (reminder-sent or flag-notice-sent) opens its
+// row in the same transaction. Seeding never touches either, and Dump leaves both out. It also keeps the seed bundles
+// (SeedBundles.cs), which only the seed, bootstrap and upgrade-configuration commands write.
 //
 // A few checks go further than the in-memory store, so a local run fails where Azure SQL would: a row of an entity the
 // logical model has no table for cannot be written (reads of it find nothing, as in memory); a row of an append-only
@@ -330,6 +332,43 @@ public abstract class RowStore : IProductStore, IKeySetReader
 
         ThrowIfDisposed();
         return IsStorableId(next.ApprovalRecordId) && Database.OutboxSet(next);
+    }
+
+    // ---- INoticeOutboxStore (host bookkeeping for the notice delivery; never an engine row) ----
+
+    public NoticeOutboxItem? GetNoticeItem(string auditEntryId)
+    {
+        ThrowIfDisposed();
+        return IsStorableId(auditEntryId) ? Database.NoticeGet(auditEntryId) : null;
+    }
+
+    public IReadOnlyList<NoticeOutboxItem> ClaimableNoticeItems(DateTime nowUtc, int limit)
+    {
+        ThrowIfDisposed();
+        return Database.NoticeClaimable(nowUtc.Kind == DateTimeKind.Utc ? nowUtc : DateTime.SpecifyKind(nowUtc.ToUniversalTime(), DateTimeKind.Utc), Math.Max(1, limit));
+    }
+
+    public IReadOnlyList<NoticeOutboxItem> NoticeItems(int limit)
+    {
+        ThrowIfDisposed();
+        return Database.NoticeAll(Math.Max(1, limit));
+    }
+
+    public IReadOnlyDictionary<string, int> NoticeCounts()
+    {
+        ThrowIfDisposed();
+        return Database.NoticeCounts();
+    }
+
+    public bool TrySetNoticeItem(NoticeOutboxItem next)
+    {
+        if (next == null)
+        {
+            throw new ArgumentNullException(nameof(next));
+        }
+
+        ThrowIfDisposed();
+        return IsStorableId(next.AuditEntryId) && Database.NoticeSet(next);
     }
 
     // ---- ISeedBundleStore (host bookkeeping for the install and upgrade commands; never an engine row) ----
@@ -851,10 +890,13 @@ public abstract class RowStore : IProductStore, IKeySetReader
             {
                 bool activation = changes.Any(c => c.Kind == RowChangeKind.Insert && string.Equals(c.Entity.Key, "configuration-set-version", StringComparison.Ordinal));
 
-                // The commit hook: a new pending Approval Record opens its outbox row and a final outcome settles it, in
-                // the same database transaction as the engine's rows.
-                IReadOnlyList<ApprovalOutboxWrite> outbox = ApprovalOutboxHook.Plan(changes, DateTime.UtcNow);
-                _store.Database.Apply(changes, StoreCallContext.Current, activation ? RowStoreOperations.Activation : RowStoreOperations.Write, outbox);
+                // The commit hooks: a new pending Approval Record opens its outbox row and a final outcome settles it,
+                // and a new notice Audit Entry opens its notice outbox row, in the same database transaction as the
+                // engine's rows.
+                DateTime now = DateTime.UtcNow;
+                IReadOnlyList<ApprovalOutboxWrite> outbox = ApprovalOutboxHook.Plan(changes, now);
+                IReadOnlyList<NoticeOutboxWrite> notices = NoticeOutboxHook.Plan(changes, now);
+                _store.Database.Apply(changes, StoreCallContext.Current, activation ? RowStoreOperations.Activation : RowStoreOperations.Write, outbox, notices);
             }
 
             _done = true;

@@ -423,7 +423,9 @@ internal sealed class ApprovalRequestCards
         return (holders.Count > 0 ? holders : current).Select(a => a.Text("principal")!).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p, StringComparer.Ordinal).ToList();
     }
 
-    private static List<StoredRow> CurrentAssignments(IRecordReader records, string application, string ownerRole, DateTime onUtc)
+    // The Owner Assignments of the role on the application that are current on the day of onUtc, holders and deputies
+    // alike. The notice routes read them too (NoticeMessages), to tell the current owners of a notice's owner role.
+    internal static List<StoredRow> CurrentAssignments(IRecordReader records, string application, string ownerRole, DateTime onUtc)
     {
         DateTime day = DateTime.SpecifyKind(onUtc.Date, DateTimeKind.Utc);
         return records.Query(RowQuery.For("owner-assignment").Where("businessApplication", application).Where("ownerRole", ownerRole))

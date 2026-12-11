@@ -307,7 +307,8 @@
             "escalations",
             "overdue",
             "flagNotices",
-            "items"
+            "items",
+            "delivery"
           ],
           "properties": {
             "days": {
@@ -374,7 +375,7 @@
                   "notices": {
                     "type": "integer",
                     "minimum": 0,
-                    "description": "Reminders, escalations and flag notices sent."
+                    "description": "Reminders, escalations and flag notices recorded."
                   },
                   "reviews": {
                     "type": "array",
@@ -590,6 +591,63 @@
                 "additionalProperties": false
               },
               "description": "The newest 25, for the platform admin and the auditor."
+            },
+            "delivery": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "The notice outbox (wave 10, W10-03): every row by state, counted by the host's store. A notice is recorded when the daily refresh writes its Audit Entry (the counts above); it is delivered only when the approval runner's notice flow reports its email or Teams message sent. Pending and claimed rows wait for the runner, failed rows used their attempts, and skipped rows had nobody to tell, no subject, or a demo rule held them back.",
+                  "additionalProperties": false,
+                  "required": [
+                    "counts",
+                    "delivered"
+                  ],
+                  "properties": {
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "pending",
+                        "claimed",
+                        "sent",
+                        "failed",
+                        "skipped"
+                      ],
+                      "properties": {
+                        "pending": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "claimed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "sent": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "failed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "skipped": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "delivered": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "The notices the runner reported sent: the sent rows, never more."
+                    }
+                  }
+                },
+                {
+                  "type": "null",
+                  "description": "The host keeps no notice outbox."
+                }
+              ]
             }
           },
           "additionalProperties": false

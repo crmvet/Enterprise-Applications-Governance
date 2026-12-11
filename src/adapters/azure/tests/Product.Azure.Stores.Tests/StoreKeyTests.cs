@@ -452,8 +452,8 @@ public sealed class StoreKeyTests
             }
 
             // The file goes to the schema version this build creates (5 adds the seed bundles, 6 sets the unique key values
-            // again).
-            Assert.Equal(6L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
+            // again, 7 adds the notice outbox).
+            Assert.Equal(7L, Scalar(file, "SELECT MAX(\"Version\") FROM \"SchemaVersion\""));
         }
         finally
         {

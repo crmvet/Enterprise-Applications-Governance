@@ -123,14 +123,17 @@ test('the demo presenter settings are off by default and reach the app only with
   assert.equal(p.demoPresenterObjectId.defaultValue, '');
   assert.equal(p.demoPresenterFrom?.type, 'string');
   assert.equal(p.demoPresenterFrom.defaultValue, '');
+  assert.equal(p.demoPresenterNoticesPerDay?.type, 'string');
+  assert.equal(p.demoPresenterNoticesPerDay.defaultValue, '3');
   const settings = deployment(template, 'function-app-settings');
   assert.equal(settings.properties.parameters.demoPresenterObjectId.value, "[parameters('demoPresenterObjectId')]");
   assert.equal(settings.properties.parameters.demoPresenterFrom.value, "[parameters('demoPresenterFrom')]");
+  assert.equal(settings.properties.parameters.demoPresenterNoticesPerDay.value, "[parameters('demoPresenterNoticesPerDay')]");
   const v = settings.properties.template.variables;
   assert.equal(v.demoPersonasOn, "[and(and(equals(parameters('demo'), 'true'), equals(parameters('demoPersonas'), 'true')), not(empty(parameters('webAppClientId'))))]");
   assert.equal(
     v.demoPresenterSettings,
-    "[if(and(variables('demoPersonasOn'), not(empty(parameters('demoPresenterObjectId')))), createObject('Product__WebApp__DemoPresenterObjectId', parameters('demoPresenterObjectId'), 'Product__WebApp__DemoPresenterFrom', parameters('demoPresenterFrom')), createObject())]",
+    "[if(and(variables('demoPersonasOn'), not(empty(parameters('demoPresenterObjectId')))), createObject('Product__WebApp__DemoPresenterObjectId', parameters('demoPresenterObjectId'), 'Product__WebApp__DemoPresenterFrom', parameters('demoPresenterFrom'), 'Product__WebApp__DemoPresenterNoticesPerDay', parameters('demoPresenterNoticesPerDay')), createObject())]",
   );
   const site = ofType(settings.properties.template, 'Microsoft.Web/sites/config')[0];
   assert.match(site.properties, /variables\('demoPresenterSettings'\)/, 'the presenter settings are part of the app settings');
@@ -140,6 +143,7 @@ test('main.parameters.json maps the demo presenter settings, empty unless set', 
   const params = JSON.parse(fs.readFileSync(path.join(INFRA, 'main.parameters.json'), 'utf8')).parameters;
   assert.equal(params.demoPresenterObjectId?.value, '${PRODUCT_DEMO_PRESENTER_OBJECT_ID=}');
   assert.equal(params.demoPresenterFrom?.value, '${PRODUCT_DEMO_PRESENTER_FROM=}');
+  assert.equal(params.demoPresenterNoticesPerDay?.value, '${PRODUCT_DEMO_PRESENTER_NOTICES_PER_DAY=3}');
 });
 
 test('main.parameters.json maps PRODUCT_CUSTOM_HOST_NAME', () => {

@@ -355,9 +355,9 @@ internal sealed class RecordingRowDatabase : IRowDatabase
         return Keep("version rows", "configuration-set-version", new[] { "configurationSet" }, _inner.GetVersionRows(configurationSetKey, versionNumber), SqliteRowDatabase.VersionRowsText);
     }
 
-    public void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null)
+    public void Apply(IReadOnlyList<RowChange> changes, StoreCallContext? context, string engineOperation, IReadOnlyList<ApprovalOutboxWrite>? outbox = null, IReadOnlyList<NoticeOutboxWrite>? notices = null)
     {
-        _inner.Apply(changes, context, engineOperation, outbox);
+        _inner.Apply(changes, context, engineOperation, outbox, notices);
     }
 
     public ApprovalOutboxItem? OutboxGet(string approvalRecordId)
@@ -378,6 +378,31 @@ internal sealed class RecordingRowDatabase : IRowDatabase
     public bool OutboxSet(ApprovalOutboxItem next)
     {
         return _inner.OutboxSet(next);
+    }
+
+    public NoticeOutboxItem? NoticeGet(string auditEntryId)
+    {
+        return _inner.NoticeGet(auditEntryId);
+    }
+
+    public IReadOnlyList<NoticeOutboxItem> NoticeClaimable(DateTime nowUtc, int limit)
+    {
+        return _inner.NoticeClaimable(nowUtc, limit);
+    }
+
+    public IReadOnlyList<NoticeOutboxItem> NoticeAll(int limit)
+    {
+        return _inner.NoticeAll(limit);
+    }
+
+    public IReadOnlyDictionary<string, int> NoticeCounts()
+    {
+        return _inner.NoticeCounts();
+    }
+
+    public bool NoticeSet(NoticeOutboxItem next)
+    {
+        return _inner.NoticeSet(next);
     }
 
     public void SeedBundleAdd(SeedBundle bundle)

@@ -19,6 +19,7 @@ applied in file order by `SqlServerMigrations`, which records each one in `host.
 | `0012-state-snapshot.sql` | Generated | O28 State Snapshot (wave 8, W8-01): the daily state figures, counts only, one row per UTC day, as an append-only ledger table created with its promoted `SnapshotDay` (`nvarchar(10)`, binary collation) and that column's unique index `UX_StateSnapshot_SnapshotDay`, which holds the model's key and which the snapshot reads seek by; the one security policy dropped and created again over every table, with the new table's filter predicate (no block predicate: the ledger table refuses an update, and the engine's guard refuses every writer but the daily check); the app's delete denied and its history and ledger view reads denied again. In one transaction, like `0011`. The host requires schema version 12. Built and tested offline (its text in `SqlScriptTests`, the drift test, and the same entity on SQLite) and on Azure SQL on 2026-12-06: `StateSnapshotSqlTests` is written and runs at the next Azure SQL run ("Run against a live database") |
 | `0013-fix-request.sql` | Generated | O29 Fix Request and the team lead (wave 9, W9-04 and W9-05): the one security policy dropped first; a table for O29 Fix Request in the shape of `0001`, a class M entity, so a system-versioned temporal table, with its promoted Asked Principal, Subject Application and State and an index on each of the first two (the asked person's My work and the health board's "asked" line read by them); on O05 Principal Reference the promoted Team Lead, added empty with its own index, which whoami reads; then the security policy created again over every table, the new one included. Written by `SqlServerSchemaScript.GenerateFixRequest`. Applied from empty on Azure SQL on 2026-12-06 ("`0013` on Azure SQL" below) |
 | `0014-fix-request-open-item.sql` | Generated | One open O29 Fix Request per item (wave 10, W10-06; S9-06), in one transaction: the policy dropped; the promoted `SignalKey`, `ItemEntity` and `ItemId` (`nvarchar(41)`, `(65)`, `(201)`, binary collation: one more than the engine's limit, for the escape) added empty and filled from the rows' JSON with the runner's own fill statements; a stop with error 50014 when two open requests already share an item; the unique index `UX_FixRequest_OpenItem` on the three, filtered to `[State] = N'open'`; the policy again, unchanged. Written by `SqlServerSchemaScript.GenerateFixRequestOpenItem`; the host requires schema version 14. Built and tested offline; not yet run on Azure SQL ("One open fix request per item" below) |
+| `0015-notice-outbox.sql` | By hand | `host.NoticeOutbox` (wave 10, W10-03; claim C-094), the approval runner's notice flow's work list: one row per notice Audit Entry the daily due-state refresh writes (operation `reminder-sent` or `flag-notice-sent`), keyed by its ID and written in the same transaction as the entry. IDs, states and times only (pending, claimed, sent, failed, skipped, and a skip reason from a closed list); the same grants as `0005`: the app reads, inserts and updates it and never deletes from it, and no row-level security. Notices recorded before it stay recorded only. The host requires schema version 15. Built and tested offline (`SqlScriptTests`, `NoticeOutboxStoreTests` on SQLite); not yet run on Azure SQL |
 
 ## Who runs them
 
@@ -229,6 +230,19 @@ commit or a rollback. The approval runner's routes in the host (`/engine/v1/appr
 lease, mark them sent and give them back, each as a compare and set on `RowVersion`. A row holds IDs, states and times
 only, never a name or text a person wrote. The SQLite store keeps the same table for local runs and tests.
 
+## The notice outbox
+
+`host.NoticeOutbox` (`0015`, wave 10, W10-03) is the approval outbox's twin for the notices of the daily check, and like
+it is not an engine table and not in the entity catalog. The store writes a pending row when an engine commit inserts a
+notice Audit Entry (operation `reminder-sent` or `flag-notice-sent`), at the entry's Occurred On, in the same
+transaction, so a committed notice always has its row and a rolled back refresh leaves none. The notice routes in the
+host (`/engine/v1/notice-runner/...`) claim rows with a lease, mark them sent and give them back, each as a compare and
+set on `RowVersion`, with the approval outbox's attempts and failed after the last one. The host settles a row it finds
+no message for as skipped, with a reason from a closed list (`no-recipient`, `no-subject`, `no-persona`,
+`before-presenter`, `demo-cap`). Sent and skipped are settled: the store refuses any later change to them. The Admin
+page's delivery counts read every row grouped by state in one statement. A row holds IDs, states and times only. The
+SQLite store keeps the same table from its schema version 7, added empty to a file of an earlier build.
+
 ## The seed bundles
 
 `host.SeedBundle` is not an engine table and is not in the entity catalog; the engine never reads it, and engine dumps
@@ -260,9 +274,9 @@ error of number 0 and class 20 or more, which a planned failover returned at the
 
 | Rule | Call sites | Retried |
 |---|---|---|
-| Read | Every read (`Get`, `GetByKey`, `GetMany`, `Query`, `QueryIn`, `ProbeInForce`, `GetVersionRows`, the three outbox reads, `SeedBundleList`) and the schema check's version read | A transient failure, at the open or after it; a broken connection only after `Open()` returned (setting the session context counts as after the open) |
+| Read | Every read (`Get`, `GetByKey`, `GetMany`, `Query`, `QueryIn`, `ProbeInForce`, `GetVersionRows`, the three outbox reads, the four notice outbox reads, `SeedBundleList`) and the schema check's version read | A transient failure, at the open or after it; a broken connection only after `Open()` returned (setting the session context counts as after the open) |
 | Commit | `Apply`, one transaction | As a read, while the failure came before the transaction was told to commit (the server rolls such a transaction back); never during the commit |
-| Open only | `Increment`, `NextRecordNumber`, `OutboxSet`, `SeedBundleAdd`: one statement that commits on its own | Only the open and its session context, on a transient failure only; never after the statement was sent, a broken connection included |
+| Open only | `Increment`, `NextRecordNumber`, `OutboxSet`, `NoticeSet`, `SeedBundleAdd`: one statement that commits on its own | Only the open and its session context, on a transient failure only; never after the statement was sent, a broken connection included |
 
 A broken connection at `Open()` itself is not retried: on Linux the client's managed network layer reports many failures
 to connect as number 0, class 20, so a retry there would spend every attempt on a server that refuses the connection or

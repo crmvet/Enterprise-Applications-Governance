@@ -8,6 +8,7 @@ import {
   bindingFindings,
   bindingOperations,
   daysUntil,
+  deliveryText,
   drillOf,
   grantExpiryText,
   grantsByExpiry,
@@ -332,8 +333,18 @@ test('what one run of the daily check changed', () => {
     approvalsOpened: 0, reminders: 3, escalations: 1, flagNotices: 0, failed: 1,
   };
   const lines = refreshLines(counts).filter(l => l.count > 0);
-  assert.deepEqual(lines.map(l => l.text), ['Reviews opened for their next due day', 'Document turned stale', 'Reminders sent', 'Escalation sent', 'Item failed, the rest were kept']);
+  assert.deepEqual(lines.map(l => l.text), ['Reviews opened for their next due day', 'Document turned stale', 'Reminders recorded', 'Escalation recorded', 'Item failed, the rest were kept']);
   assert.equal(refreshTotal(counts), 7);
+});
+
+// Wave 10 (W10-03): the page says recorded for the notices the daily check wrote and delivered only for the ones the
+// approval runner reported sent; a host with no notice outbox says nothing goes out.
+test('the delivery line counts only reported sends as delivered', () => {
+  const delivery: AdminStatus['notices']['delivery'] = { counts: { pending: 2, claimed: 1, sent: 4, failed: 1, skipped: 3 }, delivered: 4 };
+  assert.equal(deliveryText(delivery), 'Delivery, every notice so far: 4 delivered by email or Teams, 3 waiting for the approval runner, 1 failed after every attempt, 3 skipped with no message to send.');
+  assert.equal(deliveryText({ counts: { pending: 0, claimed: 0, sent: 0, failed: 0, skipped: 0 }, delivered: 0 }), 'Delivery, every notice so far: 0 delivered by email or Teams.');
+  assert.match(deliveryText(null), /keeps no notice outbox/);
+  assert.match(deliveryText(undefined), /stay recorded/);
 });
 
 test('a measure with a value never says it has no rows behind it yet, wave 5', () => {

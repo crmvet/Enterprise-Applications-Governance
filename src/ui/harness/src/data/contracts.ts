@@ -3279,6 +3279,9 @@ export interface AdminStatus {
     overdue: number;
     flagNotices: number;
     items: Array<Record<string, unknown>>;
+    // Wave 10 (W10-03): the notice outbox by state, counted by the host's store. Recorded is the counts above (the Audit
+    // Entries); delivered is only the notices the approval runner reported sent. Null when the host keeps no notice outbox.
+    delivery?: { counts: { pending: number; claimed: number; sent: number; failed: number; skipped: number }; delivered: number } | null;
   };
   outbox: {
     counts: { pending: number; claimed: number; sent: number; answered: number; expired: number; cancelled: number; failed: number };

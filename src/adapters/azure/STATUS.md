@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-09.
+As of 2026-12-10.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -19,6 +19,43 @@ same day on a database of its own: no operation of the store with the retry rule
 292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-10, wave 10: the notice delivery (W10-03; claim C-094).** Built and tested offline; not yet run in a tenant,
+on Azure SQL or on the demo install, so no notice has reached an inbox yet. Reminders, escalations and flag notices the
+daily due-state refresh records now have a way out by Outlook email or a Teams chat message:
+
+- **The notice outbox.** `host.NoticeOutbox` (migration `0015-notice-outbox.sql`, by hand; **the host now requires
+  schema version 15**, so a deployed database needs `migrate`) and `NoticeOutbox` in SQLite (schema version 7, added
+  empty on first use). One row per notice Audit Entry (operation `reminder-sent` or `flag-notice-sent`), keyed by its ID,
+  opened by the row store's commit hook in the same transaction as the entry. IDs, states and times only: pending,
+  claimed, sent, failed, skipped, with the approval outbox's lease, attempts, compare and set and failed after the last
+  attempt; sent and skipped never change again. A skipped row names its reason from a closed list. The same grants as
+  the approval outbox and no row-level security. Notices recorded before the migration stay recorded only.
+- **The routes.** `POST /engine/v1/notice-runner/claims` (`{max?, leaseSeconds?}`), `.../items/{id}/sent`
+  (`{claimId, messageRef, runnerRunUrl}`) and `.../items/{id}/release` (`{claimId, reason}`, reason one of
+  `send-failed`, `no-address`, `other`), the approval runner's callers and status codes, served only with
+  `Product:ApprovalRunner:Enabled`. A claimed item carries the channel (`outlook`, else `teams`), a subject line and a
+  short plain and HTML body the product writes, the record link (the decision page for an approval notice, the
+  subject's record page otherwise) and the recipients: the notice's people plus, for an owner role, its current holders
+  (and deputies when it tells the deputies), users who can still act only, and the Entra groups bound to its roles. A
+  notice with nobody to tell is skipped (`no-recipient`), one about a record that is gone too (`no-subject`). Logs carry
+  IDs and counts only.
+- **The demo presenter.** On a demo install with a presenter every claimed notice goes to the presenter alone, its
+  subject beginning "For <persona label>: "; a notice recorded before the start is skipped (`before-presenter`), one no
+  persona stands for too (`no-persona`), and `Product:WebApp:DemoPresenterNoticesPerDay` (default 3, 0 sends none;
+  `PRODUCT_DEMO_PRESENTER_NOTICES_PER_DAY` on Azure) caps them per UTC day (`demo-cap`).
+- **The flow.** `flows/approval-runner/workflows/deliver-notices.json`, "Approval runner: deliver notices", a third
+  flow of the runner solution under the same app registration, every five minutes, with the new connection reference
+  `<prefix>_RunnerTeams` (Microsoft Teams). Not imported or run anywhere yet: the Teams action's parameters
+  (`PostMessageToConversation`, Flow bot, chat with the Flow bot) are written from Microsoft's documentation and the
+  exported shape of that action, not yet seen working.
+- **The Admin page.** The daily check's figures say recorded (the Audit Entries) and a delivery line counts the notice
+  outbox by state; delivered is only the sent rows (`get_admin_status`, `notices.delivery`).
+
+Tests: `NoticeOutboxStoreTests` (SQLite 8; the 7 Azure SQL cases run at the next live run), `SqlScriptTests` (0015),
+`NoticeRunnerTests` (5), `DemoPresenterTests` (3 more), `FlowTemplateTests` (1 more), `RouteParityTests` (the three
+routes). `tests/Product.Azure.Stores.Tests`: 342 tests, 227 passed, 115 skipped; `tests/Product.Azure.Tests`: 332
+tests, 331 passed, 1 skipped.
 
 **2026-12-09, wave 10: one open fix request per item (W10-06, S9-06).** Built and tested offline; not yet run on Azure
 SQL or the demo install. The model's key on O29 Signal Key, Item Entity and Item Id is now the store's, among open
@@ -791,10 +828,11 @@ with axe-core's matching rules, found 0 issues. This is still not a claim of con
 
 ## Designed but not built yet
 
-- **The notification flow.** The due-state refresh (built) records each reminder, escalation and flag notice with who
-  is told and through which channel, as an Audit Entry; no flow sends those messages yet. The timer has not run in a real
-  Functions host, and the Azure SQL row security around a final Approval Record does not name the actor kind engine
-  (document 25, B25-18, choice 9).
+- **The notice delivery in a tenant.** Built (wave 10, W10-03, above): the notice outbox, the notice routes and the
+  deliver-notices flow. Unproven until it runs in a tenant: the Teams action as the Flow bot, whether a group's member
+  list leaves out agent users, and a notice the runner cannot address. The due-state refresh's timer has not run in a
+  real Functions host, and the Azure SQL row security around a final Approval Record does not name the actor kind
+  engine (document 25, B25-18, choice 9).
 - **Step-up sign-in beyond approval answers and the attestation.** The pages call the person's write tools (D-36) and answer approvals on
   the decision page (D-38), and the web app's "Acting as" menu sends `X-Product-Demo-Persona` on a demo install
   (D-39). Step-up sign-in covers approval answers and the attestation of a linked change only; step-up for tier 3
@@ -824,9 +862,9 @@ with axe-core's matching rules, found 0 issues. This is still not a claim of con
   the store key table (`sql/0006-store-keys.sql`).
   The engine's record numbers come from a counter table (`sql/0007-record-numbers.sql`, `host.RecordNumber`; the same
   table in SQLite), which reserves the next number after the highest the table holds (document 25, B25-9). A deployed
-  database needs `migrate` to reach schema version 14. 15 of those 83 are held on scoped terms, each to match what the
-  engine writes and checks: the 10 configuration alternate keys count active rows only, Technical Component Link Kind
-  and External Id counts components with no Retired On, Data Location Data Platform and External Id counts the
+  database needs `migrate` to reach schema version 15 (wave 10: `0015` adds the notice outbox). 15 of those 83 are
+  held on scoped terms, each to match what the engine writes and checks: the 10 configuration alternate keys count
+  active rows only, Technical Component Link Kind and External Id counts components with no Retired On, Data Location Data Platform and External Id counts the
   locations in service (no Retired On, and not archived), Data Mapping's key counts open rows (no Ended On, as the
   model's key says), Fix Request Signal Key, Item Entity and Item Id counts open requests (a filtered unique index), and
   List Value Key is held as Value List and Key, because every shipped preset uses one value key

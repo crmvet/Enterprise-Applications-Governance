@@ -1,0 +1,608 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "{{prefix}}_RunnerDataverse"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365users": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "{{prefix}}_RunnerUsers"
+        },
+        "api": {
+          "name": "shared_office365users"
+        }
+      },
+      "shared_office365groups": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "{{prefix}}_RunnerGroups"
+        },
+        "api": {
+          "name": "shared_office365groups"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "{{prefix}}_RunnerOutlook"
+        },
+        "api": {
+          "name": "shared_office365"
+        }
+      },
+      "shared_teams": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "{{prefix}}_RunnerTeams"
+        },
+        "api": {
+          "name": "shared_teams"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Approval API base URL ({{prefix}}_ApiBaseUrl)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "{{prefix}}_ApiBaseUrl",
+            "description": "The product's public base URL, with no trailing slash."
+          }
+        },
+        "Approval API audience ({{prefix}}_ApiAudience)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "{{prefix}}_ApiAudience",
+            "description": "The Application ID URI of the product's API app registration."
+          }
+        },
+        "Tenant ID ({{prefix}}_TenantId)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "{{prefix}}_TenantId",
+            "description": "The client's Microsoft Entra tenant ID."
+          }
+        },
+        "Runner client ID ({{prefix}}_RunnerClientId)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "{{prefix}}_RunnerClientId",
+            "description": "The client ID of the runner's app registration."
+          }
+        }
+      },
+      "triggers": {
+        "Every_five_minutes": {
+          "type": "Recurrence",
+          "recurrence": {
+            "frequency": "Minute",
+            "interval": 5
+          }
+        }
+      },
+      "actions": {
+        "Run_link": {
+          "description": "A link to this run, reported with each notice sent.",
+          "runAfter": {},
+          "type": "Compose",
+          "inputs": "@concat('https://make.powerautomate.com/environments/', workflow()?['tags']?['environmentName'], '/flows/', workflow()?['name'], '/runs/', workflow()?['run']?['name'])"
+        },
+        "Initialize_people": {
+          "description": "The users one notice goes to, as Office 365 profiles: reset for each notice.",
+          "runAfter": {
+            "Run_link": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "People",
+                "type": "array",
+                "value": []
+              }
+            ]
+          }
+        },
+        "Get_runner_certificate": {
+          "description": "Reads the certificate from the Key Vault-backed environment variable. Secure inputs and outputs keep it out of the run history.",
+          "runAfter": {
+            "Initialize_people": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "PerformUnboundAction",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "actionName": "RetrieveEnvironmentVariableSecretValue",
+              "item/EnvironmentVariableName": "{{prefix}}_RunnerCertificate"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            }
+          }
+        },
+        "Get_certificate_password": {
+          "runAfter": {
+            "Get_runner_certificate": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "PerformUnboundAction",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "actionName": "RetrieveEnvironmentVariableSecretValue",
+              "item/EnvironmentVariableName": "{{prefix}}_RunnerCertificatePassword"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            }
+          }
+        },
+        "Claim_notices": {
+          "description": "Leases up to ten waiting notices for fifteen minutes. Each comes with its channel, subject, bodies, record link and the people and groups to tell.",
+          "runAfter": {
+            "Get_certificate_password": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('Approval API base URL ({{prefix}}_ApiBaseUrl)')}/engine/v1/notice-runner/claims",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "max": 10,
+              "leaseSeconds": 900
+            },
+            "authentication": {
+              "type": "ActiveDirectoryOAuth",
+              "authority": "https://login.microsoftonline.com",
+              "tenant": "@parameters('Tenant ID ({{prefix}}_TenantId)')",
+              "audience": "@parameters('Approval API audience ({{prefix}}_ApiAudience)')",
+              "clientId": "@parameters('Runner client ID ({{prefix}}_RunnerClientId)')",
+              "pfx": "@body('Get_runner_certificate')?['EnvironmentVariableSecretValue']",
+              "password": "@body('Get_certificate_password')?['EnvironmentVariableSecretValue']"
+            }
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs",
+                "outputs"
+              ]
+            }
+          }
+        },
+        "For_each_notice": {
+          "description": "One notice at a time, so the People variable belongs to one notice only.",
+          "runAfter": {
+            "Claim_notices": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach",
+          "foreach": "@body('Claim_notices')?['data']?['items']",
+          "actions": {
+            "Reset_people": {
+              "runAfter": {},
+              "type": "SetVariable",
+              "inputs": {
+                "name": "People",
+                "value": []
+              }
+            },
+            "For_each_person": {
+              "description": "The profile of each person the product names. A person the directory cannot find is left out.",
+              "runAfter": {
+                "Reset_people": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@items('For_each_notice')?['recipients']?['principalIds']",
+              "actions": {
+                "Get_person": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365users",
+                      "operationId": "UserProfile_V2",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365users"
+                    },
+                    "parameters": {
+                      "id": "@items('For_each_person')",
+                      "$select": "id,mail,userPrincipalName"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Join_person": {
+                  "runAfter": {
+                    "Get_person": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "@union(variables('People'), createArray(body('Get_person')))"
+                },
+                "Set_people_from_person": {
+                  "runAfter": {
+                    "Join_person": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "People",
+                    "value": "@outputs('Join_person')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 1
+                }
+              }
+            },
+            "For_each_group": {
+              "description": "The members of each group bound to a role the notice names, users only: a member of any other object type gets no message.",
+              "runAfter": {
+                "For_each_person": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "Foreach",
+              "foreach": "@items('For_each_notice')?['recipients']?['groupIds']",
+              "actions": {
+                "List_group_members": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_office365groups",
+                      "operationId": "ListGroupMembers",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365groups"
+                    },
+                    "parameters": {
+                      "groupId": "@items('For_each_group')",
+                      "$top": 999
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Keep_users_only": {
+                  "runAfter": {
+                    "List_group_members": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query",
+                  "inputs": {
+                    "from": "@body('List_group_members')?['value']",
+                    "where": "@equals(item()?['@odata.type'], '#microsoft.graph.user')"
+                  }
+                },
+                "Join_members": {
+                  "runAfter": {
+                    "Keep_users_only": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose",
+                  "inputs": "@union(variables('People'), body('Keep_users_only'))"
+                },
+                "Set_people_from_group": {
+                  "runAfter": {
+                    "Join_members": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "SetVariable",
+                  "inputs": {
+                    "name": "People",
+                    "value": "@outputs('Join_members')"
+                  }
+                }
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 1
+                }
+              }
+            },
+            "Select_addresses": {
+              "description": "The address of each person: the mail address, else the user principal name.",
+              "runAfter": {
+                "For_each_group": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@variables('People')",
+                "select": "@toLower(coalesce(item()?['mail'], item()?['userPrincipalName'], ''))"
+              }
+            },
+            "Keep_addresses": {
+              "runAfter": {
+                "Select_addresses": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@union(body('Select_addresses'), body('Select_addresses'))",
+                "where": "@not(empty(item()))"
+              }
+            },
+            "Select_user_names": {
+              "description": "The user principal name of each person, for a Teams chat message.",
+              "runAfter": {
+                "Keep_addresses": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@variables('People')",
+                "select": "@toLower(coalesce(item()?['userPrincipalName'], ''))"
+              }
+            },
+            "Keep_user_names": {
+              "runAfter": {
+                "Select_user_names": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@union(body('Select_user_names'), body('Select_user_names'))",
+                "where": "@not(empty(item()))"
+              }
+            },
+            "Check_an_address": {
+              "description": "Nobody the notice names has an address for its channel: the notice goes back (no-address) and is tried again on a later run.",
+              "runAfter": {
+                "Keep_user_names": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If",
+              "expression": "@equals(length(if(equals(items('For_each_notice')?['channel'], 'outlook'), body('Keep_addresses'), body('Keep_user_names'))), 0)",
+              "actions": {
+                "Release_no_address": {
+                  "runAfter": {},
+                  "type": "Http",
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@{parameters('Approval API base URL ({{prefix}}_ApiBaseUrl)')}/engine/v1/notice-runner/items/@{items('For_each_notice')?['auditEntryId']}/release",
+                    "headers": {
+                      "Content-Type": "application/json"
+                    },
+                    "body": {
+                      "claimId": "@items('For_each_notice')?['claimId']",
+                      "reason": "no-address"
+                    },
+                    "authentication": {
+                      "type": "ActiveDirectoryOAuth",
+                      "authority": "https://login.microsoftonline.com",
+                      "tenant": "@parameters('Tenant ID ({{prefix}}_TenantId)')",
+                      "audience": "@parameters('Approval API audience ({{prefix}}_ApiAudience)')",
+                      "clientId": "@parameters('Runner client ID ({{prefix}}_RunnerClientId)')",
+                      "pfx": "@body('Get_runner_certificate')?['EnvironmentVariableSecretValue']",
+                      "password": "@body('Get_certificate_password')?['EnvironmentVariableSecretValue']"
+                    }
+                  },
+                  "runtimeConfiguration": {
+                    "secureData": {
+                      "properties": [
+                        "inputs"
+                      ]
+                    }
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Check_channel": {
+                    "description": "The channel the product gives: outlook sends one email to every address; teams posts a chat message from the Flow bot to each person.",
+                    "runAfter": {},
+                    "type": "If",
+                    "expression": "@equals(items('For_each_notice')?['channel'], 'outlook')",
+                    "actions": {
+                      "Email_the_notice": {
+                        "description": "Office 365 Outlook, Send an email (V2). The subject and body are the product's; text a person wrote is encoded in the HTML.",
+                        "runAfter": {},
+                        "type": "OpenApiConnection",
+                        "inputs": {
+                          "host": {
+                            "connectionName": "shared_office365",
+                            "operationId": "SendEmailV2",
+                            "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365"
+                          },
+                          "parameters": {
+                            "emailMessage/To": "@join(body('Keep_addresses'), ';')",
+                            "emailMessage/Subject": "@items('For_each_notice')?['subject']",
+                            "emailMessage/Body": "@items('For_each_notice')?['bodyHtml']",
+                            "emailMessage/Importance": "Normal"
+                          },
+                          "authentication": "@parameters('$authentication')"
+                        }
+                      }
+                    },
+                    "else": {
+                      "actions": {
+                        "For_each_user_name": {
+                          "runAfter": {},
+                          "type": "Foreach",
+                          "foreach": "@body('Keep_user_names')",
+                          "actions": {
+                            "Post_the_notice": {
+                              "description": "Microsoft Teams, Post message in a chat or channel, as the Flow bot in its chat with the person.",
+                              "runAfter": {},
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "connectionName": "shared_teams",
+                                  "operationId": "PostMessageToConversation",
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_teams"
+                                },
+                                "parameters": {
+                                  "poster": "Flow bot",
+                                  "location": "Chat with Flow bot",
+                                  "body/recipient": "@items('For_each_user_name')",
+                                  "body/messageBody": "@items('For_each_notice')?['bodyHtml']"
+                                },
+                                "authentication": "@parameters('$authentication')"
+                              }
+                            }
+                          },
+                          "runtimeConfiguration": {
+                            "concurrency": {
+                              "repetitions": 5
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "Report_notice_sent": {
+                    "description": "The message reference is this run's name and the notice's Audit Entry ID: a Foreach gives no item index (iterationIndexes works only in Until).",
+                    "runAfter": {
+                      "Check_channel": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('Approval API base URL ({{prefix}}_ApiBaseUrl)')}/engine/v1/notice-runner/items/@{items('For_each_notice')?['auditEntryId']}/sent",
+                      "headers": {
+                        "Content-Type": "application/json"
+                      },
+                      "body": {
+                        "claimId": "@items('For_each_notice')?['claimId']",
+                        "messageRef": "@concat(workflow()?['run']?['name'], ':', items('For_each_notice')?['auditEntryId'])",
+                        "runnerRunUrl": "@outputs('Run_link')"
+                      },
+                      "authentication": {
+                        "type": "ActiveDirectoryOAuth",
+                        "authority": "https://login.microsoftonline.com",
+                        "tenant": "@parameters('Tenant ID ({{prefix}}_TenantId)')",
+                        "audience": "@parameters('Approval API audience ({{prefix}}_ApiAudience)')",
+                        "clientId": "@parameters('Runner client ID ({{prefix}}_RunnerClientId)')",
+                        "pfx": "@body('Get_runner_certificate')?['EnvironmentVariableSecretValue']",
+                        "password": "@body('Get_certificate_password')?['EnvironmentVariableSecretValue']"
+                      }
+                    },
+                    "runtimeConfiguration": {
+                      "secureData": {
+                        "properties": [
+                          "inputs"
+                        ]
+                      }
+                    }
+                  },
+                  "Release_send_failed": {
+                    "description": "The email or a Teams message failed: the notice goes back (send-failed) and is tried again, failed after the host's last attempt.",
+                    "runAfter": {
+                      "Check_channel": [
+                        "Failed",
+                        "TimedOut"
+                      ]
+                    },
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{parameters('Approval API base URL ({{prefix}}_ApiBaseUrl)')}/engine/v1/notice-runner/items/@{items('For_each_notice')?['auditEntryId']}/release",
+                      "headers": {
+                        "Content-Type": "application/json"
+                      },
+                      "body": {
+                        "claimId": "@items('For_each_notice')?['claimId']",
+                        "reason": "send-failed"
+                      },
+                      "authentication": {
+                        "type": "ActiveDirectoryOAuth",
+                        "authority": "https://login.microsoftonline.com",
+                        "tenant": "@parameters('Tenant ID ({{prefix}}_TenantId)')",
+                        "audience": "@parameters('Approval API audience ({{prefix}}_ApiAudience)')",
+                        "clientId": "@parameters('Runner client ID ({{prefix}}_RunnerClientId)')",
+                        "pfx": "@body('Get_runner_certificate')?['EnvironmentVariableSecretValue']",
+                        "password": "@body('Get_certificate_password')?['EnvironmentVariableSecretValue']"
+                      }
+                    },
+                    "runtimeConfiguration": {
+                      "secureData": {
+                        "properties": [
+                          "inputs"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          }
+        }
+      },
+      "outputs": {}
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

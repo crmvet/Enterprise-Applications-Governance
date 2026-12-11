@@ -37,6 +37,7 @@ import {
   cardActionOf,
   aiLine,
   clientState,
+  deliveryText,
   groupByToolset,
   isOff,
   isPersonOnly,
@@ -111,7 +112,7 @@ export function AdminPage() {
     <PageHeader
       eyebrow="Govern"
       title="Admin"
-      subtitle="Run the product: its settings, the rules in force, the clients that call it, the reminders the daily check sent, the approval outbox, and who may call each tool."
+      subtitle="Run the product: its settings, the rules in force, the clients that call it, the reminders the daily check recorded and delivered, the approval outbox, and who may call each tool."
       meta={<DataStamp envelope={envelope} />}
       actions={(
         <>
@@ -143,7 +144,7 @@ export function AdminPage() {
         <KpiTile label="Open drafts" value={data?.configuration.openDrafts ?? null} caption="Configuration changes not in force yet" attention={!!data?.configuration.openDrafts} onClick={() => navigate(hrefTo({ page: 'configuration', view: 'drafts' }))} />
         <KpiTile label="Clients that called" value={active} caption={`Wrote or drafted in the last ${days} days`} onClick={() => scrollToPanel('clients')} />
         <KpiTile label="Refused calls" value={refused} caption="Calls the rules refused, all clients" attention={!!refused} onClick={() => scrollToPanel('clients')} />
-        <KpiTile label="Notices sent" value={noticeTotal} caption={`By the daily check, last ${days} days`} onClick={() => { go({ notice: undefined }); scrollToPanel('daily-check'); }} />
+        <KpiTile label="Notices recorded" value={noticeTotal} caption={`By the daily check, last ${days} days`} onClick={() => { go({ notice: undefined }); scrollToPanel('daily-check'); }} />
         <KpiTile label="Outbox needs a look" value={outboxIssues} caption="Approval requests failed or expired" attention={!!outboxIssues} onClick={() => { go({ outbox: data?.outbox?.counts.failed ? 'failed' : 'expired' }); scrollToPanel('outbox'); }} />
       </div>
 
@@ -181,7 +182,7 @@ function runCountsText(r: RecentRun): string {
     r.reviewsOpened ? plural(r.reviewsOpened, 'review opened', 'reviews opened') : '',
     r.reviewsOverdue ? plural(r.reviewsOverdue, 'review marked overdue', 'reviews marked overdue') : '',
     r.documentsStale ? plural(r.documentsStale, 'document turned stale', 'documents turned stale') : '',
-    r.notices ? plural(r.notices, 'notice sent', 'notices sent') : '',
+    r.notices ? plural(r.notices, 'notice recorded', 'notices recorded') : '',
   ].filter(Boolean);
   return parts.length ? `${parts.join(', ')}.` : 'nothing was due.';
 }
@@ -191,20 +192,20 @@ function RefreshSheet({ onRun, label = 'Run the daily check now', variant = 'def
     <ActionSheet
       tool="run_due_state_refresh" site="pages/admin/AdminPage#RefreshSheet"
       title="Run the daily check now"
-      description="The daily timer runs this check on a host that turns it on. Run now, it opens each review on its next due day, marks documents past their stale day, expires approval requests past their date, and sends the reminders and escalations that are due. A second run today changes nothing and sends nothing."
+      description="The daily timer runs this check on a host that turns it on. Run now, it opens each review on its next due day, marks documents past their stale day, expires approval requests past their date, and records the reminders and escalations that are due. Where the approval runner is set up, it delivers them by email or Teams. A second run today changes nothing and records nothing new."
       trigger={<Button size="sm" variant={variant}><Play aria-hidden />{label}</Button>}
       input={() => ({})}
       submitLabel="Run it now"
       preview="Check what it would do"
       confirm={{
         title: 'Run the daily check now?',
-        body: 'The reminders and escalations that are due go out to the people they name. Every change is written to the audit trail under the engine, with you as the person who asked.',
+        body: 'The reminders and escalations that are due are recorded for the people they name, and the approval runner delivers them where it is set up. Every change is written to the audit trail under the engine, with you as the person who asked.',
         confirmLabel: 'Run it now',
       }}
       onDone={data => onRun(data)}
     >
       <p className="m-0 text-sm leading-relaxed text-navy-2">
-        Check first to see what it would change, without changing or sending anything.
+        Check first to see what it would change, without changing or recording anything.
       </p>
     </ActionSheet>
   );
@@ -220,7 +221,7 @@ function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: 
       id="daily-check"
       state={status}
       notes={['notice']}
-      subtitle="Reviews opened, documents turned stale, approval requests expired, and the reminders and escalations sent."
+      subtitle="Reviews opened, documents turned stale, approval requests expired, and the reminders and escalations recorded and delivered."
       actions={canRefresh ? <RefreshSheet onRun={onRun} label="Run it now" variant="outline" /> : undefined}
     >
       {d => {
@@ -259,7 +260,7 @@ function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: 
                 </ul>
               </>
             )}
-            <SubHeading>{`Sent in the last ${n.days} days`}</SubHeading>
+            <SubHeading>{`Recorded in the last ${n.days} days`}</SubHeading>
             <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm" aria-label="Notices by kind">
               {NOTICE_FILTERS.map(f => {
                 const count = f === 'remind' ? n.reminders : f === 'escalate' ? n.escalations : f === 'overdue' ? n.overdue : n.flagNotices;
@@ -270,6 +271,7 @@ function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: 
                 );
               })}
             </ul>
+            <Muted>{deliveryText(n.delivery)}</Muted>
             {filter && (
               <p className="m-0 text-xs text-navy-2">
                 {`Showing ${NOTICE_FILTER_TEXT[filter].toLowerCase()} only. `}
@@ -277,9 +279,9 @@ function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: 
               </p>
             )}
             {items.length === 0 ? (
-              n.reminders + n.escalations + n.overdue + n.flagNotices === 0 ? <Empty>No notice was sent in this window.</Empty> : null
+              n.reminders + n.escalations + n.overdue + n.flagNotices === 0 ? <Empty>No notice was recorded in this window.</Empty> : null
             ) : shown.length === 0 ? <Empty>No notice of this kind in the newest 25.</Empty> : (
-              <RowList label="Notices sent">
+              <RowList label="Notices recorded">
                 {shown.map((i, at) => <NoticeRow key={`${i.rowId}-${i.notice}-${i.reminderNumber ?? 0}-${at}`} notice={i} />)}
               </RowList>
             )}
