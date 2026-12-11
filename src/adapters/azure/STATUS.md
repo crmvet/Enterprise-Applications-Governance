@@ -20,8 +20,10 @@ same day on a database of its own: no operation of the store with the retry rule
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
-**2026-12-10, wave 10: the notice delivery (W10-03; claim C-094).** Built and tested offline; not yet run in a tenant,
-on Azure SQL or on the demo install, so no notice has reached an inbox yet. Reminders, escalations and flag notices the
+**2026-12-10, wave 10: the notice delivery (W10-03; claim C-094).** Built and tested offline, then run on the demo
+install on Azure SQL with the runner in a real tenant on 2026-12-11: migration 0015 applied, and a flag notice and an
+overdue-review notice arrived as Teams chat messages from the Workflows bot, with the record link, and were reported as
+sent. No notice email (the outlook channel) has gone out in a tenant yet. Reminders, escalations and flag notices the
 daily due-state refresh records now have a way out by Outlook email or a Teams chat message:
 
 - **The notice outbox.** `host.NoticeOutbox` (migration `0015-notice-outbox.sql`, by hand; **the host now requires
@@ -828,11 +830,10 @@ with axe-core's matching rules, found 0 issues. This is still not a claim of con
 
 ## Designed but not built yet
 
-- **The notice delivery in a tenant.** Built (wave 10, W10-03, above): the notice outbox, the notice routes and the
-  deliver-notices flow. Unproven until it runs in a tenant: the Teams action as the Flow bot, whether a group's member
-  list leaves out agent users, and a notice the runner cannot address. The due-state refresh's timer has not run in a
-  real Functions host, and the Azure SQL row security around a final Approval Record does not name the actor kind
-  engine (document 25, B25-18, choice 9).
+- **The rest of the notice delivery in a tenant.** Built (wave 10, W10-03, above), and the Teams message as the Flow
+  bot is seen working (2026-12-11). Still unproven in a tenant: a notice email, whether a group's member list leaves out
+  agent users, and a notice the runner cannot address. The Azure SQL row security around a final Approval Record does
+  not name the actor kind engine (document 25, B25-18, choice 9).
 - **Step-up sign-in beyond approval answers and the attestation.** The pages call the person's write tools (D-36) and answer approvals on
   the decision page (D-38), and the web app's "Acting as" menu sends `X-Product-Demo-Persona` on a demo install
   (D-39). Step-up sign-in covers approval answers and the attestation of a linked change only; step-up for tier 3
