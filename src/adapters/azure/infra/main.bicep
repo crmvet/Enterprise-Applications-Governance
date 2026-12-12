@@ -162,6 +162,13 @@ param sqlAutoPauseDelayMinutes int = 15
 ])
 param sqlFreeOffer string = 'false'
 
+@description('What the free-offer database does once the month\'s free amount is used: BillOverUsage (the default) stays online and bills the overage; AutoPause pauses it until the next month, a hard cap for a subscription with no spending limit and no cost alerts.')
+@allowed([
+  'BillOverUsage'
+  'AutoPause'
+])
+param sqlFreeOfferWhenUsedUp string = 'BillOverUsage'
+
 @description('Maximum database size in GB.')
 param sqlMaxSizeGB int = 32
 
@@ -297,6 +304,7 @@ module sql 'modules/sql.bicep' = {
     minCapacity: sqlMinCapacity
     autoPauseDelayMinutes: sqlAutoPauseDelayMinutes
     useFreeLimit: sqlFreeOffer == 'true'
+    freeLimitExhaustionBehavior: sqlFreeOfferWhenUsedUp
     maxSizeGB: sqlMaxSizeGB
     backupStorageRedundancy: sqlBackupStorageRedundancy
     enableAuditing: sqlAuditing

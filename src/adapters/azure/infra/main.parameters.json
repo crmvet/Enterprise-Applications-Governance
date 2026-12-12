@@ -88,6 +88,9 @@
     },
     "sqlFreeOffer": {
       "value": "${SQL_FREE_OFFER=false}"
+    },
+    "sqlFreeOfferWhenUsedUp": {
+      "value": "${SQL_FREE_OFFER_WHEN_USED_UP=BillOverUsage}"
     }
   }
 }

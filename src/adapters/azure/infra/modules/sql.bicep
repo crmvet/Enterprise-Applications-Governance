@@ -71,6 +71,13 @@ param autoPauseDelayMinutes int
 @description('Create the database on the Azure SQL Database free offer, billing the overage past the free amount. A new database only.')
 param useFreeLimit bool = false
 
+@description('With the free offer, what happens once the month\'s free amount is used: BillOverUsage stays online and bills the overage; AutoPause pauses the database until the next month.')
+@allowed([
+  'BillOverUsage'
+  'AutoPause'
+])
+param freeLimitExhaustionBehavior string = 'BillOverUsage'
+
 @description('Maximum database size in GB.')
 @minValue(1)
 @maxValue(4096)
@@ -128,7 +135,7 @@ var baseDatabaseProperties = {
 var freeOfferProperties = useFreeLimit
   ? {
       useFreeLimit: true
-      freeLimitExhaustionBehavior: 'BillOverUsage'
+      freeLimitExhaustionBehavior: freeLimitExhaustionBehavior
     }
   : {}
 

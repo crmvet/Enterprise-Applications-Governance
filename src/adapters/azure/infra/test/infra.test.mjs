@@ -165,7 +165,10 @@ test('the database pauses after 15 idle minutes, and the free offer is off by de
   assert.equal(sql.properties.parameters.useFreeLimit.value, "[equals(parameters('sqlFreeOffer'), 'true')]");
   const inner = sql.properties.template;
   const v = inner.variables;
-  assert.equal(v.freeOfferProperties, "[if(parameters('useFreeLimit'), createObject('useFreeLimit', true(), 'freeLimitExhaustionBehavior', 'BillOverUsage'), createObject())]");
+  assert.equal(p.sqlFreeOfferWhenUsedUp?.defaultValue, 'BillOverUsage');
+  assert.deepEqual(p.sqlFreeOfferWhenUsedUp.allowedValues, ['BillOverUsage', 'AutoPause']);
+  assert.equal(sql.properties.parameters.freeLimitExhaustionBehavior.value, "[parameters('sqlFreeOfferWhenUsedUp')]");
+  assert.equal(v.freeOfferProperties, "[if(parameters('useFreeLimit'), createObject('useFreeLimit', true(), 'freeLimitExhaustionBehavior', parameters('freeLimitExhaustionBehavior')), createObject())]");
   assert.equal(v.baseDatabaseProperties.autoPauseDelay, "[if(parameters('useFreeLimit'), 15, parameters('autoPauseDelayMinutes'))]");
   assert.match(v.checkedMaxSizeGB, /fail\('The Azure SQL Database free offer holds at most 32 GB/);
   const db = ofType(inner, 'Microsoft.Sql/servers/databases').find(d => !String(d.name).includes('master') && d.existing !== true);
@@ -198,5 +201,6 @@ test('main.parameters.json maps the pause delay, the free offer and the work sig
   const params = JSON.parse(fs.readFileSync(path.join(INFRA, 'main.parameters.json'), 'utf8')).parameters;
   assert.equal(params.sqlAutoPauseDelayMinutes?.value, 15);
   assert.equal(params.sqlFreeOffer?.value, '${SQL_FREE_OFFER=false}');
+  assert.equal(params.sqlFreeOfferWhenUsedUp?.value, '${SQL_FREE_OFFER_WHEN_USED_UP=BillOverUsage}');
   assert.equal(params.workSignal?.value, '${PRODUCT_WORK_SIGNAL=Blob}');
 });
