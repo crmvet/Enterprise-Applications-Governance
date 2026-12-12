@@ -124,19 +124,31 @@ var checkedMaxSizeGB = freeOfferSizeOk ? maxSizeGB : fail('The Azure SQL Databas
 
 var baseDatabaseProperties = {
   collation: 'SQL_Latin1_General_CP1_CI_AS'
-  autoPauseDelay: useFreeLimit ? 15 : autoPauseDelayMinutes
   minCapacity: json(minCapacity)
   maxSizeBytes: checkedMaxSizeGB * 1073741824
   zoneRedundant: false
   requestedBackupStorageRedundancy: backupStorageRedundancy
 }
 
-// API version 2023-08-01 carries useFreeLimit and freeLimitExhaustionBehavior.
-var freeOfferProperties = useFreeLimit
-  ? {
-      useFreeLimit: true
-      freeLimitExhaustionBehavior: freeLimitExhaustionBehavior
+// The free offer fixes the auto-pause delay at 15 minutes, and Azure refuses any value for it on a free database whose
+// exhaustion behavior is AutoPause (ProvisioningDisabled, seen 2026-12-12), so a free database sends none.
+var pauseProperties = useFreeLimit
+  ? {}
+  : {
+      autoPauseDelay: autoPauseDelayMinutes
     }
+
+// API version 2023-08-01 carries useFreeLimit and freeLimitExhaustionBehavior.
+// With AutoPause the free database keeps locally redundant backups only (free tier FAQ; Azure refuses Geo with
+// ProvisioningDisabled, seen 2026-12-12), whatever backupStorageRedundancy says.
+var freeOfferProperties = useFreeLimit
+  ? union(
+      {
+        useFreeLimit: true
+        freeLimitExhaustionBehavior: freeLimitExhaustionBehavior
+      },
+      freeLimitExhaustionBehavior == 'AutoPause' ? { requestedBackupStorageRedundancy: 'Local' } : {}
+    )
   : {}
 
 resource database 'Microsoft.Sql/servers/databases@2023-08-01' = {
@@ -150,7 +162,7 @@ resource database 'Microsoft.Sql/servers/databases@2023-08-01' = {
     family: 'Gen5'
     capacity: maxVCores
   }
-  properties: union(baseDatabaseProperties, freeOfferProperties)
+  properties: union(baseDatabaseProperties, pauseProperties, freeOfferProperties)
 }
 
 resource allowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = if (allowAzureServices) {

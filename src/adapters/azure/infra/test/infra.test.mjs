@@ -168,13 +168,15 @@ test('the database pauses after 15 idle minutes, and the free offer is off by de
   assert.equal(p.sqlFreeOfferWhenUsedUp?.defaultValue, 'BillOverUsage');
   assert.deepEqual(p.sqlFreeOfferWhenUsedUp.allowedValues, ['BillOverUsage', 'AutoPause']);
   assert.equal(sql.properties.parameters.freeLimitExhaustionBehavior.value, "[parameters('sqlFreeOfferWhenUsedUp')]");
-  assert.equal(v.freeOfferProperties, "[if(parameters('useFreeLimit'), createObject('useFreeLimit', true(), 'freeLimitExhaustionBehavior', parameters('freeLimitExhaustionBehavior')), createObject())]");
-  assert.equal(v.baseDatabaseProperties.autoPauseDelay, "[if(parameters('useFreeLimit'), 15, parameters('autoPauseDelayMinutes'))]");
+  assert.match(v.freeOfferProperties, /^\[if\(parameters\('useFreeLimit'\), union\(createObject\('useFreeLimit', true\(\), 'freeLimitExhaustionBehavior', parameters\('freeLimitExhaustionBehavior'\)\)/);
+  assert.match(v.freeOfferProperties, /if\(equals\(parameters\('freeLimitExhaustionBehavior'\), 'AutoPause'\), createObject\('requestedBackupStorageRedundancy', 'Local'\), createObject\(\)\)/, 'AutoPause keeps local backups only');
+  assert.equal(v.baseDatabaseProperties.autoPauseDelay, undefined, 'a free database sends no pause delay');
+  assert.equal(v.pauseProperties, "[if(parameters('useFreeLimit'), createObject(), createObject('autoPauseDelay', parameters('autoPauseDelayMinutes')))]");
   assert.match(v.checkedMaxSizeGB, /fail\('The Azure SQL Database free offer holds at most 32 GB/);
   const db = ofType(inner, 'Microsoft.Sql/servers/databases').find(d => !String(d.name).includes('master') && d.existing !== true);
   assert.ok(db, 'the database is in the sql template');
   assert.equal(db.apiVersion, '2023-08-01', 'the API version that carries useFreeLimit and freeLimitExhaustionBehavior');
-  assert.equal(db.properties, "[union(variables('baseDatabaseProperties'), variables('freeOfferProperties'))]");
+  assert.equal(db.properties, "[union(variables('baseDatabaseProperties'), variables('pauseProperties'), variables('freeOfferProperties'))]");
 });
 
 test('the work signals are on by default, in their own container of the app\'s storage account', { skip }, () => {
