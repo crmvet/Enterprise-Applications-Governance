@@ -497,6 +497,11 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
         });
     }
 
+    public DateTime? OutboxEarliestLeaseEnd()
+    {
+        return EarliestLeaseEnd("[host].[ApprovalOutbox]");
+    }
+
     // A compare and set in one statement: only the connection open is retried, so a set that may have happened is never
     // made twice.
     public bool OutboxSet(ApprovalOutboxItem next)
@@ -548,6 +553,21 @@ internal sealed class SqlServerRowDatabase : IRowDatabase
             using SqlCommand command = Command(connection, "SELECT TOP (@limit) " + NoticeColumns + " FROM [host].[NoticeOutbox] ORDER BY [EnqueuedOn], [AuditEntryId];");
             command.Parameters.Add(new SqlParameter("@limit", SqlDbType.Int) { Value = limit });
             return ReadNotices(command);
+        });
+    }
+
+    public DateTime? NoticeEarliestLeaseEnd()
+    {
+        return EarliestLeaseEnd("[host].[NoticeOutbox]");
+    }
+
+    // The table name is one of the two constants above, never a caller's text.
+    private DateTime? EarliestLeaseEnd(string table)
+    {
+        return Read<DateTime?>(connection =>
+        {
+            using SqlCommand command = Command(connection, "SELECT MIN([ClaimedUntil]) FROM " + table + " WHERE [State] = 'claimed';");
+            return command.ExecuteScalar() is DateTime value ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : null;
         });
     }
 

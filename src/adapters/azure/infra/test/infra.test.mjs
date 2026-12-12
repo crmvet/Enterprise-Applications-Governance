@@ -151,3 +151,52 @@ test('main.parameters.json maps PRODUCT_CUSTOM_HOST_NAME', () => {
   assert.equal(params.customHostName?.value, '${PRODUCT_CUSTOM_HOST_NAME=}');
   assert.equal(params.customBaseUrl?.value, '${PRODUCT_CUSTOM_BASE_URL=}');
 });
+
+// Demo idle cost (2026-12-11): the database pauses after 15 idle minutes by default, the free offer is a switch that is
+// off by default and bills the overage when on, and the work signals live in a container of the app's own storage.
+test('the database pauses after 15 idle minutes, and the free offer is off by default and bills the overage', { skip }, () => {
+  const p = template.parameters;
+  assert.equal(p.sqlAutoPauseDelayMinutes?.defaultValue, 15);
+  assert.equal(p.sqlFreeOffer?.type, 'string');
+  assert.equal(p.sqlFreeOffer.defaultValue, 'false');
+  assert.deepEqual(p.sqlFreeOffer.allowedValues, ['true', 'false']);
+  const sql = deployment(template, 'sql');
+  assert.ok(sql, 'the sql deployment is in the template');
+  assert.equal(sql.properties.parameters.useFreeLimit.value, "[equals(parameters('sqlFreeOffer'), 'true')]");
+  const inner = sql.properties.template;
+  const v = inner.variables;
+  assert.equal(v.freeOfferProperties, "[if(parameters('useFreeLimit'), createObject('useFreeLimit', true(), 'freeLimitExhaustionBehavior', 'BillOverUsage'), createObject())]");
+  assert.equal(v.baseDatabaseProperties.autoPauseDelay, "[if(parameters('useFreeLimit'), 15, parameters('autoPauseDelayMinutes'))]");
+  assert.match(v.checkedMaxSizeGB, /fail\('The Azure SQL Database free offer holds at most 32 GB/);
+  const db = ofType(inner, 'Microsoft.Sql/servers/databases').find(d => !String(d.name).includes('master') && d.existing !== true);
+  assert.ok(db, 'the database is in the sql template');
+  assert.equal(db.apiVersion, '2023-08-01', 'the API version that carries useFreeLimit and freeLimitExhaustionBehavior');
+  assert.equal(db.properties, "[union(variables('baseDatabaseProperties'), variables('freeOfferProperties'))]");
+});
+
+test('the work signals are on by default, in their own container of the app\'s storage account', { skip }, () => {
+  const p = template.parameters;
+  assert.equal(p.workSignal?.defaultValue, 'Blob');
+  assert.deepEqual(p.workSignal.allowedValues, ['Blob', 'None']);
+  const storage = deployment(template, 'storage');
+  const containers = ofType(storage.properties.template, 'Microsoft.Storage/storageAccounts/blobServices/containers');
+  assert.equal(containers.length, 2, 'the deployment package and the work signals');
+  const settings = deployment(template, 'function-app-settings');
+  assert.equal(settings.properties.parameters.workSignal.value, "[parameters('workSignal')]");
+  assert.match(settings.properties.parameters.storageBlobEndpoint.value, /'storage'\).*\.outputs\.blobEndpoint\.value/);
+  assert.match(settings.properties.parameters.workSignalContainerName.value, /'storage'\).*\.outputs\.workSignalContainerName\.value/);
+  const v = settings.properties.template.variables;
+  assert.equal(
+    v.workSignalSettings,
+    "[if(and(equals(parameters('workSignal'), 'Blob'), not(empty(parameters('storageBlobEndpoint')))), createObject('Product__WorkSignal__Mode', 'Blob', 'Product__WorkSignal__BlobServiceUri', parameters('storageBlobEndpoint'), 'Product__WorkSignal__Container', parameters('workSignalContainerName')), createObject('Product__WorkSignal__Mode', 'None'))]",
+  );
+  const site = ofType(settings.properties.template, 'Microsoft.Web/sites/config')[0];
+  assert.match(site.properties, /variables\('workSignalSettings'\)/, 'the work signal settings are part of the app settings');
+});
+
+test('main.parameters.json maps the pause delay, the free offer and the work signals', () => {
+  const params = JSON.parse(fs.readFileSync(path.join(INFRA, 'main.parameters.json'), 'utf8')).parameters;
+  assert.equal(params.sqlAutoPauseDelayMinutes?.value, 15);
+  assert.equal(params.sqlFreeOffer?.value, '${SQL_FREE_OFFER=false}');
+  assert.equal(params.workSignal?.value, '${PRODUCT_WORK_SIGNAL=Blob}');
+});

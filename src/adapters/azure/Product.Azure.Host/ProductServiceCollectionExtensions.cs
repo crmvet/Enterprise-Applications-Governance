@@ -128,6 +128,7 @@ public static class ProductServiceCollectionExtensions
         services.AddProductMcpSdk();
         services.AddProductWebApp(configuration);
         services.AddProductApprovalRunner(configuration);
+        services.AddProductWorkSignal(configuration);
         services.AddProductDueStateRefresh(configuration);
         services.AddProductDirectoryReads();
         services.AddProductHardening(configuration);
@@ -136,7 +137,9 @@ public static class ProductServiceCollectionExtensions
 
     /// <summary>
     /// Registers one store as every port the product needs: <see cref="IProductStore"/>, <see cref="IRecordStore"/>,
-    /// <see cref="IConfigurationStore"/>, <see cref="ICounterStore"/> and <see cref="IStoreSeeder"/>, one singleton.
+    /// <see cref="IConfigurationStore"/>, <see cref="ICounterStore"/> and <see cref="IStoreSeeder"/>, one singleton. A row
+    /// store gets the host's work signals (<see cref="AttachWorkSignal"/>), so it raises them after the commits that give
+    /// the approval runner work.
     /// </summary>
     public static IServiceCollection AddProductStore(this IServiceCollection services, Func<IServiceProvider, IProductStore> factory)
     {
@@ -150,12 +153,32 @@ public static class ProductServiceCollectionExtensions
             throw new ArgumentNullException(nameof(factory));
         }
 
-        services.AddSingleton(factory);
+        services.AddSingleton(sp => AttachWorkSignal(sp, factory(sp)));
         services.AddSingleton<IRecordStore>(sp => sp.GetRequiredService<IProductStore>());
         services.AddSingleton<IConfigurationStore>(sp => sp.GetRequiredService<IProductStore>());
         services.AddSingleton<ICounterStore>(sp => sp.GetRequiredService<IProductStore>());
         services.AddSingleton<IStoreSeeder>(sp => sp.GetRequiredService<IProductStore>());
         return services;
+    }
+
+    /// <summary>
+    /// Gives a row store the host's work signals (<see cref="IWorkSignal"/>, none unless <c>Product:WorkSignal:Mode</c>
+    /// names one) and returns the store. A host that registers its store without <see cref="AddProductStore"/> calls it
+    /// from its own factory.
+    /// </summary>
+    public static IProductStore AttachWorkSignal(IServiceProvider services, IProductStore store)
+    {
+        if (services == null)
+        {
+            throw new ArgumentNullException(nameof(services));
+        }
+
+        if (store is RowStore rows)
+        {
+            rows.UseWorkSignal(services.GetService<IWorkSignal>());
+        }
+
+        return store ?? throw new ArgumentNullException(nameof(store));
     }
 
     // Entra ID JWT bearer (Microsoft.Identity.Web) behind the product's policy scheme. The policy scheme forwards to the

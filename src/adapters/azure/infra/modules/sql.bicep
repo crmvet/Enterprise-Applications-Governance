@@ -2,6 +2,12 @@
 // General Purpose database. The Microsoft Entra administrator is the deploying person (or a group); the function
 // app's managed identity becomes a contained database user later, when the post-provision hook runs the migration
 // scripts as that administrator.
+//
+// With useFreeLimit the database is created on the Azure SQL Database free offer (each month 100,000 vCore seconds, 32 GB
+// of data and 32 GB of backup free, up to 10 such databases a subscription): the auto-pause delay is then fixed at 15
+// minutes, the size at most 32 GB, and past the free amount the database stays online and bills the overage
+// (BillOverUsage), so a demo never goes down. The offer applies only to a new database: an existing one cannot be
+// converted, and leaving the offer is permanent.
 
 @description('Logical server name.')
 param serverName string
@@ -59,8 +65,11 @@ param maxVCores int
 @description('Serverless minimum vCores, as a decimal string such as 0.5.')
 param minCapacity string
 
-@description('Minutes of inactivity before the database pauses. -1 keeps it online.')
+@description('Minutes of inactivity before the database pauses. -1 keeps it online. The free offer fixes it at 15.')
 param autoPauseDelayMinutes int
+
+@description('Create the database on the Azure SQL Database free offer, billing the overage past the free amount. A new database only.')
+param useFreeLimit bool = false
 
 @description('Maximum database size in GB.')
 @minValue(1)
@@ -102,6 +111,27 @@ resource server 'Microsoft.Sql/servers@2023-08-01' = {
   }
 }
 
+// The free offer's own limits: 32 GB at most, and the fixed 15-minute auto-pause delay.
+var freeOfferSizeOk = !useFreeLimit || maxSizeGB <= 32
+var checkedMaxSizeGB = freeOfferSizeOk ? maxSizeGB : fail('The Azure SQL Database free offer holds at most 32 GB: set sqlMaxSizeGB to 32 or less, or turn the free offer off.')
+
+var baseDatabaseProperties = {
+  collation: 'SQL_Latin1_General_CP1_CI_AS'
+  autoPauseDelay: useFreeLimit ? 15 : autoPauseDelayMinutes
+  minCapacity: json(minCapacity)
+  maxSizeBytes: checkedMaxSizeGB * 1073741824
+  zoneRedundant: false
+  requestedBackupStorageRedundancy: backupStorageRedundancy
+}
+
+// API version 2023-08-01 carries useFreeLimit and freeLimitExhaustionBehavior.
+var freeOfferProperties = useFreeLimit
+  ? {
+      useFreeLimit: true
+      freeLimitExhaustionBehavior: 'BillOverUsage'
+    }
+  : {}
+
 resource database 'Microsoft.Sql/servers/databases@2023-08-01' = {
   parent: server
   name: databaseName
@@ -113,14 +143,7 @@ resource database 'Microsoft.Sql/servers/databases@2023-08-01' = {
     family: 'Gen5'
     capacity: maxVCores
   }
-  properties: {
-    collation: 'SQL_Latin1_General_CP1_CI_AS'
-    autoPauseDelay: autoPauseDelayMinutes
-    minCapacity: json(minCapacity)
-    maxSizeBytes: maxSizeGB * 1073741824
-    zoneRedundant: false
-    requestedBackupStorageRedundancy: backupStorageRedundancy
-  }
+  properties: union(baseDatabaseProperties, freeOfferProperties)
 }
 
 resource allowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01' = if (allowAzureServices) {

@@ -440,6 +440,11 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         return ReadOutbox(command);
     }
 
+    public DateTime? OutboxEarliestLeaseEnd()
+    {
+        return EarliestLeaseEnd("ApprovalOutbox");
+    }
+
     public bool OutboxSet(ApprovalOutboxItem next)
     {
         using SqliteConnection connection = Open();
@@ -485,6 +490,19 @@ internal sealed class SqliteRowDatabase : IRowDatabase
         using SqliteCommand command = Command(connection, "SELECT " + NoticeColumns + " FROM \"NoticeOutbox\" ORDER BY \"EnqueuedOn\", \"AuditEntryId\" LIMIT $limit");
         command.Parameters.AddWithValue("$limit", limit);
         return ReadNotices(command);
+    }
+
+    public DateTime? NoticeEarliestLeaseEnd()
+    {
+        return EarliestLeaseEnd("NoticeOutbox");
+    }
+
+    // The times are stored in ApprovalOutboxItem.FormatUtc's sortable text, so the smallest text is the earliest time.
+    private DateTime? EarliestLeaseEnd(string table)
+    {
+        using SqliteConnection connection = Open();
+        using SqliteCommand command = Command(connection, "SELECT MIN(\"ClaimedUntil\") FROM \"" + table + "\" WHERE \"State\" = 'claimed' AND \"ClaimedUntil\" IS NOT NULL");
+        return command.ExecuteScalar() is string text && text.Length > 0 ? ApprovalOutboxItem.ParseUtc(text) : null;
     }
 
     public IReadOnlyDictionary<string, int> NoticeCounts()

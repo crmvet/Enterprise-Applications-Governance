@@ -102,7 +102,7 @@ Both work only on a demo install with the persona switch on; any other host refu
   the start. It asks the presenter, its title begins "For <persona label>: ", and the presenter's answer counts as that
   persona's answer, checked as the persona's answer on the decision page is. The audit entry reads "approval runner,
   demo presenter"; no ID of the presenter is stored.
-- The story's requests, and the ones the hourly demo keeper asks again, get no card: their outbox rows are settled as
+- The story's requests, and the ones the daily demo keeper asks again, get no card: their outbox rows are settled as
   `cancelled`, so the Admin page shows none of them as failed, and they stay open on the decision page.
 - A request that asks no demo persona gets no card either; answer it on the decision page.
 - The notices of the daily check (wave 10) go to the presenter too, each titled "For <persona label>: ", but only those

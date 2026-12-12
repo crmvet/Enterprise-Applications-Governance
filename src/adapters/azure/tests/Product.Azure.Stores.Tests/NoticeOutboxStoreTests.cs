@@ -299,6 +299,8 @@ public abstract class NoticeOutboxStoreTests
 
         public IReadOnlyList<NoticeOutboxItem> NoticeItems(int limit) => Array.Empty<NoticeOutboxItem>();
 
+        public DateTime? EarliestNoticeLeaseEnd() => null;
+
         public IReadOnlyDictionary<string, int> NoticeCounts() => new Dictionary<string, int>();
 
         public bool TrySetNoticeItem(NoticeOutboxItem next) => false;

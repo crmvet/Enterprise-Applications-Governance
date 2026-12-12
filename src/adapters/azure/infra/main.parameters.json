@@ -59,6 +59,9 @@
     "dueStateRefreshHourUtc": {
       "value": "${PRODUCT_DUE_STATE_REFRESH_HOUR_UTC=}"
     },
+    "workSignal": {
+      "value": "${PRODUCT_WORK_SIGNAL=Blob}"
+    },
     "sqlAdministratorObjectId": {
       "value": "${SQL_ADMINISTRATOR_OBJECT_ID=}"
     },
@@ -81,7 +84,10 @@
       "value": 1
     },
     "sqlAutoPauseDelayMinutes": {
-      "value": 60
+      "value": 15
+    },
+    "sqlFreeOffer": {
+      "value": "${SQL_FREE_OFFER=false}"
     }
   }
 }

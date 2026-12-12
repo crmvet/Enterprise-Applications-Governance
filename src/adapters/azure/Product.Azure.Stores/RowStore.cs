@@ -87,6 +87,32 @@ public abstract class RowStore : IProductStore, IKeySetReader
 
     private readonly IRowDatabase _database;
 
+    // The work signals (WorkSignal.cs): raised after a commit or change that gives the runner work. None until the host
+    // attaches its store with UseWorkSignal.
+    private IWorkSignal _signal = NoWorkSignal.Instance;
+
+    public IWorkSignal WorkSignal => _signal;
+
+    // Attaches the host's work signals. The host calls it once, when it opens the store.
+    public void UseWorkSignal(IWorkSignal? signal)
+    {
+        _signal = signal ?? NoWorkSignal.Instance;
+    }
+
+    // Raises a signal after the change that gave the runner work. Never throws: the store's change is already made, and
+    // a lost raise is bounded by the signal's wake time cap and the daily check (WorkSignal.cs).
+    private void RaiseSignal(WorkSignalKind kind)
+    {
+        try
+        {
+            _signal.Raise(kind);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // IWorkSignal.Raise logs its own failures; one that throws anyway is dropped here.
+        }
+    }
+
     // ---- IRecordReader over committed rows ----
 
     public StoredRow? Get(string entity, string id)
@@ -331,7 +357,20 @@ public abstract class RowStore : IProductStore, IKeySetReader
         }
 
         ThrowIfDisposed();
-        return IsStorableId(next.ApprovalRecordId) && Database.OutboxSet(next);
+        bool set = IsStorableId(next.ApprovalRecordId) && Database.OutboxSet(next);
+        if (set && next.State == ApprovalOutboxStates.Pending)
+        {
+            // A release or an admin's retry: the row waits for the next claim again.
+            RaiseSignal(WorkSignalKind.Approval);
+        }
+
+        return set;
+    }
+
+    public DateTime? EarliestOutboxLeaseEnd()
+    {
+        ThrowIfDisposed();
+        return Database.OutboxEarliestLeaseEnd();
     }
 
     // ---- INoticeOutboxStore (host bookkeeping for the notice delivery; never an engine row) ----
@@ -368,7 +407,20 @@ public abstract class RowStore : IProductStore, IKeySetReader
         }
 
         ThrowIfDisposed();
-        return IsStorableId(next.AuditEntryId) && Database.NoticeSet(next);
+        bool set = IsStorableId(next.AuditEntryId) && Database.NoticeSet(next);
+        if (set && next.State == NoticeOutboxStates.Pending)
+        {
+            // A release: the notice waits for the next claim again.
+            RaiseSignal(WorkSignalKind.Notice);
+        }
+
+        return set;
+    }
+
+    public DateTime? EarliestNoticeLeaseEnd()
+    {
+        ThrowIfDisposed();
+        return Database.NoticeEarliestLeaseEnd();
     }
 
     // ---- ISeedBundleStore (host bookkeeping for the install and upgrade commands; never an engine row) ----
@@ -896,7 +948,28 @@ public abstract class RowStore : IProductStore, IKeySetReader
                 DateTime now = DateTime.UtcNow;
                 IReadOnlyList<ApprovalOutboxWrite> outbox = ApprovalOutboxHook.Plan(changes, now);
                 IReadOnlyList<NoticeOutboxWrite> notices = NoticeOutboxHook.Plan(changes, now);
-                _store.Database.Apply(changes, StoreCallContext.Current, activation ? RowStoreOperations.Activation : RowStoreOperations.Write, outbox, notices);
+                bool cards = activation || outbox.Any(w => w.IsEnqueue);
+                bool messages = activation || notices.Count > 0;
+                try
+                {
+                    _store.Database.Apply(changes, StoreCallContext.Current, activation ? RowStoreOperations.Activation : RowStoreOperations.Write, outbox, notices);
+                }
+                finally
+                {
+                    // The work signals, after the database transaction: a new outbox row, or an activation (a new
+                    // configuration may change who the runner is and what is due). Raised even when the commit failed,
+                    // since a commit whose outcome is unknown may have reached the database; a raise with no new row
+                    // costs one poll on the database.
+                    if (cards)
+                    {
+                        _store.RaiseSignal(WorkSignalKind.Approval);
+                    }
+
+                    if (messages)
+                    {
+                        _store.RaiseSignal(WorkSignalKind.Notice);
+                    }
+                }
             }
 
             _done = true;

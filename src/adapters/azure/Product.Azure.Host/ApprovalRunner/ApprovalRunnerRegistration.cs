@@ -75,10 +75,12 @@ public static class ApprovalRunnerRegistration
             throw new ArgumentNullException(nameof(endpoints));
         }
 
-        endpoints.MapPost(ClaimsRoute, Handler(ApprovalRunnerEndpoints.HandleClaims)).RequireAuthorization(ProductPolicies.ApprovalWriter);
+        // The two claims routes carry the work signal's metadata (RunnerPoll): with a signal on, the caller context
+        // middleware leaves the store to the route, and an idle poll opens none. The policy still runs before the route.
+        endpoints.MapPost(ClaimsRoute, Handler(ApprovalRunnerEndpoints.HandleClaims)).RequireAuthorization(ProductPolicies.ApprovalWriter).WithMetadata(new WorkSignalPoll(WorkSignalKind.Approval));
         endpoints.MapPost(SentRoute, Handler(ApprovalRunnerEndpoints.HandleSent)).RequireAuthorization(ProductPolicies.ApprovalWriter);
         endpoints.MapPost(ReleaseRoute, Handler(ApprovalRunnerEndpoints.HandleRelease)).RequireAuthorization(ProductPolicies.ApprovalWriter);
-        endpoints.MapPost(NoticeClaimsRoute, Handler(NoticeRunnerEndpoints.HandleClaims)).RequireAuthorization(ProductPolicies.ApprovalWriter);
+        endpoints.MapPost(NoticeClaimsRoute, Handler(NoticeRunnerEndpoints.HandleClaims)).RequireAuthorization(ProductPolicies.ApprovalWriter).WithMetadata(new WorkSignalPoll(WorkSignalKind.Notice));
         endpoints.MapPost(NoticeSentRoute, Handler(NoticeRunnerEndpoints.HandleSent)).RequireAuthorization(ProductPolicies.ApprovalWriter);
         endpoints.MapPost(NoticeReleaseRoute, Handler(NoticeRunnerEndpoints.HandleRelease)).RequireAuthorization(ProductPolicies.ApprovalWriter);
         return endpoints;

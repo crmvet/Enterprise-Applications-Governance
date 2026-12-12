@@ -57,6 +57,7 @@ public static class ProductRequest
     private const string CorrelationKey = "Product.CorrelationId";
     private const string CallerKey = "Product.Caller";
     private const string ContextKey = "Product.CallContext";
+    private const string DeferredKey = "Product.DeferredCallContext";
 
     /// <summary>The request's correlation ID. Made on first use when the caller-context middleware did not run.</summary>
     public static string CorrelationId(HttpContext context)
@@ -114,5 +115,35 @@ public static class ProductRequest
     internal static void SetCallContext(HttpContext context, Product.Azure.Stores.StoreCallContext callContext)
     {
         context.Items[ContextKey] = callContext;
+    }
+
+    /// <summary>
+    /// True when the caller context middleware left the store call context, and the request count, to the route (a claims
+    /// poll of the approval runner with a work signal on, <see cref="RunnerPoll"/>), and the route has not entered it yet.
+    /// </summary>
+    public static bool CallContextDeferred(HttpContext context)
+    {
+        return context != null && context.Items.ContainsKey(DeferredKey);
+    }
+
+    // The middleware leaves the store call context to the route: the factory reads the store, so it runs only when the
+    // route goes on to the store.
+    internal static void DeferCallContext(HttpContext context, Func<Product.Azure.Stores.StoreCallContext> factory)
+    {
+        context.Items[DeferredKey] = factory;
+    }
+
+    // Makes and enters the deferred store call context, once. Null when none was deferred (the middleware entered it).
+    internal static IDisposable? EnterDeferredCallContext(HttpContext context)
+    {
+        if (!context.Items.TryGetValue(DeferredKey, out object? value) || value is not Func<Product.Azure.Stores.StoreCallContext> factory)
+        {
+            return null;
+        }
+
+        context.Items.Remove(DeferredKey);
+        Product.Azure.Stores.StoreCallContext full = factory();
+        SetCallContext(context, full);
+        return Product.Azure.Stores.StoreCallContext.Enter(full);
     }
 }

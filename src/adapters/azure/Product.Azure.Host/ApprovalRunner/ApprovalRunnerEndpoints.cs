@@ -53,9 +53,26 @@ public static class ApprovalRunnerEndpoints
     // Candidates read per claim beyond the items it may return, so rows that settle on the way do not starve it.
     private const int CandidateSlack = 50;
 
-    /// <summary><c>POST /engine/v1/approval-runner/claims</c>: leases up to <c>max</c> pending items.</summary>
+    /// <summary>
+    /// <c>POST /engine/v1/approval-runner/claims</c>: leases up to <c>max</c> pending items. With a work signal on, a poll
+    /// the signal answers as idle opens no store and gives the same empty claim (<see cref="RunnerPoll"/> has the order of
+    /// the checks: the role is checked on the token before the signal is read).
+    /// </summary>
     public static async Task HandleClaims(HttpContext context)
     {
+        using RunnerPoll poll = await RunnerPoll.Start(context, WorkSignalKind.Approval).ConfigureAwait(false);
+        IdleClaim? idle = await poll.Idle(ClaimMembers).ConfigureAwait(false);
+        if (idle != null)
+        {
+            await AnswerIdle(context, idle).ConfigureAwait(false);
+            return;
+        }
+
+        if (!await poll.GoOnToTheStore().ConfigureAwait(false))
+        {
+            return;
+        }
+
         RunnerCall? call = await Begin(context, ClaimMembers, Array.Empty<string>()).ConfigureAwait(false);
         if (call == null)
         {
@@ -111,7 +128,8 @@ public static class ApprovalRunnerEndpoints
 
         var items = new List<JsonTreeNode>();
         int settled = 0;
-        foreach (ApprovalOutboxItem candidate in call.Outbox.Candidates(call.Now, max + CandidateSlack))
+        IReadOnlyList<ApprovalOutboxItem> candidates = call.Outbox.Candidates(call.Now, max + CandidateSlack);
+        foreach (ApprovalOutboxItem candidate in candidates)
         {
             if (items.Count >= max)
             {
@@ -188,11 +206,26 @@ public static class ApprovalRunnerEndpoints
             refresh.Cancelled,
             refresh.Opened,
             refresh.Moved);
+
+        // Nothing leased, every claimable row seen and the refresh done: the signal goes idle until a lease ends, a request
+        // expires or the idle cap, unless a raise came in since the poll read it.
+        if (items.Count == 0 && candidates.Count < max + CandidateSlack && refresh.Complete)
+        {
+            await poll.Clear(call, NextWake(call, records)).ConfigureAwait(false);
+        }
+
+        (JsonTreeNode data, string summary) = ClaimAnswer(items, lease, linkOnly, refresh.Summary(), presenter, notLive, noPersona);
+        await call.Succeed(data, summary).ConfigureAwait(false);
+    }
+
+    // The claim's answer, the same for a claim on the store and an idle poll: an idle poll is a claim that leased nothing.
+    private static (JsonTreeNode Data, string Summary) ClaimAnswer(IReadOnlyList<JsonTreeNode> items, int lease, bool linkOnly, JsonTreeNode refresh, DemoPresenter? presenter, int notLive, int noPersona)
+    {
         JsonTreeNode data = Js.Obj(
             ("items", Js.Arr(items)),
             ("leaseSeconds", JsonTreeNode.FromInt64(lease)),
             ("delivery", JsonTreeNode.FromString(linkOnly ? ApprovalRequestCards.LinkOnlyDelivery : ApprovalRequestCards.CardDelivery)),
-            ("refresh", refresh.Summary()),
+            ("refresh", refresh),
             ("demoPresenter", presenter == null ? null : Js.Obj(
                 ("notAskedLive", JsonTreeNode.FromInt64(notLive)),
                 ("noPersona", JsonTreeNode.FromInt64(noPersona)))));
@@ -209,7 +242,35 @@ public static class ApprovalRunnerEndpoints
                 : ".");
         }
 
-        await call.Succeed(data, summary).ConfigureAwait(false);
+        return (data, summary);
+    }
+
+    // An idle poll (RunnerPoll): the empty claim, from the options and the signal alone. No store is read.
+    private static Task AnswerIdle(HttpContext context, IdleClaim idle)
+    {
+        IServiceProvider services = context.RequestServices;
+        ProductStepUpOptions stepUp = services.GetService<IOptions<ProductWebAppOptions>>()?.Value.StepUp ?? new ProductStepUpOptions();
+        (JsonTreeNode data, string summary) = ClaimAnswer(Array.Empty<JsonTreeNode>(), idle.LeaseSeconds, stepUp.Mode != ProductStepUpMode.Off, ApprovalRefresh.SummaryOf(0, 0, 0, 0, 0), DemoPresenter.Of(services), 0, 0);
+        services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(ApprovalRunnerEndpoints).FullName!)
+            .LogDebug("Approval runner poll answered from the idle work signal; no store was opened.");
+        return HttpJson.Write(context, StatusCodes.Status200OK, Envelope.Success(data, summary, idle.Now, idle.ConfigurationVersion, ProductRequest.CorrelationId(context)));
+    }
+
+    // When a poll must run on the store again with no raise: the earliest lease end of a claimed row, or the earliest
+    // Expires On of a pending Approval Record (the claim's refresh expires it and opens its restart). Null when neither.
+    private static DateTime? NextWake(RunnerCall call, IRecordReader records)
+    {
+        DateTime? wake = call.Outbox.EarliestLeaseEnd();
+        foreach (StoredRow record in records.Query(RowQuery.For("approval-record").Where("outcomeMeaning", "pending")))
+        {
+            DateTime? expires = RecordEndpoints.Moment(record.Text("expiresOn"));
+            if (expires.HasValue && (!wake.HasValue || expires.Value < wake.Value))
+            {
+                wake = expires;
+            }
+        }
+
+        return wake;
     }
 
     /// <summary><c>POST /engine/v1/approval-runner/items/{id}/sent</c>: the card for a claimed item went out.</summary>
@@ -464,12 +525,17 @@ public static class ApprovalRunnerEndpoints
         // The opened records that ask again a request nobody it asked can answer any more (O10 Moved From).
         public int Moved { get; private set; }
 
+        // False when the engine did not list the approvals due, or listed more than one claim refreshes: then the claim
+        // does not clear the work signal, so the next poll goes on.
+        public bool Complete { get; private set; } = true;
+
         // Refreshes up to max decisions the engine lists as due, in its order.
         public void Due(int max)
         {
             RuntimeOutcome found = _runtime.FindDueApprovals(_runner, max);
             if (!found.Succeeded)
             {
+                Complete = false;
                 _logger.LogWarning("The engine did not list the approvals due ({Outcome}, {Reason}).", found.Outcome, Code(found));
                 return;
             }
@@ -481,6 +547,7 @@ public static class ApprovalRunnerEndpoints
 
             if (Js.Member(found.Payload!, "more")?.Kind == JsonTreeKind.True)
             {
+                Complete = false;
                 _logger.LogInformation("More decisions have approval work due than one claim refreshes ({Max}); the next claim goes on.", max);
             }
         }
@@ -510,12 +577,17 @@ public static class ApprovalRunnerEndpoints
 
         public JsonTreeNode Summary()
         {
+            return SummaryOf(Decisions, Expired, Cancelled, Opened, Moved);
+        }
+
+        public static JsonTreeNode SummaryOf(int decisions, int expired, int cancelled, int opened, int moved)
+        {
             return Js.Obj(
-                ("decisions", JsonTreeNode.FromInt64(Decisions)),
-                ("expiredRecords", JsonTreeNode.FromInt64(Expired)),
-                ("cancelledRecords", JsonTreeNode.FromInt64(Cancelled)),
-                ("openedRecords", JsonTreeNode.FromInt64(Opened)),
-                ("movedRecords", JsonTreeNode.FromInt64(Moved)));
+                ("decisions", JsonTreeNode.FromInt64(decisions)),
+                ("expiredRecords", JsonTreeNode.FromInt64(expired)),
+                ("cancelledRecords", JsonTreeNode.FromInt64(cancelled)),
+                ("openedRecords", JsonTreeNode.FromInt64(opened)),
+                ("movedRecords", JsonTreeNode.FromInt64(moved)));
         }
 
         private static IReadOnlyList<string> Strings(JsonTreeNode? payload, string name)

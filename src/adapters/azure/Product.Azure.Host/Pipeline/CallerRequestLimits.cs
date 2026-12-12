@@ -156,7 +156,12 @@ public sealed class CallerRequestLimitMiddleware
         _next = next ?? throw new ArgumentNullException(nameof(next));
     }
 
-    /// <summary>Counts the request, then passes it on or answers 429.</summary>
+    /// <summary>
+    /// Counts the request, then passes it on or answers 429. A claims poll of the approval runner whose store context the
+    /// caller context middleware deferred (a work signal is on, <see cref="RunnerPoll"/>) is passed on uncounted: the count
+    /// lives in the store, and an idle poll never opens it. Such a poll is counted by <see cref="CountDeferred"/> once it
+    /// goes on to the store.
+    /// </summary>
     public async Task InvokeAsync(HttpContext context)
     {
         if (context == null)
@@ -164,6 +169,24 @@ public sealed class CallerRequestLimitMiddleware
             throw new ArgumentNullException(nameof(context));
         }
 
+        if (ProductRequest.CallContextDeferred(context) || await Count(context).ConfigureAwait(false))
+        {
+            await _next(context).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Counts a request whose count was deferred, as the middleware counts every other one. True when it may go on; false
+    /// when it passed its limit, and the 429 is written.
+    /// </summary>
+    internal static Task<bool> CountDeferred(HttpContext context)
+    {
+        return Count(context ?? throw new ArgumentNullException(nameof(context)));
+    }
+
+    // True when the request may go on: not counted, or within its limit. False when the 429 is written.
+    private static async Task<bool> Count(HttpContext context)
+    {
         IServiceProvider services = context.RequestServices;
         CallerClaims? caller = ProductRequest.Caller(context);
         ProductLimitsOptions limits = services.GetRequiredService<IOptions<ProductLimitsOptions>>().Value;
@@ -171,8 +194,7 @@ public sealed class CallerRequestLimitMiddleware
         int? limit = limits.LimitOf(group);
         if (caller == null || string.IsNullOrEmpty(caller.ObjectId) || !limit.HasValue || ForeignTenant(caller, services))
         {
-            await _next(context).ConfigureAwait(false);
-            return;
+            return true;
         }
 
         DateTime now = Utc(services.GetRequiredService<IEngineClock>().UtcNow);
@@ -191,8 +213,7 @@ public sealed class CallerRequestLimitMiddleware
         long count = services.GetRequiredService<ICounterStore>().Increment(demoActs ? DemoCounterKey(group, counted) : CounterKey(group, counted), windowStart, Window);
         if (count <= limit.Value)
         {
-            await _next(context).ConfigureAwait(false);
-            return;
+            return true;
         }
 
         int retryAfter = Math.Max(1, (int)Math.Ceiling((windowStart + Window - now).TotalSeconds));
@@ -204,6 +225,7 @@ public sealed class CallerRequestLimitMiddleware
         }
 
         await Refuse(context, group, limit.Value, retryAfter).ConfigureAwait(false);
+        return false;
     }
 
     /// <summary>The route group of a request path. Paths compare without case, as routing does.</summary>

@@ -26,9 +26,9 @@ from the subscription, the environment name and the region, shown here as `<toke
 | Function app | `func-<token>` | The service: `/mcp`, `/api/...`, the web app under `/app`, the record endpoint, the approval outcome endpoint and the approval runner's routes, health, the protected resource metadata. Linux, .NET 10 isolated worker, one catch-all HTTP function | System-assigned managed identity. HTTPS only, TLS 1.2 minimum, FTP off, publishing passwords off (azd deploys with your Microsoft Entra sign-in) |
 | User-assigned managed identity | `id-directory-<token>` | Only when the directory reads are `Live`: the API app registration trusts it through a federated identity credential for the on-behalf-of exchange | No Azure role. The function app carries it next to its system-assigned identity |
 | Flex Consumption plan | `plan-<token>` | Hosting plan (FC1). Scales out on demand and to zero when idle | |
-| Storage account | `st<token>` | The Functions host's storage and the `deployment-package` container that holds the code package | Shared key access off, public blob access off, TLS 1.2 minimum. The app reaches it with its managed identity |
+| Storage account | `st<token>` | The Functions host's storage, the `deployment-package` container that holds the code package, and the `work-signals` container of the approval runner's work signals (one small blob per outbox; see "Idle cost" below) | Shared key access off, public blob access off, TLS 1.2 minimum. The app reaches it with its managed identity |
 | Azure SQL logical server | `sql-<token>` | The product's data | Microsoft Entra-only authentication (no SQL logins), TLS 1.2 minimum, security audit events to Log Analytics |
-| Azure SQL database | `product` | Serverless General Purpose database (1 vCore maximum, pauses after 60 idle minutes by default) | The app connects as its managed identity, a contained database user the post-provision hook creates |
+| Azure SQL database | `product` | Serverless General Purpose database (1 vCore maximum, pauses after 15 idle minutes by default; on the free offer when `SQL_FREE_OFFER` is `true`) | The app connects as its managed identity, a contained database user the post-provision hook creates |
 | Log Analytics workspace | `log-<token>` | Logs, Application Insights data and SQL audit events | Resource-permission log access |
 | Application Insights | `appi-<token>` | Telemetry from the Functions host and the worker (OpenTelemetry) | Key based ingestion off by default: only the app's identity can send telemetry |
 | Key Vault | `kv-<token>` | The telemetry salt. Only deployed when you give a salt | Azure RBAC, soft delete. The app reads the secret through a Key Vault reference |
@@ -263,7 +263,9 @@ Set these with `azd env set <NAME> <value>` before `azd up`. azd passes them thr
 | `PRODUCT_DEMO_PRESENTER_NOTICES_PER_DAY` | `demoPresenterNoticesPerDay` | `3` | The flood guard of the demo presenter's notices (wave 10, W10-03): how many reminders, escalations and flag notices the approval runner's notice flow may deliver to the presenter in one UTC day, 0 to 100 (`Product:WebApp:DemoPresenterNoticesPerDay`). 0 delivers none; the rest are settled with no message and stay recorded. Applies only with the presenter |
 | `PRODUCT_APPROVAL_RUNNER_ENABLED` | `approvalRunnerEnabled` | `false` | `true` serves the approval runner's routes (the approval routes and, since wave 10, the notice routes) |
 | `PRODUCT_DIRECTORY_READS` | `directoryReads` | `Off` | `Live` turns the directory reads on and adds their managed identity (step 5) |
-| `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC` | `dueStateRefreshHourUtc` | Empty | The UTC hour, 0 to 23, the daily check runs in (`Product:DueStateRefresh:HourUtc`): the due-state refresh, then the day's State Snapshot for the Reporting page (wave 8). Empty: the Functions timer runs nothing, and only a platform admin's run on the web app or the local server's `refresh-due-states` command runs it. The demo kit's sandbox rebuild sets 6 |
+| `PRODUCT_DUE_STATE_REFRESH_HOUR_UTC` | `dueStateRefreshHourUtc` | Empty | The UTC hour, 0 to 23, the daily check runs in (`Product:DueStateRefresh:HourUtc`): the due-state refresh, then the day's State Snapshot for the Reporting page (wave 8). Empty: the Functions timer runs nothing, and only a platform admin's run on the web app or the local server's `refresh-due-states` command runs it. The timer's other hours open no database. On a demo install the demo keeper runs once a day in the same hour (hour 0 UTC when empty). The demo kit's sandbox rebuild sets 6 |
+| `PRODUCT_WORK_SIGNAL` | `workSignal` | `Blob` | Where the approval runner's work signals live (`Product:WorkSignal:Mode`): `Blob` keeps one small blob per outbox in the app's storage account (`work-signals`), so a runner poll with nothing to do answers without opening Azure SQL and the database can pause; `None` makes every poll open the database, as before. See "Idle cost" below |
+| `SQL_FREE_OFFER` | `sqlFreeOffer` | `false` | `true` creates the database on the [Azure SQL Database free offer](https://learn.microsoft.com/azure/azure-sql/database/free-tier): each month 100,000 vCore seconds, 32 GB of data and 32 GB of backup free, up to 10 such databases in a subscription. Past the free amount the database stays online and the overage is billed at the serverless rate (`freeLimitExhaustionBehavior` `BillOverUsage`), so the install never goes down for the rest of a month. The offer fixes the pause delay at 15 minutes and needs `sqlMaxSizeGB` 32 or less. **A new database only**: an existing database cannot be converted (create the install in a new subscription or resource group, or delete the database first), and leaving the offer is permanent |
 | `SQL_CLIENT_IP_ADDRESS` | `sqlClientIpAddress` | None | Public IPv4 address of the machine that runs azd, let through the SQL firewall for the migration |
 | `SQL_ADMINISTRATOR_OBJECT_ID` | `sqlAdministratorObjectId` | The signed-in deployer | Object ID of the SQL server's Microsoft Entra administrator. A group is better for production |
 | `SQL_ADMINISTRATOR_PRINCIPAL_TYPE` | `sqlAdministratorPrincipalType` | From the deployer | `User`, `Group` or `Application`, when `SQL_ADMINISTRATOR_OBJECT_ID` is set |
@@ -279,7 +281,7 @@ Edit these in `main.parameters.json` (or add them there) when the defaults do no
 | `instanceMemoryMB` | `2048` | Memory per instance: `512`, `2048` or `4096` ([Flex Consumption instance sizes](https://learn.microsoft.com/azure/azure-functions/flex-consumption-plan#instance-sizes)) |
 | `sqlMaxVCores` | `1` | Serverless maximum vCores |
 | `sqlMinCapacity` | `0.5` | Serverless minimum vCores |
-| `sqlAutoPauseDelayMinutes` | `60` | Idle minutes before the database pauses; `-1` keeps it online ([serverless compute tier](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-overview)). The first request after a pause waits for the database to resume |
+| `sqlAutoPauseDelayMinutes` | `15` | Idle minutes before the database pauses: 15, the Azure minimum, up to 10080; `-1` keeps it online ([serverless compute tier](https://learn.microsoft.com/azure/azure-sql/database/serverless-tier-overview)). The first request after a pause waits for the database to resume (about a minute). The free offer fixes it at 15. It was 60 before 2026-12-11 |
 | `sqlMaxSizeGB` | `32` | Maximum database size |
 | `sqlBackupStorageRedundancy` | `Geo` | `Local`, `Zone`, `Geo` or `GeoZone` |
 | `sqlAuditing` | `true` | SQL security audit events (sign-ins, schema, permission and principal changes) to Log Analytics. Statement text is not audited |
@@ -290,6 +292,31 @@ Edit these in `main.parameters.json` (or add them there) when the defaults do no
 | `sqlDatabaseName` | `product` | Database name |
 | `resourceGroupName` | `rg-<environment name>` | Resource group name |
 | `tags` | `{}` | Extra tags on every resource |
+
+## Idle cost
+
+A serverless database bills compute for every second it is online, at least its minimum vCores, and pauses only after
+`sqlAutoPauseDelayMinutes` with no connection. The approval runner's flows poll the claims routes every five minutes,
+so before 2026-12-11 every poll opened the database, and a demo install that nobody used never paused: nearly all of its
+cost was SQL compute. Three things keep an idle install's database paused now:
+
+- **The work signals** (`PRODUCT_WORK_SIGNAL`, `Blob` by default). One small blob per outbox in the app's own storage
+  account says whether the runner's next poll may find work. The store raises it after every commit that adds an
+  outbox row, after a release or an admin's retry, and after an activation; the daily check raises it too. A poll that
+  ran on the database, leased nothing and saw every waiting row clears it, with a conditional write on the ETag it read
+  before it read the outbox, so a raise in between always wins. While it is clear, a poll answers the same empty
+  claim without opening the database. It wakes on its own at the earliest lease end or request expiry, and at most a
+  day after it was cleared. A signal that cannot be read counts as work waiting. The blob holds a state, times, the
+  configuration version number and a salted hash of the runner's object ID, nothing else. The app reads and writes it
+  with its managed identity (Storage Blob Data Owner, already granted).
+- **The timer's quiet hours.** The `due-state-refresh` timer fires every hour but opens the database only in the
+  daily check's hour (and, on a demo install, the demo keeper's, the same hour).
+- **A 15-minute pause delay** (`sqlAutoPauseDelayMinutes`), the shortest Azure allows.
+
+So an idle install wakes its database about once a day, for the daily check, and when someone uses it. A new card or
+notice still goes out on the next five-minute poll. An uptime probe on `/health/ready` opens the database on each call;
+probe `/health/live` instead. For a demo in a new subscription, `SQL_FREE_OFFER=true` also puts the database on the free
+offer, which covers about 55 online hours a month at the 0.5 vCore minimum.
 
 ## Deploy
 

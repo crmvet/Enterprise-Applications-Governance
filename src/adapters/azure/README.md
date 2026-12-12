@@ -34,7 +34,7 @@ The design is in documents 22 (logical data model, section 11 for Azure SQL), 24
 | `Product.Azure.Stores.SqlServer` | The ports over Azure SQL Database (Microsoft.Data.SqlClient) with the app's managed identity, the caller in `SESSION_CONTEXT`, retries of transient failures (`SqlTransientRetry.cs`), and the scripts in `sql/` with their migration runner |
 | `Product.Azure.Host` | What both hosts share: `AddProduct`, `AddProductStore`, Entra sign-in with app roles, the claims-to-caller mapping, `UseProductPipeline` and `MapProduct` (MCP endpoint, REST API, record endpoint, approval outcome endpoint, health, protected resource metadata), the web app under `/app` (`WebApp/`), the approval runner's routes over the approval outbox and the notice outbox (`ApprovalRunner/`), the directory reads on behalf of the signed-in admin (`Directory/`), the request limits per caller and the response headers (`Pipeline/CallerRequestLimits.cs`, `ProductPipeline.cs`), the health probes (`Endpoints/HealthEndpoints.cs`), and endpoint modules (`ProductModules.cs`) |
 | `Product.Azure.Server` | The Kestrel host for local runs and containers, with the commands `seed`, `migrate`, `bootstrap` (version 1 of an install, accepted by the person named), `upgrade-configuration` (the comparison with the presets the build ships), `schema-script` and `refresh-due-states` (the engine's daily due-state refresh, once, now), and the development identity (local runs only) |
-| `Product.Azure.Functions` | The Azure Functions wrapper (isolated worker, ASP.NET Core integration): one catch-all HTTP function that hands each request to the same pipeline as the local server, and the timer `due-state-refresh` (five past every hour) that runs the engine's daily due-state refresh in the hour `Product:DueStateRefresh:HourUtc` names; off while that setting is unset |
+| `Product.Azure.Functions` | The Azure Functions wrapper (isolated worker, ASP.NET Core integration): one catch-all HTTP function that hands each request to the same pipeline as the local server, and the timer `due-state-refresh` (five past every hour) that runs the engine's daily due-state refresh in the hour `Product:DueStateRefresh:HourUtc` names; off while that setting is unset, and its other hours open no store |
 | `tests/Product.Azure.Stores.Tests` | Store semantics and parity with the in-memory store, SQLite across restarts, the same engine calls giving the same rows in memory and in SQLite, the entity catalog, the SQL scripts against their generator and against the logical model on disk (every table, history class and store key), and the Azure SQL cases when a test database is configured |
 | `tests/Product.Azure.Tests` | The local server over the in-memory HTTP test server: the web app's files, configuration and person entry, the approval loop with a fake runner, the directory reads over recorded fictional responses and the on-behalf-of exchange with a fake token endpoint, the flow template, the sign-in refusals, the Microsoft Entra JWT path in Production with an in-memory test signing key (expired, foreign, unsigned and mis-addressed tokens, caller kinds per route), the security probes (path spellings of the MCP endpoint on both transports, browser preflights, proxy headers, response headers), the development identity guards, the demo persona switch in the Demo environment and its startup refusals elsewhere (D-39), the MCP endpoint, the REST API, the record and approval endpoints, the engine's refusals, persistence across a restart, the tool list against the contracts on disk (names, schemas, annotations) through both MCP transports, the same routes and answers from the Functions wrapper's request delegate as from the local server, and the walkthrough transcript replayed over HTTP and through the official MCP SDK client, compared with an in-process run |
 | `sql/` | Azure SQL scripts: tables from the logical model, ledger tables for the frozen and append-only history classes, row-level security on `SESSION_CONTEXT`, the app's database user, the approval outbox (`0005`), the store keys (`0006`), the record number counters (`0007`) and the notice outbox (`0015`) |
@@ -274,6 +274,41 @@ daily due-state refresh (the Functions timer `due-state-refresh`, once `Product:
 platform admin's run on the Admin page), and every read already judges a pending record past its Expires On as
 expired.
 
+### The work signals: an idle poll opens no database
+
+The runner's flows poll both claims routes every five minutes, and nearly every poll finds nothing. Before 2026-12-11
+each poll opened the store (the configuration in force, the runner's Workload Grant, the request count, the outbox), so
+a serverless Azure SQL database never paused. With a work signal on (`Product:WorkSignal`, section `WorkSignalOptions`;
+the template sets `Blob`), a poll that finds its outbox's signal idle answers the same empty claim the store would give,
+and touches no store at all. The rules (`Product.Azure.Stores/WorkSignal.cs`, `ApprovalRunner/RunnerPoll.cs`):
+
+- **One signal per outbox**, kept outside the database: `Blob` is one small JSON blob per outbox (`approval-outbox.json`,
+  `notice-outbox.json`) in the function app's storage account, read and written over the Blob service REST API with the
+  app's managed identity, so no storage package is added; `Memory` is for tests; `None`, the default of a local run,
+  keeps none, and every poll runs on the store as before. The blob holds a state, times, the configuration version
+  number and a salted hash of the runner's object ID: no ID, no name, no text a person wrote.
+- **Raised** after the commit that adds an approval or notice outbox row (the store's commit hook), after a release or
+  an admin's retry puts a row back to pending, after an activation, and by the daily check after it runs. A raise
+  always changes the blob's ETag. A raise that fails is logged and never fails the commit.
+- **Cleared** only by a claim that ran on the store, leased nothing, saw every claimable row and, for approvals, finished
+  its refresh; and only with a conditional write on the ETag the poll read before it read the outbox (`If-Match`, or
+  `If-None-Match: *` for a signal never written). A raise in between changes the ETag, so the clear fails and the next
+  poll runs on the store. An idle signal wakes on its own at the earliest lease end of a claimed row, the earliest
+  Expires On of a pending Approval Record, or `Product:WorkSignal:MaxIdleMinutes` (default 1440) after the clear,
+  whichever comes first, so a lease that runs out, a request that expires and a lost raise are all picked up.
+- **A signal that cannot be read, or was never written, counts as work waiting.**
+- **The order of the checks keeps the security posture.** Authorization runs on the token first: a caller without an
+  app-only token holding the `Approval.Write` app role gets 403 and the signal is never read; for these two routes the
+  caller context middleware defers its store reads (the call context and the request count) to the route. The idle
+  answer then goes only to the caller a claim on the store resolved as the approval runner (the hash in the signal);
+  any other caller, a role holder without the Workload Grant among them, goes on to the store and gets 403 there, as
+  before. The idle answer is the empty claim: nothing about pending work. A poll that goes on to the store is counted
+  against `Product:Limits:ApprovalPerMinute` as before; an idle poll is not (the count lives in the store).
+
+The `due-state-refresh` timer still fires every hour, but in any hour other than the daily check's it reads only the
+settings (`DueStateSchedule`) and makes nothing that opens the store. The demo keeper runs once a day, in the same hour
+(hour 0 UTC when no hour is set). So an idle install opens its database about once a day.
+
 ### Request limits and response headers
 
 Every signed-in caller's requests are counted per route group in a fixed UTC minute, in the store
@@ -281,7 +316,8 @@ Every signed-in caller's requests are counted per route group in a fixed UTC min
 same count (document 26). Over a limit the answer is 429 with `Retry-After`. The defaults (`Product:Limits`): 120
 requests a minute on the MCP endpoint, 300 on the REST API, 60 on the record endpoint (the deployment routes and
 `/api/change-authorizations`) and 600 on the approval runner's routes; 0 sets no limit for a group, and `Product:Limits:Enabled` false turns the counting off. The Tool Policy limit per
-person and tool still applies to every tool call.
+person and tool still applies to every tool call. With a work signal on, a runner poll the signal answers as idle is not
+counted, since it opens no store; every poll that goes on to the store is.
 
 Every answer carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`,
 `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, and every answer outside the web app a

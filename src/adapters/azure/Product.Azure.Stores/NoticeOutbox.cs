@@ -251,6 +251,9 @@ public interface INoticeOutboxStore
     // Every row, oldest Enqueued On first, up to the limit. For admins and tests.
     IReadOnlyList<NoticeOutboxItem> NoticeItems(int limit);
 
+    // The earliest Claimed Until of a claimed row, or null when no row is claimed (the work signal's wake time).
+    DateTime? EarliestNoticeLeaseEnd();
+
     // How many rows are in each state, counted by the store over every row (the Admin page's delivery counts). A state
     // with no row is left out.
     IReadOnlyDictionary<string, int> NoticeCounts();
@@ -299,6 +302,12 @@ public sealed class NoticeOutbox
     public IReadOnlyList<NoticeOutboxItem> Candidates(DateTime nowUtc, int limit)
     {
         return _store.ClaimableNoticeItems(nowUtc, Math.Max(1, limit));
+    }
+
+    // The earliest lease end of a claimed row, or null (the work signal's wake time).
+    public DateTime? EarliestLeaseEnd()
+    {
+        return _store.EarliestNoticeLeaseEnd();
     }
 
     // Leases a candidate to a new claim, as the approval outbox does: a row whose earlier lease ran out counts that as one

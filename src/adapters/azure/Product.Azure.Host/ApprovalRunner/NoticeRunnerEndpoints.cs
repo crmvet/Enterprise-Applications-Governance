@@ -50,9 +50,25 @@ public static class NoticeRunnerEndpoints
     // Candidates read per claim beyond the items it may return, so rows the claim skips do not starve it.
     private const int CandidateSlack = 50;
 
-    /// <summary><c>POST /engine/v1/notice-runner/claims</c>: leases up to <c>max</c> pending notices.</summary>
+    /// <summary>
+    /// <c>POST /engine/v1/notice-runner/claims</c>: leases up to <c>max</c> pending notices. With a work signal on, a poll
+    /// the signal answers as idle opens no store and gives the same empty claim (<see cref="RunnerPoll"/>).
+    /// </summary>
     public static async Task HandleClaims(HttpContext context)
     {
+        using RunnerPoll poll = await RunnerPoll.Start(context, WorkSignalKind.Notice).ConfigureAwait(false);
+        IdleClaim? idle = await poll.Idle(ClaimMembers).ConfigureAwait(false);
+        if (idle != null)
+        {
+            await AnswerIdle(context, idle).ConfigureAwait(false);
+            return;
+        }
+
+        if (!await poll.GoOnToTheStore().ConfigureAwait(false))
+        {
+            return;
+        }
+
         ApprovalRunnerEndpoints.RunnerCall? call = await ApprovalRunnerEndpoints.Begin(context, ClaimMembers, Array.Empty<string>()).ConfigureAwait(false);
         if (call == null)
         {
@@ -87,7 +103,8 @@ public static class NoticeRunnerEndpoints
 
         var skipped = NoticeSkipReasons.All.ToDictionary(r => r, r => 0, StringComparer.Ordinal);
         var items = new List<JsonTreeNode>();
-        foreach (NoticeOutboxItem candidate in outbox.Candidates(call.Now, max + CandidateSlack))
+        IReadOnlyList<NoticeOutboxItem> candidates = outbox.Candidates(call.Now, max + CandidateSlack);
+        foreach (NoticeOutboxItem candidate in candidates)
         {
             if (items.Count >= max)
             {
@@ -150,10 +167,25 @@ public static class NoticeRunnerEndpoints
             skipped[NoticeSkipReasons.NoPersona],
             skipped[NoticeSkipReasons.BeforePresenter],
             skipped[NoticeSkipReasons.DemoCap]);
+        // Nothing leased and every claimable row seen: the signal goes idle until a lease ends or the idle cap, unless a
+        // raise came in since the poll read it.
+        if (items.Count == 0 && candidates.Count < max + CandidateSlack)
+        {
+            await poll.Clear(call, outbox.EarliestLeaseEnd()).ConfigureAwait(false);
+        }
+
+        (JsonTreeNode data, string summary) = ClaimAnswer(items, lease, skipped, presenter);
+        await call.Succeed(data, summary).ConfigureAwait(false);
+    }
+
+    // The claim's answer, the same for a claim on the store and an idle poll: an idle poll is a claim that leased nothing.
+    private static (JsonTreeNode Data, string Summary) ClaimAnswer(IReadOnlyList<JsonTreeNode> items, int lease, IReadOnlyDictionary<string, int> skipped, DemoPresenter? presenter)
+    {
+        int skippedTotal = skipped.Values.Sum();
         JsonTreeNode data = Js.Obj(
             ("items", Js.Arr(items)),
             ("leaseSeconds", JsonTreeNode.FromInt64(lease)),
-            ("skipped", Js.Obj(NoticeSkipReasons.All.Select(r => new KeyValuePair<string, JsonTreeNode>(r, JsonTreeNode.FromInt64(skipped[r]))))),
+            ("skipped", Js.Obj(NoticeSkipReasons.All.Select(r => new KeyValuePair<string, JsonTreeNode>(r, JsonTreeNode.FromInt64(skipped.TryGetValue(r, out int n) ? n : 0))))),
             ("demoPresenter", presenter == null ? null : Js.Obj(
                 ("noticesPerDay", JsonTreeNode.FromInt64(presenter.NoticesPerDay)))));
         string summary = items.Count == 0
@@ -165,7 +197,16 @@ public static class NoticeRunnerEndpoints
             summary += " " + skippedTotal.ToString(CultureInfo.InvariantCulture) + (skippedTotal == 1 ? " notice was" : " notices were") + " settled with no message; they stay recorded.";
         }
 
-        await call.Succeed(data, summary).ConfigureAwait(false);
+        return (data, summary);
+    }
+
+    // An idle poll (RunnerPoll): the empty claim, from the options and the signal alone. No store is read.
+    private static Task AnswerIdle(HttpContext context, IdleClaim idle)
+    {
+        IServiceProvider services = context.RequestServices;
+        (JsonTreeNode data, string summary) = ClaimAnswer(Array.Empty<JsonTreeNode>(), idle.LeaseSeconds, new Dictionary<string, int>(StringComparer.Ordinal), DemoPresenter.Of(services));
+        Logger(services).LogDebug("Notice runner poll answered from the idle work signal; no store was opened.");
+        return HttpJson.Write(context, StatusCodes.Status200OK, Envelope.Success(data, summary, idle.Now, idle.ConfigurationVersion, ProductRequest.CorrelationId(context)));
     }
 
     /// <summary><c>POST /engine/v1/notice-runner/items/{id}/sent</c>: the message for a claimed notice went out.</summary>

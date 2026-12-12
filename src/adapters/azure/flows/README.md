@@ -141,7 +141,10 @@ sent.
 
 Document 23 (S1, bindings) has the API push each request to an HTTP-triggered flow. This template pulls instead: the
 API stays inbound-only, with no outgoing credential, no timer and no queue to run. The cost is the poll interval (five
-minutes by default) and the Power Platform requests of the polls. This is a proposal for the design pass.
+minutes by default) and the Power Platform requests of the polls. This is a proposal for the design pass. On the
+product's side a poll with nothing to do costs no database time: with the work signals on (the template's default), it
+is answered from a small blob and the serverless database can pause ([`../README.md`](../README.md), "The work
+signals").
 
 ## Before you import
 

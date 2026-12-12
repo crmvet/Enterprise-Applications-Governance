@@ -9,10 +9,11 @@ using Xunit;
 
 namespace Product.Azure.Tests;
 
-// The demo keeper (wave 10, W10-01). On a demo install the hourly timer of the due-state refresh also asks again every
-// story approval request that expired or expires within 48 hours, as demo refresh does by hand: get_demo_freshness, then
-// renew_approval_request as the platform admin persona, stamped "Web app, demo keeper". It never runs the director, and it
-// is off on every other install, a local run with the demo flag among them.
+// The demo keeper (wave 10, W10-01). On a demo install the timer of the due-state refresh also asks again, once a day,
+// every story approval request that expired or expires within 48 hours, as demo refresh does by hand: get_demo_freshness,
+// then renew_approval_request as the platform admin persona, stamped "Web app, demo keeper". It runs in the daily check's
+// hour, or in hour 0 UTC when none is set (demo idle cost, 2026-12-11: the timer's other hours open no store). It never
+// runs the director, and it is off on every other install, a local run with the demo flag among them.
 public sealed class DemoKeeperTests
 {
     private const string OperatorId = "00000000-0000-4000-8000-000000000231";
@@ -20,7 +21,7 @@ public sealed class DemoKeeperTests
     private static string PersonasFile => System.IO.Path.Combine(TestPaths.Adapter, "seed", "demo-personas.json");
 
     [Fact]
-    public async Task OnADemoInstallTheHourlyTimerAsksAgainEveryStoryRequestInItsLastTwoDays()
+    public async Task OnADemoInstallTheTimerAsksAgainOnceADayEveryStoryRequestInItsLastTwoDays()
     {
         await using ProductTestHost host = ProductTestHost.Start(Demo());
         IRecordStore records = host.Get<IRecordStore>();
@@ -36,10 +37,19 @@ public sealed class DemoKeeperTests
         Assert.Empty(fresh.Renewed);
         Assert.Equal("pending", records.Get("approval-record", first)!.Text("outcomeMeaning"));
 
-        // Three and a half days on, the request is in its last 48 hours. The hourly timer (no daily refresh hour is set,
-        // so the refresh itself does not run) asks it again as Mike Donovan, the platform admin persona.
+        // Three and a half days on, the request is in its last 48 hours. No daily check hour is set, so the refresh itself
+        // does not run, and the keeper waits for hour 0 UTC: the timer's other hours do nothing.
         host.Clock.Advance(TimeSpan.FromHours(84));
+        DueStateSchedule schedule = host.Get<DueStateSchedule>();
+        Assert.NotEqual(DemoKeeper.DefaultHourUtc, host.Clock.UtcNow.Hour);
+        Assert.False(schedule.AnyDue(host.Clock.UtcNow));
         Assert.Null(timer.RunIfDue(host.Clock.UtcNow));
+        Assert.Equal("pending", records.Get("approval-record", first)!.Text("outcomeMeaning"));
+
+        // In the keeper's hour it asks the request again as Mike Donovan, the platform admin persona.
+        DateTime keeperHour = host.Clock.UtcNow.Date.AddDays(1).AddHours(DemoKeeper.DefaultHourUtc).AddMinutes(5);
+        Assert.True(schedule.AnyDue(keeperHour));
+        Assert.Null(timer.RunIfDue(keeperHour));
         Assert.Equal("cancelled", records.Get("approval-record", first)!.Text("outcomeMeaning"));
         StoredRow second = Assert.Single(Pending(records, decision));
         Assert.NotEqual(first, second.Id);
@@ -87,6 +97,7 @@ public sealed class DemoKeeperTests
             host.Clock.Advance(TimeSpan.FromHours(84));
             Assert.Null(keeper.Run("timer"));
             Assert.Null(host.Get<DueStateRefreshRunner>().RunIfDue(host.Clock.UtcNow));
+            Assert.False(host.Get<DueStateSchedule>().AnyDue(host.Clock.UtcNow.Date.AddHours(DemoKeeper.DefaultHourUtc)));
             Assert.Equal("pending", records.Get("approval-record", request)!.Text("outcomeMeaning"));
         }
     }

@@ -70,17 +70,38 @@ internal sealed class CallerContextMiddleware
         // (the product's own web app on the REST API) puts the person in SESSION_CONTEXT, not an AI client, with the web
         // app's Client App label ("Web app, demo operator" when a demo persona acts).
         bool person = CallerFacts.IsPersonEntry(caller, context.Request.Path, webApp);
-        StoreCallContext full;
         CallerEntry entry = caller.IsAppOnly ? CallerEntry.Workload : person ? CallerEntry.Person : CallerEntry.AiClient;
-        using (StoreCallContext.Enter(new StoreCallContext(caller.ObjectId, entry, null, correlationId)))
+        string? personLabel = person ? webApp.PersonLabel(caller) : null;
+        if (caller.IsAppOnly && RunnerPoll.DefersStore(context))
         {
-            full = services.GetRequiredService<CallerFacts>().CallContext(caller, correlationId, person ? webApp.PersonLabel(caller) : null);
+            // A claims poll of the approval runner with a work signal on (demo idle cost, 2026-12-11): nothing here reads
+            // the store, so a poll the signal answers as idle never opens it. The route makes this context, and counts the
+            // request, only when it goes on to the store (RunnerPoll). Authorization still runs first: a caller without
+            // the Approval.Write app role gets 403 before the route reads the signal.
+            ProductRequest.DeferCallContext(context, () => FullContext(services, caller, entry, correlationId, personLabel));
+            using (StoreCallContext.Enter(new StoreCallContext(caller.ObjectId, entry, null, correlationId)))
+            {
+                await _next(context);
+            }
+
+            return;
         }
 
+        StoreCallContext full = FullContext(services, caller, entry, correlationId, personLabel);
         ProductRequest.SetCallContext(context, full);
         using (StoreCallContext.Enter(full))
         {
             await _next(context);
+        }
+    }
+
+    // The resolution itself reads the store (the version probe, the Principal Reference), so it runs inside a first context
+    // that names only the caller.
+    private static StoreCallContext FullContext(IServiceProvider services, CallerClaims caller, CallerEntry entry, string correlationId, string? personLabel)
+    {
+        using (StoreCallContext.Enter(new StoreCallContext(caller.ObjectId, entry, null, correlationId)))
+        {
+            return services.GetRequiredService<CallerFacts>().CallContext(caller, correlationId, personLabel);
         }
     }
 }

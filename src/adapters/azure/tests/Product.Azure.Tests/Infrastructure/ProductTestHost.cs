@@ -266,7 +266,7 @@ internal sealed class ProductTestHost : IAsyncDisposable
                     services.AddSingleton<IInventoryReader>(new WalkthroughInventory());
                 }
 
-                services.AddSingleton<IProductStore>(_ =>
+                services.AddSingleton<IProductStore>(sp =>
                 {
                     var store = new SqliteProductStore(new SqliteStoreOptions
                     {
@@ -275,7 +275,9 @@ internal sealed class ProductTestHost : IAsyncDisposable
                         NewSeedId = RowIds.EntityCounter(),
                     });
                     store.EnsureSchema();
-                    return store;
+
+                    // The host's work signals, as AddProductStore attaches them (none unless Product:WorkSignal:Mode names one).
+                    return ProductServiceCollectionExtensions.AttachWorkSignal(sp, store);
                 });
                 services.AddSingleton<IStartupFilter>(new RemoteAddressFilter(_host));
                 settings.Services?.Invoke(services);

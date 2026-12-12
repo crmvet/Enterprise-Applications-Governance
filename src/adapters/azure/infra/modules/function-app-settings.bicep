@@ -75,6 +75,19 @@ param directoryIdentityClientId string
 @description('The UTC hour, 0 to 23, the daily check runs in, or empty to leave the timer off.')
 param dueStateRefreshHourUtc string = ''
 
+@description('Where the approval runner\'s work signals live: Blob (the default; an idle poll opens no database) or None (every poll opens the database).')
+@allowed([
+  'Blob'
+  'None'
+])
+param workSignal string = 'Blob'
+
+@description('Blob endpoint of the app\'s storage account, ending with a slash: the work signals\' home.')
+param storageBlobEndpoint string = ''
+
+@description('Blob container of the work signals.')
+param workSignalContainerName string = 'work-signals'
+
 resource site 'Microsoft.Web/sites@2024-04-01' existing = {
   name: functionAppName
 }
@@ -156,6 +169,19 @@ var dueStateSettings = empty(dueStateRefreshHourUtc)
       Product__DueStateRefresh__HourUtc: dueStateRefreshHourUtc
     }
 
+// The approval runner's work signals (demo idle cost, 2026-12-11): one blob per outbox in the app's own storage account,
+// read and written with the app's managed identity (Storage Blob Data Owner). A runner poll that finds its signal idle
+// answers without opening Azure SQL, so the serverless database can pause. None: every poll opens the database.
+var workSignalSettings = workSignal == 'Blob' && !empty(storageBlobEndpoint)
+  ? {
+      Product__WorkSignal__Mode: 'Blob'
+      Product__WorkSignal__BlobServiceUri: storageBlobEndpoint
+      Product__WorkSignal__Container: workSignalContainerName
+    }
+  : {
+      Product__WorkSignal__Mode: 'None'
+    }
+
 var entraTelemetrySettings = applicationInsightsEntraOnly
   ? {
       APPLICATIONINSIGHTS_AUTHENTICATION_STRING: 'Authorization=AAD'
@@ -171,7 +197,7 @@ var saltSettings = empty(keyVaultName)
 resource appSettings 'Microsoft.Web/sites/config@2024-04-01' = {
   parent: site
   name: 'appsettings'
-  properties: union(coreSettings, webAppSettings, demoPersonaSettings, demoPresenterSettings, runnerAndDirectorySettings, dueStateSettings, entraTelemetrySettings, saltSettings)
+  properties: union(coreSettings, webAppSettings, demoPersonaSettings, demoPresenterSettings, runnerAndDirectorySettings, dueStateSettings, workSignalSettings, entraTelemetrySettings, saltSettings)
 }
 
 output publicBaseUrl string = baseUrl

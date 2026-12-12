@@ -117,6 +117,13 @@ param directoryReads string = 'Off'
 @description('The UTC hour, 0 to 23, the daily check runs in: the due-state refresh, then the day\'s State Snapshot (wave 8). The timer fires at five past every hour and runs the check in this hour only. Empty, the default: the timer runs nothing, and only a platform admin\'s run on the web app or the local server\'s command runs it. A client install chooses its own hour.')
 param dueStateRefreshHourUtc string = ''
 
+@description('Where the approval runner\'s work signals live (demo idle cost, 2026-12-11): Blob, the default, keeps one small blob per outbox in the app\'s storage account, so a runner poll with nothing to do answers without opening Azure SQL and the serverless database can pause; None makes every poll open the database, as before.')
+@allowed([
+  'Blob'
+  'None'
+])
+param workSignal string = 'Blob'
+
 // ---------------------------------------------------------------------------------------------------------------
 // Azure SQL
 // ---------------------------------------------------------------------------------------------------------------
@@ -145,8 +152,15 @@ param sqlMaxVCores int = 1
 @description('Serverless minimum vCores, as a decimal string.')
 param sqlMinCapacity string = '0.5'
 
-@description('Minutes of inactivity before the database pauses. -1 keeps it online. The first request after a pause waits for the database to resume.')
-param sqlAutoPauseDelayMinutes int = 60
+@description('Minutes of inactivity before the database pauses: 15, the Azure minimum and the default, up to 10080; -1 keeps it online. The first request after a pause waits for the database to resume. The free offer fixes it at 15.')
+param sqlAutoPauseDelayMinutes int = 15
+
+@description('Create the database on the Azure SQL Database free offer (each month 100,000 vCore seconds, 32 GB of data and 32 GB of backup free; up to 10 such databases a subscription), billing the overage past the free amount (BillOverUsage), so the install never pauses for the rest of a month. A new database only: an existing database cannot be converted, and leaving the offer is permanent. Off by default.')
+@allowed([
+  'true'
+  'false'
+])
+param sqlFreeOffer string = 'false'
 
 @description('Maximum database size in GB.')
 param sqlMaxSizeGB int = 32
@@ -282,6 +296,7 @@ module sql 'modules/sql.bicep' = {
     maxVCores: sqlMaxVCores
     minCapacity: sqlMinCapacity
     autoPauseDelayMinutes: sqlAutoPauseDelayMinutes
+    useFreeLimit: sqlFreeOffer == 'true'
     maxSizeGB: sqlMaxSizeGB
     backupStorageRedundancy: sqlBackupStorageRedundancy
     enableAuditing: sqlAuditing
@@ -370,6 +385,9 @@ module appSettings 'modules/function-app-settings.bicep' = {
     directoryReads: directoryReads
     directoryIdentityClientId: directoryReads == 'Live' ? directoryIdentity!.outputs.clientId : ''
     dueStateRefreshHourUtc: dueStateRefreshHourUtc
+    workSignal: workSignal
+    storageBlobEndpoint: storage.outputs.blobEndpoint
+    workSignalContainerName: storage.outputs.workSignalContainerName
   }
   // After the custom domain when one is given (W9-SEC-9): the app names itself by the host only once it is bound.
   dependsOn: [

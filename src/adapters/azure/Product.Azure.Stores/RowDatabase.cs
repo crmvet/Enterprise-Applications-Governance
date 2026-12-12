@@ -57,6 +57,9 @@ public interface IRowDatabase : IDisposable
     // Every row, by Enqueued On then Approval Record ID.
     IReadOnlyList<ApprovalOutboxItem> OutboxAll(int limit);
 
+    // The smallest Claimed Until among claimed rows, or null when no row is claimed.
+    DateTime? OutboxEarliestLeaseEnd();
+
     // Replaces the row's changeable columns when its stored version is next.RowVersion - 1 and the stored row is not
     // settled (answered, expired or cancelled). False otherwise.
     bool OutboxSet(ApprovalOutboxItem next);
@@ -71,6 +74,9 @@ public interface IRowDatabase : IDisposable
 
     // Every row, by Enqueued On then Audit Entry ID.
     IReadOnlyList<NoticeOutboxItem> NoticeAll(int limit);
+
+    // The smallest Claimed Until among claimed rows, or null when no row is claimed.
+    DateTime? NoticeEarliestLeaseEnd();
 
     // How many rows are in each state, in one grouped read.
     IReadOnlyDictionary<string, int> NoticeCounts();

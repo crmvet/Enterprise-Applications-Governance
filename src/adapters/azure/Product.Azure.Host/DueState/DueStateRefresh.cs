@@ -4,6 +4,7 @@ using System.Globalization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Product.Azure.Stores;
@@ -72,39 +73,61 @@ public sealed class DueStateRefreshRunner
     private readonly ILogger _logger;
     private readonly InProcessBackend? _backend;
     private readonly DemoKeeper? _keeper;
+    private readonly IWorkSignal? _signal;
 
     /// <summary>Creates the runner.</summary>
-    public DueStateRefreshRunner(EngineRuntime runtime, IOptions<ProductDueStateRefreshOptions> options, ILogger<DueStateRefreshRunner> logger, InProcessBackend? backend = null, DemoKeeper? keeper = null)
+    public DueStateRefreshRunner(EngineRuntime runtime, IOptions<ProductDueStateRefreshOptions> options, ILogger<DueStateRefreshRunner> logger, InProcessBackend? backend = null, DemoKeeper? keeper = null, IWorkSignal? signal = null)
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _backend = backend;
         _keeper = keeper;
+        _signal = signal;
     }
 
     /// <summary>True when the schedule is on and <paramref name="utcNow"/> falls in its hour.</summary>
     public bool IsDue(DateTime utcNow)
     {
-        return _options.HourUtc.HasValue && utcNow.ToUniversalTime().Hour == _options.HourUtc.Value;
+        return DueStateSchedule.RefreshDue(_options, utcNow);
     }
 
     /// <summary>
     /// The timer's call: runs the refresh when the schedule is on and this is its hour, else does nothing. On a demo
-    /// install the demo keeper then runs every hour, whatever the schedule (wave 10, W10-01): it asks again the story's
-    /// requests that expired or expire within 48 hours. Returns the refresh's outcome, or null when it did not run.
+    /// install the demo keeper then runs once a day (wave 10, W10-01; demo idle cost, 2026-12-11), in the same hour, or in
+    /// hour <see cref="DemoKeeper.DefaultHourUtc"/> when no hour is set: it asks again the story's requests that expired
+    /// or expire within 48 hours. Returns the refresh's outcome, or null when it did not run. The Functions timer asks
+    /// <see cref="DueStateSchedule"/> first, so in any other hour it never even makes this runner, which would open the
+    /// store.
     /// </summary>
     public RuntimeOutcome? RunIfDue(DateTime utcNow)
     {
         RuntimeOutcome? outcome = IsDue(utcNow) ? Run(DueStateRefreshRequest.TimerTrigger) : null;
-        _keeper?.Run(DueStateRefreshRequest.TimerTrigger);
+        if (_keeper != null && DueStateSchedule.KeeperDue(_options, _keeper.IsOn, utcNow))
+        {
+            _keeper.Run(DueStateRefreshRequest.TimerTrigger);
+        }
+
         return outcome;
     }
 
-    /// <summary>Runs the refresh now as the engine, whatever the schedule.</summary>
+    /// <summary>
+    /// Runs the refresh now as the engine, whatever the schedule. After a run that is not a dry run, both work signals are
+    /// raised: the refresh's own commits raise them for the rows they add, and this raise also bounds a lost one to a
+    /// day, at an hour the database is awake anyway.
+    /// </summary>
     public RuntimeOutcome Run(string trigger, bool dryRun = false)
     {
-        return RunOnce(_runtime, trigger, dryRun, _options.MaxItems, _logger, _backend);
+        RuntimeOutcome outcome = RunOnce(_runtime, trigger, dryRun, _options.MaxItems, _logger, _backend);
+        if (!dryRun && _signal != null)
+        {
+            foreach (WorkSignalKind kind in WorkSignalKinds.All)
+            {
+                _signal.Raise(kind);
+            }
+        }
+
+        return outcome;
     }
 
     /// <summary>
@@ -158,6 +181,46 @@ public sealed class DueStateRefreshRunner
     }
 }
 
+/// <summary>
+/// When the hourly timer has work, from the settings alone (demo idle cost, 2026-12-11): the daily check in its hour, and
+/// on a demo install the demo keeper once a day. The Functions timer asks this before it makes the runner, because making
+/// the runner makes the engine runtime, which opens the store; in every other hour the timer opens nothing, so a
+/// serverless database can pause.
+/// </summary>
+public sealed class DueStateSchedule
+{
+    private readonly ProductDueStateRefreshOptions _options;
+    private readonly bool _keeperOn;
+
+    /// <summary>Creates the schedule from the settings.</summary>
+    public DueStateSchedule(IOptions<ProductDueStateRefreshOptions> options, IOptions<ProductWebAppOptions> webApp, IHostEnvironment environment)
+    {
+        _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
+        _keeperOn = DemoKeeper.IsOnFor(environment ?? throw new ArgumentNullException(nameof(environment)), webApp?.Value ?? throw new ArgumentNullException(nameof(webApp)));
+    }
+
+    /// <summary>True when the timer has anything to run at <paramref name="utcNow"/>.</summary>
+    public bool AnyDue(DateTime utcNow)
+    {
+        return RefreshDue(_options, utcNow) || KeeperDue(_options, _keeperOn, utcNow);
+    }
+
+    /// <summary>True when the daily check's hour is set and <paramref name="utcNow"/> falls in it.</summary>
+    public static bool RefreshDue(ProductDueStateRefreshOptions options, DateTime utcNow)
+    {
+        return options != null && options.HourUtc.HasValue && utcNow.ToUniversalTime().Hour == options.HourUtc.Value;
+    }
+
+    /// <summary>
+    /// True when the demo keeper is on and <paramref name="utcNow"/> falls in its hour: the daily check's, or
+    /// <see cref="DemoKeeper.DefaultHourUtc"/> when none is set.
+    /// </summary>
+    public static bool KeeperDue(ProductDueStateRefreshOptions options, bool keeperOn, DateTime utcNow)
+    {
+        return keeperOn && options != null && utcNow.ToUniversalTime().Hour == (options.HourUtc ?? DemoKeeper.DefaultHourUtc);
+    }
+}
+
 /// <summary>Registers the due-state refresh's options and runner.</summary>
 public static class DueStateRefreshRegistration
 {
@@ -177,6 +240,7 @@ public static class DueStateRefreshRegistration
         services.AddOptions<ProductDueStateRefreshOptions>().Bind(configuration.GetSection(ProductDueStateRefreshOptions.SectionName)).ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ProductDueStateRefreshOptions>, ProductDueStateRefreshOptionsValidator>());
         services.TryAddSingleton<DemoKeeper>();
+        services.TryAddSingleton<DueStateSchedule>();
         services.TryAddSingleton<DueStateRefreshRunner>();
         return services;
     }

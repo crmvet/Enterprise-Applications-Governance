@@ -294,6 +294,10 @@ public interface IApprovalOutboxStore
     // Every row, oldest Enqueued On first, up to the limit. For admins and tests.
     IReadOnlyList<ApprovalOutboxItem> OutboxItems(int limit);
 
+    // The earliest Claimed Until of a claimed row, or null when no row is claimed: from then on a lease can run out and
+    // its row be claimed again (the work signal's wake time, WorkSignal.cs).
+    DateTime? EarliestOutboxLeaseEnd();
+
     // Writes next when the stored row still has the version next was made from (next.RowVersion - 1). False when
     // another call changed the row first, the row does not exist, or the row is settled: a settled row never changes
     // again, and the store refuses it whatever the caller checked.
@@ -351,6 +355,12 @@ public sealed class ApprovalOutbox
     public IReadOnlyList<ApprovalOutboxItem> Candidates(DateTime nowUtc, int limit)
     {
         return _store.ClaimableOutboxItems(nowUtc, Math.Max(1, limit));
+    }
+
+    // The earliest lease end of a claimed row, or null (the work signal's wake time).
+    public DateTime? EarliestLeaseEnd()
+    {
+        return _store.EarliestOutboxLeaseEnd();
     }
 
     // Leases a candidate to a new claim. A row whose earlier lease ran out counts that as one attempt, and a row that has

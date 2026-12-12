@@ -23,12 +23,18 @@ namespace Product.Azure.Host;
 
 /// <summary>
 /// The demo keeper (wave 10, W10-01): on a demo install only (the Demo environment, <c>Product:WebApp:Demo</c> true and
-/// the demo personas named), the hourly timer of the due-state refresh also does for the story's approval requests what
+/// the demo personas named), the timer of the due-state refresh also does, once a day, for the story's approval requests what
 /// <c>demo refresh</c> does by hand: <c>get_demo_freshness</c> lists every request that expired or expires within 48
 /// hours, and <c>renew_approval_request</c> ("Ask again") asks each one again, as the first persona that holds the
 /// platform admin role (Mike Donovan in the demo personas). It goes through the same backend tools and the same engine
 /// rules as the kit; the director never runs. Every write is stamped with the persona and the Client App label
 /// "Web app, demo keeper", and the host log names each request it asked again. Off everywhere else.
+/// <para>
+/// It runs once a day (demo idle cost, 2026-12-11; it ran every hour before): in the daily check's hour, right after the
+/// check, or in hour <see cref="DefaultHourUtc"/> when the install names none. The other hours of the timer open no store,
+/// so a serverless database can pause. A day between runs is well inside the keeper's 48 hours, so no story request
+/// expires between two runs.
+/// </para>
 /// </summary>
 public sealed class DemoKeeper
 {
@@ -57,8 +63,20 @@ public sealed class DemoKeeper
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    /// <summary>
+    /// The UTC hour the keeper runs in when the daily check names none (<c>Product:DueStateRefresh:HourUtc</c> unset).
+    /// With an hour set, the keeper runs in that hour, right after the daily check (demo idle cost, 2026-12-11).
+    /// </summary>
+    public const int DefaultHourUtc = 0;
+
     /// <summary>True on a demo install: the Demo environment, the demo flag and the demo personas.</summary>
-    public bool IsOn => ProductDemo.IsDemo(_environment) && _webApp.Demo && _webApp.AllDemoPersonas.Count > 0;
+    public bool IsOn => IsOnFor(_environment, _webApp);
+
+    /// <summary>True on a demo install. Reads the settings only, never the store, so the timer can ask before it opens one.</summary>
+    public static bool IsOnFor(IHostEnvironment environment, ProductWebAppOptions webApp)
+    {
+        return webApp != null && ProductDemo.IsDemo(environment) && webApp.Demo && webApp.AllDemoPersonas.Count > 0;
+    }
 
     /// <summary>
     /// Asks again every story request that expired or expires within 48 hours, and logs what it did. Null when the keeper

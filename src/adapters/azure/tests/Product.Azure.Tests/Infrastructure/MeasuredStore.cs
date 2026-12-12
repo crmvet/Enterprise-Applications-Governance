@@ -143,6 +143,11 @@ internal sealed class CountingRowDatabase : IRowDatabase
         return _inner.OutboxAll(limit);
     }
 
+    public DateTime? OutboxEarliestLeaseEnd()
+    {
+        return _inner.OutboxEarliestLeaseEnd();
+    }
+
     public bool OutboxSet(ApprovalOutboxItem next)
     {
         return _inner.OutboxSet(next);
@@ -161,6 +166,11 @@ internal sealed class CountingRowDatabase : IRowDatabase
     public IReadOnlyList<NoticeOutboxItem> NoticeAll(int limit)
     {
         return _inner.NoticeAll(limit);
+    }
+
+    public DateTime? NoticeEarliestLeaseEnd()
+    {
+        return _inner.NoticeEarliestLeaseEnd();
     }
 
     public IReadOnlyDictionary<string, int> NoticeCounts()

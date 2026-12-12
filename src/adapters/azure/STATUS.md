@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-10.
+As of 2026-12-11.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -19,6 +19,42 @@ same day on a database of its own: no operation of the store with the retry rule
 292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-11, demo idle cost: an idle install lets its database pause.** Built and tested offline; not yet on the demo
+install. The runner's two flows poll the claims routes every five minutes, and each poll opened Azure SQL (the
+configuration in force, the request count, the outbox), so the serverless database of an install nobody used never
+paused. No table, column or migration; no package.
+
+- **The work signals.** One flag per outbox outside the database (`IWorkSignal`, `Product.Azure.Stores/WorkSignal.cs`):
+  `Product:WorkSignal:Mode` `Blob` (the template's default: one small JSON blob per outbox in the app's storage account,
+  container `work-signals`, over the Blob service REST API with the managed identity), `Memory` (tests) or `None` (the
+  default of a local run: every poll runs on the store, as before). The store raises the signal after a commit that adds
+  an outbox row, after a release or an admin's retry back to pending, and after an activation; the daily check raises
+  both after it runs. A claim that ran on the store, leased nothing, saw every claimable row and finished its refresh
+  clears it with a conditional write on the ETag the poll read before it read the outbox, so a raise in between wins.
+  An idle signal wakes at the earliest lease end, the earliest Expires On of a pending Approval Record, or
+  `Product:WorkSignal:MaxIdleMinutes` (default 1440). A signal that cannot be read counts as work waiting; a failed
+  raise is logged and never fails the commit.
+- **The claims routes.** Authorization still checks the token first (403 without the `Approval.Write` app role, before
+  the signal is read); the caller context middleware defers its store reads for these two routes to the route
+  (`RunnerPoll`). A poll that finds the signal idle, from the runner a claim on the store resolved (a salted hash in the
+  signal), answers the same empty claim and opens no store; anything else goes on to the store, as before. An idle poll
+  is not counted against the request limit; a poll on the store is.
+- **The timer.** `due-state-refresh` still fires hourly, but asks the settings-only `DueStateSchedule` first and makes
+  nothing that opens the store outside the daily check's hour. The demo keeper now runs once a day, in that hour (hour
+  0 UTC when none is set), not every hour; its 48-hour look-ahead covers the day between runs.
+- **The template.** `sqlAutoPauseDelayMinutes` defaults to 15 (was 60), the Azure minimum. `PRODUCT_WORK_SIGNAL`
+  (`workSignal`, `Blob` or `None`) and the `work-signals` container. `SQL_FREE_OFFER` (`sqlFreeOffer`, default `false`)
+  creates the database on the Azure SQL Database free offer with `BillOverUsage`, for a rebuild into a new subscription;
+  a new database only ([infra/README.md](infra/README.md), "Idle cost").
+
+Tests: `WorkSignalTests` (16: an idle poll opens no store and answers what the store does, on a warm instance and on a
+cold one that never opens its store; a new card, a new notice, a release and a lease that runs out bring the next poll
+back to the store; a clear loses to a raise during the claim; an unreadable signal counts as work waiting; 403 before
+the signal is read; the idle answer only to the runner; idle polls not counted; the timer's quiet hours; the blob
+protocol), `WorkSignalStoreTests` (SQLite 7; the 5 Azure SQL cases run at the next live run), `DemoKeeperTests` (once a
+day), `infra.test.mjs` (3 more). `tests/Product.Azure.Tests`: 348 tests, 347 passed, 1 skipped;
+`tests/Product.Azure.Stores.Tests`: 354 tests, 234 passed, 120 skipped.
 
 **2026-12-10, wave 10: the notice delivery (W10-03; claim C-094).** Built and tested offline, then run on the demo
 install on Azure SQL with the runner in a real tenant on 2026-12-11: migration 0015 applied, and a flag notice and an

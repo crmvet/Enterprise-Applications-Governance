@@ -17,6 +17,7 @@ builder.ConfigureFunctionsWebApplication();
 FunctionsHostGuard.Validate(builder.Environment, builder.Configuration);
 
 builder.Services.AddProduct(builder.Configuration);
+FunctionsWorkSignal.Configure(builder.Services);
 builder.Services.AddProductStore(services => OpenStore(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton(services => new ProductRequestPipeline(ProductPipeline.Build(services)));
 FunctionsTelemetry.Configure(builder.Services, builder.Configuration);
