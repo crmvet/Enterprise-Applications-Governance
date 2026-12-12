@@ -5,12 +5,13 @@
 // only the tool client differs (the REST API here, fixture JSON there). The work pages (D-36) run only here: they read
 // and write through the same tool client, and a write reads the page's data again in place (RefreshContext).
 // The shell also shares whoami (SessionContext, data/session.ts) and what the install is (InstallContext, install.ts).
-import { ChevronDown, CircleAlert, LogOut, RefreshCw, TriangleAlert, UserRound } from 'lucide-react';
+import { ChevronDown, CircleAlert, Info, LogOut, RefreshCw, TriangleAlert, UserRound } from 'lucide-react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { DevAuth } from '../auth/devAuth';
 import type { MsalAuth } from '../auth/msalAuth';
 import { offeredPersonas } from './config';
+import { readWhileWaking } from './sessionWake';
 import type { Answer, ApiClient, Me, ServiceInfo } from '../data/apiClient';
 import { todayInZone, zoneLabel } from '../data/format';
 import { cachingClient, RefreshContext, ToolClientContext, type ToolClient } from '../data/toolClient';
@@ -158,6 +159,7 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
     if (opener) window.requestAnimationFrame(() => { if (opener.isConnected) opener.focus(); });
   }, []);
   const [me, setMe] = useState<Answer<Me> | null>(null);
+  const [waking, setWaking] = useState(false);
   const [info, setInfo] = useState<Answer<ServiceInfo> | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -199,9 +201,20 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
     if (previous !== null && pathOf(previous) !== pathOf(locationKey)) mainRef.current?.focus({ preventScroll: true });
   }, [route, locationKey, demo]);
 
+  // The session read waits out a store that is resuming after a quiet spell (sessionWake). Once it answers after a
+  // wait, every panel that failed meanwhile reads again in place, and so does the footer's service information.
   useEffect(() => {
     let live = true;
-    void api.me().then(answer => { if (live) setMe(answer); });
+    setWaking(false);
+    void readWhileWaking(() => api.me(), { alive: () => live, onWaking: () => { if (live) setWaking(true); } }).then(({ answer, waited }) => {
+      if (!live) return;
+      setWaking(false);
+      setMe(answer);
+      if (waited && answer.ok) {
+        setDataVersion(v => v + 1);
+        void api.info().then(again => { if (live) setInfo(again); });
+      }
+    });
     void api.info().then(answer => { if (live) setInfo(answer); });
     return () => { live = false; };
   }, [api, generation]);
@@ -290,7 +303,7 @@ function SignedIn({ auth, api, base, demo, personas }: { auth: AppAuth; api: Api
             <MainMenu route={route} base={base} openApplicationId={appId} demo={demo} frameClass={frame} />
           </header>
           <AuthBanner auth={auth} />
-          <MeBanner me={me} />
+          <MeBanner me={me} waking={waking} />
           <main className={cn(frame, 'pt-6 pb-8 outline-none narrow:pt-4 narrow:pb-6')} id="main" ref={mainRef} tabIndex={-1}>
             <Page route={route} generation={generation} demo={demo} landing={landing} base={base} />
           </main>
@@ -592,7 +605,20 @@ function AuthBanner({ auth }: { auth: AppAuth }) {
   );
 }
 
-function MeBanner({ me }: { me: Answer<Me> | null }) {
+function MeBanner({ me, waking }: { me: Answer<Me> | null; waking: boolean }) {
+  if (waking) {
+    return (
+      <div className={cn(frame, 'mt-4')} role="region" aria-label="Session notice">
+        <Alert variant="info">
+          <Info aria-hidden />
+          <AlertTitle>The product is starting</AlertTitle>
+          <AlertDescription>
+            <p>Its database pauses after a quiet spell and takes up to a minute to resume. The pages read again by themselves when it answers.</p>
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
   if (!me) return null;
   if (me.ok && me.value.roles.length) return null;
   const code = me.ok ? null : me.failure.error.code;
