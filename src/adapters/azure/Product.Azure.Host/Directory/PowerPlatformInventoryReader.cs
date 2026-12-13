@@ -201,11 +201,14 @@ public sealed class PowerPlatformInventoryReader : IInventoryReader
         });
         clauses.Add(new JsonObject { ["$type"] = "orderby", ["FieldNamesAscDesc"] = new JsonObject { ["name"] = "asc" } });
 
+        // No Skip: an offset next to a skip token overrides the token's own offset, so every page would be the first page
+        // again (Microsoft: Skip is the "Offset; don't include when using SkipToken"). Seen on a real tenant in W10-04,
+        // where "Skip": 0 sent each continuation back to row 0.
         return new JsonObject
         {
             ["TableName"] = "PowerPlatformResources",
             ["Clauses"] = clauses,
-            ["Options"] = new JsonObject { ["Top"] = pageSize, ["Skip"] = 0, ["SkipToken"] = skipToken ?? string.Empty },
+            ["Options"] = new JsonObject { ["Top"] = pageSize, ["SkipToken"] = skipToken ?? string.Empty },
         };
     }
 
@@ -243,7 +246,8 @@ public sealed class PowerPlatformInventoryReader : IInventoryReader
     // The owner Microsoft lists, for the gap check's owner comparison: properties.ownerId only, never createdBy, since
     // a maker is not an owner (the suggested claimant above keeps its fallback to the creator). A model-driven app has
     // no owner in the inventory (Microsoft Learn), so it lists none even when a row carries a value. An empty or non-GUID
-    // value lists none. Whether a real tenant fills ownerId on a flow is not verified yet.
+    // value lists none. A real tenant (W10-04, 2026-12-12) listed an ownerId on every cloud flow, Copilot Studio agent and
+    // canvas app it held, and on no model-driven app.
     internal static string? ListedOwnerOf(string? kind, string? ownerId)
     {
         if (string.Equals(kind, "model-driven-app", StringComparison.Ordinal))

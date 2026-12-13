@@ -48,7 +48,7 @@ Follow `infra/README.md`, section "1. The API app registration". What the produc
 | Delegated scopes | `mcp.access` (MCP clients) and `api.access` (the web app), both "Admins only" | The MCP endpoint takes `mcp.access`; the REST API takes `api.access` |
 | App roles for people | One per role key above, allowed member types "Users/Groups", the role key as the value | The assignment admits people and keeps each group's role visible in Entra |
 | App roles for workloads | `Deployment.Record` and `Approval.Write`, allowed member type "Applications" | The record endpoint and the approval runner's routes take only app-only tokens with these roles |
-| Groups claim | "Groups assigned to the application", group IDs in the access token (`groupMembershipClaims` = `ApplicationGroup`) | The engine matches these group object IDs against the Role Group Binding rows on every call, and never trusts a role named in the request |
+| Groups claim | "Groups assigned to the application" and "Directory roles", group IDs in the access token (`groupMembershipClaims` = `ApplicationGroup, DirectoryRole`) | The engine matches these group object IDs against the Role Group Binding rows on every call, and never trusts a role named in the request. Directory roles add the `wids` claim, which the gap check records as the admin role it read the inventory with ("unknown" without it) |
 | Optional claim | `idtyp` in the access token | Tells user tokens and app-only tokens apart |
 | Enterprise application | Assignment required = Yes; each role group assigned to its app role | Only assigned people get a token at all |
 
@@ -109,7 +109,7 @@ The engine has the bootstrap operation (version 1 accepted directly by the insta
 ## Checks
 
 - Every role key the preset uses has exactly one group, every group is assigned to its app role, and no group has a nested group, a service principal or a device as a member.
-- The API app registration's manifest shows `requestedAccessTokenVersion` 2, `groupMembershipClaims` `ApplicationGroup` and the `idtyp` optional claim.
+- The API app registration's manifest shows `requestedAccessTokenVersion` 2, `groupMembershipClaims` `ApplicationGroup, DirectoryRole` and the `idtyp` optional claim.
 - The enterprise application has Assignment required = Yes, and its Users and groups list shows only the role groups (and, later, no user assigned directly; see open point 2).
 - The six checks of part E pass (the fifth only with the web app on).
 - No file in the client's repository holds a secret; the binding patch with the group IDs is in the client's private repository only.

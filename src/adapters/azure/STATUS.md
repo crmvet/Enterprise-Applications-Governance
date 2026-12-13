@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-11.
+As of 2026-12-12.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -8,7 +8,8 @@ the product's web app (the four first page designs plus the work and record page
 stand-in for the approval runner (rules that need several answers, expiry and restarts, a rejection that sends the work
 back to its draft, and a request moved when nobody it asked can still act, never a consent or a product role request,
 included, and since wave 8 the open approvals an accepted ownership decision moves to the owner role's new holder in the
-same call), and the directory reads over recorded responses. On Azure it runs as a demo install with fictional data, over
+same call), and the directory reads over recorded responses; on 2026-12-12 a local run read a real tenant live (below).
+On Azure it runs as a demo install with fictional data, over
 Azure SQL; the store tests passed against new, empty Azure SQL databases (2026-11-28, the wave 5 tree: every
 migration from empty, 240 of 264 cases passed, none failed, 24 skipped; 2026-12-01, the wave 6 tree: 243 of 270
 passed, none failed, 27 skipped; 2026-12-02, the wave 7 tree: 0001 to 0011 from empty, 285 of 313 passed, none
@@ -19,6 +20,42 @@ same day on a database of its own: no operation of the store with the retry rule
 292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-12, wave 10: the directory reads against a real tenant (W10-04; claim C-089).** A local run of the server
+(SQLite, the Development environment, the development identity off) with `Product:Directory:Mode` `Live`, signed in
+to a real Microsoft Entra tenant as a platform admin who holds Power Platform Administrator, through the MCP endpoint:
+the Azure CLI was the client (on the Known Client list, pre-authorized on the API's `mcp.access` scope) and its v2
+token carried the groups claim. The on-behalf-of exchange proved the API app with a certificate-signed client assertion
+read from a file (`SignedAssertionFilePath`): no client secret. The managed identity credential of an Azure install and
+the web app's person entry have not run against a tenant yet. What ran:
+
+- Before admin consent, the reads answered `upstream_unavailable` with the reason and who can grant the consent.
+- `get_role_holders` for three roles read each bound group's members live; `check_role_bindings` found the three bound
+  groups, no direct assignment and no finding.
+- `run_owner_check` read the account state of the two owners of a two-application test register, reported the disabled
+  one (a tier 3 application with no deputy) and opened an owner check review.
+- `run_gap_check` read the tenant's Power Platform inventory in two pages, about 600 items (Copilot Studio agents,
+  model-driven apps, cloud flows, canvas apps), and a second run opened no new claim. A real flow claimed into an
+  application with `claim_resource` was seen by the next run, and its listed owner agreed with the register's owner
+  (C-145 on real data).
+
+What the run changed:
+
+- **Inventory paging (fix).** The query sent `"Skip": 0` beside the skip token. The service lets an offset override the
+  token's own offset, so every continuation returned the first page again and a run never ended on a large tenant
+  ("Offset; don't include when using SkipToken", Microsoft's ResourceQueryRequestOptions). The options now carry `Top`
+  and `SkipToken` only (`PowerPlatformInventoryReader.Body`); `DirectoryReadTests.TheGapCheckReadsTheInventoryOnePageAtATime`
+  asserts that no page sends `Skip`.
+- **The admin role the gap check records (setup).** It comes from the token's `wids` claim. Microsoft Entra emits
+  `wids` in an access token only through `groupMembershipClaims` `All` or `DirectoryRole`; the guides asked for
+  `ApplicationGroup` alone, so the run recorded "unknown", and adding `wids` as an optional claim did not add it. The
+  groups claim now also selects "Directory roles" (`ApplicationGroup, DirectoryRole`; `infra/README.md` step 7,
+  `docs/install.md`, guides S4 and S7).
+
+What the tenant settled: the inventory lists `properties.ownerId` on every cloud flow, Copilot Studio agent and canvas
+app it held, and on no model-driven app, as the reader assumed. One Copilot Studio agent carried the same ID in five
+environments; the gap check compares it once, as one component in several environments. Still open: the least
+permissions (the run used the full set). `tests/Product.Azure.Tests`: 348 tests, 347 passed, 1 skipped.
 
 **2026-12-11, demo idle cost: an idle install lets its database pause.** Built and tested offline; not yet on the demo
 install. The runner's two flows poll the claims routes every five minutes, and each poll opened Azure SQL (the

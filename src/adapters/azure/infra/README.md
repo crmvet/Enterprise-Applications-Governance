@@ -105,9 +105,12 @@ This is the app the service validates tokens for. Its client ID is the token aud
    - `ChangeAuthorization.Record`: the change tool's step of a portfolio in linked change mode, which reports a
      change's authorization (`POST /api/change-authorizations`; `../../../samples/itsm-steps`). Only when a portfolio
      keeps its own change tool.
-7. **Token configuration > Add groups claim.** Choose "Groups assigned to the application" and emit the group ID in
-   the access token. (In the manifest this is `groupMembershipClaims` set to `ApplicationGroup`.) The engine reads
-   product roles from these group object IDs.
+7. **Token configuration > Add groups claim.** Choose "Groups assigned to the application" and "Directory roles", and
+   emit the group ID in the access token. (In the manifest this is `groupMembershipClaims` set to
+   `ApplicationGroup, DirectoryRole`.) The engine reads product roles from these group object IDs. Directory roles add
+   the `wids` claim, the person's Microsoft Entra directory roles: the gap check records from it which admin role read
+   the inventory, and without it records "unknown". Microsoft emits `wids` in an access token only through this setting
+   (`All` or `DirectoryRole`); adding `wids` as an optional claim did not add it in a test on a real tenant (W10-04).
 8. **Token configuration > Add optional claim**, access token, `idtyp`. It tells user tokens and app-only tokens apart
    ([Access token claims reference](https://learn.microsoft.com/entra/identity-platform/access-token-claims-reference#payload-claims)).
 9. **Enterprise applications >** the same app **> Properties.** Set "Assignment required" to Yes, so only assigned

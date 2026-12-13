@@ -133,6 +133,10 @@ public sealed class DirectoryReadTests
         Assert.Equal("PowerPlatformResources", body["TableName"]!.GetValue<string>());
         Assert.Equal("fictional-page-2-of-2", body["Options"]!["SkipToken"]!.GetValue<string>());
         Assert.Contains("'microsoft.powerapps/canvasapps'", QueryValues(posts[0].Body!, "type"));
+
+        // No offset on any page: the service lets Skip override the skip token's offset, so a continuation that also sent
+        // "Skip": 0 got the first page back (W10-04, a real tenant).
+        Assert.All(posts, p => Assert.False(JsonNode.Parse(p.Body!)!["Options"]!.AsObject().ContainsKey("Skip")));
     }
 
     // The owner the gap check compares is the inventory's properties.ownerId only, never createdBy: a maker is not an

@@ -54,8 +54,9 @@ The app the service validates tokens for. In the Microsoft Entra admin center:
    <!-- end generated: human-roles -->
 6. **App roles for workloads**, allowed member type Applications: `Deployment.Record` (pipelines that record
    deployments) and `Approval.Write` (the approval runner).
-7. **Token configuration:** the groups claim, "Groups assigned to the application", group IDs in the access token. The
-   engine reads product roles from these group IDs. Add the optional claim `idtyp` to the access token, which tells
+7. **Token configuration:** the groups claim, "Groups assigned to the application" and "Directory roles", group IDs in
+   the access token. The engine reads product roles from these group IDs; directory roles add the `wids` claim, which
+   names the admin role the gap check records. Add the optional claim `idtyp` to the access token, which tells
    user tokens and app-only tokens apart. A token whose groups overflow Entra's limit is refused with a message that
    says so.
 8. **Enterprise application, Properties:** "Assignment required" set to Yes, so only assigned people get a token.

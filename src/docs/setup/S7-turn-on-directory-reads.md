@@ -1,6 +1,6 @@
 # Guide S7. Turn on the directory reads
 
-- **Status:** 0.2 draft, 2026-11-23. Nothing here was run against a tenant. The readers are tested over recorded, fictional Microsoft Graph and Power Platform responses and a fake token endpoint.
+- **Status:** 0.3 draft, 2026-12-12. The four reads ran once against a real tenant from a local run of the server (wave 10, W10-04): the on-behalf-of exchange with a certificate-signed client assertion from a file, the full permission set below, a platform admin who holds Power Platform Administrator. The managed identity credential of an Azure install (step 2) has not run against a tenant yet. The readers are also tested over recorded, fictional Microsoft Graph and Power Platform responses and a fake token endpoint.
 - **Guide set:** setup guides S1 to S7 and admin guides A1 to A4. Index: [README](../README.md).
 - **See also:** [install.md](../install.md#5-the-directory-reads-optional), [admin.md](../admin.md#roles-and-access); [`src/adapters/azure/README.md`](../../adapters/azure/README.md), "Directory reads on behalf of the signed-in admin"; [`src/adapters/azure/infra/README.md`](../../adapters/azure/infra/README.md), section 5.
 - **Open design questions that touch this guide:** none.
@@ -35,7 +35,7 @@ The API app proves itself in that exchange with a federated identity credential 
 ## Prerequisites
 
 - The product is deployed (guide [S4](S4-prepare-entra-and-deploy.md)) and a configuration version is in force (guide [S1](S1-pick-presets-and-overlays.md)).
-- A role that can grant tenant-wide admin consent for Microsoft Graph delegated permissions.
+- A role that can grant tenant-wide admin consent for Microsoft Graph delegated permissions, such as Global Administrator or Privileged Role Administrator. Power Platform Administrator and Global Reader cannot grant it.
 
 ## Steps
 
@@ -56,6 +56,8 @@ The API app proves itself in that exchange with a federated identity credential 
 
    Whether a smaller set is enough is not verified yet (open point 1).
 
+   On the same app registration, the groups claim also selects "Directory roles" (`groupMembershipClaims` `ApplicationGroup, DirectoryRole`, guide [S4](S4-prepare-entra-and-deploy.md)). That adds the `wids` claim, the person's directory roles; the gap check records from it which admin role read the inventory, and without it records "unknown". Adding `wids` as an optional claim does not add it.
+
 4. **Give the gap check's runners an inventory role.** `run_gap_check` also needs the person to hold one of the Microsoft Entra roles that can see the whole Power Platform inventory: Global Administrator, Power Platform Administrator, Dynamics 365 Administrator or Global Reader. The AI Administrator and AI Reader roles see only agents and a few related kinds, so the gap check would miss apps and flows. Microsoft documents that the inventory API supports only delegated user authentication and answers a service principal or managed identity with 403. Without such a role, the tool says so in plain words.
 
 5. **Run each tool once** as a platform admin through Claude Code (guide [S2](S2-connect-claude-code.md)) and compare with the Checks below.
@@ -71,7 +73,7 @@ The API app proves itself in that exchange with a federated identity credential 
 
 ## Open points
 
-1. **The least permissions** for the four reads: a test in a real tenant still has to find them.
+1. **The least permissions** for the four reads. The real-tenant run of 2026-12-12 used the full set above; a run with fewer still has to find the least.
 2. **Agent users in group members.** Whether the Graph read of group members returns the agent user subtype with the permissions above is not confirmed. `check_role_bindings` and the approval runner both rely on telling users from other principals.
 3. **Checks designed but not in `check_role_bindings` yet:** nested groups, roles that require just-in-time membership whose group has permanent members, and guests on roles that do not allow guests. The tool reads group existence, direct assignments and Workload Grants today.
 4. **The token cache.** The service keeps each downstream token in an in-memory cache until it expires (Microsoft.Identity.Web). Each use still needs a valid incoming token from the person, so the cache does not outlast the person's own access, but a revoke is honored only when the person's incoming token expires (guide [A2](../admin/A2-urgent-revoke-and-break-glass.md), open point 1).

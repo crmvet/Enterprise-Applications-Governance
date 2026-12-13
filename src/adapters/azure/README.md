@@ -339,7 +339,9 @@ Live reads need, on the API app registration, these delegated permissions with a
 `GroupMember.Read.All`, `User.Read.All`, `User-LifeCycleInfo.Read.All` and `Application.Read.All`, and the Power Platform
 API permission `ResourceQuery.Resources.Read` ("Query resources",
 [Power Platform API permission reference](https://learn.microsoft.com/power-platform/admin/programmability-permission-reference)).
-Whether a smaller set is enough is not verified yet (document 24, spike 14). Microsoft documents that the inventory API
+Whether a smaller set is enough is not verified yet (document 24, spike 14); a real-tenant run (W10-04,
+2026-12-12) used this full set. Select "Directory roles" in the groups claim (`groupMembershipClaims` `ApplicationGroup, DirectoryRole`), so the token
+carries `wids` and the gap check records which admin role read the inventory. Microsoft documents that the inventory API
 "currently supports only delegated user authentication" and answers a service principal or managed identity with 403
 ([Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api)), and it lists the
 Microsoft Entra roles that can see the inventory, such as Power Platform administrator and Global reader
@@ -367,8 +369,8 @@ The demo inventory file may add `"listedOwners": { "<External Id>": "<object ID>
 reaches whichever item has that External Id. For a component it matches, `run_gap_check` compares the listed owner with
 the application's current owners and writes only Owner Differs and Owner Checked On; the comparison never stores the
 listed owner.
-The recorded fictional inventory pages carry an owner on a registered app. Whether a real tenant fills `ownerId` on a
-flow is not verified yet; that needs a tenant.
+The recorded fictional inventory pages carry an owner on a registered app. A real tenant (W10-04, 2026-12-12) listed
+`ownerId` on every cloud flow, Copilot Studio agent and canvas app it held, and on no model-driven app.
 
 ### MCP transport
 
