@@ -29,7 +29,7 @@
 ### S-14.2 What the daily check did
 
 - **Persona:** Mike Donovan.
-- **Page and clicks:** "The daily check", RECENT RUNS and SENT IN THE LAST 7 DAYS.
+- **Page and clicks:** "The daily check", RECENT RUNS and RECORDED IN THE LAST 7 DAYS.
 - **Say:** "The daily check opens reviews on their due day, marks documents stale, expires old requests and sends the
   reminders, each with who was told and how."
 - **Proof on screen:** a run "run by Mike Donovan: 1 review opened, N reviews marked overdue" (N is the reviews

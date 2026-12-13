@@ -12,7 +12,9 @@
 
 **Before it starts.** Act as Daniel Ross ("Daniel Ross, AI lead").
 
-**Reset.** A fresh store: the autonomy level of Supplier Price Agent is proposed and agreed here.
+**Reset.** A fresh store: the autonomy level of Supplier Price Agent is proposed and agreed here. The demo director's
+gap check over Microsoft's agent registry, as the demo's fictional inventory serves it, flagged Expense Assistant and
+opened its decision before the demo (S-08.7).
 
 ## Steps
 
@@ -75,4 +77,19 @@
 - **Say:** "The AI lead asked for a security review of Customer Feedback Bot before its pilot. It is Nicole's to do."
 - **Proof on screen:** "Due reviews" with the count 4, among them Security review, "Asked for by a person", Customer
   Feedback Bot, Security owner Nicole Adams, "Yours".
+- **Reset:** nothing.
+
+### S-08.7 An agent Microsoft's registry lists without an owner
+
+- **Persona:** Daniel Ross.
+- **Page and clicks:** the Flagged view (`/app/agents?view=flagged`).
+- **Say:** "The gap check also reads Microsoft's agent registry. Microsoft lists no owner for Expense Assistant, so the
+  run flagged it, linked the registry, and opened a decision for the AI lead: keep, reassign, consolidate or retire. The
+  product never changes an owner in Microsoft's registry; an admin does that in the Microsoft 365 admin center."
+- **Proof on screen:** Expense Assistant: "Microsoft's agent registry lists no owner for Expense Assistant." with the
+  link "Open the registry", the badge "No owner in Microsoft's registry", and "A flagged-agent decision waits for people
+  to decide." Under "Decisions on flagged agents": "Decide whether to keep, reassign, consolidate or retire Expense
+  Assistant, which Microsoft's agent registry lists without an owner.", "Proposed by Mike Donovan", and "Not submitted
+  yet: nobody is asked until its proposer submits it". In the demo the registry is the demo's fictional inventory, never
+  Microsoft's. The link opens the registry's own page in Microsoft's admin center, which shows nothing of the demo.
 - **Reset:** nothing.

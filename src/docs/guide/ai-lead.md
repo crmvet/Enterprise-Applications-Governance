@@ -12,7 +12,10 @@ The AI lead watches the agents and the AI-built applications of the estate, and 
 - **Proposes autonomy levels.** An agent's autonomy level is a decision the AI lead proposes and is consulted on; the
   security reviewer decides it under Balanced.
 - **Decides on flagged agents.** An agent Microsoft flags gets a flagged-agent decision (keep, reassign, consolidate or
-  retire), which the AI lead is accountable for and answers on the decision page.
+  retire), which the AI lead is accountable for and answers on the decision page. When the gap check reads Microsoft's
+  agent registry, an agent the registry lists without an owner is flagged on the Agents page ("No owner in Microsoft's
+  registry", with a link to the registry), and the run opens its decision. Owners in Microsoft's registry are changed
+  in the Microsoft 365 admin center, never by the product.
 - **Asks for security reviews** (`request_security_review`), for example before an agent's pilot, and proposes owner
   changes on agents.
 - **Reads what AI did.** **AI activity** (`/app/ai-activity`), across the estate: drafts taken forward, edited,
@@ -27,7 +30,8 @@ Daniel Ross plays the AI lead.
 - **S-08:** Supplier Price Agent (tier 3) has no autonomy level, and Daniel proposes "assist" for the security
   reviewer to decide. The flagged Onboarding Buddy Agent waits for his decision. Customer Feedback Bot's security
   review, which he requested before its pilot, is due for the security reviewer. AI activity shows the Finance
-  Approvals Agent's answer on the Invoice Matching 1.12 authorization, stored as a recommendation only.
+  Approvals Agent's answer on the Invoice Matching 1.12 authorization, stored as a recommendation only. The demo's
+  fictional agent registry lists no owner for Expense Assistant, so it is flagged, and its decision waits (S-08.7).
 
 ## What the role may call
 

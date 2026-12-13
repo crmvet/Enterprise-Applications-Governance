@@ -14,8 +14,8 @@ retire most of them through a configuration change; the engine meanings named be
   shows all of it on one page; **Applications** (`/app/applications`) is the list, with search and filters.
 - **Components.** The technical parts of an application, such as a canvas app, a cloud flow, a solution, a Copilot
   Studio agent, an Entra agent identity or a repository. The product stores a link to each (an ID, a URL, a label and
-  a last seen date), never a copy. The **gap check** compares the Power Platform inventory with the register and lists
-  what no application claims.
+  a last seen date), never a copy. The **gap check** compares the Power Platform inventory, and Microsoft's agent
+  registry where an install turns it on, with the register and lists what no application claims.
 - **Dependencies.** One application depends on another. The **dependency map** and the impact walk
   (`get_dependency_impact`) show what breaks when one changes or retires, starting from an application, a component or
   a data location.

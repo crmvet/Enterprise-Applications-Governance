@@ -57,6 +57,18 @@ public static class EngineKeys
     // The C06 list that holds the autonomy levels (document 22, O02 Agreed Autonomy Level).
     public const string AutonomyLevelList = "autonomy-level";
 
+    // ---- The gap check over Microsoft's agent registry (wave 11, C-104) ----
+
+    // The estate of Microsoft's agent registry (C07, list estate), read through the Agent 365 Package Management API, and
+    // the one component kind it holds (C16). OP-13 lets no other estate hold that kind and this estate hold no other
+    // (GapCompareOperation.EstateHolds), so neither estate raises a vanished claim for what only the other one sees.
+    public const string AgentRegistryEstate = "microsoft-365-agent-registry";
+    public const string AgentRegistryComponentKind = "microsoft-365-agent";
+
+    // The decision type of a decision on a flagged agent: keep, reassign, consolidate or retire (C18; document 23, P06
+    // step 9). A registry run opens one for an agent Microsoft lists without an owner, when none is open.
+    public const string FlaggedAgentDecisionType = "flagged-agent";
+
     // The owner role an intake request's Business Owner stands for (document 22, O07 Business Owner, a proposal; document
     // 25, B25-10): it counts for an Accept gate requirement of this owner role, and the accepted intake makes the person
     // this owner of the application it registers, when the application has none.

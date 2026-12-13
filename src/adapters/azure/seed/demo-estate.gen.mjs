@@ -454,6 +454,10 @@ const COMPONENTS = [
   ['COSA', 'repository', 'customer/order-status-api', 'order-status-api'],
   // Desk Booking is hosted, so its one component of its own is the flow that copies bookings to people's calendars.
   ['DB', 'cloud-flow', 'flow-6d02b8', 'Desk Booking calendar connector'],
+  // Wave 11 (C-104): Expense Assistant as Microsoft's agent registry holds it, by its package ID. The demo's inventory file
+  // lists no owner for it, so the registry run of seed/demo-director.mjs flags it and opens its flagged-agent decision.
+  // Appended, so every component above keeps its ID.
+  ['EA', 'microsoft-365-agent', 'pkg-expense-assistant', 'Expense Assistant'],
 ];
 const POWER_PLATFORM_KINDS = new Set(['canvas-app', 'model-driven-app', 'code-app', 'cloud-flow', 'copilot-studio-agent', 'power-pages-site', 'solution']);
 COMPONENTS.forEach(([app, kind, externalId, label, extra], i) => {
@@ -470,7 +474,7 @@ COMPONENTS.forEach(([app, kind, externalId, label, extra], i) => {
     // Azure resources and agent identities: the first Microsoft resource link kind, as the engine picks for a
     // component kind with no default (IntakeTools.cs DefaultComponentLinkKind).
     linkKind = 'entra-object';
-    url = (kind === 'entra-agent-identity' ? 'https://entra.example.org/agents/' : 'https://portal.example.org/' + pf + '/') + externalId;
+    url = (kind === 'entra-agent-identity' ? 'https://entra.example.org/agents/' : kind === 'microsoft-365-agent' ? 'https://admin.example.org/agents/registry/' : 'https://portal.example.org/' + pf + '/') + externalId;
   }
   const lastSeenOn = kind === 'repository' ? '2026-11-21T22:00:00Z' : '2026-11-20T06:00:00Z';
   add('technical-component', id(3000 + i), clean({
@@ -1921,7 +1925,7 @@ const KEYS = {
   deploymentRoute: ['pipeline-step', 'ai-tool', 'person-in-app', 'other'],
   gateLevelApplied: ['off', 'record', 'flag', 'advise', 'enforce'],
   changeType: ['standard', 'normal', 'emergency'],
-  componentKind: ['canvas-app', 'model-driven-app', 'code-app', 'cloud-flow', 'copilot-studio-agent', 'copilot-managed-runtime-app', 'power-pages-site', 'solution', 'entra-agent-identity', 'repository', 'azure-resource'],
+  componentKind: ['canvas-app', 'model-driven-app', 'code-app', 'cloud-flow', 'copilot-studio-agent', 'copilot-managed-runtime-app', 'power-pages-site', 'microsoft-365-agent', 'solution', 'entra-agent-identity', 'repository', 'azure-resource'],
   documentType: ['wiki-page', 'runbook', 'architecture-decision-record', 'support-guide'],
   documentationRequirement: REQUIREMENTS.map(r => r.key),
   reviewType: ['owner-check', 'tier-check', 'access-check', 'benefit', 'architecture', 'post-change', 'security-review'],
@@ -1965,8 +1969,8 @@ const STATUS_PAIRS = {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MOMENT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const DATE_COLUMNS = ['startOn', 'endOn', 'dueOn', 'doneOn', 'nextReviewOn', 'nextDueOn', 'lastUpdatedOn', 'lastCheckedOn', 'retiredOn', 'leavesOn', 'exceptionReviewOn', 'confirmedOn', 'endedOn'];
-const MOMENT_COLUMNS = ['stageSince', 'windowStart', 'windowEnd', 'startedOn', 'finishedOn', 'decidedOn', 'engineCheckedOn', 'createdOn', 'lastSeenOn', 'ownerCheckedOn', 'linkedOn', 'directoryStateOn', 'requestedOn', 'respondedOn', 'expiresOn'];
-const BOOLEAN_COLUMNS = ['isErased', 'isActive', 'usesAi', 'isDeputy', 'ownerDiffers', 'isOutsideWindow', 'isOtherPath', 'isMissingApproval', 'isAiOnlyCodeApproval', 'isMoved', 'isConsultation', 'countsTowardRequirement', 'approverHoldsRequiredRole', 'reachesAi', 'isDeidentified', 'isAiCreated'];
+const MOMENT_COLUMNS = ['stageSince', 'windowStart', 'windowEnd', 'startedOn', 'finishedOn', 'decidedOn', 'engineCheckedOn', 'createdOn', 'lastSeenOn', 'ownerCheckedOn', 'listedOwnerCheckedOn', 'linkedOn', 'directoryStateOn', 'requestedOn', 'respondedOn', 'expiresOn'];
+const BOOLEAN_COLUMNS = ['isErased', 'isActive', 'usesAi', 'isDeputy', 'ownerDiffers', 'listedOwnerMissing', 'isOutsideWindow', 'isOtherPath', 'isMissingApproval', 'isAiOnlyCodeApproval', 'isMoved', 'isConsultation', 'countsTowardRequirement', 'approverHoldsRequiredRole', 'reachesAi', 'isDeidentified', 'isAiCreated'];
 for (const row of rows) {
   const c = row.columns;
   for (const [col, allowed] of Object.entries(KEYS)) {

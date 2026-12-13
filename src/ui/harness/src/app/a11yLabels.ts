@@ -28,7 +28,14 @@ export function personaSwitchLabel(props: { shown: string; narrow: boolean; acti
 // name says what it does; otherwise its label says it all.
 export function goThereLabel(label: string, switchTo: { firstName: string; person: string } | null): string | undefined {
   if (!switchTo) return undefined;
-  return `${label} as ${switchTo.firstName}: switches to ${switchTo.person}, then opens the page`;
+  const shown = namesPersona(label, switchTo.firstName) ? label : `${label} as ${switchTo.firstName}`;
+  return `${shown}: switches to ${switchTo.person}, then opens the page`;
+}
+
+// True when a Go there label already ends with the persona, as in "The Change board, as Brian", so the link adds no
+// second "as Brian" (W10-05: the guide showed "The Change board, as Brian as Brian").
+export function namesPersona(label: string, firstName: string): boolean {
+  return label.trimEnd().toLowerCase().endsWith(` as ${firstName.toLowerCase()}`);
 }
 
 // "Confirm it is still true" on a document row: the name names the document and the application, so two on one page
@@ -47,4 +54,11 @@ export function rolesThroughLabel(shown: string, role: string): string {
 export function rowsBehindLabel(rowCount: number, behind: { measure: string } | { signal: number }): string {
   const rows = `Open the ${plural(rowCount, 'row', 'rows')}`;
   return 'measure' in behind ? `${rows} behind ${behind.measure}` : `${rows} behind signal ${behind.signal}`;
+}
+
+// "Open the registry" beside an agent's registry-no-owner flag (wave 11): the link to Microsoft's evidence, the agent in
+// Microsoft's agent registry. The name adds the registry and the agent, so each agent's link has a name of its own, and
+// says the link opens in a new tab, as the link's icon says when the link has no name of its own.
+export function registryEvidenceLabel(agentName: string): string {
+  return `Open the registry: Microsoft's agent registry, for ${agentName}. Opens in a new tab`;
 }

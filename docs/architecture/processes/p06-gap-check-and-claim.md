@@ -35,7 +35,7 @@ An admin asks, in Claude Code or another MCP client. Nothing runs unattended.
    - **to a new application:** the claim starts an intake ([P01](p01-intake-and-triage.md)) with the component filled in.
 7. **Dismiss.** The platform admin dismisses an item with a reason, for example "not a business application".
 8. **Resolve vanished items.** The technical owner says what happened: retired (this sets the component's retirement date; [P09](p09-retirement.md)), moved (a migration created a new app ID, and the new component records which one it replaces), or still there in an estate the run could not read.
-9. **Agents (designed, not built).** Microsoft's agent registry already shows agents without owners. The product is designed to link to that evidence and record the business decision, made by the AI lead. It never reassigns owners in Agent 365. That happens in the Microsoft 365 admin center.
+9. **Agents (built and tested over recorded and demo data, wave 11; not yet run in a tenant).** Microsoft's agent registry already shows agents without owners. The gap check reads it as a second estate, through the Agent 365 Package Management API, as the admin who asks (AI Administrator or Global Administrator, with an Agent 365 licence in the tenant). Each agent matches a registered component by its package ID, then its Entra agent identity, then its app ID; one that matches nothing opens a claim. For a registered agent the registry lists without any owner, the run records only that Microsoft lists no owner and when, never the owner list; the Agents page flags it and links to the registry; and the run opens the flagged-agent decision for the AI lead when none is open, which the platform admin completes. The product never reassigns owners in Agent 365. That happens in the Microsoft 365 admin center.
 
 ## What is recorded
 
@@ -43,7 +43,7 @@ An admin asks, in Claude Code or another MCP client. Nothing runs unattended.
 |---|---|
 | Gap check run | Who ran it, the role used, the estates, the client app and the counts |
 | Claim | Open, claimed or dismissed; unregistered or vanished |
-| Technical component | Created on a claim, or updated: "last seen" date, "owner differs", the component it replaces, the retirement date |
+| Technical component | Created on a claim, or updated: "last seen" date, "owner differs", "Microsoft lists no owner" for an agent, the component it replaces, the retirement date |
 | Business application | Created through [P01](p01-intake-and-triage.md) when the claim is for a new app |
 | Decision | Ownership, and decisions on agents |
 

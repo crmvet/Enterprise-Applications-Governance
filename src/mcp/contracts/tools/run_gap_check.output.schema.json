@@ -166,10 +166,64 @@
           },
           "description": "Registered components the check no longer sees, raised as vanished claims on the last page only."
         },
+        "noListedOwner": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "technicalComponentId",
+              "businessApplicationId",
+              "flaggedDecisionId",
+              "decisionOpened"
+            ],
+            "properties": {
+              "technicalComponentId": {
+                "$ref": "../common.schema.json#/$defs/id",
+                "x-entity": "O03 Technical Component",
+                "description": "The registered agent's component. The run set its Listed Owner Missing and Listed Owner Checked On."
+              },
+              "businessApplicationId": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/id",
+                    "x-entity": "O02 Business Application"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The application the component belongs to."
+              },
+              "flaggedDecisionId": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/id",
+                    "x-entity": "O09 Decision"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The flagged-agent decision about the application that this run opened, or the one already open. Null when none is open, or when validateOnly was true and the run would open one."
+              },
+              "decisionOpened": {
+                "type": "boolean",
+                "description": "True when this run opened the flagged-agent decision (proposed, for the platform admin who ran the check to complete and submit; the AI lead decides). False when one is already open, when the component was already flagged before this run and the application has a flagged-agent decision, or when the run writes nothing (compareOnly)."
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "Registered components whose items say Microsoft lists no owner for them, no person and no group (Microsoft's agent registry, wave 11): each component the item names by its package ID, agent identity or app ID. Only whether an owner is listed is kept, never Microsoft's owner list, and the product never changes an owner in Microsoft's registry. A flagged-agent decision is opened only when the component's Listed Owner Missing turns true in this run, or when the application has no flagged-agent decision at all, and never while one is open. Empty for an estate that does not say whether it lists an owner, such as the Power Platform inventory, and for compare_inventory_list."
+        },
+        "ownersNotRead": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Agents of this page whose owners Microsoft's agent registry did not give (their detail answered 403 or 404, or not in time). Their owner state is unknown for this run: no flag is set or cleared. 0 for every other estate and for compare_inventory_list."
+        },
         "lastSeenUpdated": {
           "type": "integer",
           "minimum": 0,
-          "description": "Registered components whose Last Seen On was updated. When the item lists an owner, the same write sets the component's Owner Differs and Owner Checked On."
+          "description": "Registered components whose Last Seen On was updated. When the item lists an owner, the same write sets the component's Owner Differs and Owner Checked On; when the item says whether it lists any owner (Microsoft's agent registry), it also sets Listed Owner Missing and Listed Owner Checked On, and the link to the agent in the registry on a Microsoft 365 agent's component."
         },
         "evidenceLevelKey": {
           "$ref": "../common.schema.json#/$defs/key",
@@ -191,6 +245,8 @@
         "itemsSeen",
         "newClaims",
         "vanished",
+        "noListedOwner",
+        "ownersNotRead",
         "lastSeenUpdated",
         "evidenceLevelKey",
         "more"
@@ -245,6 +301,8 @@
           }
         ],
         "vanished": [],
+        "noListedOwner": [],
+        "ownersNotRead": 0,
         "lastSeenUpdated": 14,
         "evidenceLevelKey": "read-live",
         "more": true,

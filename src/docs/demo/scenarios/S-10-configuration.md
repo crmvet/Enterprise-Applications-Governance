@@ -28,7 +28,7 @@ from before the install carries no version stamp, and the evidence pack says so 
 - **Say:** "Every rule is a configuration row, read in plain words: tiers, gates, decision rights, approval rules,
   reviews, roles and the data taxonomy. The engine is code over this configuration."
 - **Proof on screen:** "Version 1 is in force since" the install day. The figures Version in force 1, Open drafts 1,
-  Rules in force 701 ("Configuration rows of 43 kinds"), Health findings 0. The Data taxonomy area: Data classification
+  Rules in force 703 ("Configuration rows of 43 kinds"), Health findings 0. The Data taxonomy area: Data classification
   4, Data domain level 3, Data domain 25, Data platform 20. "Gate levels for a normal change" by tier and stage.
 - **Reset:** nothing.
 

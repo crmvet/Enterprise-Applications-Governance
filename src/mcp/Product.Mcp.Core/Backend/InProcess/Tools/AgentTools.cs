@@ -120,12 +120,13 @@ internal static partial class ToolHandlers
     private static AgentRow AgentOf(ToolScope s, StoredRow app, string? goLiveGate, bool ids)
     {
         var flags = new List<JsonTreeNode>();
-        void Flag(string kind, string label, string? recordEntity = null, string? recordId = null)
+        void Flag(string kind, string label, string? recordEntity = null, string? recordId = null, JsonTreeNode? evidenceUrl = null)
         {
             flags.Add(Js.Obj(
                 ("kind", JsonTreeNode.FromString(kind)),
                 ("label", JsonTreeNode.FromString(label)),
-                ("recordUrl", recordEntity == null || recordId == null ? JsonTreeNode.Null : JsonTreeNode.FromString(s.RecordUrl(recordEntity, recordId)))));
+                ("recordUrl", recordEntity == null || recordId == null ? JsonTreeNode.Null : JsonTreeNode.FromString(s.RecordUrl(recordEntity, recordId))),
+                ("evidenceUrl", evidenceUrl)));
         }
 
         // Autonomy: the agreed level on the application (written by an accepted autonomy level decision), a proposed decision
@@ -189,8 +190,23 @@ internal static partial class ToolHandlers
                     ("guidelineRef", GuidelineRef(s, Js.Text(r, "guidelineKey"))))))));
         }
 
+        // Microsoft's agent registry lists no owner for a component of the agent (wave 11, C-104): the gap check recorded it
+        // (Listed Owner Missing) and opened a flagged-agent decision. The flag links Microsoft's evidence, the registry's
+        // page in the Microsoft 365 admin center, never the component's own Url (an Entra agent identity matched by its ID
+        // links Entra, not the registry; review of wave 11). Restricted read, as every tool link: the reader role sees the
+        // flag without it.
+        var components = s.Query("technical-component", ("businessApplication", app.Id)).Where(c => c.Text("retiredOn") == null)
+            .OrderBy(c => c.Text("componentKind") ?? string.Empty, StringComparer.Ordinal).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
+        foreach (StoredRow ownerless in components.Where(c => c.Flag("listedOwnerMissing")))
+        {
+            Flag(
+                "registry-no-owner",
+                "Microsoft's agent registry lists no owner for " + (ownerless.Text("labelAsSeen") ?? ownerless.Text("name") ?? "this agent") + ".",
+                evidenceUrl: ids ? JsonTreeNode.FromString(AgentRegistry.PageUrl) : JsonTreeNode.Null);
+        }
+
         // Flagged-agent decisions: Microsoft or the AI lead flagged the agent; the decision says keep, reassign, consolidate or retire.
-        StoredRow? flaggedDecision = NewestFirst(decisions.Where(d => d.Text("decisionType") == "flagged-agent")).FirstOrDefault();
+        StoredRow? flaggedDecision = NewestFirst(decisions.Where(d => d.Text("decisionType") == EngineKeys.FlaggedAgentDecisionType)).FirstOrDefault();
         if (flaggedDecision?.Text("statusMeaning") == "proposed")
         {
             Flag("flagged-decision-open", "A flagged-agent decision waits for people to decide.", "decision", flaggedDecision.Id);
@@ -198,8 +214,7 @@ internal static partial class ToolHandlers
 
         // Data uses: open uses of the agent, and how many reach an AI model.
         var uses = s.Query("data-use", ("businessApplication", app.Id)).Where(OpenOn(s)).ToList();
-        JsonTreeNode components = Arr(s.Query("technical-component", ("businessApplication", app.Id)).Where(c => c.Text("retiredOn") == null)
-            .OrderBy(c => c.Text("componentKind") ?? string.Empty, StringComparer.Ordinal).ThenBy(c => c.Id, StringComparer.Ordinal).Take(5)
+        JsonTreeNode componentLinks = Arr(components.Take(5)
             .Select(c => Js.Obj(
                 ("componentKind", s.LabelledKey("component-kind", c.Text("componentKind"))),
                 ("label", JsonTreeNode.FromString(c.Text("labelAsSeen") ?? c.Text("name") ?? (ids ? c.Text("externalId") : null) ?? "Unnamed component")),
@@ -242,7 +257,7 @@ internal static partial class ToolHandlers
                 ("open", JsonTreeNode.FromInt64(uses.Count)),
                 ("reachingAi", JsonTreeNode.FromInt64(uses.Count(u => u.Flag("reachesAi")))),
                 ("drafts", JsonTreeNode.FromInt64(uses.Count(u => u.Text("statusMeaning") == "draft"))))),
-            ("components", components),
+            ("components", componentLinks),
             ("isAiCreated", AiCreated(app)),
             ("recordUrl", JsonTreeNode.FromString(s.RecordUrl("business-application", app.Id))));
         return new AgentRow

@@ -4,7 +4,7 @@
 // The page reads list_agents (tool 93) for the register; the older helpers below still read the card, owners and
 // requirements shapes, for other pages and the tests.
 import type { AgentList, ApplicationCard, ApplicationOwners, DecisionLogItem, IsoDate, LabelledKey, Requirements } from '../../data/contracts';
-import { fmtDate } from '../../data/format';
+import { externalHref, fmtDate } from '../../data/format';
 import type { Tone } from '../../data/meanings';
 import { sameId } from './aiActivityLogic';
 
@@ -17,7 +17,10 @@ export const GO_LIVE_GATE = 'go-live';
 // The component kinds that link an agent to Microsoft's own registries, when the application kind names none.
 export const REGISTRY_KINDS_FALLBACK = ['copilot-studio-agent', 'entra-agent-identity'];
 
-export const AGENT_NEEDS = ['autonomy', 'owner', 'security', 'go-live'] as const;
+// The flag list_agents raises when Microsoft's agent registry lists no owner for a component of the agent (wave 11, C-104).
+export const REGISTRY_FLAG = 'registry-no-owner';
+
+export const AGENT_NEEDS = ['autonomy', 'owner', 'security', 'go-live', 'registry'] as const;
 export type AgentNeed = (typeof AGENT_NEEDS)[number];
 
 export const NEED_TEXT: Record<AgentNeed, { label: string; filter: string; empty: string }> = {
@@ -25,6 +28,7 @@ export const NEED_TEXT: Record<AgentNeed, { label: string; filter: string; empty
   owner: { label: 'Owner gap', filter: 'Owner gaps', empty: 'Every agent has its owner roles held, each with a deputy.' },
   security: { label: 'Security review overdue or missing', filter: 'Security review overdue or missing', empty: 'Every agent has a security review that is not overdue.' },
   'go-live': { label: 'Go-live gate not met', filter: 'Go-live gate not met', empty: 'No agent before go-live has a requirement left open.' },
+  registry: { label: "No owner in Microsoft's registry", filter: "No owner in Microsoft's agent registry", empty: "Microsoft's agent registry lists an owner for every agent the gap check matched." },
 };
 
 // ---------- security review ----------
@@ -298,7 +302,17 @@ export function needsOfAgent(item: Pick<AgentListItem, 'autonomy' | 'ownerGaps' 
   if (item.ownerGaps.length > 0) needs.push('owner');
   if (!retired && item.flags.some(f => f.kind === 'security-review-missing' || f.kind === 'security-review-overdue')) needs.push('security');
   if (item.goLive && !item.goLive.ready && lifecycle === 'pre-live') needs.push('go-live');
+  // Wave 11: Microsoft's agent registry lists no owner for the agent. A fact of Microsoft's, so it stays a need until a
+  // later gap check finds an owner listed, whatever the flagged-agent decision says.
+  if (item.flags.some(f => f.kind === REGISTRY_FLAG)) needs.push('registry');
   return needs;
+}
+
+// Microsoft's own evidence for a flag (wave 11): the link to the agent in Microsoft's agent registry that a
+// registry-no-owner flag carries, when it is an https link. Null for any other flag, and for a reader the server sends
+// no link (restricted read).
+export function evidenceOf(flag: { kind: string; evidenceUrl?: string | null }): string | null {
+  return flag.kind === REGISTRY_FLAG ? externalHref(flag.evidenceUrl ?? null) : null;
 }
 
 // The data uses of an agent in words, or null when it has none open.

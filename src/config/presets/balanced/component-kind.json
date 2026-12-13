@@ -23,6 +23,13 @@
       "isGapCheckCovered": true
     },
     {
+      "key": "microsoft-365-agent",
+      "label": "Microsoft 365 agent",
+      "sourceToolKey": "microsoft-365",
+      "isGapCheckCovered": true,
+      "description": "An agent in Microsoft's agent registry (Agent 365). Only the agent registry estate holds it."
+    },
+    {
       "key": "power-pages-site",
       "label": "Power Pages site",
       "sourceToolKey": "power-platform",

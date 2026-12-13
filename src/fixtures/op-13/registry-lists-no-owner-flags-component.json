@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "registry-lists-no-owner-flags-component",
+  "description": "Microsoft's agent registry lists no owner for a registered agent (listsOwner false). The plan says so for its component, with no owner list and no Owner Differs, since nothing was compared: the run then sets Listed Owner Missing and its date, and opens the flagged-agent decision when none is open (wave 11, C-104).",
+  "tags": [
+    "invariant"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Expense helper",
+        "listsOwner": false
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "ownerObjectIds": [
+          "00000000-0000-4000-8000-0000000009b1"
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [
+        "fixture-component-1"
+      ],
+      "componentOwners": [
+        {
+          "technicalComponentId": "fixture-component-1",
+          "listsOwner": false
+        }
+      ],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 1,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

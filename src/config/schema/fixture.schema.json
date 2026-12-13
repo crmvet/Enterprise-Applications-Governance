@@ -1178,7 +1178,7 @@
     },
     "inventoryItem": {
       "type": "object",
-      "description": "InventoryItem (document 25, section 5.14): only the fields a claim stores (document 22, section 9.1). The engine keeps no copy of the inventory, so any other field is refused. One named exception: listedOwnerObjectId, the owner Microsoft lists, which the engine compares with a matched component's owners and never stores. The engine refuses a value that is not a GUID; the schema allows any text so a fixture can prove it.",
+      "description": "InventoryItem (document 25, section 5.14): only the fields a claim stores (document 22, section 9.1). The engine keeps no copy of the inventory, so any other field is refused. Named exceptions, compared and never stored: listedOwnerObjectId, the owner Microsoft lists, which the engine compares with a matched component's owners (the engine refuses a value that is not a GUID; the schema allows any text so a fixture can prove it); listsOwner, whether the source lists any owner at all (absent when it does not say; false flags a matched component, wave 11); agentIdentityId and appId, the agent identity and app ID a package of Microsoft's agent registry names, which a registered component may hold as its External Id.",
       "required": ["externalId", "sourceType", "estateKey", "labelAsSeen"],
       "properties": {
         "externalId": { "type": "string", "minLength": 1, "maxLength": 400 },
@@ -1188,7 +1188,10 @@
         "labelAsSeen": { "type": "string", "minLength": 1, "maxLength": 200 },
         "targetAsSeen": { "type": "string", "minLength": 1, "maxLength": 200 },
         "suggestedClaimantObjectId": { "type": "string", "minLength": 1 },
-        "listedOwnerObjectId": { "type": "string", "minLength": 1 }
+        "listedOwnerObjectId": { "type": "string", "minLength": 1 },
+        "agentIdentityId": { "type": "string", "minLength": 1 },
+        "appId": { "type": "string", "minLength": 1 },
+        "listsOwner": { "type": "boolean" }
       },
       "additionalProperties": false
     },

@@ -32,7 +32,9 @@ public static class DirectoryRegistration
     /// <item>Demo (Development or Demo only): the people come from the demo personas (<see cref="DemoDirectoryReader"/>)
     /// and the inventory from the demo's fictional inventory (<see cref="DemoInventoryReader"/>). A Demo install reads both
     /// whatever the mode.</item>
-    /// <item>Live: <see cref="GraphDirectoryReader"/> and <see cref="PowerPlatformInventoryReader"/> over
+    /// <item>Live: <see cref="GraphDirectoryReader"/>, and <see cref="LiveInventoryReader"/> with
+    /// <see cref="PowerPlatformInventoryReader"/> and <see cref="AgentRegistryReader"/> (once named in
+    /// <c>Product:Directory:InventoryEstateKeys</c>), over
     /// <see cref="DirectoryHttp"/>, with tokens from <see cref="OnBehalfOfTokenSource"/>. Microsoft.Identity.Web token
     /// acquisition and its in-memory token cache are registered for the product's Entra scheme, with the API app's
     /// secretless credential from <c>Product:Directory:Credential</c> when the scheme names none. The Entra scheme keeps the
@@ -111,6 +113,8 @@ public static class DirectoryRegistration
         services.TryAddSingleton<DirectoryHttp>();
         services.TryAddSingleton<GraphDirectoryReader>();
         services.TryAddSingleton<PowerPlatformInventoryReader>();
+        services.TryAddSingleton<AgentRegistryReader>();
+        services.TryAddSingleton<LiveInventoryReader>();
 
         // With the mode Off the factories answer null, so the in-process backend binds no reader (GetService).
         // A demo install with personas reads its people from them, whatever the mode (an operator acting as a persona has
@@ -121,10 +125,12 @@ public static class DirectoryRegistration
             : Mode(sp) == DirectoryReadMode.Demo ? DemoDirectoryReader.From(sp)!
             : Mode(sp) == DirectoryReadMode.Off ? null! : sp.GetRequiredService<GraphDirectoryReader>());
         // The inventory follows the same rule (wave 4b review): a demo install, and a local run with the mode Demo, read the
-        // demo's fictional inventory (DemoInventoryReader), so the gap check runs in a demo. Off binds no reader.
+        // demo's fictional inventory (DemoInventoryReader), so the gap check runs in a demo. Off binds no reader. Live and
+        // Recorded send each estate to its reader (LiveInventoryReader, wave 11): the Power Platform inventory, and
+        // Microsoft's agent registry once Product:Directory:InventoryEstateKeys names it.
         services.AddSingleton<IInventoryReader>(sp =>
             ProductDemo.IsDemo(sp.GetRequiredService<IHostEnvironment>()) || Mode(sp) == DirectoryReadMode.Demo ? DemoInventoryReader.From(sp)
-            : Mode(sp) == DirectoryReadMode.Off ? null! : sp.GetRequiredService<PowerPlatformInventoryReader>());
+            : Mode(sp) == DirectoryReadMode.Off ? null! : sp.GetRequiredService<LiveInventoryReader>());
         return services;
     }
 

@@ -16,7 +16,7 @@
       "Known Client: Claude Code"
     ],
     "version": 1,
-    "contentHash": "3b74912d650557d2fa822c373cf8a2216b86e42bb9fd2b5370fcc095613fee3e"
+    "contentHash": "884d1537912498d2e37a30936eacf0d750c097cba13876d32ef1bef9d136caf6"
   },
   "people": [
     {
@@ -916,7 +916,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 18339
+                "schemaCharacters": 18993
               },
               {
                 "name": "list_teams",
@@ -2867,7 +2867,7 @@
           "result": {
             "content": [
               {
-                "text": "{\"asOf\":\"2026-11-27T08:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000014\",\"couldNotRead\":[],\"data\":{\"adminRoleUsed\":\"Power Platform administrator\",\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-27T08:00:00Z\",\"engineVersion\":\"0.1.0\"},\"estatesCovered\":[\"power-platform-inventory\"],\"evidenceLevelKey\":\"read\",\"gapCheckRunId\":\"00000000-0000-4000-9000-00000000001c\",\"isAiCreated\":true,\"itemsSeen\":4,\"lastSeenUpdated\":3,\"more\":false,\"newClaims\":[{\"claimId\":\"00000000-0000-4000-9000-00000000001d\",\"componentKindKey\":\"canvas-app\",\"labelAsSeen\":\"Crew Overtime Tracker\",\"suggestedClaimant\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"targetAsSeen\":\"Field Ops Prod\"}],\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Mike Donovan\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Mike Donovan\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000001c\",\"status\":null,\"vanished\":[]},\"nextSteps\":[],\"ok\":true,\"summary\":\"4 items seen, 1 new claim, 0 vanished.\",\"untrustedFields\":[\"newClaims[].labelAsSeen\",\"newClaims[].targetAsSeen\"],\"warnings\":[]}",
+                "text": "{\"asOf\":\"2026-11-27T08:00:00Z\",\"configurationSetVersion\":1,\"correlationId\":\"mcp-000014\",\"couldNotRead\":[],\"data\":{\"adminRoleUsed\":\"Power Platform administrator\",\"created\":true,\"engineStamp\":{\"engineCheckedOn\":\"2026-11-27T08:00:00Z\",\"engineVersion\":\"0.1.0\"},\"estatesCovered\":[\"power-platform-inventory\"],\"evidenceLevelKey\":\"read\",\"gapCheckRunId\":\"00000000-0000-4000-9000-00000000001c\",\"isAiCreated\":true,\"itemsSeen\":4,\"lastSeenUpdated\":3,\"more\":false,\"newClaims\":[{\"claimId\":\"00000000-0000-4000-9000-00000000001d\",\"componentKindKey\":\"canvas-app\",\"labelAsSeen\":\"Crew Overtime Tracker\",\"suggestedClaimant\":{\"displayLabel\":\"Emily Carter\",\"objectId\":\"00000000-0000-4000-8000-000000000211\",\"principalKind\":\"user\"},\"targetAsSeen\":\"Field Ops Prod\"}],\"noListedOwner\":[],\"ownersNotRead\":0,\"performedBy\":{\"actorKind\":\"ai-client-for-person\",\"clientApp\":{\"appId\":\"00000000-0000-4000-8000-0000000000ac\",\"label\":\"Claude Code\"},\"onBehalfOf\":{\"displayLabel\":\"Mike Donovan\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"},\"principal\":{\"displayLabel\":\"Mike Donovan\",\"objectId\":\"00000000-0000-4000-8000-000000000213\",\"principalKind\":\"user\"}},\"recordId\":\"00000000-0000-4000-9000-00000000001c\",\"status\":null,\"vanished\":[]},\"nextSteps\":[],\"ok\":true,\"summary\":\"4 items seen, 1 new claim, 0 vanished.\",\"untrustedFields\":[\"newClaims[].labelAsSeen\",\"newClaims[].targetAsSeen\"],\"warnings\":[]}",
                 "type": "text"
               }
             ],
@@ -2906,6 +2906,8 @@
                     "targetAsSeen": "Field Ops Prod"
                   }
                 ],
+                "noListedOwner": [],
+                "ownersNotRead": 0,
                 "performedBy": {
                   "actorKind": "ai-client-for-person",
                   "clientApp": {

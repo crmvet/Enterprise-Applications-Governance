@@ -496,10 +496,12 @@
             ],
             "properties": {
               "kind": {
-                "type": "string"
+                "type": "string",
+                "description": "What is flagged: autonomy-missing, autonomy-waiting, owner-gap, security-review-missing, security-review-overdue, registry-no-owner (Microsoft's agent registry lists no owner for a component of the agent; wave 11) or flagged-decision-open."
               },
               "label": {
-                "type": "string"
+                "type": "string",
+                "x-untrusted": true
               },
               "recordUrl": {
                 "anyOf": [
@@ -510,6 +512,17 @@
                     "type": "null"
                   }
                 ]
+              },
+              "evidenceUrl": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/url"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Microsoft's own evidence for the flag, where it has one: for registry-no-owner, the agent registry's page in the Microsoft 365 admin center (never the component's own link). A restricted-read link, as every tool link: null for the reader role. Absent on the other flags."
               }
             },
             "additionalProperties": false

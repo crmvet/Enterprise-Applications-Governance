@@ -16,7 +16,8 @@ namespace Product.Azure.Host;
 /// <summary>The downstream services the directory reads call.</summary>
 public enum DownstreamApi
 {
-    /// <summary>Microsoft Graph (group members, groups, users' account state, app role assignments).</summary>
+    /// <summary>Microsoft Graph (group members, groups, users' account state, app role assignments, and Microsoft's agent
+    /// registry through the Agent 365 Package Management API).</summary>
     MicrosoftGraph,
 
     /// <summary>The Power Platform API (the inventory resource query).</summary>

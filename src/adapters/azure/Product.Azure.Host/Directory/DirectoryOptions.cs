@@ -5,7 +5,8 @@ using System.Linq;
 namespace Product.Azure.Host;
 
 /// <summary>How the four live directory tools (<c>get_role_holders</c>, <c>run_owner_check</c>,
-/// <c>check_role_bindings</c>, <c>run_gap_check</c>) read Microsoft Graph and the Power Platform inventory.</summary>
+/// <c>check_role_bindings</c>, <c>run_gap_check</c>) read Microsoft Graph, the Power Platform inventory and Microsoft's
+/// agent registry.</summary>
 public enum DirectoryReadMode
 {
     /// <summary>No live reads. The four tools answer <c>upstream_unavailable</c>, as before. The default.</summary>
@@ -64,6 +65,12 @@ public sealed class DirectoryOptions
     /// <summary>The estate key the shipped presets give the Power Platform inventory.</summary>
     public const string PowerPlatformEstate = "power-platform-inventory";
 
+    /// <summary>
+    /// The estate key the shipped presets give Microsoft's agent registry (wave 11), read by <see cref="AgentRegistryReader"/>
+    /// only when <see cref="InventoryEstateKeys"/> names it.
+    /// </summary>
+    public const string AgentRegistryEstate = Product.Engine.Core.Contract.EngineKeys.AgentRegistryEstate;
+
     /// <summary>Off (the default), Live or Recorded (Development only).</summary>
     public DirectoryReadMode Mode { get; set; } = DirectoryReadMode.Off;
 
@@ -86,9 +93,17 @@ public sealed class DirectoryOptions
     public int InventoryPageSize { get; set; } = 500;
 
     /// <summary>
-    /// The estate keys the live inventory reader answers for. Empty means only
-    /// <see cref="PowerPlatformEstate"/>. Any other estate answers that it has no live reader, and
-    /// <c>compare_inventory_list</c> stays the fallback.
+    /// Agents per page of a run over Microsoft's agent registry (wave 11). Each agent needs one more Graph read for its
+    /// owners, so a page stays well inside <see cref="ToolBudgetSeconds"/>; a registry page with more agents comes back in
+    /// slices of this size. Default 25, at most 100.
+    /// </summary>
+    public int AgentRegistryPageSize { get; set; } = 25;
+
+    /// <summary>
+    /// The estate keys the live inventory readers answer for. Empty means only <see cref="PowerPlatformEstate"/>. Name
+    /// <see cref="AgentRegistryEstate"/> too to read Microsoft's agent registry (it needs the delegated Graph permission
+    /// CopilotPackages.Read.All and a Microsoft Agent 365 licence). A gap check run that names no estates reads these; any
+    /// other estate answers that it has no live reader, and <c>compare_inventory_list</c> stays the fallback.
     /// </summary>
     public string[] InventoryEstateKeys { get; set; } = Array.Empty<string>();
 

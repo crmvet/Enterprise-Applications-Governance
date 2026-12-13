@@ -139,6 +139,21 @@ OP-13 compares. The run writes only Owner Differs and Owner Checked On beside La
 leaves both as they were, and the comparison never stores the listed owner (an unregistered item's claim still keeps
 it as its suggested claimant). `compare_inventory_list` items carry no owner, so that tool compares none.
 
+**Microsoft's agent registry in the gap check** (wave 11, C-104; document 23, P06 step 9; document 25, OP-13). Changed
+contracts: `run_gap_check` (descriptions, and the required `noListedOwner` and `ownersNotRead` in its output, which
+`compare_inventory_list` shares and always returns empty and 0) and `list_agents` (a flag of kind `registry-no-owner`, with the optional
+`evidenceUrl`, the registry's page). The registry is a second estate, `microsoft-365-agent-registry`, that holds only
+the component kind `microsoft-365-agent`; a run that names no estates reads every estate the server reads live, in the
+estate list's order (the Power Platform inventory first), so an install that has not turned the registry on reads the
+Power Platform inventory as before. With `environmentIds` and no estates named the registry is left out, and the answer
+says so; naming the registry with `environmentIds` is invalid input. An agent matches a registered component by package
+ID, then agent identity, then app ID; whether the registry lists an owner goes to every component the agent names by any
+of them. For a registered agent the registry lists without any owner, the run sets the component's Listed Owner Missing
+and Listed Owner Checked On, never the owner list, and opens a proposed flagged-agent decision about its application
+when the flag turns on in this run, or when the application has none, and never while one is open. The required
+`ownersNotRead` counts the agents whose owners could not be read this run; their flags stay as they were.
+`run_gap_check` now also writes O09.
+
 **The data rows across domains** (tools 97 and 98; document 24, B24-21). Two reads for any role, in the data toolset:
 `list_data_uses` (every open data use across the domains, with its OP-16 state, counts by state, filters for domain and
 its subtree, application, state, AI, access and words, and uses by ID) and `list_data_mappings` (every open mapping with

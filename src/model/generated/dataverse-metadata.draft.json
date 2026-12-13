@@ -5,9 +5,9 @@
   "generatedBy": "model/generate.mjs. Do not edit by hand: change the model and run \"node model/generate.mjs write\"",
   "source": {
     "model": "model/logical-model.json",
-    "modelVersion": "0.3.1",
-    "modelDate": "2026-12-09",
-    "modelSha256": "ce881e747d865ca6c8414b63317c6f5aeaa3ddca7acaa8cd332762b3f87f9030",
+    "modelVersion": "0.4.0",
+    "modelDate": "2026-12-13",
+    "modelSha256": "a2bb723b7f8909c095808554505879c155a5350efd966e0ae9f732a11a79d235",
     "modelSha256Note": "SHA-256 of the parsed model written back as compact JSON, so line endings do not change it"
   },
   "binding": "Document 22, section 10 (Dataverse). Names: document 20, section 3.4",
@@ -32,7 +32,7 @@
   ],
   "counts": {
     "tables": 78,
-    "columns": 2216,
+    "columns": 2218,
     "lookups": 609,
     "choiceColumns": 183,
     "globalChoices": 36,
@@ -3880,6 +3880,8 @@
         {"logicalColumnName":"Last Seen On","set":null,"schemaName":"<prefix>_LastSeenOn","logicalName":"<prefix>_lastseenon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"N","requiredLevel":"None","audited":false,"description":"When the product last confirmed it exists"},
         {"logicalColumnName":"Owner Differs","set":null,"schemaName":"<prefix>_OwnerDiffers","logicalName":"<prefix>_ownerdiffers","kind":"column","attributeType":"Boolean","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"Yes when the gap check found Microsoft's listed owner differs from the register's owners. Microsoft's owner is not stored (fit correction 8)"},
         {"logicalColumnName":"Owner Checked On","set":null,"schemaName":"<prefix>_OwnerCheckedOn","logicalName":"<prefix>_ownercheckedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"N","requiredLevel":"None","audited":false,"description":"When the owner comparison last ran"},
+        {"logicalColumnName":"Listed Owner Missing","set":null,"schemaName":"<prefix>_ListedOwnerMissing","logicalName":"<prefix>_listedownermissing","kind":"column","attributeType":"Boolean","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"wave 11 (W11-03)","description":"Yes when the gap check found that the source lists no owner for the item, no person and no group: Microsoft's agent registry for an agent (wave 11, C-104). Only whether one is listed is stored, never Microsoft's owner list (fit correction 8). Empty when no source that says so has read the item"},
+        {"logicalColumnName":"Listed Owner Checked On","set":null,"schemaName":"<prefix>_ListedOwnerCheckedOn","logicalName":"<prefix>_listedownercheckedon","kind":"column","attributeType":"DateTime","format":"DateAndTime","logicalRequired":"N","requiredLevel":"None","audited":true,"status":"proposal","source":"wave 11 (W11-03)","description":"When the gap check last read whether the source lists an owner for the item (Listed Owner Missing)"},
         {"logicalColumnName":"Replaces Component","set":null,"schemaName":"<prefix>_ReplacesComponentId","logicalName":"<prefix>_replacescomponentid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_technicalcomponent","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The component this one replaced, for example after a migration that creates a new app ID (sweep proposal)"},
         {"logicalColumnName":"Source Claim","set":null,"schemaName":"<prefix>_SourceClaimId","logicalName":"<prefix>_sourceclaimid","kind":"lookup","attributeType":"Lookup","target":"<prefix>_claim","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"The claim this component came from"},
         {"logicalColumnName":"Retired On","set":null,"schemaName":"<prefix>_RetiredOn","logicalName":"<prefix>_retiredon","kind":"column","attributeType":"DateTime","format":"DateOnly","logicalRequired":"N","requiredLevel":"None","audited":true,"description":"When a person confirmed the item is gone. Set instead of deleting the row"}

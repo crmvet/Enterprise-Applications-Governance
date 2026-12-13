@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "registry-unregistered-agent-new-claim",
+  "description": "An agent in Microsoft's agent registry that no component holds, by package ID, agent identity or app ID, opens a new unregistered claim of kind Microsoft 365 agent, as any unregistered item does. The claim keeps only what a claim stores: never the agent identity, the app ID or whether an owner is listed.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Leave balance helper",
+        "targetAsSeen": "Microsoft 365 Copilot Agent Builder",
+        "suggestedClaimantObjectId": "00000000-0000-4000-8000-0000000009d1",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000911",
+        "appId": "00000000-0000-4000-8000-000000000921",
+        "listsOwner": true,
+        "listedOwnerObjectId": "00000000-0000-4000-8000-0000000009d1"
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-0000000009e1",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [],
+      "componentOwners": [],
+      "newClaims": [
+        {
+          "claimKey": "unregistered|agent-registry-package|00000000-0000-4000-8000-000000000901",
+          "findingKind": "unregistered",
+          "statusMeaning": "open",
+          "externalId": "00000000-0000-4000-8000-000000000901",
+          "sourceType": "agent-registry-package",
+          "componentKindKey": "microsoft-365-agent",
+          "estateKey": "microsoft-365-agent-registry",
+          "labelAsSeen": "Leave balance helper",
+          "targetAsSeen": "Microsoft 365 Copilot Agent Builder",
+          "suggestedClaimantObjectId": "00000000-0000-4000-8000-0000000009d1",
+          "lastSeenRunId": "fixture-run-2",
+          "lastSeenOnUtc": "2026-11-22T09:00:00Z",
+          "timesSeen": 1
+        }
+      ],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 1,
+        "newClaims": 1,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

@@ -560,11 +560,38 @@ internal sealed class FakeInventory : IInventoryReader
     // A test's own page in place of the two recorded items, such as items that list an owner.
     public IReadOnlyList<InventoryItem>? Items { get; set; }
 
+    // Microsoft's agent registry (wave 11): null until a test turns it on, so a run that names no estates reads the Power
+    // Platform inventory only, as on an install that has not turned the registry on.
+    public IReadOnlyList<InventoryItem>? RegistryItems { get; set; }
+
+    // The estates the runs asked for, in order.
+    public List<string> Asked { get; } = new();
+
+    // The admin role each estate's page names (null: none), and the registry agents whose owners could not be read.
+    public string? PlatformAdminRole { get; set; } = "Power Platform administrator";
+
+    public string? RegistryAdminRole { get; set; } = "AI administrator";
+
+    public int RegistryOwnersNotRead { get; set; }
+
+    public bool ReadsEstate(string estateKey)
+    {
+        return estateKey != EngineKeys.AgentRegistryEstate || RegistryItems != null;
+    }
+
     public DirectoryAnswer<InventoryPage> Query(BackendCaller asAdmin, string estateKey, IReadOnlyList<string>? environmentIds, string? skipToken)
     {
+        Asked.Add(estateKey);
         if (Down)
         {
             return DirectoryAnswer<InventoryPage>.Unavailable("The inventory answered 503.");
+        }
+
+        if (estateKey == EngineKeys.AgentRegistryEstate)
+        {
+            return RegistryItems == null
+                ? DirectoryAnswer<InventoryPage>.Unavailable("Microsoft's agent registry is not turned on for this server.")
+                : DirectoryAnswer<InventoryPage>.Of(new InventoryPage(RegistryItems, null, RegistryAdminRole, RegistryOwnersNotRead));
         }
 
         return DirectoryAnswer<InventoryPage>.Of(new InventoryPage(
@@ -574,6 +601,6 @@ internal sealed class FakeInventory : IInventoryReader
                 new InventoryItem("00000000-0000-0000-0000-000000000102", "microsoft.powerapps/canvasapps", "Budget sheet", "Fixture production", "canvas-app", McpHarness.Owner),
             },
             null,
-            "Power Platform administrator"));
+            PlatformAdminRole));
     }
 }

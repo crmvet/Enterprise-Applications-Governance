@@ -201,17 +201,19 @@ pipelines, locations, mappings, withdrawals and portfolio edits. Dates in the an
 ### S-22.15 Run the gap check
 
 - **Persona:** switch to Mike Donovan.
-- **Page and clicks:** Gap check, "Run the gap check". Check first, Run it. Then "Continue the run", Continue, on the
-  same page: do not reload between the two, since only the page that ran the first page can continue the run (after a
-  reload the run reads "Not finished", and running the gap check again reads the estate from the start). Then
+- **Page and clicks:** Gap check, "Run the gap check". Check first, Run it. Then "Continue the run", Continue, twice, on
+  the same page: do not reload between them, since only the page that ran the first page can continue the run (after a
+  reload the run reads "Not finished", and running the gap check again reads the estates from the start). Then
   Application 360 of Desk Booking, and of Inspection Scheduler.
 - **Say:** "On a demo install the gap check reads the demo's fictional inventory, never Microsoft's. A large estate
   comes in pages; vanished items are raised only after the last one. For a component it matches, it compares the owner
   the inventory lists with the register's owners. It keeps only whether they differ and when it compared, never the
   listed owner."
 - **Proof on screen:** the sheet says it reads the demo's fictional inventory. The first page: "25 items seen, 0 new
-  claims, 0 vanished." and "The run has more pages." The last page: "9 items seen, 1 new claim, 2 vanished. 2
-  registered items have vanished from the estate." Not registered lists Depot fuel log; Vanished lists Send planned
+  claims, 0 vanished." and "The run has more pages." The Power Platform inventory's last page: "9 items seen, 1 new
+  claim, 2 vanished. 2 registered items have vanished from the estate." Microsoft's agent registry follows, as that
+  inventory serves it: "2 items seen, 0 new claims, 0 vanished." and "Microsoft's agent registry lists no owner for 1
+  agent; its flagged-agent decision is already open." (Expense Assistant, S-08.7). Not registered lists Depot fuel log; Vanished lists Send planned
   work notices and Route purchase approvals. The inventory lists Chris Walker as the owner of Send inspection
   reminders, who holds no owner role on Inspection Scheduler, and Karen Webb, Desk Booking's business owner, as the
   owner of Desk Booking calendar connector. So Desk Booking's owners panel reads "Owners compared with Microsoft's list

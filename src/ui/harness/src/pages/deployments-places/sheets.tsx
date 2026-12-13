@@ -494,6 +494,8 @@ export interface RunContinuation {
   gapCheckRunId: string;
   skipToken: string;
   estateKeys?: string[];
+  // The environments the run started with: a continued page reads the same ones (review of wave 11).
+  environmentIds?: string[];
   includeVanished: boolean;
   compareOnly: boolean;
 }
@@ -501,7 +503,7 @@ export interface RunContinuation {
 // Reads the estate (the Power Platform inventory) as the signed-in admin, with their own admin role, and opens a claim for
 // each item no application holds. A run with more pages is continued from the same sheet's second form. On a demo
 // install the server reads the demo's fictional inventory instead (wave 4b review), and the sheet says so.
-export function RunGapCheckSheet({ trigger, continuation, onRan }: { trigger: ReactElement; continuation?: RunContinuation | null; onRan?: (data: GapRunResult, input: { estateKeys?: string[]; includeVanished: boolean; compareOnly: boolean }) => void }) {
+export function RunGapCheckSheet({ trigger, continuation, onRan }: { trigger: ReactElement; continuation?: RunContinuation | null; onRan?: (data: GapRunResult, input: { estateKeys?: string[]; environmentIds?: string[]; includeVanished: boolean; compareOnly: boolean }) => void }) {
   const demo = useInstall().demo;
   const estates = useListValues('estate');
   const [chosen, setChosen] = useState<string[] | null>(null);
@@ -531,6 +533,7 @@ export function RunGapCheckSheet({ trigger, continuation, onRan }: { trigger: Re
             gapCheckRunId: continuation.gapCheckRunId,
             skipToken: continuation.skipToken,
             ...(continuation.estateKeys ? { estateKeys: continuation.estateKeys } : {}),
+            ...(continuation.environmentIds ? { environmentIds: continuation.environmentIds } : {}),
             includeVanished: continuation.includeVanished,
             compareOnly: continuation.compareOnly,
           };
@@ -547,8 +550,8 @@ export function RunGapCheckSheet({ trigger, continuation, onRan }: { trigger: Re
       submitLabel={continuation ? 'Continue' : 'Run it'}
       preview={!continuation}
       onDone={data => onRan?.(data, continuation
-        ? { estateKeys: continuation.estateKeys, includeVanished: continuation.includeVanished, compareOnly: continuation.compareOnly }
-        : { ...(chosen && picked.length < all.length ? { estateKeys: picked } : {}), includeVanished, compareOnly })}
+        ? { estateKeys: continuation.estateKeys, environmentIds: continuation.environmentIds, includeVanished: continuation.includeVanished, compareOnly: continuation.compareOnly }
+        : { ...(chosen && picked.length < all.length ? { estateKeys: picked } : {}), ...(envIds.length ? { environmentIds: [...new Set(envIds)].slice(0, 100) } : {}), includeVanished, compareOnly })}
     >
       {!continuation && (
         <>

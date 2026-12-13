@@ -22,7 +22,10 @@ most write tools.
 - **Runs the gap check.** **Gap check** (`/app/gap-check`) compares the Power Platform inventory with the register
   (`run_gap_check`, which also needs an Entra role that can read the inventory), or a list the admin fetched
   (`compare_inventory_list`). Open items are claimed into an application (`claim_resource`) or dismissed with a reason
-  (`dismiss_claim`); Vanished lists registered components the inventory no longer has.
+  (`dismiss_claim`); Vanished lists registered components the inventory no longer has. Where the install reads
+  Microsoft's agent registry too (guide [S7](../setup/S7-turn-on-directory-reads.md), step 6), the run also opens a
+  flagged-agent decision when the registry stops listing an owner for a registered agent, proposed for the platform
+  admin who ran it to complete and submit; the AI lead decides.
 - **Keeps the places.** **Places** (`/app/places`) lists the deployment targets by stage and the pipelines. The
   platform admin registers or changes a target (`save_deployment_target`) and retires one, and maps pipelines
   (`map_pipeline`).

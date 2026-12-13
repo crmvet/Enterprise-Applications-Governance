@@ -114,6 +114,13 @@ with admin consent. Guide [S7](setup/S7-turn-on-directory-reads.md) and the infr
 reads list both. With the reads off, those tools answer `upstream_unavailable`, and the Teams page says membership is
 managed in Entra.
 
+The gap check can also read Microsoft's agent registry (wave 11), as a second estate. It needs the delegated Graph
+permission `CopilotPackages.Read.All` with admin consent, a runner who holds the AI Administrator or Global
+Administrator role, and a Microsoft Agent 365 licence in the tenant. It stays off until the app setting
+`Product:Directory:InventoryEstateKeys` names `microsoft-365-agent-registry` beside `power-platform-inventory` (guide
+[S7](setup/S7-turn-on-directory-reads.md), step 6). An install from before wave 11 takes the estate and its component
+kind through a configuration upgrade first.
+
 ## Deploy
 
 From `src/adapters/azure`:

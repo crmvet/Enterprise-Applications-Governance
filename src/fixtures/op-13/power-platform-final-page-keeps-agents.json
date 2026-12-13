@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "power-platform-final-page-keeps-agents",
+  "description": "The final page of a Power Platform inventory run never raises a vanished claim for a registered Microsoft 365 agent, which only Microsoft's agent registry can see, even when the adapter sends it in this estate. A canvas app the run did not see vanishes as before.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "power-platform-inventory"
+    ],
+    "isFinalPage": true,
+    "items": []
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "power-platform-inventory"
+      },
+      {
+        "technicalComponentId": "fixture-component-2",
+        "externalId": "00000000-0000-4000-8000-000000000103",
+        "componentKindKey": "canvas-app",
+        "estateKey": "power-platform-inventory"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [],
+      "componentOwners": [],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [
+        {
+          "claimKey": "vanished|canvas-app|00000000-0000-4000-8000-000000000103",
+          "findingKind": "vanished",
+          "statusMeaning": "open",
+          "externalId": "00000000-0000-4000-8000-000000000103",
+          "sourceType": "canvas-app",
+          "componentKindKey": "canvas-app",
+          "estateKey": "power-platform-inventory",
+          "technicalComponentId": "fixture-component-2",
+          "lastSeenRunId": "fixture-run-2",
+          "lastSeenOnUtc": "2026-11-22T09:00:00Z",
+          "timesSeen": 1
+        }
+      ],
+      "counts": {
+        "itemsSeen": 0,
+        "newClaims": 0,
+        "vanishedClaims": 1,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

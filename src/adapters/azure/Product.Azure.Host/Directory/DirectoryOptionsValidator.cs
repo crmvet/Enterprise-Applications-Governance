@@ -120,6 +120,11 @@ public sealed class DirectoryOptionsValidator : IValidateOptions<DirectoryOption
             failures.Add("Product:Directory:InventoryPageSize must be between 1 and 1000.");
         }
 
+        if (options.AgentRegistryPageSize < 1 || options.AgentRegistryPageSize > 100)
+        {
+            failures.Add("Product:Directory:AgentRegistryPageSize must be between 1 and 100.");
+        }
+
         foreach (string estate in options.EffectiveInventoryEstateKeys.Where(k => !EstateKey.IsMatch(k)))
         {
             failures.Add("Product:Directory:InventoryEstateKeys holds " + estate + ", which is not a configuration key.");

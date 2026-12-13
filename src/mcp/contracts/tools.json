@@ -2324,7 +2324,8 @@
       "writes": [
         "O22",
         "O23",
-        "O03"
+        "O03",
+        "O09"
       ],
       "aiWriteStates": [
         "as-reported"

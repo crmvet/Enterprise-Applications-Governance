@@ -74,7 +74,8 @@ scenario('S-03', 'Platform admin: triage, the gap check, places and leavers', st
     await demo.count('Vanished', 1);
     await demo.count('Claimed', 1);
     await demo.count('Dismissed', 1);
-    await demo.count('Runs', 1);
+    // The demo director's run over Microsoft's agent registry (wave 11), then its Power Platform run, the latest.
+    await demo.count('Runs', 2);
     await demo.see('Finished');
     await demo.see('33 items seen, 4 new claims, 1 vanished');
   });

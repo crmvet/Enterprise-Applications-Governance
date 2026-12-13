@@ -64,8 +64,9 @@ for triage; on a store where S-02 has not run, two wait.
 - **Persona:** Mike Donovan.
 - **Page and clicks:** More, Work, Gap check (`/app/gap-check`).
 - **Say:** "What runs in the estate but is not in the register, and what the register holds that has gone."
-- **Proof on screen:** the figures Not registered 2, Vanished 1, Claimed 1, Dismissed 1, Runs 1. The latest run:
-  "Finished ... 33 items seen, 4 new claims, 1 vanished."
+- **Proof on screen:** the figures Not registered 2, Vanished 1, Claimed 1, Dismissed 1, Runs 2 (the run over
+  Microsoft's agent registry, and then the Power Platform inventory's). The latest run: "Finished ... 33 items seen, 4
+  new claims, 1 vanished."
 - **Reset:** nothing.
 
 ### S-03.6 Claim the photo flow

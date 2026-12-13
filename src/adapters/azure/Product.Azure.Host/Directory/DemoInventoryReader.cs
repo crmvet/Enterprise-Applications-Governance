@@ -34,7 +34,8 @@ namespace Product.Azure.Host;
 // So a first run opens a claim for each new file item and a second run opens none; the vanished claim is seen again.
 // The file is optional, so a demo without one still runs the gap check (no new claim, the vanished one seen again).
 // File shape: { "items": [ { "externalId", "labelAsSeen", "componentKindKey", "sourceType", "targetAsSeen", "url",
-// "suggestedClaimantObjectId" } ], "absent": [ "<External Id>" ], "listedOwners": { "<External Id>": "<object ID>" } }.
+// "suggestedClaimantObjectId", "agentIdentityId", "appId" } ], "absent": [ "<External Id>" ],
+// "listedOwners": { "<External Id>": "<object ID>" } }.
 // Only https links and fictional object IDs are kept.
 // The owner the demo's tenant lists (wave 7): "listedOwners" maps an External Id to the fictional object ID the item lists
 // as its owner, the inventory's properties.ownerId on a real tenant. It applies to whichever item has that External Id
@@ -44,6 +45,12 @@ namespace Product.Azure.Host;
 // It pages by its own skip token (InventoryPageSize items a page, 25 at most, in External Id order) and names the admin role it used
 // as AdminRoleUsedMarker. Environment IDs narrow nothing here: the fictional items carry none, so a run that names them is
 // refused with a plain message instead of being read whole.
+// Microsoft's agent registry (wave 11): the demo also reads the estate microsoft-365-agent-registry when its file holds a
+// registry package (an item of the kind microsoft-365-agent) or the settings name the estate. Each estate holds its own
+// kinds, as OP-13 has them: the registry the Microsoft 365 agents of the store, the claims and the file, and the Power
+// Platform inventory every other kind. A file item may name "agentIdentityId" and "appId", so it matches a registered
+// Entra agent identity or app registration, and a registry item lists an owner exactly when "listedOwners" names its
+// External Id: one it does not name is an agent the registry lists without an owner.
 public sealed class DemoInventoryReader : IInventoryReader
 {
     // What the gap check run records as the admin role used (O22 Admin Role Used).
@@ -158,7 +165,9 @@ public sealed class DemoInventoryReader : IInventoryReader
                 Text(item, "targetAsSeen"),
                 kind,
                 ProductDemo.IsFictionalId(claimant) ? claimant!.Trim() : null,
-                url != null && url.StartsWith("https://", StringComparison.Ordinal) ? url : null));
+                url != null && url.StartsWith("https://", StringComparison.Ordinal) ? url : null,
+                agentIdentityId: Text(item, "agentIdentityId"),
+                appId: Text(item, "appId")));
         }
 
         var absent = (body["absent"] as JsonArray ?? new JsonArray()).Select(a => a is JsonValue v && v.TryGetValue(out string? s) ? s : null).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s!.Trim()).ToList();
@@ -182,6 +191,15 @@ public sealed class DemoInventoryReader : IInventoryReader
         return (items, absent, listedOwners);
     }
 
+    // The estates the demo reads: those the settings name (the Power Platform inventory by default), and Microsoft's agent
+    // registry when the file holds a registry package or the settings name it (wave 11).
+    public bool ReadsEstate(string estateKey)
+    {
+        return _options.EffectiveInventoryEstateKeys.Contains(estateKey ?? string.Empty, StringComparer.Ordinal)
+            || (string.Equals(estateKey, DirectoryOptions.AgentRegistryEstate, StringComparison.Ordinal)
+                && _fileItems.Any(i => string.Equals(i.ComponentKindKey, EngineKeys.AgentRegistryComponentKind, StringComparison.Ordinal)));
+    }
+
     public DirectoryAnswer<InventoryPage> Query(BackendCaller asAdmin, string estateKey, IReadOnlyList<string>? environmentIds, string? skipToken)
     {
         if (asAdmin == null)
@@ -194,7 +212,7 @@ public sealed class DemoInventoryReader : IInventoryReader
             return DirectoryAnswer<InventoryPage>.Unavailable("Only a person reads the inventory through the product. Agent identities, agent users and workloads never do.");
         }
 
-        if (!_options.EffectiveInventoryEstateKeys.Contains(estateKey ?? string.Empty, StringComparer.Ordinal))
+        if (!ReadsEstate(estateKey ?? string.Empty))
         {
             return DirectoryAnswer<InventoryPage>.Unavailable("The estate " + estateKey + " has no inventory in this demo. Use compare_inventory_list with a list from your own tool.");
         }
@@ -215,17 +233,19 @@ public sealed class DemoInventoryReader : IInventoryReader
             return DirectoryAnswer<InventoryPage>.Unavailable("The skip token is not one the demo inventory returned.");
         }
 
-        List<InventoryItem> all = Items();
+        List<InventoryItem> all = Items(estateKey!);
         int size = Math.Max(1, Math.Min(_options.InventoryPageSize, DemoPageSize));
         List<InventoryItem> page = all.Skip(offset).Take(size).ToList();
         string? next = offset + size < all.Count ? TokenPrefix + (offset + size).ToString(CultureInfo.InvariantCulture) : null;
         return DirectoryAnswer<InventoryPage>.Of(new InventoryPage(page, next, AdminRoleUsedMarker));
     }
 
-    // The whole inventory, in External Id order, one item per External Id (a registered component before a claim's item,
-    // a claim's item before the file's).
-    internal List<InventoryItem> Items()
+    // The whole inventory of one estate, in External Id order, one item per External Id (a registered component before a
+    // claim's item, a claim's item before the file's). Microsoft's agent registry holds the Microsoft 365 agents, and every
+    // other estate the other kinds (wave 11).
+    internal List<InventoryItem> Items(string estateKey = DirectoryOptions.PowerPlatformEstate)
     {
+        bool registry = string.Equals(estateKey, DirectoryOptions.AgentRegistryEstate, StringComparison.Ordinal);
         var covered = new HashSet<string>(
             _rows.Query(RowQuery.For("component-kind")).Where(k => k.Key != null && k.Flag("isActive") && k.Flag("isGapCheckCovered")).Select(k => k.Key!),
             StringComparer.Ordinal);
@@ -240,9 +260,10 @@ public sealed class DemoInventoryReader : IInventoryReader
         var byId = new Dictionary<string, InventoryItem>(StringComparer.OrdinalIgnoreCase);
         void Add(InventoryItem item)
         {
-            if (!_absent.Contains(item.ExternalId) && !byId.ContainsKey(item.ExternalId))
+            bool agent = string.Equals(item.ComponentKindKey, EngineKeys.AgentRegistryComponentKind, StringComparison.Ordinal);
+            if (agent == registry && !_absent.Contains(item.ExternalId) && !byId.ContainsKey(item.ExternalId))
             {
-                byId[item.ExternalId] = WithListedOwner(item);
+                byId[item.ExternalId] = WithListedOwner(item, registry);
             }
         }
 
@@ -278,10 +299,16 @@ public sealed class DemoInventoryReader : IInventoryReader
         return byId.Values.OrderBy(i => i.ExternalId, StringComparer.Ordinal).ToList();
     }
 
-    // The item with the owner the file lists for its External Id, if any (never for a model-driven app).
-    private InventoryItem WithListedOwner(InventoryItem item)
+    // The item with the owner the file lists for its External Id, if any (never for a model-driven app). A registry item
+    // says whether it lists an owner (wave 11): it does exactly when the file names one for it.
+    private InventoryItem WithListedOwner(InventoryItem item, bool registry)
     {
         string? owner = _listedOwners.TryGetValue(item.ExternalId, out string? listed) ? PowerPlatformInventoryReader.ListedOwnerOf(item.ComponentKindKey, listed) : null;
+        if (registry)
+        {
+            return new InventoryItem(item.ExternalId, AgentRegistryReader.SourceType, item.LabelAsSeen, item.TargetAsSeen, item.ComponentKindKey, item.SuggestedClaimantObjectId ?? owner, item.Url, owner, item.AgentIdentityId, item.AppId, owner != null);
+        }
+
         return owner == null
             ? item
             : new InventoryItem(item.ExternalId, item.SourceType, item.LabelAsSeen, item.TargetAsSeen, item.ComponentKindKey, item.SuggestedClaimantObjectId, item.Url, owner);

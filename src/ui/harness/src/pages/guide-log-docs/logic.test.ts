@@ -134,7 +134,7 @@ test('a link whose name the register does not hold opens the closest list and sa
 
 test('every resolved link builds an address in the web app', () => {
   const lookup = lookupOf(
-    ['Inspection Scheduler', 'Crew Roster', 'Invoice Matching', 'Claims Triage Agent', 'Visit Report Agent', 'Supplier Price Agent', 'Legacy Timesheet App', 'Quote Builder', 'Field Knowledge MCP Server', 'Route Planner', 'Identity Directory Sync', 'Finance Ledger', 'Contractor Portal']
+    ['Inspection Scheduler', 'Crew Roster', 'Invoice Matching', 'Claims Triage Agent', 'Visit Report Agent', 'Supplier Price Agent', 'Legacy Timesheet App', 'Quote Builder', 'Field Knowledge MCP Server', 'Route Planner', 'Identity Directory Sync', 'Finance Ledger', 'Contractor Portal', 'Expense Assistant']
       .map((name, i) => ({ name, id: `00000000-0000-4000-8000-0000000000${String(10 + i)}` })),
     [{ name: 'Field operations', id: PF_FO }],
   );

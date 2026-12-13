@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "registry-match-order-package-id-first",
+  "description": "Matching takes the package ID first, then the agent identity, then the app ID, and stops at the first that finds a component. The first item matches its registered Microsoft 365 agent by package ID, so the components that hold its agent identity and app ID are not stamped. The second item has no component by package ID, so its agent identity decides and its app ID is not used.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Expense helper",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000911",
+        "appId": "00000000-0000-4000-8000-000000000921"
+      },
+      {
+        "externalId": "00000000-0000-4000-8000-000000000902",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Shift helper",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000912",
+        "appId": "00000000-0000-4000-8000-000000000922"
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry"
+      },
+      {
+        "technicalComponentId": "fixture-component-2",
+        "externalId": "00000000-0000-4000-8000-000000000911",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      },
+      {
+        "technicalComponentId": "fixture-component-3",
+        "externalId": "00000000-0000-4000-8000-000000000921",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      },
+      {
+        "technicalComponentId": "fixture-component-4",
+        "externalId": "00000000-0000-4000-8000-000000000912",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      },
+      {
+        "technicalComponentId": "fixture-component-5",
+        "externalId": "00000000-0000-4000-8000-000000000922",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [
+        "fixture-component-1",
+        "fixture-component-4"
+      ],
+      "componentOwners": [],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 2,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

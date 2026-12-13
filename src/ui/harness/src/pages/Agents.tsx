@@ -1,6 +1,6 @@
 // Agents (screen "Agents", priority 2): every agent with its autonomy level, security review, go-live readiness and
 // owners (playbook 11, D-20), the agents that need attention, and the AI lead's and security reviewer's decisions.
-//   /app/agents?view=register|flagged|autonomy, and on the register the page's own need=autonomy|owner|security|go-live
+//   /app/agents?view=register|flagged|autonomy, and on the register the page's own need=autonomy|owner|security|go-live|registry
 //   (from the figures), so Back returns to the same list.
 // Reads: list_agents (tool 93: every agent in one call, with its autonomy level, owners and gaps, last security review,
 //   go-live gate state, flags and data uses; page by page, up to 500), get_decision_log (autonomy level and flagged agent
@@ -12,8 +12,9 @@
 // Design choices (D-41) for AI activity, Agents and Audit, recorded here for wave 3:
 //   - "Flagged" means an agent with a flagged-agent decision, plus the agents list_agents flags (no autonomy level, an
 //     owner gap, a security review missing where the gate needs one or overdue, a go-live gate not ready before
-//     go-live). No reader of Microsoft's agent registry exists yet, so a flag Microsoft raises is recorded as a
-//     flagged-agent decision.
+//     go-live). Wave 11: the gap check reads Microsoft's agent registry, and an agent it lists without an owner is
+//     flagged too (registry-no-owner, the need "No owner in Microsoft's registry"), with a link to the registry for a
+//     reader who may see tool links, and the run opens its flagged-agent decision.
 //   - The figures count the rows the page lists, from the same answer, so a figure always opens the rows it counts.
 //   - "Request a security review" (tool 94) replaces the architecture review request this page offered while no tool
 //     opened a security review. The architecture review stays on Application 360.
@@ -22,6 +23,7 @@
 //     each number still opens the rows it counts.
 import { Bot, Database, Flag, Gauge, ShieldAlert, Users } from 'lucide-react';
 import { useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { registryEvidenceLabel } from '../app/a11yLabels';
 import { hrefTo, recordHref, recordHrefOf, useQueryParam, withParams } from '../app/links';
 import { navigate } from '../app/navigation';
 import { AGENTS_VIEWS, type AgentsView, type RouteOf } from '../app/routes';
@@ -43,6 +45,7 @@ import {
   AUTONOMY_TYPE,
   dataUsesText,
   decisionsFor,
+  evidenceOf,
   FLAGGED_TYPE,
   GO_LIVE_GATE,
   lifecycleOf,
@@ -60,7 +63,7 @@ import { KeepMounted } from './app360/parts';
 import { Chip } from './owners-reviews/people';
 import { GuidelineMark } from './register-extras/parts';
 
-const NEED = /^(autonomy|owner|security|go-live)$/;
+const NEED = /^(autonomy|owner|security|go-live|registry)$/;
 const kpiRowClass6 = 'mb-4 grid grid-cols-6 gap-3 medium:not-narrow:grid-cols-3 narrow:grid-cols-2 narrow:gap-2.5';
 
 const VIEW_TEXT: Record<AgentsView, string> = {
@@ -503,14 +506,22 @@ function DecisionRow({ d, agentName }: { d: DecisionLogItem; agentName: string }
   );
 }
 
-// What list_agents flags on one agent, in its words, each opening the record behind it when there is one.
+// What list_agents flags on one agent, in its words, each opening the record behind it when there is one. A flag with
+// Microsoft's own evidence (registry-no-owner, wave 11: Microsoft's agent registry lists no owner) links it beside its
+// words; the server sends that link only to a reader who may see tool links (restricted read).
 function FlagLines({ row }: { row: AgentRow }) {
   if (!row.item.flags.length) return null;
   return (
     <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
       {row.item.flags.map((f, i) => {
         const href = f.recordUrl ? recordHref(f.recordUrl) : null;
-        return <li key={`${f.kind}-${i}`}>{href ? <TextLink href={href}>{f.label}</TextLink> : f.label}</li>;
+        const evidence = evidenceOf(f);
+        return (
+          <li key={`${f.kind}-${i}`}>
+            {href ? <TextLink href={href}>{f.label}</TextLink> : f.label}
+            {evidence && <>{' '}<TextLink href={evidence} target="_blank" rel="noopener noreferrer" aria-label={registryEvidenceLabel(row.item.name)}>Open the registry</TextLink></>}
+          </li>
+        );
       })}
     </ul>
   );

@@ -10,6 +10,7 @@ import {
   autonomyProposal,
   dataUsesText,
   decisionsFor,
+  evidenceOf,
   gateReadiness,
   holderName,
   lifecycleOf,
@@ -17,8 +18,10 @@ import {
   myAgentOwnerRoles,
   myOwnerRoles,
   needsOf,
+  NEED_TEXT,
   needsOfAgent,
   ownerGaps,
+  REGISTRY_FLAG,
   registryLinks,
   requirementText,
   reviewOfAgent,
@@ -235,6 +238,24 @@ test('an agent from list_agents: its needs come from the facts the server gives'
   assert.deepEqual(needsOfAgent(agent(), 'retired'), ['owner']);
   const fine = agent({ autonomy: { agreed: { key: 'supervised', label: 'Supervised' }, decisionId: null, waiting: null, requiredAtGoLive: true }, ownerGaps: [], flags: [], goLive: { gate: null, ready: true, unmet: [] } });
   assert.deepEqual(needsOfAgent(fine, 'pre-live'), []);
+});
+
+// Wave 11 (C-104): an agent Microsoft's agent registry lists without an owner needs attention, retired or not, as a fact
+// of Microsoft's; its flag links the registry only when the server sent an https link (restricted read: none for the
+// reader role), and no other flag links Microsoft's evidence.
+test("an agent Microsoft's agent registry lists without an owner: the need, and its link to the registry", () => {
+  const registryFlag = { kind: REGISTRY_FLAG, label: "Microsoft's agent registry lists no owner for Supplier Price Agent.", recordUrl: null, evidenceUrl: 'https://admin.microsoft.com/#/agents/all/registry' };
+  const flagged = agent({ autonomy: { agreed: { key: 'assist', label: 'Assist' }, decisionId: null, waiting: null, requiredAtGoLive: true }, ownerGaps: [], flags: [registryFlag], goLive: { gate: null, ready: true, unmet: [] } });
+  assert.deepEqual(needsOfAgent(flagged, 'pre-live'), ['registry']);
+  assert.deepEqual(needsOfAgent(flagged, 'retired'), ['registry']);
+  assert.equal(NEED_TEXT.registry.label, "No owner in Microsoft's registry");
+
+  assert.equal(evidenceOf(registryFlag), 'https://admin.microsoft.com/#/agents/all/registry');
+  assert.equal(evidenceOf({ ...registryFlag, evidenceUrl: null }), null);
+  assert.equal(evidenceOf({ kind: REGISTRY_FLAG }), null);
+  assert.equal(evidenceOf({ ...registryFlag, evidenceUrl: 'http://admin.example.org/agents/registry' }), null);
+  assert.equal(evidenceOf({ ...registryFlag, evidenceUrl: 'javascript:alert(1)' }), null);
+  assert.equal(evidenceOf({ kind: 'owner-gap', evidenceUrl: 'https://admin.example.org/agents/registry' }), null);
 });
 
 test('the security review of an agent in words, a missing one a need only where the gate requires it', () => {

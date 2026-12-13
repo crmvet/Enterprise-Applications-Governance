@@ -192,6 +192,23 @@ public sealed class DemoInventoryTests
         Assert.DoesNotContain(inspection["owners"]!.AsArray(), o => string.Equals(o!["principal"]?["objectId"]?.GetValue<string>(), listed["flow-2b91d0"], StringComparison.OrdinalIgnoreCase));
         Assert.Contains(desk["owners"]!.AsArray(), o => string.Equals(o!["principal"]?["objectId"]?.GetValue<string>(), listed["flow-6d02b8"], StringComparison.OrdinalIgnoreCase));
 
+        // Wave 11: the run read Microsoft's agent registry after the Power Platform inventory, as the demo's inventory serves it. The package that names
+        // Visit Report Agent's Entra agent identity matched that registered identity, and lists Visit Report Agent's
+        // business owner, so it agrees; the registry lists no owner for Expense Assistant's registered agent, so the run
+        // recorded that and opened its flagged-agent decision.
+        Assert.Equal(new[] { DirectoryOptions.PowerPlatformEstate, DirectoryOptions.AgentRegistryEstate }, page["data"]!["estatesCovered"]!.AsArray().Select(e => e!.GetValue<string>()).ToArray());
+        StoredRow identity = records.Query(RowQuery.For("technical-component")).Single(c => c.Text("externalId") == "agent-id-visit-report");
+        StoredRow expenseAgent = records.Query(RowQuery.For("technical-component")).Single(c => c.Text("externalId") == "pkg-expense-assistant");
+        Assert.False(identity.Flag("ownerDiffers"));
+        Assert.True(Moment(identity.Text("ownerCheckedOn")!) >= start, identity.Id);
+        Assert.False(identity.Flag("listedOwnerMissing"));
+        Assert.True(Moment(identity.Text("lastSeenOn")!) >= start, identity.Id);
+        Assert.True(expenseAgent.Flag("listedOwnerMissing"));
+        Assert.True(Moment(expenseAgent.Text("listedOwnerCheckedOn")!) >= start, expenseAgent.Id);
+        StoredRow flagged = Assert.Single(records.Query(RowQuery.For("decision")), d => d.Text("decisionType") == "flagged-agent" && d.Text("subjectApplication") == expenseAgent.Text("businessApplication"));
+        Assert.Equal("proposed", flagged.Text("statusMeaning"));
+        Assert.DoesNotContain(records.Query(RowQuery.For("claim")), c => c.Text("componentKind") == "microsoft-365-agent");
+
         // The two flows were compared at the run's moment; every other component is as seeded.
         foreach (StoredRow component in records.Query(RowQuery.For("technical-component")))
         {
@@ -199,6 +216,10 @@ public sealed class DemoInventoryTests
             {
                 Assert.Equal(component.Id == reminders, component.Flag("ownerDiffers"));
                 Assert.True(Moment(component.Text("ownerCheckedOn")!) >= start, component.Id);
+            }
+            else if (component.Id == identity.Id || component.Id == expenseAgent.Id)
+            {
+                continue;
             }
             else if (before.TryGetValue(component.Id, out string? seeded))
             {

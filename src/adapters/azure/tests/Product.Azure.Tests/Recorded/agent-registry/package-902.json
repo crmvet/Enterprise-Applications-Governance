@@ -1,0 +1,19 @@
+{
+  "description": "The detail of the second agent: the registry lists no owner for it (an empty owners list). Fictional.",
+  "request": {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/copilot/admin/catalog/packages/00000000-0000-4000-8000-000000000902"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000902",
+        "displayName": "Fixture leave helper",
+        "platform": "Microsoft 365 Copilot Agent Builder",
+        "appId": "00000000-0000-4000-8000-000000000922",
+        "owners": []
+      }
+    }
+  ]
+}

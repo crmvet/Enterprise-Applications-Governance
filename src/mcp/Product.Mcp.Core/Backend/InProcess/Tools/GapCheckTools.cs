@@ -25,7 +25,42 @@ internal static partial class ToolHandlers
     {
         s.RequireAiState("as-reported");
         IInventoryReader inventory = s.Options.Inventory ?? throw s.Upstream("The Power Platform inventory", "no inventory client is bound to this server; compare_inventory_list is the fallback");
-        List<string> estates = s.Strings("estateKeys").Count > 0 ? s.Strings("estateKeys").ToList() : s.ActiveRows("list-value").Where(v => v.ParentKey == "estate").Select(v => v.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+
+        // A run that names no estates reads every active estate this server reads live (wave 11): an estate the install
+        // has not turned on, such as Microsoft's agent registry, is left out instead of stopping the run. A run that names
+        // an estate reads it, and the reader says when it cannot. The estates run in the estate list's order (sortOrder,
+        // then key): the Power Platform inventory first, the registry after it (review of wave 11). A run with
+        // environment IDs leaves the registry out, since it has no environments, and says so; naming the registry with
+        // environment IDs is refused. A continued run keeps the estates it started with (its Estates Covered).
+        IReadOnlyList<string> environmentIds = s.Strings("environmentIds");
+        bool named = s.Strings("estateKeys").Count > 0;
+        StoredRow? continued = s.Text("gapCheckRunId") is string continuedId ? s.RequireRow("gap-check-run", continuedId, "gapCheckRunId") : null;
+        List<string> estates = named
+            ? s.Strings("estateKeys").ToList()
+            : continued?.Column("estatesCovered") is JsonTreeNode covered && covered.Kind == JsonTreeKind.Array && covered.Items.Count > 0
+                ? covered.Items.Where(e => e.Kind == JsonTreeKind.String).Select(e => e.GetString()).ToList()
+                : s.ActiveRows("list-value").Where(v => v.ParentKey == "estate").Select(v => v.Key).Where(inventory.ReadsEstate).ToList();
+        estates = estates
+            .OrderBy(k => s.ConfigRow("list-value", "estate/" + k) is SnapshotRow row && Js.Number(row.Columns, "sortOrder") is long order ? order : long.MaxValue)
+            .ThenBy(k => k, StringComparer.Ordinal)
+            .ToList();
+        bool registryLeftOut = false;
+        if (environmentIds.Count > 0 && estates.Contains(EngineKeys.AgentRegistryEstate))
+        {
+            if (named)
+            {
+                throw s.Invalid("environmentIds", "Microsoft's agent registry has no environments, so a run that names the estate " + EngineKeys.AgentRegistryEstate + " cannot name environment IDs. Run the registry without them, or leave the registry out.");
+            }
+
+            estates.Remove(EngineKeys.AgentRegistryEstate);
+            registryLeftOut = true;
+        }
+
+        if (estates.Count == 0)
+        {
+            throw s.Upstream("The inventory", "this server reads none of the estates in the configuration; compare_inventory_list is the fallback");
+        }
+
         foreach (string estate in estates)
         {
             RequireListValue(s, "estate", estate, "estateKeys");
@@ -60,21 +95,25 @@ internal static partial class ToolHandlers
         }
 
         string estateKey = estates[estateIndex];
-        DirectoryAnswer<InventoryPage> page = inventory.Query(s.Session.Caller, estateKey, s.Strings("environmentIds"), inventoryToken);
+        DirectoryAnswer<InventoryPage> page = inventory.Query(s.Session.Caller, estateKey, environmentIds, inventoryToken);
         if (!page.Answered)
         {
-            throw s.Upstream("The Power Platform inventory", page.Problem);
+            throw s.Upstream(estateKey == EngineKeys.AgentRegistryEstate ? "Microsoft's agent registry" : "The Power Platform inventory", page.Problem);
         }
 
         bool finalPage = page.Value.NextSkipToken == null;
-        var items = page.Value.Items.Select(i => new InventoryItem(i.ExternalId, i.SourceType, i.LabelAsSeen, i.TargetAsSeen, i.ComponentKindKey, i.SuggestedClaimantObjectId, i.Url, i.ListedOwnerObjectId)).ToList();
+        var items = page.Value.Items.ToList();
         bool compareOnly = s.Flag("compareOnly") ?? false;
         bool includeVanished = s.Flag("includeVanished") ?? true;
-        JsonTreeNode data = GapCheck(s, estates, estateKey, items, finalPage && includeVanished, isLiveQuery: true, writeClaims: !compareOnly, page.Value.AdminRoleUsed, sourceNote: null);
         bool more = !finalPage || estateIndex + 1 < estates.Count;
+
+        // The run is finished only after the last page of its last estate (wave 11: a run over two estates finished after
+        // the first one's last page, and could not continue). Vanished claims come on the last page of each estate.
+        JsonTreeNode data = GapCheck(s, estates, estateKey, items, finalPage && includeVanished, runFinished: !more, isLiveQuery: true, writeClaims: !compareOnly, page.Value.AdminRoleUsed, sourceNote: null, ownersNotRead: page.Value.OwnersNotRead);
         string? next = !more ? null : Convert.ToBase64String(Encoding.UTF8.GetBytes(finalPage ? (estateIndex + 1).ToString(CultureInfo.InvariantCulture) + "|" : estateIndex.ToString(CultureInfo.InvariantCulture) + "|" + page.Value.NextSkipToken));
         data = Js.With(data, ("more", JsonTreeNode.FromBoolean(more)), ("skipToken", Js.OptStr(next)));
-        return s.Answer(data, GapSummary(data), null, more ? new[] { ToolScope.Next("run_gap_check", ("gapCheckRunId", Js.Member(data, "gapCheckRunId")), ("skipToken", JsonTreeNode.FromString(next!))) } : Array.Empty<NextStep>());
+        string summary = GapSummary(data) + (registryLeftOut ? " Microsoft's agent registry was left out: it has no environments, and this run names environment IDs." : string.Empty);
+        return s.Answer(data, summary, null, more ? new[] { ToolScope.Next("run_gap_check", ("gapCheckRunId", Js.Member(data, "gapCheckRunId")), ("skipToken", JsonTreeNode.FromString(next!))) } : Array.Empty<NextStep>());
     }
 
     // ---- 36. compare_inventory_list ----
@@ -92,7 +131,8 @@ internal static partial class ToolHandlers
             Js.Text(i, "componentKindKey"),
             Js.Text(i, "suggestedClaimantObjectId"),
             ItemUrl(s, Js.Text(i, "url")))).ToList();
-        JsonTreeNode data = GapCheck(s, new List<string> { estate }, estate, items, s.Flag("isFinalPage") ?? false, isLiveQuery: false, writeClaims: true, adminRoleUsed: null, sourceNote: s.RequireText("sourceNote"));
+        bool isFinalPage = s.Flag("isFinalPage") ?? false;
+        JsonTreeNode data = GapCheck(s, new List<string> { estate }, estate, items, isFinalPage, runFinished: isFinalPage, isLiveQuery: false, writeClaims: true, adminRoleUsed: null, sourceNote: s.RequireText("sourceNote"));
         data = Js.With(data, ("more", JsonTreeNode.False));
         return s.Answer(data, GapSummary(data) + " The list came from your own tool, so the run is marked as reported.");
     }
@@ -115,11 +155,30 @@ internal static partial class ToolHandlers
 
     private static string GapSummary(JsonTreeNode data)
     {
-        return Count((int)(Js.Number(data, "itemsSeen") ?? 0), "item", "items") + " seen, " + Count(Js.Items(data, "newClaims").Count, "new claim", "new claims") + ", " + Js.Items(data, "vanished").Count + " vanished.";
+        string summary = Count((int)(Js.Number(data, "itemsSeen") ?? 0), "item", "items") + " seen, " + Count(Js.Items(data, "newClaims").Count, "new claim", "new claims") + ", " + Js.Items(data, "vanished").Count + " vanished.";
+        IReadOnlyList<JsonTreeNode> ownerless = Js.Items(data, "noListedOwner");
+        if (ownerless.Count == 0)
+        {
+            return summary + NotRead(data);
+        }
+
+        int opened = ownerless.Count(o => Js.Flag(o, "decisionOpened") == true);
+        int waiting = ownerless.Count(o => Js.Flag(o, "decisionOpened") != true && Js.Text(o, "flaggedDecisionId") != null);
+        string decisions = opened > 0 ? Count(opened, "flagged-agent decision is", "flagged-agent decisions are") + " opened for the AI lead"
+            : waiting == ownerless.Count ? (waiting == 1 ? "its flagged-agent decision is already open" : "their flagged-agent decisions are already open")
+            : "no new flagged-agent decision is opened";
+        return summary + " Microsoft's agent registry lists no owner for " + Count(ownerless.Count, "agent", "agents") + "; " + decisions + "." + NotRead(data);
+    }
+
+    // The owners the registry could not give this run (wave 11): their flags stay as they were.
+    private static string NotRead(JsonTreeNode data)
+    {
+        int notRead = (int)(Js.Number(data, "ownersNotRead") ?? 0);
+        return notRead == 0 ? string.Empty : " The owners of " + Count(notRead, "agent", "agents") + " could not be read this run, so " + (notRead == 1 ? "its owner flag stays as it was." : "their owner flags stay as they were.");
     }
 
     // One page of a gap check run: the O22 row, OP-13 over the page, and the claim writes OP-13 plans.
-    private static JsonTreeNode GapCheck(ToolScope s, List<string> estates, string estateKey, List<InventoryItem> items, bool finalPage, bool isLiveQuery, bool writeClaims, string? adminRoleUsed, string? sourceNote)
+    private static JsonTreeNode GapCheck(ToolScope s, List<string> estates, string estateKey, List<InventoryItem> items, bool finalPage, bool runFinished, bool isLiveQuery, bool writeClaims, string? adminRoleUsed, string? sourceNote, int ownersNotRead = 0)
     {
         string? runId = s.Text("gapCheckRunId");
         StoredRow? run = runId == null ? null : s.RequireRow("gap-check-run", runId, "gapCheckRunId");
@@ -138,9 +197,15 @@ internal static partial class ToolHandlers
         runId = runWrite.RowId;
 
         // Registered components in the covered estate. O03 holds no estate key, so a component counts as in the estate
-        // when its kind is gap-check covered (judgment call).
+        // when its kind is gap-check covered (judgment call); OP-13 then keeps Microsoft 365 agents to the agent registry
+        // and every other kind out of it (wave 11). An item of the registry also names its agent identity and app ID, so
+        // the components that hold one of them as their External Id are sent too, whatever their kind, for OP-13 to match
+        // in order: package ID, agent identity, app ID. Only those the page names are read, so the reads grow with the page.
         var covered = new HashSet<string>(s.ActiveRows("component-kind").Where(k => Js.Flag(k.Columns, "isGapCheckCovered") == true).Select(k => k.KeyPath), StringComparer.Ordinal);
-        var components = s.Rows.Query(RowQuery.For("technical-component")).Where(c => c.Text("externalId") != null && covered.Contains(c.Text("componentKind") ?? string.Empty)).ToList();
+        var alternateIds = new HashSet<string>(items.SelectMany(i => new[] { i.AgentIdentityId, i.AppId }).Where(id => id != null).Select(id => id!), StringComparer.OrdinalIgnoreCase);
+        var components = s.Rows.Query(RowQuery.For("technical-component"))
+            .Where(c => c.Text("externalId") is string id && (covered.Contains(c.Text("componentKind") ?? string.Empty) || (c.Text("retiredOn") == null && alternateIds.Contains(id))))
+            .ToList();
         var claims = s.Rows.Query(RowQuery.For("claim")).ToList();
 
         // The components an earlier page of this run stamped, by row ID: OP-13's seenThisRun holds Technical Component IDs
@@ -153,7 +218,9 @@ internal static partial class ToolHandlers
         // owners of a component it matches. The owners are read only for components this page's items match whose item
         // lists an owner, once per application, so the reads grow with the page, never with the table. A component sent
         // without owners is not compared. A run that writes nothing (compareOnly) reads no owners.
-        var listing = new HashSet<string>(items.Where(i => i.ListedOwnerObjectId != null).Select(i => i.ExternalId), StringComparer.OrdinalIgnoreCase);
+        var listing = new HashSet<string>(
+            items.Where(i => i.ListedOwnerObjectId != null).SelectMany(i => new[] { i.ExternalId, i.AgentIdentityId, i.AppId }).Where(id => id != null).Select(id => id!),
+            StringComparer.OrdinalIgnoreCase);
         var ownersByApplication = new Dictionary<string, JsonTreeNode>(StringComparer.Ordinal);
         JsonTreeNode? OwnersOf(StoredRow component)
         {
@@ -184,7 +251,10 @@ internal static partial class ToolHandlers
                 ("labelAsSeen", JsonTreeNode.FromString(i.LabelAsSeen)),
                 ("targetAsSeen", Js.OptStr(i.TargetAsSeen)),
                 ("suggestedClaimantObjectId", Js.OptStr(i.SuggestedClaimantObjectId)),
-                ("listedOwnerObjectId", Js.OptStr(i.ListedOwnerObjectId)))))),
+                ("listedOwnerObjectId", Js.OptStr(i.ListedOwnerObjectId)),
+                ("agentIdentityId", Js.OptStr(i.AgentIdentityId)),
+                ("appId", Js.OptStr(i.AppId)),
+                ("listsOwner", i.ListsOwner.HasValue ? JsonTreeNode.FromBoolean(i.ListsOwner.Value) : null))))),
             ("components", Arr(components.Select(c => Js.Obj(
                 ("technicalComponentId", JsonTreeNode.FromString(c.Id)),
                 ("externalId", JsonTreeNode.FromString(c.Text("externalId")!)),
@@ -219,26 +289,67 @@ internal static partial class ToolHandlers
 
         var newClaims = new List<JsonTreeNode>();
         var vanished = new List<JsonTreeNode>();
+        var noListedOwner = new List<JsonTreeNode>();
         int lastSeen = 0;
-        if (writeClaims)
+
+        // The owner comparison's answer goes beside Last Seen On: only whether the owners differ and when the run compared
+        // (O03 Owner Differs and Owner Checked On). Microsoft's owner is never written (document 22). OP-13 compares only
+        // components it matched, so each answer belongs to a component the run stamps. Wave 11 (C-104): when the source
+        // says whether it lists any owner (Microsoft's agent registry), the answer goes there too, as Listed Owner Missing
+        // and Listed Owner Checked On, never the owner list.
+        var differsOf = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var listsOwnerOf = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (JsonTreeNode owner in Js.Items(plan, "componentOwners"))
         {
-            // The owner comparison's answer goes beside Last Seen On: only whether the owners differ and when the run
-            // compared (O03 Owner Differs and Owner Checked On). Microsoft's owner is never written (document 22). OP-13
-            // compares only components it matched, so each answer belongs to a component the run stamps.
-            var ownerAnswers = new Dictionary<string, bool>(StringComparer.Ordinal);
-            foreach (JsonTreeNode owner in Js.Items(plan, "componentOwners"))
+            string ownerComponent = Js.Text(owner, "technicalComponentId")!;
+            if (Js.Flag(owner, "ownerDiffers") is bool differs)
             {
-                ownerAnswers[Js.Text(owner, "technicalComponentId")!] = Js.Flag(owner, "ownerDiffers") == true;
+                differsOf[ownerComponent] = differs;
             }
 
-            foreach (string component in Js.Strings(plan, "componentLastSeen"))
+            if (Js.Flag(owner, "listsOwner") is bool lists)
             {
-                bool ownerCompared = ownerAnswers.TryGetValue(component, out bool differs);
+                listsOwnerOf[ownerComponent] = lists;
+            }
+        }
+
+        // The flagged-agent decisions this call opened, by application: one per application, however many of its
+        // components the registry lists without an owner.
+        var openedFor = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (writeClaims)
+        {
+            // The stamped components, and the components that only get an owner answer: OP-13 gives the registry's answer
+            // to every component an item names by any of its IDs, and stamps only the first match (review of wave 11).
+            var stamped = new HashSet<string>(Js.Strings(plan, "componentLastSeen"), StringComparer.Ordinal);
+            foreach (string component in stamped.Concat(differsOf.Keys).Concat(listsOwnerOf.Keys).Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal))
+            {
+                bool stamp = stamped.Contains(component);
+                bool ownerCompared = differsOf.TryGetValue(component, out bool differs);
+                bool listingRead = listsOwnerOf.TryGetValue(component, out bool listsOwner);
+
+                // The registry's link to the agent rides on its component, as a claim's does (O03 Url, a restricted-read
+                // link), for a Microsoft 365 agent matched by its package ID. A component of another kind that the item
+                // matched by agent identity or app ID keeps its own link.
+                StoredRow? row = s.Rows.Get("technical-component", component);
+                bool wasMissing = row?.Flag("listedOwnerMissing") == true;
+                string? link = stamp && row?.Text("componentKind") == EngineKeys.AgentRegistryComponentKind && row.Text("externalId") is string seenId
+                    && urls.TryGetValue(seenId, out string? found) && !Same(found, row.Text("url")) ? found : null;
                 s.Update("technical-component", component, Js.Obj(
-                    ("lastSeenOn", Js.Utc(s.Now)),
+                    ("lastSeenOn", stamp ? Js.Utc(s.Now) : null),
                     ("ownerDiffers", ownerCompared ? JsonTreeNode.FromBoolean(differs) : null),
-                    ("ownerCheckedOn", ownerCompared ? Js.Utc(s.Now) : null)));
-                lastSeen++;
+                    ("ownerCheckedOn", ownerCompared ? Js.Utc(s.Now) : null),
+                    ("listedOwnerMissing", listingRead ? JsonTreeNode.FromBoolean(!listsOwner) : null),
+                    ("listedOwnerCheckedOn", listingRead ? Js.Utc(s.Now) : null),
+                    ("url", Js.OptStr(link))));
+                if (stamp)
+                {
+                    lastSeen++;
+                }
+
+                if (listingRead && !listsOwner && row != null)
+                {
+                    noListedOwner.Add(NoListedOwner(s, row, write: true, turnedMissing: !wasMissing, openedFor));
+                }
             }
 
             foreach (JsonTreeNode claim in Js.Items(plan, "updatedClaims").Concat(Js.Items(plan, "vanishedClaims").Where(c => Js.Text(c, "claimId") != null)))
@@ -259,6 +370,15 @@ internal static partial class ToolHandlers
         else
         {
             lastSeen = Js.Strings(plan, "componentLastSeen").Count;
+
+            // A run that writes nothing still says which agents Microsoft lists without an owner, and opens no decision.
+            foreach (KeyValuePair<string, bool> unlisted in listsOwnerOf.Where(l => !l.Value).OrderBy(l => l.Key, StringComparer.Ordinal))
+            {
+                if (s.Rows.Get("technical-component", unlisted.Key) is StoredRow row)
+                {
+                    noListedOwner.Add(NoListedOwner(s, row, write: false, turnedMissing: false, openedFor));
+                }
+            }
         }
 
         foreach (JsonTreeNode claim in Js.Items(plan, "newClaims").Concat(Js.Items(plan, "vanishedClaims").Where(c => Js.Text(c, "claimId") == null)))
@@ -313,12 +433,19 @@ internal static partial class ToolHandlers
         {
             s.Call.Warn("gap-check.items-left-out", Count((int)left, "item was", "items were") + " left out: the gap check covers only the estate it reads and the component kinds marked for it. Give each item its kind, such as cloud-flow.", "Gap Check Run", runId);
         }
+        // Admin Role Used keeps the first role a page names: a run whose first page named none ("unknown", such as a
+        // registry page read by a role the registry does not name) takes the first one a later page names, and a named
+        // role is never replaced (review of wave 11).
         StoredRow runRow = s.Rows.Get("gap-check-run", runId)!;
+        string? firstRole = isLiveQuery && adminRoleUsed != null && run != null && runRow.Text("adminRoleUsed") == "unknown"
+            ? (adminRoleUsed.Length > 200 ? adminRoleUsed.Substring(0, 200) : adminRoleUsed)
+            : null;
         ComposedWrite update = s.Update("gap-check-run", runId, Js.Obj(
+            ("adminRoleUsed", Js.OptStr(firstRole)),
             ("itemsSeen", JsonTreeNode.FromInt64((runRow.Number("itemsSeen") ?? 0) + itemsSeen)),
             ("newClaims", JsonTreeNode.FromInt64((runRow.Number("newClaims") ?? 0) + newClaims.Count)),
             ("vanishedClaims", JsonTreeNode.FromInt64((runRow.Number("vanishedClaims") ?? 0) + vanished.Count)),
-            ("finishedOn", finalPage ? Js.Utc(s.Now) : null)));
+            ("finishedOn", runFinished ? Js.Utc(s.Now) : null)));
         StoredRow written = s.Rows.Get("gap-check-run", runId)!;
         return ToolScope.Merge(
             s.WriteResult(written, runWrite.Created, hasStatus: false),
@@ -328,8 +455,52 @@ internal static partial class ToolHandlers
             ("itemsSeen", JsonTreeNode.FromInt64(itemsSeen)),
             ("newClaims", Arr(newClaims)),
             ("vanished", Arr(vanished)),
+            ("noListedOwner", Arr(noListedOwner)),
+            ("ownersNotRead", JsonTreeNode.FromInt64(ownersNotRead)),
             ("lastSeenUpdated", JsonTreeNode.FromInt64(lastSeen)),
             ("evidenceLevelKey", JsonTreeNode.FromString(isLiveQuery ? "read" : "as-reported")));
+    }
+
+    // Wave 11 (C-104; document 23, P06 step 9): Microsoft's agent registry lists no owner for an agent the run matched. The
+    // run records that on the component (above) and opens the flagged-agent decision about the agent's application for
+    // the AI lead to decide (keep, reassign, consolidate or retire): a proposed decision, as an ownership decision a claim
+    // opens, that the platform admin who ran the check completes and submits (P06: the platform admin does the work, the
+    // AI lead decides). It opens one only when the component's Listed Owner Missing turns true in this run (it was false,
+    // or never checked), or when the application has no flagged-agent decision at all, and never while one is open: a
+    // run that finds the same agent without an owner again opens nothing, whatever the earlier decision says, so a decided
+    // "keep" is not asked again every run (review of wave 11). The product never changes an owner in Microsoft's registry;
+    // an admin reassigns one in the Microsoft 365 admin center. A run that writes nothing opens none.
+    private static JsonTreeNode NoListedOwner(ToolScope s, StoredRow component, bool write, bool turnedMissing, Dictionary<string, string> openedFor)
+    {
+        string? applicationId = component.Text("businessApplication");
+        StoredRow? app = applicationId == null ? null : s.Rows.Get("business-application", applicationId);
+        List<StoredRow> flagged = app == null ? new List<StoredRow>()
+            : s.Query("decision", ("subjectApplication", app.Id)).Where(d => d.Text("decisionType") == EngineKeys.FlaggedAgentDecisionType).ToList();
+        StoredRow? open = NewestFirst(flagged.Where(d => d.Text("statusMeaning") == "proposed")).FirstOrDefault();
+        string? opened = app != null && openedFor.TryGetValue(app.Id, out string? earlier) ? earlier : null;
+        bool openNow = false;
+        if (write && app != null && opened == null && open == null && (turnedMissing || flagged.Count == 0) && app.Text("statusMeaning") != "archived"
+            && s.ConfigRow("decision-type", EngineKeys.FlaggedAgentDecisionType) is SnapshotRow type && type.IsActive)
+        {
+            string agent = component.Text("labelAsSeen") ?? AppName(app);
+            opened = s.Create("decision", Js.Obj(
+                ("decisionType", JsonTreeNode.FromString(EngineKeys.FlaggedAgentDecisionType)),
+                ("subjectKind", JsonTreeNode.FromString("business-application")),
+                ("subjectApplication", JsonTreeNode.FromString(app.Id)),
+                ("statement", JsonTreeNode.FromString("Decide whether to keep, reassign, consolidate or retire " + AppName(app) + ", which Microsoft's agent registry lists without an owner.")),
+                ("context", JsonTreeNode.FromString("The gap check read Microsoft's agent registry on " + s.Now.ToString("yyyy'-'MM'-'dd", CultureInfo.InvariantCulture)
+                    + ", and the registry lists no owner, no person and no group, for " + agent + ". The product records the business decision here and never changes an owner in Microsoft's registry: an admin reassigns one in the Microsoft 365 admin center.")),
+                ("status", JsonTreeNode.FromString(s.StatusFor("decision", "proposed"))))).RowId;
+            openedFor[app.Id] = opened;
+            openNow = true;
+        }
+
+        string? decisionId = opened ?? open?.Id;
+        return Js.Obj(
+            ("technicalComponentId", JsonTreeNode.FromString(component.Id)),
+            ("businessApplicationId", Js.Str(app?.Id)),
+            ("flaggedDecisionId", decisionId != null && opened != null && s.Call.IsDryRun ? JsonTreeNode.Null : Js.Str(decisionId)),
+            ("decisionOpened", JsonTreeNode.FromBoolean(openNow)));
     }
 
     // ---- 49. run_owner_check ----

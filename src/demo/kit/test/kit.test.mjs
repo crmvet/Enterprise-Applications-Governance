@@ -864,7 +864,9 @@ test('every workload grant of the demo binding has a Principal Reference in the 
 // lists Desk Booking's business owner, and no step or director owner change touches Desk Booking, so it agrees.
 test('the demo inventory\'s listed owners: one differs from Inspection Scheduler\'s owners in every run, one is Desk Booking\'s business owner', () => {
   const inventory = JSON.parse(readFileSync(join(SEED_DIR, 'demo-inventory.json'), 'utf8'));
-  const listed = inventory.listedOwners;
+  // The owners Microsoft's agent registry lists (wave 11) are the next test's.
+  const registryItems = new Set(inventory.items.filter(i => i.componentKindKey === 'microsoft-365-agent').map(i => i.externalId));
+  const listed = Object.fromEntries(Object.entries(inventory.listedOwners).filter(([key]) => !registryItems.has(key)));
   assert.deepEqual(Object.keys(listed).sort(), ['flow-2b91d0', 'flow-6d02b8']);
   const rows = estateRows();
   const people = rows.filter(r => r.entity === 'principal-reference');
@@ -916,6 +918,38 @@ test('the demo inventory\'s listed owners: one differs from Inspection Scheduler
     assert.doesNotMatch(line, /Inspection Scheduler|Desk Booking/, line.trim());
     for (const name of personas) assert.ok(!line.includes("successor: '" + name + "'"), line.trim());
   }
+});
+
+// Microsoft's agent registry in the demo (wave 11, C-104; S-08.7). The demo's inventory serves the registry's agents: the
+// registered Microsoft 365 agent of Expense Assistant, by its package ID, for which it lists no owner, so the director's
+// registry run flags it and opens its flagged-agent decision; and one package that names Visit Report Agent's
+// registered Entra agent identity, which it matches, listing Visit Report Agent's business owner, so it agrees. No
+// director decision and no step's proposal is a flagged-agent decision on Expense Assistant, so the run opens the one.
+test("the demo's agent registry: Expense Assistant has no owner listed, and Visit Report Agent's identity matches its package", () => {
+  const inventory = JSON.parse(readFileSync(join(SEED_DIR, 'demo-inventory.json'), 'utf8'));
+  const rows = estateRows();
+  const appNamed = name => rows.find(r => r.entity === 'business-application' && r.columns.name === name);
+  const component = key => rows.find(r => r.entity === 'technical-component' && r.columns.externalId === key);
+
+  const expense = component('pkg-expense-assistant');
+  assert.ok(expense, 'Expense Assistant holds its registry agent');
+  assert.deepEqual([expense.columns.componentKind, expense.columns.businessApplication], ['microsoft-365-agent', appNamed('Expense Assistant').id]);
+  assert.match(expense.columns.url, /^https:\/\/[a-z.]+\.example\.org\//);
+  assert.ok(!('pkg-expense-assistant' in inventory.listedOwners), 'the registry lists no owner for Expense Assistant');
+
+  const registry = inventory.items.filter(i => i.componentKindKey === 'microsoft-365-agent');
+  assert.deepEqual(registry.map(i => i.externalId), ['pkg-visit-report']);
+  const identity = component(registry[0].agentIdentityId);
+  assert.ok(identity, 'the package names a registered Entra agent identity');
+  assert.deepEqual([identity.columns.componentKind, identity.columns.businessApplication], ['entra-agent-identity', appNamed('Visit Report Agent').id]);
+  assert.ok(!component('pkg-visit-report'), 'no component holds the package ID, so the identity decides the match');
+  const owner = rows.find(r => r.entity === 'owner-assignment' && r.columns.businessApplication === identity.columns.businessApplication
+    && r.columns.ownerRole === 'business-owner' && !r.columns.isDeputy && !r.columns.endOn);
+  assert.equal(owner.columns.principal.toLowerCase(), inventory.listedOwners['pkg-visit-report'].toLowerCase());
+
+  const director = readFileSync(join(SEED_DIR, 'demo-director.mjs'), 'utf8');
+  assert.doesNotMatch(director, /type: 'flagged-agent', app: 'Expense Assistant'/);
+  assert.match(director, /registryGapCheckStep\(REGISTRY_CHECK\);\s*\n\s*await gapCheckStep\(GAP_CHECK\);/, 'the registry run comes just before the Power Platform run, which stays the latest');
 });
 
 test('no precondition names a calendar date, and no spec sets a fixed moment: each counts from the day the store is made', () => {

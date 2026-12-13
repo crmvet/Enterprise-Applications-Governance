@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "registry-item-matches-app-id",
+  "description": "No component holds the package ID or the agent identity the registry item names, but one holds its app ID as its External Id, in another letter case. The item matches it, so the component is stamped and no claim opens.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Visit report helper",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000911",
+        "appId": "00000000-0000-4000-8000-000000000921"
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-000000000921",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [
+        "fixture-component-1"
+      ],
+      "componentOwners": [],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 1,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

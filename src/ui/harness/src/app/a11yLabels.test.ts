@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { labelInName, words } from '../../scripts/a11y-rules.mjs';
-import { accountLabel, checkedLabel, goThereLabel, menuTriggerLabel, personaSwitchLabel, rolesThroughLabel, rowsBehindLabel } from './a11yLabels';
+import { accountLabel, checkedLabel, goThereLabel, menuTriggerLabel, namesPersona, personaSwitchLabel, registryEvidenceLabel, rolesThroughLabel, rowsBehindLabel } from './a11yLabels';
 
 // The name passes the rule and starts with the visible words.
 function holds(visible: string, label: string | undefined) {
@@ -53,6 +53,16 @@ test('a Go there link of the Demo guide: a name only when it switches the person
   assert.equal(goThereLabel('Measures', null), undefined);
 });
 
+test('a Go there label that already names the persona gets no second "as" (W10-05)', () => {
+  const name = goThereLabel('The Change board, as Brian', { firstName: 'Brian', person: 'Brian Cooper' });
+  assert.equal(name, 'The Change board, as Brian: switches to Brian Cooper, then opens the page');
+  holds('The Change board, as Brian', name);
+  assert.equal(namesPersona('Health, as Jason', 'Jason'), true);
+  assert.equal(namesPersona('My work, as Sarah ', 'sarah'), true);
+  assert.equal(namesPersona('Measures', 'Jason'), false);
+  assert.equal(namesPersona('Approvals asked of Jason', 'Jason'), false);
+});
+
 test('Confirm it is still true names the document and the application after the visible words', () => {
   const name = checkedLabel('Runbook', 'Invoice Matching');
   assert.equal(name, 'Confirm it is still true: the runbook of Invoice Matching');
@@ -75,4 +85,12 @@ test('Open the rows behind a measure or a signal, at 1 row and at 2', () => {
   holds('Open the 2 rows', rowsBehindLabel(2, { measure: 'Owner coverage' }));
   holds('Open the 1 row', rowsBehindLabel(1, { signal: 4 }));
   holds('Open the 2 rows', rowsBehindLabel(2, { signal: 4 }));
+});
+
+test("the link to Microsoft's agent registry beside a registry-no-owner flag names the registry and the agent", () => {
+  const label = registryEvidenceLabel('Expense Assistant');
+  assert.equal(label, "Open the registry: Microsoft's agent registry, for Expense Assistant. Opens in a new tab");
+  holds('Open the registry', label);
+  // Two agents on one page each get a name of their own.
+  assert.notEqual(registryEvidenceLabel('Visit Report Agent'), label);
 });

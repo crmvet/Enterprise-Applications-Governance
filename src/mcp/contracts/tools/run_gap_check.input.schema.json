@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "run_gap_check input",
-  "description": "What is running that is not in the register? Runs live as the signed-in admin: the server exchanges the admin's token for a Power Platform API token and queries the inventory. Only unregistered items become claims. Registered components the check no longer sees become vanished claims. For a registered component it sees whose item lists an owner, it compares that owner with the application's owners and keeps only whether they differ and when it compared (get_application_owners returns both); that listed owner is never stored. Long runs come back in pages: pass gapCheckRunId and skipToken to continue. compareOnly returns the comparison and writes no claims; validateOnly writes nothing at all.",
+  "description": "What is running that is not in the register? Runs live as the signed-in admin: the server exchanges the admin's token for a Power Platform API token and queries the inventory, or for a Microsoft Graph token and reads Microsoft's agent registry (the Agent 365 Package Management API, with each agent's owners). Only unregistered items become claims. Registered components the check no longer sees become vanished claims. For a registered component it sees whose item lists an owner, it compares that owner with the application's owners and keeps only whether they differ and when it compared (get_application_owners returns both); that listed owner is never stored. For a registered agent Microsoft's agent registry lists without any owner, it records that Microsoft lists no owner and when it read it (list_agents flags it registry-no-owner) and opens a flagged-agent decision about the agent's application when none is open; it never changes an owner in Microsoft's registry. Long runs come back in pages: pass gapCheckRunId and skipToken to continue. compareOnly returns the comparison and writes no claims; validateOnly writes nothing at all.",
   "x-tool": "run_gap_check",
   "type": "object",
   "properties": {
@@ -19,7 +19,7 @@
         "$ref": "../common.schema.json#/$defs/key",
         "x-entity": "C07 List Value"
       },
-      "description": "Only these estates, from the estate value list. Leave out for every covered estate."
+      "description": "Only these estates, from the estate value list. Leave out for every active estate this server reads live: the Power Platform inventory, and Microsoft's agent registry once the install turns its reader on. Estates run in the estate list's order (the Power Platform inventory first). An estate named here that the server cannot read answers upstream_unavailable. A continued run (gapCheckRunId with skipToken) that names none keeps the estates it started with."
     },
     "environmentIds": {
       "type": "array",
@@ -31,7 +31,7 @@
         "minLength": 1,
         "maxLength": 100
       },
-      "description": "Only these environments."
+      "description": "Only these environments. Microsoft's agent registry has no environments: a run that names none of the estates leaves the registry out and says so, and a run that names the registry with environment IDs is refused as invalid input."
     },
     "includeVanished": {
       "type": "boolean",

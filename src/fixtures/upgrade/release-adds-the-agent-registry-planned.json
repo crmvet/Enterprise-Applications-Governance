@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "upgrade",
+  "case": "release-adds-the-agent-registry-planned",
+  "description": "Wave 11 (C-104): the release adds Microsoft's agent registry as an estate of the gap check, with the component kind it holds. An install whose working set came from the older seed, with its own role bindings, gets an upgrade draft that proposes the two additions and nothing else, so its next gap check can read the registry once the install turns its reader on.",
+  "tags": [
+    "upgrade"
+  ],
+  "snapshot": {
+    "none": true
+  },
+  "context": {
+    "asOfUtc": "2026-12-13T09:00:00Z"
+  },
+  "input": {
+    "oldSeed": {
+      "presetKey": "balanced",
+      "withoutRows": [
+        {
+          "entity": "component-kind",
+          "key": "microsoft-365-agent"
+        },
+        {
+          "entity": "list-value",
+          "key": "estate/microsoft-365-agent-registry"
+        }
+      ]
+    },
+    "newSeed": {
+      "presetKey": "balanced"
+    },
+    "workingSet": {
+      "presetKey": "balanced",
+      "withoutRows": [
+        {
+          "entity": "component-kind",
+          "key": "microsoft-365-agent"
+        },
+        {
+          "entity": "list-value",
+          "key": "estate/microsoft-365-agent-registry"
+        }
+      ],
+      "clientBinding": [
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "configuration-admins",
+          "values": {
+            "label": "configuration admins",
+            "roleKey": "configuration-admin",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000901",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role configuration-admin"
+          }
+        },
+        {
+          "op": "upsert",
+          "entity": "role-group-binding",
+          "key": "readers",
+          "values": {
+            "label": "readers",
+            "roleKey": "reader",
+            "entraGroupObjectId": "00000000-0000-4000-8000-000000000902",
+            "bindingMethod": "entra-app-role-assignment",
+            "bindingDetail": "App role reader"
+          }
+        }
+      ]
+    },
+    "baseVersionNumber": 9
+  },
+  "expected": {
+    "outcome": "planned",
+    "payload": {
+      "comparedBy": "kept-seed",
+      "baseVersionNumber": 9,
+      "counts": {
+        "updates": 0,
+        "additions": 2,
+        "conflicts": 0,
+        "noLongerShipped": 0,
+        "operations": 2
+      },
+      "additions": [
+        {
+          "entity": "component-kind",
+          "key": "microsoft-365-agent",
+          "change": "addition"
+        },
+        {
+          "entity": "list-value",
+          "key": "estate/microsoft-365-agent-registry",
+          "change": "addition"
+        }
+      ],
+      "patch": {
+        "manifest": {
+          "kind": "patch",
+          "baseVersionNumber": 9,
+          "summary": "Upgrade to the shipped presets: 0 updates and 2 additions."
+        },
+        "operations": [
+          {
+            "op": "upsert",
+            "entity": "component-kind",
+            "key": "microsoft-365-agent",
+            "values": {
+              "label": "Microsoft 365 agent",
+              "description": "An agent in Microsoft's agent registry (Agent 365). Only the agent registry estate holds it.",
+              "sourceToolKey": "microsoft-365",
+              "isGapCheckCovered": true
+            }
+          },
+          {
+            "op": "upsert",
+            "entity": "list-value",
+            "key": "estate/microsoft-365-agent-registry",
+            "values": {
+              "label": "Microsoft 365 agent registry",
+              "description": "Microsoft's agent registry (Agent 365), read through the Package Management API. It holds Microsoft 365 agents only.",
+              "sortOrder": 2
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -14,7 +14,7 @@ scenario('S-14', 'Platform admin: run the product', step => {
     await demo.open('admin', 'mike');
     await demo.see('The daily check');
     await demo.see(/RECENT RUNS/i);
-    await demo.see(/SENT IN THE LAST 7 DAYS/i);
+    await demo.see(/RECORDED IN THE LAST 7 DAYS/i);
     // How many reviews the director's run marked overdue depends on the reviews it found past their due day, so the
     // count is read, not pinned.
     await demo.see(/run by Mike Donovan: 1 review opened, \d+ reviews? marked overdue/, { what: 'the run opened 1 review and marked the reviews past their due day overdue' });

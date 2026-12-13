@@ -1,0 +1,30 @@
+{
+  "description": "The detail of the first agent: a person and a group own it, the person first. The reader keeps only that an owner is listed and passes the person as the listed owner for the comparison; it stores neither. Fictional.",
+  "request": {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/copilot/admin/catalog/packages/00000000-0000-4000-8000-000000000901"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000901",
+        "displayName": "Fixture expense helper",
+        "platform": "Copilot Studio",
+        "appId": "00000000-0000-4000-8000-000000000921",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000911",
+        "owners": [
+          {
+            "resourceId": "00000000-0000-4000-8000-0000000009b1",
+            "resourceType": "user"
+          },
+          {
+            "resourceId": "00000000-0000-4000-8000-0000000009c1",
+            "resourceType": "group"
+          }
+        ],
+        "activeUsers": 12
+      }
+    }
+  ]
+}

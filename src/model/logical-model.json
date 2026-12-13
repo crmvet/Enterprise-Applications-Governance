@@ -1,8 +1,8 @@
 {
   "$schema": "./logical-model.schema.json",
   "title": "Product logical data model",
-  "modelVersion": "0.3.1",
-  "date": "2026-12-09",
+  "modelVersion": "0.4.0",
+  "date": "2026-12-13",
   "sources": [
     "document 22, logical data model (attributes, keys, relationships, history, delete policy)",
     "document 20, glossary and entities (names, purposes, engine contract, C40, reserved IDs)",
@@ -13,7 +13,8 @@
     "data taxonomy design (docs/architecture/data-taxonomy.md, D-37, settled by D-41): C47 to C50, O25 to O27, subjects on O06 and O09; L01 Data Area withdrawn",
     "wave 8, state history (W8-01): O28 State Snapshot, one row of counts per UTC day, written only by the engine",
     "wave 9 (W9-03 to W9-05): O29 Fix Request, the hand-off columns of O10, and Team Lead on O05",
-    "wave 10 (W10-06): O29's one open request per item is a key the store enforces, among open requests"
+    "wave 10 (W10-06): O29's one open request per item is a key the store enforces, among open requests",
+    "wave 11 (W11-03): Listed Owner Missing and Listed Owner Checked On on O03, whether Microsoft's agent registry lists an owner for an agent, without a copy of the list"
   ],
   "conventions": [
     "Names are the logical names of document 20: singular Title Case English with no prefix. A generator turns them into physical names, for example <prefix>_BusinessApplication on Dataverse and ops.BusinessApplication on Azure SQL.",
@@ -6424,6 +6425,22 @@
           "type": "datetime",
           "required": "N",
           "description": "When the owner comparison last ran"
+        },
+        {
+          "name": "Listed Owner Missing",
+          "type": "bool",
+          "required": "N",
+          "status": "proposal",
+          "source": "wave 11 (W11-03)",
+          "description": "Yes when the gap check found that the source lists no owner for the item, no person and no group: Microsoft's agent registry for an agent (wave 11, C-104). Only whether one is listed is stored, never Microsoft's owner list (fit correction 8). Empty when no source that says so has read the item"
+        },
+        {
+          "name": "Listed Owner Checked On",
+          "type": "datetime",
+          "required": "N",
+          "status": "proposal",
+          "source": "wave 11 (W11-03)",
+          "description": "When the gap check last read whether the source lists an owner for the item (Listed Owner Missing)"
         },
         {
           "name": "Replaces Component",

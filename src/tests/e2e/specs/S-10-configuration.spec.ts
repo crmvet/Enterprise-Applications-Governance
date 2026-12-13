@@ -50,7 +50,7 @@ scenario('S-10', 'Configuration admins: change the rules safely', step => {
       await demo.count('Open drafts', 1);
       // The install's own bindings (E2E_EXTRA_BINDING) are rules in force too.
       if (installOwn.rows) demo.note(`The install's own bindings add ${installOwn.rows} rules in force.`);
-      await demo.count('Rules in force', 701 + installOwn.rows);
+      await demo.count('Rules in force', 703 + installOwn.rows);
       await demo.see('Configuration rows of 43 kinds');
     }
     await demo.count('Health findings', 0);

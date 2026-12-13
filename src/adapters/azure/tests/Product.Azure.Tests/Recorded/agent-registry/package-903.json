@@ -1,0 +1,23 @@
+{
+  "description": "The detail of the third agent: only a group owns it, written in the other form of an entry (@odata.type and id). A group counts as an owner and is never the listed owner. Fictional.",
+  "request": {
+    "method": "GET",
+    "url": "https://graph.microsoft.com/v1.0/copilot/admin/catalog/packages/00000000-0000-4000-8000-000000000903"
+  },
+  "responses": [
+    {
+      "status": 200,
+      "body": {
+        "id": "00000000-0000-4000-8000-000000000903",
+        "displayName": "Fixture shift helper",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000913",
+        "owners": [
+          {
+            "@odata.type": "#microsoft.graph.group",
+            "id": "00000000-0000-4000-8000-0000000009c2"
+          }
+        ]
+      }
+    }
+  ]
+}

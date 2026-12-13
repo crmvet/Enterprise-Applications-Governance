@@ -38,6 +38,9 @@
 //     open its architecture review (the configured review trigger, document 23 P04 step 1), for the architect;
 //   - documents recorded as drafts, for their owners to confirm;
 //   - a deployment target the platform admin registers (Places);
+//   - a gap check of Microsoft's agent registry (wave 11), by the platform admin, as the demo's fictional inventory
+//     serves it: the registry lists no owner for Expense Assistant, so the run flags it and opens its flagged-agent
+//     decision for the AI lead;
 //   - a gap check from a recorded Power Platform inventory, by the platform admin: the whole inventory, as one final
 //     page, so the run is finished. Four items no application holds open claims: one the maker claims into her
 //     application, one the platform admin dismisses, and two left open for the live demo (one suggested to the maker, one
@@ -542,7 +545,17 @@ const GAP_CHECK = {
   },
 };
 // The component kinds the gap check covers when the configuration cannot be read (Balanced, component-kind.json).
-const COVERED_KINDS = ['canvas-app', 'model-driven-app', 'code-app', 'cloud-flow', 'copilot-studio-agent', 'copilot-managed-runtime-app', 'power-pages-site'];
+const COVERED_KINDS = ['canvas-app', 'model-driven-app', 'code-app', 'cloud-flow', 'copilot-studio-agent', 'copilot-managed-runtime-app', 'power-pages-site', 'microsoft-365-agent'];
+// Wave 11 (C-104): the kind only Microsoft's agent registry holds. The Power Platform inventory never lists it.
+const REGISTRY_KIND = 'microsoft-365-agent';
+
+// Microsoft's agent registry (wave 11, C-104): before the Power Platform gap check, the platform admin runs the gap check
+// over the registry estate alone, as the demo's fictional inventory serves it (seed/demo-inventory.json): the registry's
+// Expense Assistant, by its package ID, and a package that names Visit Report Agent's Entra agent identity, so it matches
+// that registered identity. The registry lists no owner for Expense Assistant, so the run records that on its component
+// (the Agents page flags it) and opens its flagged-agent decision, proposed, for the platform admin to complete and the AI
+// lead to decide (S-08.7). Before the Power Platform run, so that run stays the latest the Gap check page shows (S-03.5).
+const REGISTRY_CHECK = { key: 'gap-check-registry', who: 'mike', estateKey: 'microsoft-365-agent-registry', app: 'Expense Assistant' };
 
 // A deployment target the platform admin registers in the web app (Places). record_deployment takes it at once.
 const NEW_TARGET = {
@@ -1259,13 +1272,38 @@ async function inventoryOf(p, spec) {
   const items = [];
   for (const row of estate.rows.filter(r => r.entity === 'technical-component')) {
     const c = row.columns;
-    if (!covered.has(c.componentKind) || !c.externalId || c.retiredOn) continue;
+    if (!covered.has(c.componentKind) || c.componentKind === REGISTRY_KIND || !c.externalId || c.retiredOn) continue;
     const app = apps.get(String(c.businessApplication ?? '').toLowerCase());
     if (!app || !['registered', 'draft'].includes(app.statusMeaning)) continue;
     if (app.name === spec.vanishes.app && c.labelAsSeen === spec.vanishes.labelAsSeen) continue;
     items.push({ externalId: c.externalId, componentKindKey: c.componentKind, labelAsSeen: c.labelAsSeen ?? c.externalId, ...(c.url ? { url: c.url } : {}) });
   }
   return items;
+}
+
+// The gap check over Microsoft's agent registry, page by page as the server serves it. It reads the runs first, so a
+// second director run adds nothing; the demo install's own reader serves the registry, so it needs no list of its own.
+async function registryGapCheckStep(spec) {
+  const p = persona(spec.who);
+  await step('gap check of Microsoft\'s agent registry', p.name, async () => {
+    const runs = await all(p, 'list_gap_check_runs', {});
+    if (runs.some(r => (r.estatesCovered ?? []).some(e => (e?.key ?? e) === spec.estateKey))) return { outcome: 'present', note: 'a run over the registry is on record' };
+    let env = await call(p, 'run_gap_check', { estateKeys: [spec.estateKey], clientRequestId: requestId(spec.key) });
+    let pages = 1;
+    let seen = env.data?.itemsSeen ?? 0;
+    const ownerless = [...(env.data?.noListedOwner ?? [])];
+    while (env.data?.more && env.data?.skipToken && pages < 20) {
+      env = await call(p, 'run_gap_check', { estateKeys: [spec.estateKey], gapCheckRunId: env.data.gapCheckRunId, skipToken: env.data.skipToken, clientRequestId: requestId(spec.key + ':' + pages) });
+      pages++;
+      seen += env.data?.itemsSeen ?? 0;
+      ownerless.push(...(env.data?.noListedOwner ?? []));
+    }
+    const opened = ownerless.filter(o => o.decisionOpened).length;
+    return {
+      outcome: 'created',
+      note: seen + ' agents in ' + (pages === 1 ? 'one page' : pages + ' pages') + ', ' + ownerless.length + ' with no owner in the registry, ' + opened + ' flagged-agent ' + (opened === 1 ? 'decision' : 'decisions') + ' opened for ' + spec.app,
+    };
+  });
 }
 
 // A gap check from the recorded inventory: claims for the items no application holds, and the vanished claim for the
@@ -1655,6 +1693,7 @@ async function main() {
     section('Places and the gap check');
     await targetStep(NEW_TARGET);
     await handDeploymentStep(HAND_DEPLOYMENT);
+    await registryGapCheckStep(REGISTRY_CHECK);
     await gapCheckStep(GAP_CHECK);
     // Last, so the approval request on Emily's change exists for Claude Code to try to answer.
     section('Claude Code for ' + persona(AI_TAKEN_FORWARD.who).person);

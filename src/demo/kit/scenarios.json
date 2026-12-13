@@ -1055,6 +1055,21 @@
           "expect": {
             "min": 1
           }
+        },
+        {
+          "label": "Microsoft's agent registry lists no owner for Expense Assistant, and its flagged-agent decision is open",
+          "as": "daniel",
+          "tool": "list_agents",
+          "input": {},
+          "where": {
+            "name": "Expense Assistant",
+            "flags": {
+              "some": {
+                "kind": "registry-no-owner"
+              }
+            },
+            "flaggedDecision.status.meaning": "proposed"
+          }
         }
       ]
     },

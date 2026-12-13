@@ -51,6 +51,7 @@ public static class SqlServerSchemaScript
         [11] = "0.1.0",
         [12] = "0.2.0",
         [13] = "0.3.0",
+        [14] = "0.3.1",
     };
 
     // The migration that creates each table the first release did not have. A deployed database never runs a script it

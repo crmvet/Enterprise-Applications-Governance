@@ -72,6 +72,8 @@
           }
         ],
         "vanished": [],
+        "noListedOwner": [],
+        "ownersNotRead": 0,
         "lastSeenUpdated": 0,
         "evidenceLevelKey": "as-reported",
         "more": false

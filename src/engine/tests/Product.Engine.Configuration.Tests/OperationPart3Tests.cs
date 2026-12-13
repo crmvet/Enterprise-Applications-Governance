@@ -371,6 +371,107 @@ public sealed class OperationPart3Tests
         Assert.Throws<ArgumentException>(() => new RegisteredComponentFact("component-1", Id(1), "canvas-app", Estate, ownerObjectIds: new[] { string.Empty }));
     }
 
+    // Wave 11 (C-104): Microsoft's agent registry is a second estate of the gap check. Over many generated runs of either
+    // estate, with components of both its kinds sent in the run's estate (as the adapter sends them: O03 holds no estate),
+    // a registry run raises vanished claims only for Microsoft 365 agents and a Power Platform run never for one; an item
+    // matches by package ID, then agent identity, then app ID, and only the first that finds a component is stamped; the
+    // owner answer reaches every component the item names by any ID; and a component lists an owner only when every item
+    // of the page that names it lists one.
+    [Fact]
+    public void TheRegistryEstateMatchesByItsIdsInOrderAndVanishesOnlyItsOwnKind()
+    {
+        CompiledSnapshot compiled = OperationTestData.Snapshot("balanced");
+        EvaluationContext context = OperationTestData.Context(compiled);
+        string[] estates = { Estate, EngineKeys.AgentRegistryEstate };
+        string[] kinds = { "canvas-app", EngineKeys.AgentRegistryComponentKind, "entra-agent-identity" };
+        uint seed = 20261213;
+        for (int scenario = 0; scenario < 200; scenario++)
+        {
+            string estate = estates[Next(ref seed) % 2];
+            var components = Enumerable.Range(1, 9).Select(n => new RegisteredComponentFact("component-" + n.ToString(CultureInfo.InvariantCulture), Id(n), kinds[Next(ref seed) % 3], estate)).ToList();
+            var items = new List<InventoryItem>();
+            var expectedMatch = new Dictionary<string, string?>(StringComparer.Ordinal);
+            var listsOwner = new Dictionary<string, bool>(StringComparer.Ordinal);
+            for (int n = 0; n < 4; n++)
+            {
+                // Each ID picks a component (1 to 9) or none (10 to 12).
+                string package = Id(1 + (int)(Next(ref seed) % 12));
+                string identity = Id(1 + (int)(Next(ref seed) % 12));
+                string app = Id(1 + (int)(Next(ref seed) % 12));
+                bool registry = estate == EngineKeys.AgentRegistryEstate;
+                bool? lists = registry ? (Next(ref seed) % 2 == 0) : null;
+                items.Add(registry
+                    ? new InventoryItem(package, "agent-registry-package", EngineKeys.AgentRegistryComponentKind, estate, "Agent " + n.ToString(CultureInfo.InvariantCulture), agentIdentityId: identity, appId: app, listsOwner: lists)
+                    : new InventoryItem(package, Canvas, "canvas-app", estate, "App " + n.ToString(CultureInfo.InvariantCulture)));
+                string? expected = components.FirstOrDefault(c => c.ExternalId == package)?.TechnicalComponentId
+                    ?? (registry ? components.FirstOrDefault(c => c.ExternalId == identity)?.TechnicalComponentId ?? components.FirstOrDefault(c => c.ExternalId == app)?.TechnicalComponentId : null);
+                if (expectedMatch.ContainsKey(package))
+                {
+                    continue;
+                }
+
+                expectedMatch[package] = expected;
+                if (expected != null && lists.HasValue)
+                {
+                    // The owner answer reaches every component the item names by any of its IDs, not only the first match.
+                    foreach (RegisteredComponentFact named in components.Where(c => c.ExternalId == package || c.ExternalId == identity || c.ExternalId == app))
+                    {
+                        listsOwner[named.TechnicalComponentId] = lists.Value && (!listsOwner.TryGetValue(named.TechnicalComponentId, out bool before) || before);
+                    }
+                }
+            }
+
+            var request = new GapCompareRequest(Run1, new[] { estate }, null, true, items, components);
+            EvaluationResult<GapComparePlan?> result = GapCompareOperation.Evaluate(compiled.Snapshot, context, request);
+            Assert.Equal("compared", result.Outcome);
+            GapComparePlan plan = result.Payload!;
+
+            string[] stamped = expectedMatch.Values.Where(v => v != null).Select(v => v!).Distinct(StringComparer.Ordinal).OrderBy(v => v, StringComparer.Ordinal).ToArray();
+            Assert.Equal(stamped, plan.ComponentLastSeen.ToArray());
+            Assert.Equal(expectedMatch.Count(p => p.Value == null), plan.NewClaims.Count);
+            Assert.All(plan.NewClaims, c => Assert.Equal(estate == EngineKeys.AgentRegistryEstate ? EngineKeys.AgentRegistryComponentKind : "canvas-app", c.ComponentKindKey));
+
+            string vanishingKind = estate == EngineKeys.AgentRegistryEstate ? EngineKeys.AgentRegistryComponentKind : "canvas-app";
+            string[] vanished = components.Where(c => c.ComponentKindKey == vanishingKind && !stamped.Contains(c.TechnicalComponentId)).Select(c => c.TechnicalComponentId).OrderBy(v => v, StringComparer.Ordinal).ToArray();
+            Assert.Equal(vanished, plan.VanishedClaims.Select(c => c.TechnicalComponentId!).OrderBy(v => v, StringComparer.Ordinal).ToArray());
+
+            Assert.Equal(
+                listsOwner.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value).ToArray(),
+                plan.ComponentOwners.Select(o => o.TechnicalComponentId + "=" + o.ListsOwner).ToArray());
+            Assert.All(plan.ComponentOwners, o => Assert.Null(o.OwnerDiffers));
+        }
+    }
+
+    // The registry's own fields are compared, never stored: a new claim from a registry item carries none of them, and a
+    // value that is not a boolean, or listsOwner false beside a listed owner, is refused before anything is compared.
+    [Theory]
+    [InlineData("\"listsOwner\":\"no\"", false)]
+    [InlineData("\"listsOwner\":false,\"listedOwnerObjectId\":\"00000000-0000-0000-0000-00000000a0b1\"", false)]
+    [InlineData("\"agentIdentityId\":\"\"", false)]
+    [InlineData("\"listsOwner\":false,\"agentIdentityId\":\"00000000-0000-4000-8000-000000000911\",\"appId\":\"00000000-0000-4000-8000-000000000921\"", true)]
+    public void ARegistryItemsOwnFieldsAreComparedAndNeverStored(string fields, bool accepted)
+    {
+        CompiledSnapshot compiled = OperationTestData.Snapshot("balanced");
+        JsonTreeNode input = OperationTestData.Json("{\"gapCheckRunId\":\"r\",\"coveredEstateKeys\":[\"" + EngineKeys.AgentRegistryEstate + "\"],\"items\":[{\"externalId\":\"" + Id(9)
+            + "\",\"sourceType\":\"agent-registry-package\",\"componentKindKey\":\"" + EngineKeys.AgentRegistryComponentKind + "\",\"estateKey\":\"" + EngineKeys.AgentRegistryEstate + "\",\"labelAsSeen\":\"X\"," + fields + "}]}");
+
+        EvaluationResult<JsonTreeNode?> result = OperationJson.Evaluate(EngineOperation.CompareGapCheckResult, compiled.Snapshot, OperationTestData.Context(compiled), input);
+
+        if (!accepted)
+        {
+            Assert.Equal(OperationOutcomes.InvalidInput, result.Outcome);
+            Assert.Equal(new[] { "input.malformed" }, OperationTestData.Codes(result.Reasons));
+            return;
+        }
+
+        Assert.Equal("compared", result.Outcome);
+        string plan = CanonicalJson.Write(result.Payload!, CanonicalProfile.Request);
+        Assert.Contains("\"newClaims\":[{", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("00000000-0000-4000-8000-000000000911", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("00000000-0000-4000-8000-000000000921", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("listsOwner", plan, StringComparison.Ordinal);
+    }
+
     // The owner comparison over many generated pages, against a separate computation: a component gets one comparison
     // exactly when an item that matches it lists an owner and its owners were read (absent is not compared, empty is no
     // owners); it differs exactly when the listed owner, in any letter case, is not one of them. The plan never holds the

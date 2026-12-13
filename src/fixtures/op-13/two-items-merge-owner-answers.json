@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "two-items-merge-owner-answers",
+  "description": "Two items of one page reach one component: the first by its package ID, listing a person who is none of the application's owners, the second by its agent identity, listing no owner. The answers merge: the owners differ because one item's listed person differs, and the component lists no owner because one item lists none. The second item matches the component by its identity, so it is no claim.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-0000000009a1",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Fixture expense helper",
+        "listedOwnerObjectId": "00000000-0000-4000-8000-0000000009f1",
+        "listsOwner": true
+      },
+      {
+        "externalId": "00000000-0000-4000-8000-000000000902",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Fixture expense helper (copy)",
+        "agentIdentityId": "00000000-0000-4000-8000-0000000009a1",
+        "listsOwner": false
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-0000000009a1",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "ownerObjectIds": [
+          "00000000-0000-4000-8000-0000000009b1"
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [
+        "fixture-component-1"
+      ],
+      "componentOwners": [
+        {
+          "technicalComponentId": "fixture-component-1",
+          "ownerDiffers": true,
+          "listsOwner": false
+        }
+      ],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 2,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

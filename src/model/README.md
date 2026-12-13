@@ -57,6 +57,9 @@ Exit code: 0 clean, 1 problems, 2 setup error (ajv missing, a file does not pars
 - O29 Fix Request (wave 9, W9-04, model 0.3.0) is one person asking a named person to fix one item of the health board.
   Its key on Signal Key, Item Entity and Item Id, among open requests, is the store's to enforce since model 0.3.1
   (wave 10, W10-06), so two asks that race for one item cannot both commit.
+- O03 Technical Component gains Listed Owner Missing and Listed Owner Checked On (wave 11, W11-03, model 0.4.0,
+  proposals): whether Microsoft's agent registry lists any owner for an agent the gap check matched, and when it read
+  that, never the owner list itself. Both live in the row's JSON on Azure SQL, so the model needs no migration.
 - C41 Tool Policy (document 24) and C43 Column Protection Rule, C44 Portfolio Access and C45 Known Client (document 26) are proposals, marked `"status": "proposal"`.
 - L02 to L05 are later entities, marked `"status": "later"`. L01 Data Area was withdrawn by the data taxonomy (D-37).
 - C03 Preset has no table. It is stored as a C01 row (`"storedIn": "C01"`).

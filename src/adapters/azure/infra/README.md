@@ -241,6 +241,16 @@ Platform API on behalf of the person who asked (on-behalf-of flow). They are off
    Microsoft documents that the inventory API "currently supports only delegated user authentication" and answers a
    service principal or managed identity with 403
    ([Power Platform inventory API](https://learn.microsoft.com/power-platform/admin/inventory-api)).
+4. **Optional: Microsoft's agent registry** (wave 11). The gap check can also read the agent registry of the Microsoft
+   365 admin center, through the Agent 365 Package Management API on Microsoft Graph
+   (`GET /v1.0/copilot/admin/catalog/packages` and each agent's detail for its owners). It needs the delegated Microsoft
+   Graph permission `CopilotPackages.Read.All` on the API app registration, with admin consent; the existing Graph
+   scope then carries it, and nothing else changes in the token exchange. The person who runs it holds the AI
+   Administrator or Global Administrator role, and Microsoft says the API requires a Microsoft Agent 365 licence in the
+   tenant. The template does not turn it on: once all three are in place, add the app settings
+   `Product__Directory__InventoryEstateKeys__0` `power-platform-inventory` and `Product__Directory__InventoryEstateKeys__1`
+   `microsoft-365-agent-registry` to the function app. Until then a gap check that names no estates reads the Power
+   Platform inventory alone. Guide [S7](../../../docs/setup/S7-turn-on-directory-reads.md), step 6, has the rest.
 
 The person's token goes only to the Microsoft Entra token endpoint, which issues a new token for Microsoft Graph or the
 Power Platform API; only that new token leaves the service, and no token is logged.

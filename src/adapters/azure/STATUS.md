@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-12.
+As of 2026-12-13.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -20,6 +20,60 @@ same day on a database of its own: no operation of the store with the retry rule
 292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-13, wave 11: Microsoft's agent registry in the gap check (W11-01 to W11-06; claim C-104 stays "designed
+to").** Built and tested over recorded, fictional Agent 365 Package Management API responses, the MCP harness and the
+demo's fictional inventory. It has not read a tenant: the Package Management API needs a Microsoft Agent 365 licence,
+and no tenant the product is tested in has one. What is built:
+
+- **A second estate.** The presets add the estate `microsoft-365-agent-registry` and the component kind
+  `microsoft-365-agent` (Balanced builds into 659 rows). An installed product gets both through an upgrade draft
+  (`fixtures/upgrade/release-adds-the-agent-registry-planned.json`). OP-13 lets only that estate hold that kind
+  (`EngineKeys.AgentRegistryEstate`), so the Power Platform run never raises a vanished claim for an agent only the
+  registry sees, and the registry run never for an app or a flow.
+- **The reader.** `AgentRegistryReader` reads `GET /v1.0/copilot/admin/catalog/packages` on Microsoft Graph with the
+  person's exchanged Graph token. Each call reads the whole list by its opaque next page links (Graph host only, at
+  most `MaxPages` pages), sorts it by package ID and takes the slice of `Product:Directory:AgentRegistryPageSize`
+  agents (default 25) at the offset its token names, so the tool's skip token stays short whatever Graph's own is.
+  Only the slice's details are read, five at a time inside the request's budget; a detail that answers 403 or 404, or
+  not in time, leaves that agent's owner state unknown for the run (no flag set or cleared), and the answer counts it
+  (`ownersNotRead`). Any owner entry lists an owner; the listed owner is the first entry that reads as a person with an
+  object ID. `LiveInventoryReader` sends each estate to its reader. The registry is off until
+  `Product:Directory:InventoryEstateKeys` names it, and a gap check that names no estates reads only the estates the
+  server reads (`IInventoryReader.ReadsEstate`), in the estate list's order (the Power Platform inventory first), so an
+  install without the licence and the permission `CopilotPackages.Read.All` reads the Power Platform inventory as
+  before. A run with environment IDs leaves the registry out and says so; naming the registry with them is refused. A
+  continued run keeps the estates it started with, and Admin Role Used keeps the first role a page names. 401, 403
+  (the AI Administrator or Global Administrator role, the permission and the licence), a refusal that names the
+  licence and a next page link to another address answer in plain words; a 429 is retried once, as every read.
+- **The match.** An agent matches a registered component by package ID, then Entra agent identity, then app ID: the
+  first that finds one is stamped, and whether the registry lists an owner goes to every component it names by any of
+  the three, so no component keeps a stale flag. An agent that matches nothing opens a claim of the registry's kind,
+  which stores none of the three IDs.
+- **No owner listed.** For a registered agent whose package lists no owner, no person and no group, the run writes
+  Listed Owner Missing and Listed Owner Checked On on its component (model 0.4.0: two O03 columns in the row's JSON, no
+  migration), never the owner list. `list_agents` flags it `registry-no-owner`, with the component's link to the
+  registry's page as a restricted-read `evidenceUrl` (never a component's own link), and the run opens a proposed
+  flagged-agent decision about the agent's application when the flag turns on in that run, or when the application has
+  none at all, and never while one is open: a decided "keep" is not asked again every run. The platform admin who ran
+  the check completes it, and the AI lead decides. The first person among the owners is the listed owner of C-145's
+  comparison; a group counts as an owner and is never compared. The product never changes an owner in the registry.
+- **The demo.** Expense Assistant holds its registry agent; the demo's inventory file lists no owner for it and names
+  Visit Report Agent's Entra agent identity in one package, which matches that registered identity. The demo director
+  runs the gap check over the registry just before its Power Platform run, so the Agents page shows the flag and the
+  decision (S-08.7), Gap check shows 2 runs (S-03.5), and S-22.15 reads the registry after the Power Platform
+  inventory. S-10.1 counts 703 rules.
+- **Fixed on the way.** A run over two estates set Finished On after the first estate's last page and could not go on
+  to the second; a run with `includeVanished` false never set it. Finished On now follows the last page of the last
+  estate.
+
+Tests: `tests/Product.Azure.Tests` 359 (358 passed, 1 skipped), with `AgentRegistryReaderTests` (a recorded next page
+link with a skip token over 500 characters, a 403 on one detail) and the demo's registry run in `DemoInventoryTests`; the
+MCP core's `AgentRegistryGapCheckTests`; 13 new OP-13 fixtures and one upgrade fixture. The web app reads the list
+values page after page (`useListValueRows`): with the new estate they are 101, one more than a page.
+Still open: a run against a tenant with an Agent 365 licence, which also settles the shape of an owner entry, the answer
+Graph gives without the licence, and whether Microsoft documents a link to one agent (the reader links the registry page
+of the Microsoft 365 admin center).
 
 **2026-12-12, wave 10: the directory reads against a real tenant (W10-04; claim C-089).** A local run of the server
 (SQLite, the Development environment, the development identity off) with `Product:Directory:Mode` `Live`, signed in

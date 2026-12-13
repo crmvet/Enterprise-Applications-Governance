@@ -108,7 +108,7 @@ public sealed class DirectoryOptionsTests
         Assert.False(jwt.SaveToken);
 
         Assert.IsType<GraphDirectoryReader>(host.Get<IDirectoryReader>());
-        Assert.IsType<PowerPlatformInventoryReader>(host.Get<IInventoryReader>());
+        Assert.IsType<LiveInventoryReader>(host.Get<IInventoryReader>());
         Assert.IsType<OnBehalfOfTokenSource>(host.Get<IDownstreamTokenSource>());
         using IServiceScope scope = host.Services.CreateScope();
         Assert.NotNull(scope.ServiceProvider.GetService<IAuthorizationHeaderProvider>());

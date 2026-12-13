@@ -12,8 +12,9 @@ namespace Product.Engine.Core.Operations;
 
 // One item the inventory returned (document 25, section 5.14, InventoryItem). Only the fields a claim stores
 // (document 22, section 9.1): the engine keeps no copy of the inventory, so the wire reader refuses any other field.
-// One named exception, the listed owner: it is compared with the register's owners and never stored (document 22,
-// "Owner difference without a copy").
+// Named exceptions, each compared and never stored: the listed owner, compared with the register's owners (document 22,
+// "Owner difference without a copy"); whether the source lists any owner; and the agent identity and app ID an agent in
+// Microsoft's agent registry names, which a registered component may hold as its External Id (wave 11, C-104).
 public sealed class InventoryItem
 {
     public InventoryItem(
@@ -24,7 +25,10 @@ public sealed class InventoryItem
         string labelAsSeen,
         string? targetAsSeen = null,
         string? suggestedClaimantObjectId = null,
-        string? listedOwnerObjectId = null)
+        string? listedOwnerObjectId = null,
+        string? agentIdentityId = null,
+        string? appId = null,
+        bool? listsOwner = null)
     {
         if (string.IsNullOrEmpty(externalId) || string.IsNullOrEmpty(sourceType) || string.IsNullOrEmpty(labelAsSeen))
         {
@@ -49,6 +53,19 @@ public sealed class InventoryItem
         }
 
         ListedOwnerObjectId = string.IsNullOrEmpty(listedOwnerObjectId) ? null : listedOwnerObjectId;
+        if (listsOwner == false && ListedOwnerObjectId != null)
+        {
+            throw new ArgumentException("An item that lists no owner names no listed owner.", nameof(listsOwner));
+        }
+
+        if ((agentIdentityId?.Length ?? 0) > 400 || (appId?.Length ?? 0) > 400)
+        {
+            throw new ArgumentException("An agent identity or app ID is an ID of at most 400 characters, as an External Id.");
+        }
+
+        AgentIdentityId = string.IsNullOrEmpty(agentIdentityId) ? null : agentIdentityId;
+        AppId = string.IsNullOrEmpty(appId) ? null : appId;
+        ListsOwner = listsOwner;
     }
 
     // The item's Microsoft ID, such as the inventory resource name.
@@ -75,8 +92,36 @@ public sealed class InventoryItem
     // lists no owner, so nothing is compared.
     public string? ListedOwnerObjectId { get; }
 
+    // The Microsoft Entra agent identity the item names (an agent in Microsoft's agent registry: the package's
+    // agentIdentityId). A registered component whose External Id is this ID matches the item when none matches its own
+    // External Id. Compared, never stored.
+    public string? AgentIdentityId { get; }
+
+    // The app ID the item names (a registry package's appId). A registered component whose External Id is this ID matches
+    // the item when none matches its External Id or its agent identity. Compared, never stored.
+    public string? AppId { get; }
+
+    // Whether the source lists any owner for the item, a person or a group: false when it lists none. Null when the source
+    // does not say (the Power Platform inventory), so a missing listed owner is no finding. Microsoft's agent registry says
+    // (wave 11): a registered agent it lists without an owner is flagged on its component. Never stored as a list.
+    public bool? ListsOwner { get; }
+
     internal static InventoryItem FromJson(WireObject wire)
     {
+        string? listed = wire.OptionalGuid("listedOwnerObjectId");
+        bool? listsOwner = wire.OptionalBool("listsOwner");
+        if (listsOwner == false && listed != null)
+        {
+            throw OperationStop.Input(ReasonCodes.InputMalformed, wire.Where + " gives listsOwner false and a listedOwnerObjectId. An item that lists no owner names none.");
+        }
+
+        string? agentIdentity = wire.OptionalString("agentIdentityId");
+        string? app = wire.OptionalString("appId");
+        if ((agentIdentity?.Length ?? 0) > 400 || (app?.Length ?? 0) > 400)
+        {
+            throw OperationStop.Input(ReasonCodes.InputMalformed, wire.Where + " gives an agentIdentityId or appId longer than 400 characters.");
+        }
+
         return new InventoryItem(
             wire.RequiredString("externalId"),
             wire.RequiredString("sourceType"),
@@ -85,7 +130,10 @@ public sealed class InventoryItem
             wire.RequiredString("labelAsSeen"),
             wire.OptionalString("targetAsSeen"),
             wire.OptionalString("suggestedClaimantObjectId"),
-            wire.OptionalGuid("listedOwnerObjectId"));
+            listed,
+            agentIdentity,
+            app,
+            listsOwner);
     }
 }
 
@@ -320,7 +368,10 @@ public sealed class GapCompareRequest
                 "labelAsSeen",
                 "targetAsSeen",
                 "suggestedClaimantObjectId",
-                "listedOwnerObjectId")
+                "listedOwnerObjectId",
+                "agentIdentityId",
+                "appId",
+                "listsOwner")
             .Select(InventoryItem.FromJson)
             .ToList();
         IReadOnlyList<RegisteredComponentFact> components = wire.Objects("components", required: false, "technicalComponentId", "externalId", "componentKindKey", "estateKey", "isRetired", "ownerObjectIds")
@@ -447,23 +498,40 @@ public sealed class PlannedClaim
 }
 
 // The owner comparison for one matched component (document 23, the gap check's matched step): whether the owner
-// Microsoft lists differs from the register's owners. It never carries Microsoft's owner, so the write that applies it
-// sets only Owner Differs and Owner Checked On (O03).
+// Microsoft lists differs from the register's owners, and whether Microsoft lists any owner at all. It never carries
+// Microsoft's owner, so the write that applies it sets only Owner Differs and Owner Checked On, and Listed Owner Missing
+// and Listed Owner Checked On (O03, wave 11).
 public sealed class PlannedOwnerComparison
 {
-    internal PlannedOwnerComparison(string technicalComponentId, bool ownerDiffers)
+    internal PlannedOwnerComparison(string technicalComponentId, bool? ownerDiffers, bool? listsOwner)
     {
         TechnicalComponentId = technicalComponentId;
         OwnerDiffers = ownerDiffers;
+        ListsOwner = listsOwner;
     }
 
     public string TechnicalComponentId { get; }
 
-    public bool OwnerDiffers { get; }
+    // Null when nothing was compared: the item lists no person as owner, or the adapter did not read the owners.
+    public bool? OwnerDiffers { get; }
+
+    // Null when the source does not say whether it lists an owner. False when it lists none (wave 11, C-104).
+    public bool? ListsOwner { get; }
 
     internal JsonTreeNode ToJson()
     {
-        return new WireWriter().Add("technicalComponentId", TechnicalComponentId).Add("ownerDiffers", OwnerDiffers).Build();
+        var writer = new WireWriter().Add("technicalComponentId", TechnicalComponentId);
+        if (OwnerDiffers.HasValue)
+        {
+            writer.Add("ownerDiffers", OwnerDiffers.Value);
+        }
+
+        if (ListsOwner.HasValue)
+        {
+            writer.Add("listsOwner", ListsOwner.Value);
+        }
+
+        return writer.Build();
     }
 }
 
@@ -500,8 +568,11 @@ public sealed class GapComparePlan : IOperationPayload
     // Components to stamp with Last Seen On, sorted by ID.
     public IReadOnlyList<string> ComponentLastSeen { get; }
 
-    // Owner comparisons to write with the stamp (Owner Differs, and Owner Checked On as the run's moment), sorted by
-    // component ID: one per matched component whose item lists an owner and whose owners the adapter read.
+    // Owner comparisons to write (Owner Differs, and Owner Checked On as the run's moment; Listed Owner Missing and Listed
+    // Owner Checked On when the source says whether it lists an owner), sorted by component ID: one per matched component
+    // whose item lists an owner and whose owners the adapter read, and one per registered component an item names by any
+    // of its IDs when the item says whether it lists any owner. Such a component may be one the run does not stamp (it
+    // was not the first match), so the write sets only the owner answer there.
     public IReadOnlyList<PlannedOwnerComparison> ComponentOwners { get; }
 
     // Unregistered claims to create, sorted by Claim Key.
@@ -600,7 +671,7 @@ public static class GapCompareOperation
         List<RegisteredComponentFact> registered = request.Components.Where(c => !c.IsRetired && c.ExternalId != null).ToList();
 
         var stamped = new SortedSet<string>(StringComparer.Ordinal);
-        var owners = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+        var owners = new SortedDictionary<string, OwnerAnswer>(StringComparer.Ordinal);
         var newClaims = new SortedDictionary<string, PlannedClaim>(StringComparer.Ordinal);
         var updated = new SortedDictionary<string, PlannedClaim>(StringComparer.Ordinal);
         var compared = new HashSet<string>(StringComparer.Ordinal);
@@ -609,7 +680,8 @@ public static class GapCompareOperation
 
         foreach (InventoryItem item in request.Items)
         {
-            // Rule 5: items outside the covered estates or kinds are ignored and counted.
+            // Rule 5: items outside the covered estates or kinds are ignored and counted. So is an item of a kind its
+            // estate does not hold (wave 11): only Microsoft's agent registry holds Microsoft 365 agents.
             string? hintProblem = null;
             string? kind = item.ComponentKindKey ?? KindFromHint(snapshot, item.SourceType, out hintProblem);
             IgnoredGroup? cause = !estates.Contains(item.EstateKey)
@@ -618,7 +690,9 @@ public static class GapCompareOperation
                     ? new IgnoredGroup(IgnoredCause.Hint, item.SourceType, hintProblem)
                     : !kinds.Contains(kind)
                         ? new IgnoredGroup(IgnoredCause.Kind, kind, null)
-                        : null;
+                        : !EstateHolds(item.EstateKey, kind)
+                            ? new IgnoredGroup(IgnoredCause.EstateKind, kind, item.EstateKey)
+                            : null;
             if (cause != null)
             {
                 ignoredCount++;
@@ -638,14 +712,24 @@ public static class GapCompareOperation
                 continue;
             }
 
-            // Rule 1: a registered, not retired component with the same External Id is stamped. No claim.
-            RegisteredComponentFact[] matches = registered
-                .Where(c => string.Equals(c.ExternalId, item.ExternalId, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            // Rule 1: a registered, not retired component with the same External Id is stamped. No claim. An item that
+            // names an agent identity or an app ID (an agent in Microsoft's agent registry, wave 11) also matches a
+            // component that holds one of them as its External Id, in that order: package ID, agent identity, app ID.
+            RegisteredComponentFact[] matches = Matching(registered, item.ExternalId);
+            if (matches.Length == 0 && item.AgentIdentityId != null)
+            {
+                matches = Matching(registered, item.AgentIdentityId);
+            }
+
+            if (matches.Length == 0 && item.AppId != null)
+            {
+                matches = Matching(registered, item.AppId);
+            }
+
             if (matches.Length > 0)
             {
                 stamped.UnionWith(matches.Select(c => c.TechnicalComponentId));
-                CompareOwners(item, matches, owners);
+                CompareOwners(item, matches, EveryMatch(registered, item), owners);
                 continue;
             }
 
@@ -684,7 +768,7 @@ public static class GapCompareOperation
         {
             HashSet<string> seen = new(request.SeenThisRun, StringComparer.Ordinal);
             seen.UnionWith(stamped);
-            foreach (RegisteredComponentFact component in registered.Where(c => estates.Contains(c.EstateKey) && kinds.Contains(c.ComponentKindKey) && !seen.Contains(c.TechnicalComponentId)))
+            foreach (RegisteredComponentFact component in registered.Where(c => estates.Contains(c.EstateKey) && kinds.Contains(c.ComponentKindKey) && EstateHolds(c.EstateKey, c.ComponentKindKey) && !seen.Contains(c.TechnicalComponentId)))
             {
                 string sourceType = VanishedSourceType(component.ComponentKindKey);
                 string claimKey = ClaimKey(FindingKind.Vanished, sourceType, component.ExternalId!);
@@ -713,7 +797,7 @@ public static class GapCompareOperation
             request.GapCheckRunId,
             request.IsLiveQuery ? EvidenceRead : EvidenceAsReported,
             stamped,
-            owners.Select(pair => new PlannedOwnerComparison(pair.Key, pair.Value)),
+            owners.Select(pair => new PlannedOwnerComparison(pair.Key, pair.Value.Differs, pair.Value.ListsOwner)),
             newClaims.Values,
             updated.Values,
             vanished.Values,
@@ -727,19 +811,66 @@ public static class GapCompareOperation
     // GUID form never make a difference. A group assignment matches only its own ID. An item that lists no owner, or a
     // component whose owners the adapter did not read, compares nothing, so its flag and date stay. When two items of
     // one page match one component, the component differs when either differs.
-    private static void CompareOwners(InventoryItem item, IEnumerable<RegisteredComponentFact> matches, SortedDictionary<string, bool> owners)
+    // Wave 11 (C-104): an item that says whether it lists any owner (Microsoft's agent registry) also plans that answer,
+    // owners read or not: listsOwner false when it lists none. A group owner counts as an owner here and is never
+    // compared. The answer goes to every registered component the item names by any of its IDs (package ID, agent
+    // identity, app ID), not only the first the match stopped at, so a component matched by its identity in an earlier
+    // run never keeps a stale flag once its package is registered too (review of wave 11); the stamp, the claims and the
+    // vanished sweep keep the first match. When two items of one page reach one component, it lists an owner only when
+    // both do.
+    private static void CompareOwners(InventoryItem item, IEnumerable<RegisteredComponentFact> matches, IEnumerable<RegisteredComponentFact> everyMatch, SortedDictionary<string, OwnerAnswer> owners)
     {
-        if (item.ListedOwnerObjectId == null)
+        string? listed = item.ListedOwnerObjectId == null ? null : ApprovalStatusOperation.PrincipalKey(item.ListedOwnerObjectId);
+        foreach (RegisteredComponentFact component in matches)
+        {
+            bool? differs = listed == null || component.OwnerObjectIds == null
+                ? null
+                : !component.OwnerObjectIds.Any(id => string.Equals(ApprovalStatusOperation.PrincipalKey(id), listed, StringComparison.Ordinal));
+            if (differs != null)
+            {
+                owners.TryGetValue(component.TechnicalComponentId, out OwnerAnswer? before);
+                owners[component.TechnicalComponentId] = new OwnerAnswer(differs.Value || before?.Differs == true, before?.ListsOwner);
+            }
+        }
+
+        if (item.ListsOwner == null)
         {
             return;
         }
 
-        string listed = ApprovalStatusOperation.PrincipalKey(item.ListedOwnerObjectId);
-        foreach (RegisteredComponentFact component in matches.Where(c => c.OwnerObjectIds != null))
+        foreach (RegisteredComponentFact component in everyMatch)
         {
-            bool differs = !component.OwnerObjectIds!.Any(id => string.Equals(ApprovalStatusOperation.PrincipalKey(id), listed, StringComparison.Ordinal));
-            owners[component.TechnicalComponentId] = differs || (owners.TryGetValue(component.TechnicalComponentId, out bool before) && before);
+            owners.TryGetValue(component.TechnicalComponentId, out OwnerAnswer? before);
+            owners[component.TechnicalComponentId] = new OwnerAnswer(before?.Differs, item.ListsOwner.Value && before?.ListsOwner != false);
         }
+    }
+
+    // Every registered component an item names by any of its IDs: its External Id (the package ID), its agent identity and
+    // its app ID, each without case, distinct.
+    private static IEnumerable<RegisteredComponentFact> EveryMatch(IEnumerable<RegisteredComponentFact> registered, InventoryItem item)
+    {
+        string?[] ids = { item.ExternalId, item.AgentIdentityId, item.AppId };
+        return registered.Where(c => ids.Any(id => id != null && string.Equals(c.ExternalId, id, StringComparison.OrdinalIgnoreCase)))
+            .GroupBy(c => c.TechnicalComponentId, StringComparer.Ordinal)
+            .Select(g => g.First());
+    }
+
+    // The registered components whose External Id is this ID, ignoring case (Microsoft IDs compare without case).
+    private static RegisteredComponentFact[] Matching(IEnumerable<RegisteredComponentFact> registered, string id)
+    {
+        return registered.Where(c => string.Equals(c.ExternalId, id, StringComparison.OrdinalIgnoreCase)).ToArray();
+    }
+
+    // The estates a component kind belongs to (wave 11, C-104; a proposal of this build, as the estate of a component is:
+    // O03 holds none). Microsoft's agent registry (EngineKeys.AgentRegistryEstate) holds only Microsoft 365 agents
+    // (EngineKeys.AgentRegistryComponentKind), and no other estate holds them, so a run over the Power Platform inventory
+    // never raises a vanished claim for an agent it cannot see, and a registry run never for an app or a flow. Every other
+    // kind belongs to every other estate, as before.
+    internal static bool EstateHolds(string estateKey, string componentKindKey)
+    {
+        bool registry = string.Equals(estateKey, EngineKeys.AgentRegistryEstate, StringComparison.Ordinal);
+        bool agent = string.Equals(componentKindKey, EngineKeys.AgentRegistryComponentKind, StringComparison.Ordinal);
+        return registry == agent;
     }
 
     // An update keeps the claim's status. Times Seen rises once per run: a second page of the same run that sees the
@@ -819,6 +950,12 @@ public static class GapCompareOperation
                 return Ignored(count + " from estate " + SnapshotRead.Quote(group.Value) + " ignored, because the run does not cover that estate.", "List Value", "estate/" + group.Value);
             case IgnoredCause.Kind:
                 return Ignored(count + " of component kind " + SnapshotRead.Quote(group.Value) + " ignored, because the run does not cover that kind.", "Component Kind", group.Value);
+            case IgnoredCause.EstateKind:
+                return Ignored(
+                    count + " of component kind " + SnapshotRead.Quote(group.Value) + " ignored, because estate " + SnapshotRead.Quote(group.Detail ?? string.Empty)
+                        + " does not hold that kind: only Microsoft's agent registry holds Microsoft 365 agents.",
+                    "Component Kind",
+                    group.Value);
             default:
                 return Ignored(
                     group.Detail != null
@@ -839,6 +976,21 @@ public static class GapCompareOperation
         Estate,
         Kind,
         Hint,
+        EstateKind,
+    }
+
+    // One component's owner answers so far in this page: whether its owners differ and whether its source lists an owner.
+    private sealed class OwnerAnswer
+    {
+        public OwnerAnswer(bool? differs, bool? listsOwner)
+        {
+            Differs = differs;
+            ListsOwner = listsOwner;
+        }
+
+        public bool? Differs { get; }
+
+        public bool? ListsOwner { get; }
     }
 
     // Ignored items, grouped by cause and value, so a large page gives one reason per cause, not one per item.
@@ -856,11 +1008,11 @@ public static class GapCompareOperation
         // The estate key, the kind key or the source type.
         public string Value { get; }
 
-        // For a hint that matches several kinds: their keys.
+        // For a hint that matches several kinds: their keys. For a kind its estate does not hold: the estate key.
         public string? Detail { get; }
 
         public int Count { get; set; }
 
-        public string SortKey => ((int)Cause).ToString(CultureInfo.InvariantCulture) + ClaimKeySeparator + Value;
+        public string SortKey => ((int)Cause).ToString(CultureInfo.InvariantCulture) + ClaimKeySeparator + Value + (Cause == IgnoredCause.EstateKind ? ClaimKeySeparator + Detail : string.Empty);
     }
 }

@@ -4,6 +4,7 @@
 //   usePagedRead(tool, input, pick) one list read, page after page: "Show more" (more()), or until a row is found (a
 //                                   record page whose entity has no read by ID). Moved here from the Changes pages.
 //   useConfigRows(entity, input)    the configuration rows of one entity (get_configuration), with their fields.
+//   useListValueRows()              every List Value row, page after page (more than one page holds).
 // Child configuration rows come back as rows of their own entity: decision outcomes as decision-outcome rows
 // ("<type>/<outcome>"), list values as list-value rows ("<list>/<value>"). Read them with useOutcomes and useListValues
 // in data/labels.ts, which sort and filter them through data/configRows.ts.
@@ -36,6 +37,20 @@ export function useConfigRows(entity: string, input: ConfigRowsInput = {}): {
     loading: state.status === 'loading',
     failed: state.status === 'done' && !state.envelope.ok,
   }), [data, state]);
+}
+
+// Every List Value row (C07) of the configuration in force, page after page. The value lists hold more rows than one
+// page of get_configuration (100 at most, the setting mcp-page-size-max): Balanced holds 101 since wave 11 added the
+// estate of Microsoft's agent registry, and a page of 100 left the last value by key out of every list read. The first
+// page is the same read as before, and the caching client answers every hook that asks for a page with one call. A
+// null enabled reads nothing. loaded: the read answered, every page that could be read.
+export function useListValueRows(enabled = true): { rows: ConfigurationRows['rows']; loading: boolean; loaded: boolean } {
+  const read = usePagedRead('get_configuration', enabled ? { entity: 'list-value', top: 100 } : null, d => d.rows, { maxPages: 10 });
+  return useMemo(() => ({
+    rows: read.status === 'done' ? read.items : [],
+    loading: enabled && read.status === 'loading',
+    loaded: read.status === 'done',
+  }), [read, enabled]);
 }
 
 // One setting of the configuration in force (get_configuration entity setting, by key): its value, or undefined while

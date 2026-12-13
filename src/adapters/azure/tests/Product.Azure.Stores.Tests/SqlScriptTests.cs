@@ -611,8 +611,11 @@ public sealed class SqlScriptTests
         Assert.DoesNotContain("CREATE TABLE", script);
         Assert.DoesNotContain("SYSTEM_VERSIONING = OFF", script);
         Assert.DoesNotContain(" AS JSON_VALUE", script);
-        Assert.Contains("(model " + EntityCatalog.Embedded.ModelVersion + ")", script);
-        Assert.Equal("0.3.1", EntityCatalog.Embedded.ModelVersion);
+        Assert.Contains("(model 0.3.1)", script);
+
+        // Model 0.4.0 (wave 11) adds two O03 columns that live in the row's JSON only, so it needs no migration and 0014
+        // keeps naming the model it was written for.
+        Assert.Equal("0.4.0", EntityCatalog.Embedded.ModelVersion);
         Assert.Contains("(model 0.3.0)", Normalize(SqlServerMigrations.All.Single(m => m.Version == EntityCatalog.FixRequestMigration).Text));
 
         EntityInfo fix = EntityCatalog.Embedded.Get("fix-request");

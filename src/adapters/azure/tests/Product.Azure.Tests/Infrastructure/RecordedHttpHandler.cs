@@ -197,6 +197,8 @@ internal sealed class DirectoryRig : IDisposable
         var auth = new ProductAuthOptions { TenantId = Personas.Tenant, ClientId = Personas.Audience };
         Graph = new GraphDirectoryReader(Http, Options.Create(auth), Options.Create(options));
         Inventory = new PowerPlatformInventoryReader(Http, Options.Create(options));
+        Registry = new AgentRegistryReader(Http, Options.Create(options));
+        Live = new LiveInventoryReader(Inventory, Registry, Options.Create(options));
     }
 
     public RecordedHttpHandler Handler { get; }
@@ -210,6 +212,11 @@ internal sealed class DirectoryRig : IDisposable
     public GraphDirectoryReader Graph { get; }
 
     public PowerPlatformInventoryReader Inventory { get; }
+
+    // Microsoft's agent registry (wave 11), and the reader that sends each estate to its own.
+    public AgentRegistryReader Registry { get; }
+
+    public LiveInventoryReader Live { get; }
 
     public List<TimeSpan> Waits { get; } = new();
 

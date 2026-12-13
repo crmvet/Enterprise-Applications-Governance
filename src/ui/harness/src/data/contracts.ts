@@ -2710,6 +2710,11 @@ export type GapRunResult = Omit<WriteResult, 'status'> & {
   itemsSeen: number;
   newClaims: { claimId: Id | null; componentKindKey: Key | null; labelAsSeen: string; targetAsSeen: string | null; suggestedClaimant: PrincipalRef | null }[];
   vanished: { claimId: Id | null; technicalComponentId: Id }[];
+  // Registered agents Microsoft's agent registry lists without any owner (wave 11): the run recorded it on the component and
+  // opened a flagged-agent decision when none was open. Empty for the Power Platform inventory and compare_inventory_list.
+  noListedOwner: { technicalComponentId: Id; businessApplicationId: Id | null; flaggedDecisionId: Id | null; decisionOpened: boolean }[];
+  // The registry's agents whose owners could not be read this run (their flags stay as they were). 0 elsewhere.
+  ownersNotRead: number;
   lastSeenUpdated: number;
   evidenceLevelKey: Key;
   // True when the run has more pages: call again with gapCheckRunId and skipToken.
@@ -3320,7 +3325,10 @@ export interface AgentItem {
   securityReview: { reviewType: LabelledKey | null; state: 'none' | 'due' | 'overdue' | 'done'; requiredAtGoLive: boolean; lastDoneOn: IsoDate | null; dueOn: IsoDate | null; reviewId: Id | null; recordUrl: string | null };
   goLive: { gate: LabelledKey | null; ready: boolean; unmet: Array<{ requirementKey: Key; label: string; requirementKind: string | null; guidelineRef: GuidelineRef | null }> } | null;
   flaggedDecision: DecisionRef | null;
-  flags: Array<{ kind: string; label: string; recordUrl: string | null }>;
+  // What is flagged, in words, with the record behind it. A flag with Microsoft's own evidence (registry-no-owner, wave 11:
+  // Microsoft's agent registry lists no owner) carries evidenceUrl, the registry's page, as a restricted-read link: null for
+  // the reader role.
+  flags: Array<{ kind: string; label: string; recordUrl: string | null; evidenceUrl?: string | null }>;
   dataUses: { open: number; reachingAi: number; drafts: number };
   components: Array<{ componentKind: LabelledKey | null; label: string; url: string | null }>;
   isAiCreated: boolean;

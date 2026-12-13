@@ -23,7 +23,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { childRows, outcomesOf, type KeyedChoice } from '../../data/configRows';
 import type { DataApprover, DataDomainItem, DataLocationItem } from '../../data/contracts';
 import { humanizeKey } from '../../data/format';
-import { usePagedRead } from '../../data/reads';
+import { useListValueRows, usePagedRead } from '../../data/reads';
 import { dataOf, useTool } from '../../data/toolClient';
 import type { EngineAnswer } from '../../data/writes';
 import { cn } from '../../lib/utils';
@@ -206,9 +206,8 @@ export function useConfigLabels(entity: string, enabled: boolean): SheetLabels {
 }
 
 export function useListChoices(listKey: string, enabled: boolean): { value: string; label: string }[] {
-  const state = useTool('get_configuration', enabled ? { entity: 'list-value', top: 100 } : null);
-  const rows = dataOf(state)?.rows;
-  return useMemo(() => childRows(rows ?? [], listKey).map(o => ({ value: o.key, label: o.label })), [rows, listKey]);
+  const { rows } = useListValueRows(enabled);
+  return useMemo(() => childRows(rows, listKey).map(o => ({ value: o.key, label: o.label })), [rows, listKey]);
 }
 
 export function useOutcomeChoices(typeKey: string, enabled: boolean): { options: KeyedChoice[]; loading: boolean; needsOptions: boolean } {

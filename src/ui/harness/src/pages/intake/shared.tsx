@@ -8,7 +8,8 @@ import { Button } from '../../components/ui/button';
 import { GateHold } from '../../components/gateHold';
 import { fmtDateTime } from '../../data/format';
 import { useLabels } from '../../data/labels';
-import { dataOf, useTool, useToolClient, type ToolState } from '../../data/toolClient';
+import { useListValueRows } from '../../data/reads';
+import { useToolClient, type ToolState } from '../../data/toolClient';
 import { hrefTo } from '../../app/links';
 import { Empty, EnvelopeNotes, LinkButton, Muted, PanelFailure, StatusBadge, ToneBadge, linkClass } from '../../components/blocks';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -122,18 +123,17 @@ const HORIZON_ORDER = ['now', 'next', 'later'];
 // The horizon value list (C07 List Value rows "horizon/<key>"), in its configured order where rows carry one.
 // The active values of a value list, in the list's order where the configuration gives one, else in the order given.
 export function useListOptions(list: string, fallbackOrder: readonly string[]): Option[] | null {
-  const state = useTool('get_configuration', { entity: 'list-value', top: 100 });
-  const data = dataOf(state);
+  const read = useListValueRows();
   return useMemo(() => {
-    if (state.status === 'loading') return null;
+    if (read.loading) return null;
     const prefix = `${list}/`;
-    const rows = (data?.rows ?? []).filter(r => r.isActive && r.key.startsWith(prefix));
+    const rows = read.rows.filter(r => r.isActive && r.key.startsWith(prefix));
     const order = (key: string, sortOrder: unknown) => (typeof sortOrder === 'number' ? sortOrder : fallbackOrder.indexOf(key) < 0 ? 99 : fallbackOrder.indexOf(key));
     return rows
       .map(r => ({ key: r.key.slice(prefix.length), label: r.label, at: order(r.key.slice(prefix.length), r.fields.sortOrder) }))
       .sort((a, b) => a.at - b.at || a.label.localeCompare(b.label))
       .map(({ key, label }) => ({ key, label }));
-  }, [data, state.status, list, fallbackOrder]);
+  }, [read, list, fallbackOrder]);
 }
 
 export const SIZE_BAND_ORDER = ['small', 'medium', 'large'] as const;
@@ -143,17 +143,16 @@ export function useSizeBandOptions(): Option[] | null {
 }
 
 export function useHorizonOptions(): Option[] | null {
-  const state = useTool('get_configuration', { entity: 'list-value', top: 100 });
-  const data = dataOf(state);
+  const read = useListValueRows();
   return useMemo(() => {
-    if (state.status === 'loading') return null;
-    const rows = (data?.rows ?? []).filter(r => r.isActive && r.key.startsWith('horizon/'));
+    if (read.loading) return null;
+    const rows = read.rows.filter(r => r.isActive && r.key.startsWith('horizon/'));
     const order = (key: string, sortOrder: unknown) => (typeof sortOrder === 'number' ? sortOrder : HORIZON_ORDER.indexOf(key) < 0 ? 99 : HORIZON_ORDER.indexOf(key));
     return rows
       .map(r => ({ key: r.key.slice('horizon/'.length), label: r.label, at: order(r.key.slice('horizon/'.length), r.fields.sortOrder) }))
       .sort((a, b) => a.at - b.at || a.label.localeCompare(b.label))
       .map(({ key, label }) => ({ key, label }));
-  }, [data, state.status]);
+  }, [read]);
 }
 
 // ---------- a read inside a panel ----------

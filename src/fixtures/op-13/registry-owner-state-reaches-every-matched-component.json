@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "registry-owner-state-reaches-every-matched-component",
+  "description": "An agent's package ID, agent identity and app ID each name a registered component. The match stops at the package ID, so only that component is stamped, but whether the registry lists an owner goes to all three: a component an earlier run matched by its identity never keeps a stale flag once the package is registered too (review of wave 11).",
+  "tags": [
+    "invariant"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Fixture expense helper",
+        "agentIdentityId": "00000000-0000-4000-8000-000000000911",
+        "appId": "00000000-0000-4000-8000-000000000921",
+        "listsOwner": true
+      }
+    ]
+  },
+  "facts": {
+    "components": [
+      {
+        "technicalComponentId": "fixture-component-1",
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "microsoft-365-agent-registry"
+      },
+      {
+        "technicalComponentId": "fixture-component-2",
+        "externalId": "00000000-0000-4000-8000-000000000911",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      },
+      {
+        "technicalComponentId": "fixture-component-3",
+        "externalId": "00000000-0000-4000-8000-000000000921",
+        "componentKindKey": "entra-agent-identity",
+        "estateKey": "microsoft-365-agent-registry"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [
+        "fixture-component-1"
+      ],
+      "componentOwners": [
+        {
+          "technicalComponentId": "fixture-component-1",
+          "listsOwner": true
+        },
+        {
+          "technicalComponentId": "fixture-component-2",
+          "listsOwner": true
+        },
+        {
+          "technicalComponentId": "fixture-component-3",
+          "listsOwner": true
+        }
+      ],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 1,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 0
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

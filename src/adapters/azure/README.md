@@ -326,7 +326,8 @@ Content-Security-Policy that lets nothing load, run or frame it; the web app's p
 ### Directory reads on behalf of the signed-in admin
 
 `get_role_holders`, `run_owner_check`, `check_role_bindings` (Microsoft Graph) and `run_gap_check` (the Power Platform
-inventory) read live services as the person who asked. `Product:Directory:Mode` chooses how:
+inventory, and Microsoft's agent registry once turned on) read live services as the person who asked.
+`Product:Directory:Mode` chooses how:
 
 | Mode | What happens |
 |---|---|
@@ -371,6 +372,31 @@ the application's current owners and writes only Owner Differs and Owner Checked
 listed owner.
 The recorded fictional inventory pages carry an owner on a registered app. A real tenant (W10-04, 2026-12-12) listed
 `ownerId` on every cloud flow, Copilot Studio agent and canvas app it held, and on no model-driven app.
+
+**Microsoft's agent registry (wave 11, C-104).** In `Live` and `Recorded` mode `LiveInventoryReader` sends each estate
+to its reader: the Power Platform inventory to `PowerPlatformInventoryReader`, and the estate
+`microsoft-365-agent-registry` to `AgentRegistryReader`, which reads the Agent 365 Package Management API on Microsoft
+Graph v1.0 with the person's exchanged Graph token. Each call reads the whole `GET /copilot/admin/catalog/packages` list
+by its opaque `@odata.nextLink` (only on the Graph host, at most `MaxPages` pages), sorts it by package ID and takes the
+slice of `Product:Directory:AgentRegistryPageSize` agents (default 25, at most 100) at the offset its own skip token
+names, so the tool's token stays short whatever Graph's is. Only the slice's agents have their
+`GET /copilot/admin/catalog/packages/{id}` read for their owners, five at a time; a detail that answers 403 or 404, or
+not in time, leaves that agent's owner state unknown for the run, and the answer counts it (`ownersNotRead`). Each agent
+is an item of the component kind `microsoft-365-agent`: its package ID as External Id, its `agentIdentityId` and
+`appId` for the match (package ID, then agent identity, then app ID; the owner answer reaches every component it names),
+the first owner entry that reads as a person with an object ID as the listed owner (C-145 compares it), whether it lists
+any owner at all (any entry counts, a group too, and is never compared), and the registry page of the Microsoft 365
+admin center as its link. The reader keeps no owner list and never writes to the registry. It reads only when
+`Product:Directory:InventoryEstateKeys` names the estate, and it answers in plain words for a 401, a 403 (the AI
+Administrator or Global Administrator role, the delegated Graph permission `CopilotPackages.Read.All`, and the Microsoft
+Agent 365 licence), a refusal that names the licence, and a next page link to another address; a 429 is retried once
+as every read. A gap check run that names no estates reads only the estates the server reads, Power Platform inventory
+first, so an install that has not turned the registry on reads the Power Platform inventory as before; with environment
+IDs it leaves the registry out and says so, and naming the registry with them is refused. The demo reads the registry estate when its
+inventory file holds a registry package: `seed/demo-inventory.json` has one that names Visit Report Agent's Entra agent
+identity, and lists no owner for Expense Assistant's registered agent, so the demo director's registry run flags it and
+opens its flagged-agent decision (S-08.7). Recorded fictional responses are in
+`tests/Product.Azure.Tests/Recorded/agent-registry/`.
 
 ### MCP transport
 

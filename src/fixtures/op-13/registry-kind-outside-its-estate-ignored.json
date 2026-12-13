@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-13",
+  "case": "registry-kind-outside-its-estate-ignored",
+  "description": "Only Microsoft's agent registry holds Microsoft 365 agents, and it holds nothing else. A Microsoft 365 agent listed in the Power Platform inventory and a canvas app listed in the registry are each ignored and counted, with one reason per kind, even though the run covers both estates and both kinds.",
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "gapCheckRunId": "fixture-run-2",
+    "coveredEstateKeys": [
+      "power-platform-inventory",
+      "microsoft-365-agent-registry"
+    ],
+    "isFinalPage": false,
+    "items": [
+      {
+        "externalId": "00000000-0000-4000-8000-000000000901",
+        "sourceType": "agent-registry-package",
+        "componentKindKey": "microsoft-365-agent",
+        "estateKey": "power-platform-inventory",
+        "labelAsSeen": "Expense helper"
+      },
+      {
+        "externalId": "00000000-0000-4000-8000-000000000103",
+        "sourceType": "microsoft.powerapps/canvasapps",
+        "componentKindKey": "canvas-app",
+        "estateKey": "microsoft-365-agent-registry",
+        "labelAsSeen": "Expense app"
+      }
+    ]
+  },
+  "facts": {},
+  "expected": {
+    "outcome": "compared",
+    "payload": {
+      "gapCheckRunId": "fixture-run-2",
+      "evidenceLevel": "as-reported",
+      "componentLastSeen": [],
+      "componentOwners": [],
+      "newClaims": [],
+      "updatedClaims": [],
+      "vanishedClaims": [],
+      "counts": {
+        "itemsSeen": 0,
+        "newClaims": 0,
+        "vanishedClaims": 0,
+        "ignored": 2
+      }
+    },
+    "payloadMatch": "exact",
+    "reasons": [
+      {
+        "code": "gap-check.partial-run",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.as-reported",
+        "severity": "info",
+        "entity": "Gap Check Run",
+        "ref": "fixture-run-2"
+      },
+      {
+        "code": "gap-check.item-ignored",
+        "severity": "info",
+        "entity": "Component Kind",
+        "ref": "canvas-app"
+      },
+      {
+        "code": "gap-check.item-ignored",
+        "severity": "info",
+        "entity": "Component Kind",
+        "ref": "microsoft-365-agent"
+      }
+    ],
+    "reasonsMatch": "exact"
+  }
+}

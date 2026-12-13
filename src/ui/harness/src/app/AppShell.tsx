@@ -515,7 +515,10 @@ function UserCard({ auth, me, narrow }: { auth: AppAuth; me: Answer<Me> | null; 
               {initials || <UserRound className="size-3.5" />}
             </AvatarFallback>
           </Avatar>
-          {/* On a desktop the button's name starts with the name it shows (WCAG 2.5.3); on a phone it shows none. */}
+          {/* On a desktop the button's name starts with the name it shows (WCAG 2.5.3); on a phone it shows none. Chrome
+              computes "Name , signed in" here (a space before the comma, around the visually hidden span); a screen
+              reader speaks it the same. An aria-label instead fails the label-in-name check, since the avatar's
+              initials are shown text (W10-05, wave 11). */}
           {narrow ? null : <><span className="truncate">{name}</span><span className="sr-only">, signed in. Account and roles</span></>}
         </Button>
       </PopoverPrimitive.Trigger>

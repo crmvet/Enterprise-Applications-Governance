@@ -503,6 +503,10 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
     await demo.see('Run the gap check');
     await demo.act("Mike runs the gap check over the demo's fictional inventory and continues the run to its last page", async () => {
       demo.writes('run_gap_check@pages/deployments-places/sheets#RunGapCheckSheet');
+      // Wave 11: the run reads the Power Platform inventory first and Microsoft's agent registry after it (the estate
+      // list's order), as the demo's fictional inventory serves both. The registry holds Expense Assistant and the package
+      // of Visit Report Agent's identity, both registered; it lists no owner for Expense Assistant, whose flagged-agent
+      // decision the demo director's registry run opened already (S-08.7), so none opens now.
       await demo.sheet({
         open: { text: 'Run the gap check', scope: 'main' },
         fill: async () => {
@@ -518,8 +522,15 @@ scenario('S-22', 'Everyday records: the work between the decisions', step => {
       await demo.sheet({
         open: { text: 'Continue the run', scope: 'main' },
         submit: 'Continue',
-        what: 'Continue the run',
+        what: "Continue the run to the Power Platform inventory's last page",
         answerShows: ['9 items seen, 1 new claim, 2 vanished. 2 registered items have vanished from the estate.'],
+      });
+      await demo.see('The run has more pages.');
+      await demo.sheet({
+        open: { text: 'Continue the run', scope: 'main' },
+        submit: 'Continue',
+        what: "Continue the run into Microsoft's agent registry",
+        answerShows: [/2 items seen, 0 new claims, 0 vanished/, "Microsoft's agent registry lists no owner for 1 agent; its flagged-agent decision is already open."],
       });
       await demo.notSee('The run has more pages.');
       await demo.open('gap-check?view=open');

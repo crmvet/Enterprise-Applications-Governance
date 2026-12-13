@@ -2833,6 +2833,20 @@
       }
     },
     {
+      "entity": "technical-component",
+      "id": "00000000-0000-4000-8000-000000003051",
+      "columns": {
+        "businessApplication": "00000000-0000-4000-8000-000000001313",
+        "componentKind": "microsoft-365-agent",
+        "linkKind": "entra-object",
+        "externalId": "pkg-expense-assistant",
+        "url": "https://admin.example.org/agents/registry/pkg-expense-assistant",
+        "labelAsSeen": "Expense Assistant",
+        "lastSeenOn": "2026-11-20T06:00:00Z",
+        "configurationSetVersion": 1
+      }
+    },
+    {
       "entity": "decision",
       "id": "00000000-0000-4000-8000-000000004000",
       "columns": {

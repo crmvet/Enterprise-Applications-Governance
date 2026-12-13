@@ -161,7 +161,15 @@
       "key": "estate",
       "label": "Estate",
       "isExtensible": true,
-      "values": [{ "key": "power-platform-inventory", "label": "Power Platform inventory" }]
+      "values": [
+        { "key": "power-platform-inventory", "label": "Power Platform inventory", "sortOrder": 1 },
+        {
+          "key": "microsoft-365-agent-registry",
+          "label": "Microsoft 365 agent registry",
+          "description": "Microsoft's agent registry (Agent 365), read through the Package Management API. It holds Microsoft 365 agents only.",
+          "sortOrder": 2
+        }
+      ]
     },
     {
       "key": "confidence",

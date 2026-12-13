@@ -1,5 +1,5 @@
 {
-  "description": "The demo's fictional Power Platform inventory file (wave 4b review), read by DemoInventoryReader in the Demo environment and on a local run with the directory mode Demo (Product:Directory:DemoInventoryFile, default seed/demo-inventory.json). The reader serves every registered component of a covered kind and the item of every unregistered claim from the store; this file adds the items below, which no application holds yet, and leaves out the External Ids under absent. So the first 'Run the gap check' of a demo (S-22.15) opens one claim, for the Depot fuel log flow, and raises two vanished claims: the Send planned work notices flow of Customer Notice Sender, which its maker rebuilt in a new solution with a new ID, and the Route purchase approvals flow of Purchase Approvals, which sits in an environment the admin role does not read. A second run opens nothing new. Under listedOwners the file names the owner the demo's tenant lists for two flows (wave 7), and the gap check compares it with the register's owners of the application: the Send inspection reminders flow of Inspection Scheduler lists Chris Walker, who holds no owner role on Inspection Scheduler, so Inspection Scheduler's owners differ from Microsoft's list; the Desk Booking calendar connector flow lists Karen Webb, Desk Booking's business owner, so it agrees. Every other item lists no owner and keeps its seeded comparison. For these registered flows the comparison stores only whether the owner differs and when it compared, never the listed owner. Every ID, name and link is fictional.",
+  "description": "The demo's fictional Power Platform inventory file (wave 4b review), read by DemoInventoryReader in the Demo environment and on a local run with the directory mode Demo (Product:Directory:DemoInventoryFile, default seed/demo-inventory.json). The reader serves every registered component of a covered kind and the item of every unregistered claim from the store; this file adds the items below, which no application holds yet, and leaves out the External Ids under absent. So the first 'Run the gap check' of a demo (S-22.15) opens one claim, for the Depot fuel log flow, and raises two vanished claims: the Send planned work notices flow of Customer Notice Sender, which its maker rebuilt in a new solution with a new ID, and the Route purchase approvals flow of Purchase Approvals, which sits in an environment the admin role does not read. A second run opens nothing new. Under listedOwners the file names the owner the demo's tenant lists for two flows (wave 7), and the gap check compares it with the register's owners of the application: the Send inspection reminders flow of Inspection Scheduler lists Chris Walker, who holds no owner role on Inspection Scheduler, so Inspection Scheduler's owners differ from Microsoft's list; the Desk Booking calendar connector flow lists Karen Webb, Desk Booking's business owner, so it agrees. Every other item lists no owner and keeps its seeded comparison. For these registered flows the comparison stores only whether the owner differs and when it compared, never the listed owner. Every ID, name and link is fictional. Wave 11 adds Microsoft's agent registry (the estate microsoft-365-agent-registry): the reader also serves the registry's agents, the Microsoft 365 agents of the register (Expense Assistant, by its package ID) and the package below, which names the Entra agent identity of Visit Report Agent, so it matches that registered identity and opens no claim. listedOwners names Steve Harris, Visit Report Agent's business owner, for that package, so the registry lists an owner and it agrees. It names no owner for Expense Assistant, so the registry lists none: the registry run flags it and opens its flagged-agent decision (S-08.7).",
   "items": [
     {
       "externalId": "flow-depot-fuel-log",
@@ -7,6 +7,14 @@
       "componentKindKey": "cloud-flow",
       "targetAsSeen": "Field Ops Prod",
       "url": "https://flows.example.org/field-ops-prod/flow-depot-fuel-log"
+    },
+    {
+      "externalId": "pkg-visit-report",
+      "labelAsSeen": "Visit Report Agent",
+      "componentKindKey": "microsoft-365-agent",
+      "targetAsSeen": "Copilot Studio",
+      "agentIdentityId": "agent-id-visit-report",
+      "url": "https://admin.example.org/agents/registry/pkg-visit-report"
     }
   ],
   "absent": [
@@ -15,6 +23,7 @@
   ],
   "listedOwners": {
     "flow-2b91d0": "00000000-0000-4000-8000-000000001100",
-    "flow-6d02b8": "00000000-0000-4000-8000-000000001112"
+    "flow-6d02b8": "00000000-0000-4000-8000-000000001112",
+    "pkg-visit-report": "00000000-0000-4000-8000-000000001103"
   }
 }

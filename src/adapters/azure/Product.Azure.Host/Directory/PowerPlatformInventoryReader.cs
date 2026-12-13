@@ -88,6 +88,12 @@ public sealed class PowerPlatformInventoryReader : IInventoryReader
             return DirectoryAnswer<InventoryPage>.Unavailable("The estate " + estateKey + " has no live inventory reader on this server. Use compare_inventory_list with a list from your own tool.");
         }
 
+        // Microsoft's agent registry is not in the Power Platform inventory: AgentRegistryReader reads it (wave 11).
+        if (string.Equals(estateKey, DirectoryOptions.AgentRegistryEstate, StringComparison.Ordinal))
+        {
+            return DirectoryAnswer<InventoryPage>.Unavailable("The Power Platform inventory does not hold Microsoft's agent registry; the agent registry reader reads it.");
+        }
+
         var environments = (environmentIds ?? Array.Empty<string>()).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? invalid = environments.FirstOrDefault(e => !EnvironmentId.IsMatch(e));
         if (invalid != null)

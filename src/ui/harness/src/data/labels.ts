@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import { humanizeKey } from './format';
 import { childRows, labelsOf, outcomesOf, type KeyedChoice, type Labels } from './configRows';
+import { useListValueRows } from './reads';
 import { dataOf, readFailed, useTool, type ToolState } from './toolClient';
 
 export { inConfiguredOrder, labelsOf, type Labels } from './configRows';
@@ -36,18 +37,18 @@ export function useListValues(listKey: string): {
   loading: boolean;
   loaded: boolean;
 } {
-  const state = useTool('get_configuration', { entity: 'list-value', top: 100 });
-  const data = dataOf(state);
+  // Every page of the list values (wave 11: they hold more than one page), so a list late in key order is whole.
+  const read = useListValueRows();
   return useMemo(() => {
-    const options = childRows(data?.rows ?? [], listKey);
+    const options = childRows(read.rows, listKey);
     return {
       options,
       choices: options.map(o => ({ value: o.key, label: o.label })),
       label: (key: string | null | undefined) => (key ? options.find(o => o.key === key)?.label ?? humanizeKey(key) : 'Not set'),
-      loading: state.status === 'loading',
-      loaded: data !== null,
+      loading: read.loading,
+      loaded: read.loaded,
     };
-  }, [data, listKey, state.status]);
+  }, [read, listKey]);
 }
 
 // The outcomes a decision type allows, from the configuration in force (C19 Decision Outcome rows "<type>/<outcome>"),

@@ -83,4 +83,16 @@ scenario('S-08', 'AI lead and security reviewer: agents', step => {
     }
     await demo.see('Yours');
   });
+
+  step("S-08.7 An agent Microsoft's registry lists without an owner", async ({ demo }) => {
+    await demo.open('agents?view=flagged', 'daniel');
+    await demo.see(/Expense Assistant.{0,400}Microsoft's agent registry lists no owner for Expense Assistant\./, { what: "Expense Assistant: Microsoft's agent registry lists no owner" });
+    await demo.see('Open the registry', { what: "the flag links the agent in Microsoft's agent registry" });
+    await demo.see("No owner in Microsoft's registry");
+    await demo.see(/Expense Assistant.{0,600}A flagged-agent decision waits for people to decide\./, { what: 'Expense Assistant: its flagged-agent decision waits' });
+    await demo.see('Decisions on flagged agents');
+    await demo.see("Decide whether to keep, reassign, consolidate or retire Expense Assistant, which Microsoft's agent registry lists without an owner.");
+    await demo.see(/lists without an owner\..{0,300}Proposed by Mike Donovan/, { what: 'the gap check opened it as Mike Donovan, who ran it' });
+    await demo.see('Not submitted yet: nobody is asked until its proposer submits it');
+  });
 });

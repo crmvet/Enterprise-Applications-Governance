@@ -36,7 +36,7 @@ import { ArrowRight, Bot, CircleCheck, ClipboardCopy, Hourglass, Info, RefreshCw
 import { useMemo, useState, type MouseEvent } from 'react';
 import { hrefTo, recordHref, useQueryParam, withParams } from '../app/links';
 import { navigate } from '../app/navigation';
-import { goThereLabel } from '../app/a11yLabels';
+import { goThereLabel, namesPersona } from '../app/a11yLabels';
 import { personaParts, type DemoPersonaSwitch } from '../app/demoPersona';
 import { useInstall } from '../app/install';
 import { Empty, LinkButton, Muted, PageHeader, Panel, PanelFailure, TextLink, ToneBadge } from '../components/blocks';
@@ -523,6 +523,7 @@ function StepCard(props: {
             const href = params ? withParams(hrefTo(route), params) : hrefTo(route);
             const persona = people.find(p => p.name === personaOf(step, link)) ?? people[0];
             const switches = !!switcher && persona.known && props.currentName !== persona.installName;
+            const addAs = switches && !namesPersona(link.label, firstName(persona.person));
             return (
               <li key={link.label} className="flex max-w-full flex-col gap-0.5">
                 <a
@@ -533,8 +534,8 @@ function StepCard(props: {
                 >
                   {link.label}
                   {/* A space in the text between the label and the persona, so the words read apart (WCAG 2.5.3). */}
-                  {switches && ' '}
-                  {switches && <span className="text-xs font-normal text-navy-3">as {firstName(persona.person)}</span>}
+                  {addAs && ' '}
+                  {addAs && <span className="text-xs font-normal text-navy-3">as {firstName(persona.person)}</span>}
                   <ArrowRight className="size-3.5 shrink-0" aria-hidden />
                 </a>
                 {missing && props.lookup && <Muted>{`${missing} is not in the register you can see, so this opens a search instead.`}</Muted>}
