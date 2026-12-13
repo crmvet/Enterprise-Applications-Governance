@@ -20,6 +20,7 @@ public sealed class WebAppTests
 {
     private const string Page = "<!doctype html><html><head><title>Product</title><script type=\"module\" src=\"/app/assets/index-Ab12Cd34.js\"></script></head><body><div id=\"root\"></div></body></html>";
     private const string Script = "console.log('web app');";
+    private const string BridgePage = "<!doctype html><html><head><title>Signing in</title><script type=\"module\" src=\"/app/assets/blank-Ef56Gh78.js\"></script></head><body></body></html>";
     private const string OutsideSecret = "a file next to the web app's folder";
 
     [Fact]
@@ -84,6 +85,22 @@ public sealed class WebAppTests
         HttpCall missing = await host.Get("/app/assets/index-Missing1.js");
         Assert.Equal(404, missing.Status);
         Assert.DoesNotContain("<html", missing.Body, StringComparison.Ordinal);
+
+        // The silent sign-in page: the page's own policy, never cached, and framed by this origin only, so MSAL's
+        // silent renewal can load it in a hidden frame of the web app; the web app's page stays framed by no one.
+        HttpCall bridge = await host.Get("/app/" + ProductWebApp.SilentSignInPage);
+        Assert.Equal(200, bridge.Status);
+        Assert.Equal(BridgePage, bridge.Body);
+        Assert.Equal("no-store", bridge.Header("Cache-Control"));
+        Assert.Equal("SAMEORIGIN", bridge.Header("X-Frame-Options"));
+        string bridgePolicy = bridge.Header("Content-Security-Policy")!;
+        Assert.Equal(ProductWebApp.ContentSecurityPolicy("https://login.microsoftonline.com", frameableBySelf: true), bridgePolicy);
+        Assert.Contains("frame-ancestors 'self'", bridgePolicy, StringComparison.Ordinal);
+        Assert.Contains("script-src 'self';", bridgePolicy, StringComparison.Ordinal);
+        Assert.Contains("frame-ancestors 'none'", (await host.Get("/app/")).Header("Content-Security-Policy"), StringComparison.Ordinal);
+
+        // Only the page at the web app's root is the bridge: the same name deeper down is an ordinary file, or none.
+        Assert.Equal(404, (await host.Get("/app/assets/" + ProductWebApp.SilentSignInPage)).Status);
     }
 
     [Fact]
@@ -329,6 +346,7 @@ public sealed class WebAppTests
         string root = Path.Combine(folder, "app");
         Directory.CreateDirectory(Path.Combine(root, "assets"));
         File.WriteAllText(Path.Combine(root, "index.html"), Page);
+        File.WriteAllText(Path.Combine(root, ProductWebApp.SilentSignInPage), BridgePage);
         File.WriteAllText(Path.Combine(root, "assets", "index-Ab12Cd34.js"), Script);
         File.WriteAllText(Path.Combine(root, "favicon.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
         File.WriteAllText(Path.Combine(root, "config.json"), "{\"from-disk\":true}");

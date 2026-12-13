@@ -15,6 +15,7 @@ import {
   PublicClientApplication,
   type AccountInfo,
 } from '@azure/msal-browser';
+import { silentRequest } from './silentRequest';
 import { listeners, SignInRequired, SignInUnavailable, type AuthSession, type SignedInUser } from './types';
 
 export interface EntraSettings {
@@ -23,6 +24,8 @@ export interface EntraSettings {
   apiScope: string;
   // <origin>/app/, registered as a single-page application redirect URI on the web app registration.
   redirectUri: string;
+  // <origin>/app/blank.html, the second redirect URI: the page silent renewal loads in a hidden frame (silentBridge.ts).
+  silentRedirectUri?: string;
 }
 
 const REDIRECT_AT_KEY = 'product.signInRedirectAt';
@@ -119,7 +122,7 @@ export async function createMsalAuth(settings: EntraSettings): Promise<MsalAuth>
       const account = pca.getActiveAccount();
       if (!account) throw new SignInRequired();
       try {
-        const result = await pca.acquireTokenSilent({ scopes, account });
+        const result = await pca.acquireTokenSilent(silentRequest(scopes, account, settings.silentRedirectUri));
         return { Authorization: `Bearer ${result.accessToken}` };
       } catch (e) {
         const code = errorCode(e);

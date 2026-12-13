@@ -64,7 +64,7 @@ Each is a separate app registration, created only when its part goes on:
 | Registration | Guide | Notes |
 |---|---|---|
 | The Claude Code client (a public client) | [S2](S2-connect-claude-code.md), path 1; `infra/README.md`, section 2 | Pre-authorized for `mcp.access` only |
-| The web app (a single-page application) | `infra/README.md`, section 4 | Redirect URI `https://<host>/app/` exactly; pre-authorized for `api.access` only; pass its client ID as `PRODUCT_WEB_APP_CLIENT_ID` |
+| The web app (a single-page application) | `infra/README.md`, section 4 | Redirect URIs `https://<host>/app/` exactly and `https://<host>/app/blank.html` (silent renewal); pre-authorized for `api.access` only; pass its client ID as `PRODUCT_WEB_APP_CLIENT_ID` |
 | The approval runner's identity | [S5](S5-connect-the-approval-runner.md) | App role `Approval.Write`, plus a Workload Grant |
 | Each pipeline's identity | [S6](S6-connect-pipeline-record-steps.md) | App role `Deployment.Record`, plus a Workload Grant |
 | The directory reads' federated credential (on the API app registration itself) | [S7](S7-turn-on-directory-reads.md) | Optional |

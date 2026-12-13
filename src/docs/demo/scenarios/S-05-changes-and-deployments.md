@@ -105,13 +105,16 @@ whose authorization the change tool reports and the change manager attests.
 
 - **Persona:** Emily Carter.
 - **Page and clicks:** on a local run, the presenter runs the change tool's report with the demo kit: `demo local
-  itsm-report --change CHG0031790 --state authorized`. Then the change record of "Customer Notice Sender 4.2: holiday
-  notice templates" again.
+  itsm-report --change CHG0031790 --state authorized`. On a demo install whose operator registered a stand-in for the
+  change tool (an app registration holding the `ChangeAuthorization.Record` app role, with a Workload Grant for
+  `authorization-reporter`), the operator runs the change tool sample, `samples/itsm-steps/report-authorization.sh`,
+  with the stand-in's token instead. Then the change record of "Customer Notice Sender 4.2: holiday notice templates"
+  again.
 - **Say:** "The change tool's own step tells the product when the change is authorized there, through the record
   endpoint, as a workload with a grant of its own."
 - **Proof on screen:** the kit says "The change tool's report is recorded. Authorized: reported by the change tool.",
-  and the change record reads "Authorized: reported by the change tool." On a demo install this step is skipped: the
-  change tool's app role waits for a tenant change.
+  and the change record reads "Authorized: reported by the change tool." The sample on a demo install says the report
+  is recorded in its own words. On a demo install without a stand-in for the change tool, this step is skipped.
 - **Reset:** a fresh store.
 
 ### S-05.9 The change manager attests where no step reports
@@ -129,6 +132,8 @@ whose authorization the change tool reports and the change manager attests.
 ## On a demo install
 
 Route Planner 2.0.0-rc.1 exists only when the director ran Claude Code's part. Invoice Matching's two deployments are
-in the estate on every install. S-05.8 is skipped there: the change tool reports through the record endpoint with an
-app role that a demo install's app registration does not have yet, and the kit's stand-in for the change tool runs on
-a local run only.
+in the estate on every install. S-05.8 needs a stand-in for the change tool there: the change tool reports through
+the record endpoint with an app role of its own and a Workload Grant, and the kit's stand-in runs on a local run only.
+An operator who registers a stand-in (the app role on the API app registration, an app registration that holds it,
+and a Workload Grant for `authorization-reporter` in the demo's configuration) runs the change tool sample with its
+token; without one, the step is skipped.

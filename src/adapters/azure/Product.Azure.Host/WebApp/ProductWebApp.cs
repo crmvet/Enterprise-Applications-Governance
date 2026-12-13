@@ -303,14 +303,23 @@ public static class ProductWebApp
     /// The Content-Security-Policy of the page: scripts and styles from this origin only (inline styles are allowed,
     /// because the Radix primitives under the shadcn/ui components write a style tag at run time when a dialog or popover
     /// locks page scrolling; a per-request nonce would remove that), calls and frames to this origin and the sign-in host only, no plug-ins,
-    /// and no framing by any other page.
+    /// and no framing by any other page. <paramref name="frameableBySelf"/> is for <see cref="SilentSignInPage"/> only: the
+    /// web app's own pages may frame it, no other origin may.
     /// </summary>
-    public static string ContentSecurityPolicy(string signInOrigin)
+    public static string ContentSecurityPolicy(string signInOrigin, bool frameableBySelf = false)
     {
         string signIn = string.IsNullOrWhiteSpace(signInOrigin) ? string.Empty : " " + signInOrigin;
         return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'" + signIn
-            + "; frame-src 'self'" + signIn + "; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+            + "; frame-src 'self'" + signIn + "; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " + (frameableBySelf ? "'self'" : "'none'");
     }
+
+    /// <summary>
+    /// The page MSAL's silent token renewal loads in a hidden frame (the web app's <c>blank.html</c>, its second single-page
+    /// application redirect URI): it only hands the sign-in response back to the page that asked. The web app's own
+    /// page denies all framing, so renewing in a frame of it failed, and a person was sent to sign in again once the
+    /// refresh token ran out (W10-05, seen on the demo install).
+    /// </summary>
+    public const string SilentSignInPage = "blank.html";
 
     /// <summary>
     /// The page's runtime configuration (<c>src/ui/harness/src/app/config.ts</c>, schema version 1): the API on this
@@ -459,6 +468,14 @@ public static class ProductWebApp
 
         string path = context.Request.RouteValues.TryGetValue("path", out object? value) ? value as string ?? string.Empty : string.Empty;
         string? file = Resolve(root, path);
+        if (file != null && string.Equals(path, SilentSignInPage, StringComparison.Ordinal))
+        {
+            // MSAL's silent renewal loads this page in a hidden frame of the web app itself: the page's own policy, with
+            // framing by this origin only.
+            await SendFile(context, file, "no-store", page: true, frameableBySelf: true).ConfigureAwait(false);
+            return;
+        }
+
         if (file != null && !string.Equals(Path.GetFileName(file), "index.html", StringComparison.OrdinalIgnoreCase))
         {
             await SendFile(context, file, path.StartsWith("assets/", StringComparison.Ordinal) ? ImmutableCache : RevalidateCache, page: false).ConfigureAwait(false);
@@ -502,7 +519,7 @@ public static class ProductWebApp
         return full;
     }
 
-    private static async Task SendFile(HttpContext context, string file, string cacheControl, bool page)
+    private static async Task SendFile(HttpContext context, string file, string cacheControl, bool page, bool frameableBySelf = false)
     {
         HttpResponse response = context.Response;
         response.StatusCode = StatusCodes.Status200OK;
@@ -511,9 +528,9 @@ public static class ProductWebApp
         if (page)
         {
             ProductAuthOptions auth = context.RequestServices.GetRequiredService<IOptions<ProductAuthOptions>>().Value;
-            response.Headers.ContentSecurityPolicy = ContentSecurityPolicy(SignInOrigin(auth));
+            response.Headers.ContentSecurityPolicy = ContentSecurityPolicy(SignInOrigin(auth), frameableBySelf);
             response.Headers["Referrer-Policy"] = "no-referrer";
-            response.Headers.XFrameOptions = "DENY";
+            response.Headers.XFrameOptions = frameableBySelf ? "SAMEORIGIN" : "DENY";
         }
 
         response.ContentLength = new FileInfo(file).Length;

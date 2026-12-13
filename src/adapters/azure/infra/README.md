@@ -202,8 +202,11 @@ the service runs each read as the person, not as an AI client.
    Accounts in this organizational directory only.
 2. **Authentication > Add a platform > Single-page application.** The redirect URI is the web app's address,
    `https://<your host>/app/`, exactly, with the trailing slash (`azd env get-values` prints it as
-   `PRODUCT_WEB_APP_URL`). Add the same URI as the front-channel logout URL. No client secret and no certificate: a
-   single-page application has none.
+   `PRODUCT_WEB_APP_URL`). Add the same URI as the front-channel logout URL. Add a second redirect URI,
+   `https://<your host>/app/blank.html`: MSAL loads that page in a hidden frame to renew a token silently, and the
+   service lets only the web app's own origin frame it (`ProductWebApp.SilentSignInPage`); the web app's page itself
+   is framed by no one. Without the second URI, a person signs in again each time the browser's refresh token runs out,
+   about once a day. No client secret and no certificate: a single-page application has none.
 3. On the **API app registration > Expose an API > Add a client application**, add this client's ID and select the
    `api.access` scope only. People then see no consent prompt, and the web app cannot ask for `mcp.access`.
 4. Pass the client ID to azd: `azd env set PRODUCT_WEB_APP_CLIENT_ID <web app client ID>`. The template then switches

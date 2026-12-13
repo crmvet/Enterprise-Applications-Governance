@@ -81,6 +81,7 @@ async function start() {
         clientId: config.auth.clientId,
         apiScope: config.auth.apiScope,
         redirectUri: `${window.location.origin}${base}`,
+        silentRedirectUri: `${window.location.origin}${base}blank.html`,
       });
     } else {
       auth = createDevAuth({ personas: config.development.personas, hostname: window.location.hostname, store: sessionPersonaStore(() => window.sessionStorage) });

@@ -95,7 +95,9 @@ app role and grant exist.
 
 1. **New registration**, accounts in this organizational directory only.
 2. **Authentication, Single-page application:** the redirect URI `https://<host>/app/` exactly, with the trailing
-   slash, and the same URI as the front-channel logout URL. A single-page application has no secret. The URI is known
+   slash, and the same URI as the front-channel logout URL. Add a second redirect URI, `https://<host>/app/blank.html`:
+   the page the sign-in loads in a hidden frame to renew a token silently. Without it, a person signs in again each time
+   the browser's refresh token runs out (about once a day). A single-page application has no secret. The URI is known
    after the first provision (`azd env get-values` prints `PRODUCT_WEB_APP_URL`), so this step usually follows the
    first `azd up`, then one more `azd provision`.
 3. On the API registration, **Expose an API, Add a client application:** this client's ID with the `api.access` scope
@@ -227,7 +229,7 @@ a domain the tenant has verified:
    only behind a DNS proxy such as Cloudflare. A CAA record on the domain must allow the managed certificate's issuer.
 3. `azd env set PRODUCT_CUSTOM_HOST_NAME <host>`, then `azd provision`: the template binds the host name, issues the
    App Service managed certificate and turns on SNI in one run, and the app names itself `https://<host>`.
-4. Add `https://<host>/app/` to the web app registration's redirect URIs, and set the API registration's Application
+4. Add `https://<host>/app/` and `https://<host>/app/blank.html` to the web app registration's redirect URIs, and set the API registration's Application
    ID URI to `https://<host>/mcp`.
 
 Each later provision drops the binding to no certificate for a moment before SNI is back, so provision outside demo

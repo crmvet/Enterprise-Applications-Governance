@@ -24,7 +24,8 @@ function entryFor(app: boolean): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
-        if (!app) return html;
+        // blank.html (the silent sign-in page) keeps its own entry.
+        if (!app || html.includes('./src/auth/silentBridge.ts')) return html;
         if (!html.includes('./src/main.tsx')) throw new Error('index.html no longer names ./src/main.tsx.');
         // A data: icon would need img-src data: in the host's Content-Security-Policy, so the web app ships its icon as
         // a same-origin file (Vite copies it into assets/ with a content hash).
@@ -51,6 +52,9 @@ export default defineConfig(({ command, mode }) => {
       sourcemap: false,
       chunkSizeWarningLimit: 1500,
       rollupOptions: {
+        // The web app has a second page, blank.html: MSAL's silent renewal loads it in a hidden frame (auth/silentBridge.ts).
+        // Paths relative to the project root (this folder).
+        input: app ? { index: 'index.html', blank: 'blank.html' } : undefined,
         // Radix packages start with a 'use client' directive for server frameworks. It has no meaning in this bundle.
         onwarn(warning, warn) {
           if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return;

@@ -21,6 +21,17 @@ same day on a database of its own: no operation of the store with the retry rule
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
+**2026-12-13: the silent sign-in page.** Seen on the demo install: MSAL 5 renews a token silently in a hidden frame
+that loads the redirect URI, and the web app's page is framed by no one (`frame-ancestors 'none'`), so once the
+browser's refresh token ran out (about a day) a person was sent to sign in again. The web app now has a second page,
+`blank.html` (`ui/harness/blank.html`, `src/auth/silentBridge.ts`: MSAL's redirect bridge and nothing else), used as
+the redirect URI of silent requests only (`src/auth/silentRequest.ts`). The service serves it with the page's own
+policy, never cached, and `frame-ancestors 'self'` with `X-Frame-Options: SAMEORIGIN`
+(`ProductWebApp.SilentSignInPage`); every other page keeps `frame-ancestors 'none'`. An install registers
+`https://<host>/app/blank.html` as a second single-page application redirect URI (`infra/README.md` section 4,
+`docs/install.md`, guide S4). Tests: `WebAppTests.ThePageAndItsFilesAreServedWithTheirCachingAndPolicy`,
+`auth/silentRequest.test.ts`. Not yet seen live: a renewal after the refresh token ran out on the demo install.
+
 **2026-12-13, wave 11: Microsoft's agent registry in the gap check (W11-01 to W11-06; claim C-104 stays "designed
 to").** Built and tested over recorded, fictional Agent 365 Package Management API responses, the MCP harness and the
 demo's fictional inventory. It has not read a tenant: the Package Management API needs a Microsoft Agent 365 licence,
