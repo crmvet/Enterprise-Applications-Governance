@@ -21,6 +21,18 @@ same day on a database of its own: no operation of the store with the retry rule
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
+**2026-12-13: the change tool's report from a real app registration (S-05.8 on the demo install).** The app role
+`ChangeAuthorization.Record` is now declared on the demo install's API app registration, and a second app
+registration stands in for an organization's change tool: it holds that app role, signs in with a certificate (client
+credentials, no secret), and the demo's binding grants it the authorization reporter role (a Workload Grant and its
+principal reference). Run once on the demo install: S-05.7 was played in the web app (a linked change with the change
+tool's number), then the bash sample (`../../samples/itsm-steps/report-authorization.sh`), run with the stand-in's
+token, reported it authorized: "recorded: ... is a new fact (authorized)", and the change record read "Authorized:
+reported by the change tool." The same report sent again with the same report time (so the same default key) answered
+"already recorded: this key was reported before, and nothing new was written". Before the grant, the same token was
+refused with 403 ("holds no current workload grant"). No vendor's change tool has called the sample; the browser suite
+still skips S-05.8 on a demo install, because the stand-in's key stays with the operator.
+
 **2026-12-13: the silent sign-in page.** Seen on the demo install: MSAL 5 renews a token silently in a hidden frame
 that loads the redirect URI, and the web app's page is framed by no one (`frame-ancestors 'none'`), so once the
 browser's refresh token ran out (about a day) a person was sent to sign in again. The web app now has a second page,

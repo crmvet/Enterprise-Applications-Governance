@@ -222,9 +222,9 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
     }
     const page = `records/change-request/${String(change.changeRequestId).toLowerCase()}`;
     if (demo.mode === 'demo') {
-      // A demo install's app registration has no ChangeAuthorization.Record app role yet, and the kit's stand-in for
-      // the change tool runs on a local run only.
-      demo.skip('a demo install: the change tool reports through an app role its app registration does not have yet');
+      // On a demo install the change tool reports with a stand-in's own token (an app registration holding the
+      // ChangeAuthorization.Record app role), whose key stays with the operator; the kit's stand-in runs on a local run only.
+      demo.skip('a demo install: the operator plays the change tool\'s report with the stand-in\'s token, outside the suite');
       await demo.open(page);
       return;
     }

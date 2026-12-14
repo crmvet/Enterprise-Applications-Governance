@@ -198,7 +198,9 @@ tool, so `local itsm-report` stands in for it (S-05.8):
   "Authorized: reported by the change tool", and the fact is stamped as the change tool's workload. Each run reports a
   new fact with its own idempotency key; `--key` sends a given one, to show that a retry returns the first fact.
 - It refuses what age-request and fail-card refuse, and a folder whose server does not answer. On a demo install the
-  change tool's app role waits for a tenant change, so S-05.8 is skipped there.
+  kit does not play the change tool: the operator runs the change tool sample (`samples/itsm-steps`) with the token of
+  an app registration that stands in for the change tool, holds the `ChangeAuthorization.Record` app role and has a
+  Workload Grant for `authorization-reporter`. Without such a stand-in, S-05.8 is skipped there.
 
 ## demo refresh
 
