@@ -21,6 +21,17 @@ same day on a database of its own: no operation of the store with the retry rule
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
+**2026-12-14: an approval card answered in Teams, and the day's notices.** On the demo install, an intake submitted in
+the web app (S-20.2 to S-20.4, as Laura Bennett) asked its business owner; about 90 seconds later the approval runner's
+card "For Sarah Mitchell, application owner" was in the presenter's Approvals app in Teams. It was approved there, with
+a comment, and about a minute later the decision page read "Sarah Mitchell answered", with the comment, and the
+decision was accepted, last changed by the approval runner. Earlier answers were given in the Power Automate approvals
+list; an answer given inside the Outlook message is not yet checked. The same morning the daily check woke the notice
+flow for the notices the demo's seed had recorded: 3 were sent as Teams chat messages ("for" the persona, with the
+record link), and 11 were skipped by the demo's rules (6 for people who are not personas, 4 over the demo's 3 a day,
+1 with nobody who can still act). An Outlook notice email is not yet seen: in Balanced only the approval reminder goes
+by Outlook, 2 days after a request is asked.
+
 **2026-12-13: the change tool's report from a real app registration (S-05.8 on the demo install).** The app role
 `ChangeAuthorization.Record` is now declared on the demo install's API app registration, and a second app
 registration stands in for an organization's change tool: it holds that app role, signs in with a certificate (client
