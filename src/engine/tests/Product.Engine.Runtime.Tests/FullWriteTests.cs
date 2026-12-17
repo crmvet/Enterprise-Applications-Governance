@@ -184,12 +184,12 @@ public sealed class FullWriteTests
         // Effects run in plan order, depth first: the recompute (and the acceptance it causes, which cancels the three
         // consultation cards still pending: the architect, the PMO and the security reviewer) before the answer's own Audit
         // Entry.
-        Assert.Equal(new[] { "decision-accepted", "approval-outcome-written" }, h.Store.Rows("audit-entry").Select(a => Harness.Text(a, "operation")).ToArray());
+        Assert.Equal(new[] { "decision-accepted", "outcome-notice-sent", "approval-outcome-written" }, h.Store.Rows("audit-entry").Select(a => Harness.Text(a, "operation")).ToArray());
         Assert.Equal(3, h.Store.Rows("approval-record").Count(r => r.Flag("isConsultation") && Harness.Text(r, "outcomeMeaning") == "cancelled"));
         Assert.Equal(
             new[]
             {
-                "update approval-record", "update approval-record (recompute-approvals)", "update decision (accept-decision)", "create audit-entry (write-audit-entry)",
+                "update approval-record", "update approval-record (recompute-approvals)", "update decision (accept-decision)", "create audit-entry (write-audit-entry)", "create audit-entry (write-audit-entry)",
                 "update approval-record (recompute-approvals)", "update approval-record (recompute-approvals)", "update approval-record (recompute-approvals)", "create audit-entry (write-audit-entry)",
             },
             answer.Writes.Select(w => EngineContract.WriteOperations.ToWire(w.Operation) + " " + w.Entity + (w.Effect.HasValue ? " (" + EngineContract.EffectKinds.ToWire(w.Effect.Value) + ")" : string.Empty)).ToArray());

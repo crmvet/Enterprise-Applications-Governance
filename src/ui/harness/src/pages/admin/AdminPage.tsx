@@ -68,18 +68,19 @@ import {
 } from './logic';
 import { Figure, Note, PageFailure, SearchField, SubHeading, useParamNav } from './parts';
 
-const NOTICE_FILTERS = ['remind', 'escalate', 'overdue', 'flag'] as const;
+const NOTICE_FILTERS = ['remind', 'escalate', 'overdue', 'flag', 'outcome'] as const;
 type NoticeFilter = (typeof NOTICE_FILTERS)[number];
-const NOTICE_FILTER_TEXT: Record<NoticeFilter, string> = { remind: 'Reminders', escalate: 'Escalations', overdue: 'Overdue and expired notices', flag: 'Flag notices' };
+const NOTICE_FILTER_TEXT: Record<NoticeFilter, string> = { remind: 'Reminders', escalate: 'Escalations', overdue: 'Overdue and expired notices', flag: 'Flag notices', outcome: 'Notices of a decision' };
 const NOTICE_NOUN: Record<NoticeFilter, [string, string]> = {
   remind: ['reminder', 'reminders'],
   escalate: ['escalation', 'escalations'],
   overdue: ['overdue or expired notice', 'overdue or expired notices'],
   flag: ['flag notice', 'flag notices'],
+  outcome: ['notice of a decision', 'notices of a decision'],
 };
 // The counts get_admin_status gives fold some kinds together: reminders are remind and repeat; overdue is overdue and
 // an approval request's expiry.
-const NOTICE_KINDS: Record<NoticeFilter, Notice['notice'][]> = { remind: ['remind', 'repeat'], escalate: ['escalate'], overdue: ['overdue', 'expired'], flag: ['flag'] };
+const NOTICE_KINDS: Record<NoticeFilter, Notice['notice'][]> = { remind: ['remind', 'repeat'], escalate: ['escalate'], overdue: ['overdue', 'expired'], flag: ['flag'], outcome: ['returned', 'decided'] };
 
 const TEXT = /^[^\u0000-\u001f]{1,100}$/;
 const kpiRow6 = 'mb-4 grid grid-cols-6 gap-3 medium:not-narrow:grid-cols-3 narrow:grid-cols-2 narrow:gap-2.5';
@@ -103,7 +104,7 @@ export function AdminPage() {
   };
 
   const notices = data?.notices;
-  const noticeTotal = notices ? notices.reminders + notices.escalations + notices.overdue + notices.flagNotices : null;
+  const noticeTotal = notices ? notices.reminders + notices.escalations + notices.overdue + notices.flagNotices + (notices.outcomes ?? 0) : null;
   const active = data ? data.clients.filter(c => c.calls > 0 || c.drafts > 0).length : null;
   const refused = data ? data.clients.reduce((n, c) => n + c.refused, 0) : null;
   const outboxIssues = data ? (data.outbox ? data.outbox.counts.failed + data.outbox.counts.expired : 0) : null;
@@ -212,7 +213,7 @@ function RefreshSheet({ onRun, label = 'Run the daily check now', variant = 'def
 }
 
 function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: StatusState; lastRun: DueStateRefreshResult | null; canRefresh: boolean; why: string | null; onRun: (r: DueStateRefreshResult) => void }) {
-  const filter = useQueryParam('notice', /^(remind|escalate|overdue|flag)$/) as NoticeFilter | undefined;
+  const filter = useQueryParam('notice', /^(remind|escalate|overdue|flag|outcome)$/) as NoticeFilter | undefined;
   const go = useParamNav();
   const set = (f: NoticeFilter) => go({ notice: filter === f ? undefined : f });
   return (
@@ -263,10 +264,10 @@ function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: 
             <SubHeading>{`Recorded in the last ${n.days} days`}</SubHeading>
             <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-sm" aria-label="Notices by kind">
               {NOTICE_FILTERS.map(f => {
-                const count = f === 'remind' ? n.reminders : f === 'escalate' ? n.escalations : f === 'overdue' ? n.overdue : n.flagNotices;
+                const count = f === 'remind' ? n.reminders : f === 'escalate' ? n.escalations : f === 'overdue' ? n.overdue : f === 'flag' ? n.flagNotices : n.outcomes ?? 0;
                 return (
                   <li key={f} className={cn(filter === f && 'font-semibold underline')}>
-                    <Figure value={count} label={NOTICE_NOUN[f][count === 1 ? 0 : 1]} attention={f !== 'remind'} onOpen={items.length ? () => set(f) : undefined} />
+                    <Figure value={count} label={NOTICE_NOUN[f][count === 1 ? 0 : 1]} attention={f !== 'remind' && f !== 'outcome'} onOpen={items.length ? () => set(f) : undefined} />
                   </li>
                 );
               })}
@@ -279,7 +280,7 @@ function DailyCheckPanel({ status, lastRun, canRefresh, why, onRun }: { status: 
               </p>
             )}
             {items.length === 0 ? (
-              n.reminders + n.escalations + n.overdue + n.flagNotices === 0 ? <Empty>No notice was recorded in this window.</Empty> : null
+              n.reminders + n.escalations + n.overdue + n.flagNotices + (n.outcomes ?? 0) === 0 ? <Empty>No notice was recorded in this window.</Empty> : null
             ) : shown.length === 0 ? <Empty>No notice of this kind in the newest 25.</Empty> : (
               <RowList label="Notices recorded">
                 {shown.map((i, at) => <NoticeRow key={`${i.rowId}-${i.notice}-${i.reminderNumber ?? 0}-${at}`} notice={i} />)}

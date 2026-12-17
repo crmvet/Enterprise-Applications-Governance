@@ -235,6 +235,7 @@ public sealed partial class EngineRuntime
                     Subject = ReturnFactsOf(scope),
                 });
                 CancelPendingRecords(call, decisionId, EffectKind.RecomputeApprovals);
+                TellReturned(call, scope);
                 break;
             default:
                 OpenApprovalRecords(call, decisionId, requiredPayload, status.Payload, EffectKind.RecomputeApprovals);
@@ -305,6 +306,7 @@ public sealed partial class EngineRuntime
         if (step != null && scope.Intake != null && scope.DecisionTypeKey == EngineKeys.IntakeDecisionType)
         {
             WithdrawOvertakenIntakeDecisions(call, scope);
+            TellOutcome(call, "decided", "intake", "intake-request", "Intake Request", scope.Intake, scope.Intake.Text("requester") ?? scope.Intake.Text("draftedForPrincipal") ?? scope.Intake.Text("createdByPrincipal"));
         }
 
         return step != null;

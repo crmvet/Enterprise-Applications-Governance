@@ -89,6 +89,34 @@ public sealed class DecisionOutcomeTests
         Assert.Equal(outcome == "park", h.Store.Query(RowQuery.For("approval-record").Where("decision", accept)).Any(r => r.Text("outcomeMeaning") == "pending"));
     }
 
+    // The requester is told how the request was decided; a person who settles their own request is not told of it.
+    [Fact]
+    public void TheRequesterIsToldOnceAndNobodyIsToldOfTheirOwnAnswer()
+    {
+        McpHarness h = McpHarness.Create();
+        string intake = Scenarios.SubmittedIntake(h, linked: false);
+        string decision = McpHarness.Text(McpHarness.Data(h.Ok(McpHarness.TokenAdmin, "save_decision_proposal", "{\"decisionTypeKey\":\"intake\",\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake
+            + "\",\"statement\":\"Decline it\",\"context\":\"Triage\",\"proposedOutcomeKey\":\"decline\",\"reason\":\"Fixture\"}")), "recordId");
+        h.Ok(McpHarness.TokenAdmin, "submit_record", "{\"subjectKind\":\"decision\",\"subjectId\":\"" + decision + "\"}");
+        Assert.Empty(h.Store.Query(RowQuery.For("audit-entry").Where("operation", "outcome-notice-sent")));
+        Approve(h, decision);
+        StoredRow told = Assert.Single(h.Store.Query(RowQuery.For("audit-entry").Where("operation", "outcome-notice-sent")));
+        JsonTreeNode notice = told.Column("changedValuesJson")!;
+        Assert.Equal("decided", Js.Text(notice, "notice"));
+        Assert.Equal(new[] { McpHarness.Owner }, Js.Strings(Js.Member(notice, "to"), "principalIds"));
+        JsonTreeNode admin = McpHarness.Data(h.Ok(McpHarness.TokenAdminWeb, "get_admin_status", "{}", server: h.PersonServer()));
+        Assert.Equal("1", McpHarness.Text(admin, "notices.outcomes"));
+
+        // The owner rejects a change of their own: it goes back to them, and no notice says what they just did.
+        McpHarness own = McpHarness.Create();
+        string change = Scenarios.Change(own);
+        own.Ok(McpHarness.TokenOwner, "submit_record", "{\"subjectKind\":\"change-request\",\"subjectId\":\"" + change + "\"}");
+        StoredRow card = own.Store.Query(RowQuery.For("approval-record").Where("outcomeMeaning", "pending")).Single(r => !r.Flag("isConsultation"));
+        own.Ok(McpHarness.TokenOwnerWeb, "answer_approval", "{\"approvalRecordId\":\"" + card.Id + "\",\"answer\":\"reject\",\"reason\":\"Not yet\"}", server: own.PersonServer());
+        Assert.Equal("draft", own.Store.Get("change-request", change)!.Text("statusMeaning"));
+        Assert.Empty(own.Store.Query(RowQuery.For("audit-entry").Where("operation", "outcome-notice-sent")));
+    }
+
     // A no go is accepted while the Go-live gate still misses something, which is when people say it; a go stays proposed.
     [Fact]
     public void ANoGoNeverWaitsForTheGateAndAGoDoes()

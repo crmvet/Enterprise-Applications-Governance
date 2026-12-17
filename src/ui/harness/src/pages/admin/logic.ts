@@ -542,6 +542,8 @@ export const NOTICE_TEXT: Record<Notice['notice'], string> = {
   overdue: 'Overdue',
   expired: 'Expired',
   flag: 'Flag notice',
+  returned: 'Sent back',
+  decided: 'Decided',
 };
 
 export const NOTICE_TONE: Record<Notice['notice'], Tone> = {
@@ -551,6 +553,8 @@ export const NOTICE_TONE: Record<Notice['notice'], Tone> = {
   overdue: 'warning',
   expired: 'danger',
   flag: 'danger',
+  returned: 'warning',
+  decided: 'informative',
 };
 
 export const SUBJECT_TEXT: Record<Notice['subjectKind'], string> = {
@@ -559,6 +563,9 @@ export const SUBJECT_TEXT: Record<Notice['subjectKind'], string> = {
   approval: 'Approval request',
   claim: 'Gap check claim',
   deployment: 'Deployment',
+  intake: 'Intake request',
+  change: 'Change request',
+  configuration: 'Configuration draft',
 };
 
 const NOTICE_KINDS = Object.keys(NOTICE_TEXT);

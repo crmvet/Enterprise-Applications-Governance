@@ -1407,7 +1407,7 @@ Location; the link category list gains data location.
 - **Due-state refresh** (glossary of document 23) is built: the engine's daily run that opens the next review on its Next
   Due On, moves a current document past its Stale On to stale, expires approval requests past their Expires On and asks
   again, and sends the reminders, escalations and flag notices of the day (document 25, B25-18). Its notices are
-  Audit Entries with the operation `reminder-sent` or `flag-notice-sent`.
+  Audit Entries with the operation `reminder-sent` or `flag-notice-sent` (and since wave 13 `outcome-notice-sent`).
 - **Consent** (new term): the approval record that asks by name a person whom a decision would make an owner, and whose
   answer is their acceptance of the role. A rule with Approver Proposed Owners asks for it (document 21, B21-9); Balanced
   now also asks it of the business owner an intake names (document 25, B25-18).

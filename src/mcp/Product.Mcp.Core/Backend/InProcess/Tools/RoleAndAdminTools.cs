@@ -362,7 +362,7 @@ internal static partial class ToolHandlers
         // What the daily refresh recorded in the window: counts for every reader, the notices themselves (they name people)
         // for the platform admin and the auditor. A notice is recorded as an Audit Entry; it is delivered only when the
         // approval runner's notice flow reports it sent (wave 10, W10-03), which the delivery counts below show.
-        var notices = entries.Where(e => e.Text("operation") is EngineRuntime.ReminderSentOperation or EngineRuntime.FlagNoticeSentOperation).OrderByDescending(e => e.Text("occurredOn") ?? string.Empty, StringComparer.Ordinal).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
+        var notices = entries.Where(e => e.Text("operation") is EngineRuntime.ReminderSentOperation or EngineRuntime.FlagNoticeSentOperation or EngineRuntime.OutcomeNoticeSentOperation).OrderByDescending(e => e.Text("occurredOn") ?? string.Empty, StringComparer.Ordinal).ThenBy(e => e.Id, StringComparer.Ordinal).ToList();
         DateTime? lastRefresh = null;
         foreach (StoredRow refresh in s.Rows.Query(RowQuery.For("audit-entry").Where("operation", EngineRuntime.DueStateRefreshedOperation)))
         {
@@ -443,6 +443,7 @@ internal static partial class ToolHandlers
                 ("escalations", JsonTreeNode.FromInt64(Kind("escalate"))),
                 ("overdue", JsonTreeNode.FromInt64(Kind("overdue") + Kind("expired"))),
                 ("flagNotices", JsonTreeNode.FromInt64(Kind("flag"))),
+                ("outcomes", JsonTreeNode.FromInt64(Kind("returned") + Kind("decided"))),
                 ("items", noticesListed ? Arr(notices.Take(25).Select(n => NoticeJson(s, n.Column("changedValuesJson") ?? Js.EmptyObject))) : Js.EmptyArray),
                 ("delivery", delivery))),
             ("outbox", outbox),

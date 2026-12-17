@@ -65,6 +65,10 @@ public sealed partial class EngineRuntime
     // The operations of the Audit Entries the refresh writes (document 23, S2 step 5: "operation reminder sent").
     public const string ReminderSentOperation = "reminder-sent";
     public const string FlagNoticeSentOperation = "flag-notice-sent";
+
+    // The notice of what a decision did to a person's own work, recorded with the answer that settled it, not by the daily
+    // check: kind returned (a rejection sent it back to them) and kind decided (the intake they asked for is decided).
+    public const string OutcomeNoticeSentOperation = "outcome-notice-sent";
     public const string DueStateRefreshedOperation = "due-state-refreshed";
     public const string DueStateRunOperation = "due-state-refresh-run";
 
@@ -901,6 +905,42 @@ public sealed partial class EngineRuntime
             ? rules.ActiveRows.Where(r => Column(r, "subjectKind") == subjectKind).OrderBy(r => r.KeyPath, StringComparer.Ordinal).Select(r => Column(r, "channelKey")).FirstOrDefault(c => c != null)
             : null;
         return rule ?? SettingText(snapshot, EngineKeys.ReminderChannel);
+    }
+
+    // Tells the person whose work a decision settled (P01, "Told after": the requester). Nobody is told of their own answer,
+    // and a person is told once per decision: the write that settles a decision happens once. The notice goes by the
+    // reminder-channel setting, and holds IDs and keys only, never the reason somebody typed.
+    private void TellOutcome(RuntimeCall call, string notice, string subjectKind, string entity, string entityName, StoredRow subject, string? person)
+    {
+        string acting = call.Actor.OnBehalfOfPrincipalId ?? call.Actor.PrincipalId;
+        if (string.IsNullOrEmpty(person) || string.Equals(person, acting, StringComparison.OrdinalIgnoreCase) || string.Equals(person, EngineKeys.EnginePrincipalId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        JsonTreeNode json = NoticeJson(notice, subjectKind, entity, subject.Id, subject.Text("businessApplication"), null, null, false, SettingText(call.Snapshot, EngineKeys.ReminderChannel), null,
+            DueRecipients.Of(new[] { person! }, null, null), "decision");
+        WriteAudit(call, call.Snapshot, entityName, subject.Id, OutcomeNoticeSentOperation, json, null, null);
+    }
+
+    // The work a rejection just sent back: the person the engine's own Audit Entry of the return names, read from this
+    // call's writes, so the audit trail is never searched.
+    private void TellReturned(RuntimeCall call, DecisionScope scope)
+    {
+        foreach ((StoredRow? subject, string kind, string entity, string name) in new[]
+        {
+            (scope.Intake, "intake", "intake-request", "Intake Request"),
+            (scope.Change, "change", "change-request", "Change Request"),
+            (scope.Draft, "configuration", "configuration-draft", "Configuration Draft"),
+        })
+        {
+            AppliedWrite? returned = subject == null ? null : call.Writes.LastOrDefault(w => w.Entity == "audit-entry" && w.Columns != null
+                && RuntimeJson.Text(w.Columns, "operation") == "subject-returned" && RuntimeJson.Text(w.Columns, "rowId") == subject.Id);
+            if (returned?.Columns != null && returned.Columns.TryGetMember("changedValuesJson", out JsonTreeNode? changed))
+            {
+                TellOutcome(call, "returned", kind, entity, name, subject!, RuntimeJson.Text(changed, "returnedTo"));
+            }
+        }
     }
 
     // What an Audit Entry of a notice holds: IDs and keys only, never a label (document 22, section 2.7).

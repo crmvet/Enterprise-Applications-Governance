@@ -3298,6 +3298,8 @@ export interface AdminStatus {
     escalations: number;
     overdue: number;
     flagNotices: number;
+    // Left out by a server before wave 13.
+    outcomes?: number;
     items: Array<Record<string, unknown>>;
     // Wave 10 (W10-03): the notice outbox by state, counted by the host's store. Recorded is the counts above (the Audit
     // Entries); delivered is only the notices the approval runner reported sent. Null when the host keeps no notice outbox.
@@ -4211,8 +4213,9 @@ export interface DueStateRefreshResult {
   // sent back by this run. Left out by a server before wave 5.
   subjectsReturned?: { decisionId: Id; entity: Key; rowId: Id; label: string; recordUrl: string }[];
   notices: {
-    notice: 'remind' | 'repeat' | 'escalate' | 'overdue' | 'expired' | 'flag';
-    subjectKind: 'review' | 'document' | 'approval' | 'claim' | 'deployment';
+    // returned and decided come with a decision, never from a run of the daily check (get_admin_status lists them).
+    notice: 'remind' | 'repeat' | 'escalate' | 'overdue' | 'expired' | 'flag' | 'returned' | 'decided';
+    subjectKind: 'review' | 'document' | 'approval' | 'claim' | 'deployment' | 'intake' | 'change' | 'configuration';
     entity: string;
     rowId: Id;
     label: string;

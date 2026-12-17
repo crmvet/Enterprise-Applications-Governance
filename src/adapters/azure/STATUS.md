@@ -22,6 +22,12 @@ same day on a database of its own: no operation of the store with the retry rule
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
+**2026-12-16, wave 13: a person is told what a decision did to their own work.** Built and tested on one machine; not yet
+on the demo install. When an answer settles a decision, the engine records a notice for the person whose work it touched:
+a rejection sent it back, or their intake request was decided. The runner's notice flow delivers it with the others, within
+minutes and not at the next daily check; nobody is told of their own answer, and the message never carries the typed reason
+(`docs/design/step2/25-engine.md`, B25-30). The Admin page counts these apart from the daily check's notices.
+
 **2026-12-16, wave 12: the parts of built claims that no test covered.** Built and tested on one machine; not yet on the
 demo install. Tests were written for what the claims list had to leave out, and four of them found a fault
 (`docs/design/step2/25-engine.md`, B25-29):

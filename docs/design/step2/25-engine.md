@@ -2821,3 +2821,24 @@ who names someone else still counts.
 `PolicyTests.ConfigurationInForceCannotServeAPersonOnlyToolToAnAiClient`; the fixtures
 `op-02/intake-lowest-tier-decline-needs-a-person`, `op-02/intake-lowest-tier-accept-outcome-engine-accept` and
 `op-08/g14-holding-outcome-not-ready-allowed`.
+
+### B25-30 Wave 13: a person is told what a decision did to their own work (built 2026-12-16, D-41)
+
+The process page says the requester is told after triage (P01), and nothing told them: they found it in My work. Each
+choice is the AI sessions' under D-41, with the reason.
+
+- **Two notices.** When people's answers settle a decision, the engine records a notice for the person whose work it
+  touched: `returned`, when a rejection sends an intake or change request back to its draft or discards a configuration
+  draft, to the person the return names; and `decided`, when an intake decision is accepted with any outcome, to the
+  requester. The Audit Entry has an operation of its own, `outcome-notice-sent`, with the same JSON as the daily check's
+  notices: IDs and keys only.
+- **With the answer, not the next morning.** The notice is written in the transaction that settles the decision, so the
+  store opens its notice outbox row in the same commit and the runner's flow finds it within minutes.
+- **Nobody is told of their own answer.** The person whose answer settled the decision gets no notice of it.
+- **No reason in the message.** It names the request and how it was decided, and links to the request, where the reason
+  stands. A typed reason never leaves the product by this way, as for every other notice.
+- **The channel** is the setting `reminder-channel` (Balanced: Teams). No new setting. Reason: one place to change it.
+- **The Admin page** counts them apart ("notices of a decision"), so a run of the daily check still adds up.
+- **Tests.** `DecisionOutcomeTests.TheRequesterIsToldOnceAndNobodyIsToldOfTheirOwnAnswer`,
+  `NoticeRunnerTests.ARequesterIsToldAtOnceThatTheRequestCameBackAndHowItWasDecided` (the host, the outbox and the
+  runner's claim) and `FullWriteTests.APersonsApprovalOnTheCardAcceptsTheDecision`.

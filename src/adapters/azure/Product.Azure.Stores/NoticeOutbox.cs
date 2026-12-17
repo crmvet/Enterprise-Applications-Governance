@@ -196,8 +196,9 @@ public static class NoticeOutboxHook
 {
     public const string AuditEntryEntity = "audit-entry";
 
-    // The Audit Entry operations of a notice (EngineRuntime.ReminderSentOperation and FlagNoticeSentOperation).
-    public static readonly IReadOnlyList<string> NoticeOperations = new ReadOnlyCollection<string>(new[] { "reminder-sent", "flag-notice-sent" });
+    // The Audit Entry operations of a notice (EngineRuntime.ReminderSentOperation, FlagNoticeSentOperation and
+    // OutcomeNoticeSentOperation).
+    public static readonly IReadOnlyList<string> NoticeOperations = new ReadOnlyCollection<string>(new[] { "reminder-sent", "flag-notice-sent", "outcome-notice-sent" });
 
     public static IReadOnlyList<NoticeOutboxWrite> Plan(IReadOnlyList<RowChange> changes, DateTime nowUtc)
     {

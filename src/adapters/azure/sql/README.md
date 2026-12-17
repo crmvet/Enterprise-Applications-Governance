@@ -232,9 +232,10 @@ only, never a name or text a person wrote. The SQLite store keeps the same table
 
 ## The notice outbox
 
-`host.NoticeOutbox` (`0015`, wave 10, W10-03) is the approval outbox's twin for the notices of the daily check, and like
+`host.NoticeOutbox` (`0015`, wave 10, W10-03) is the approval outbox's twin for the notices the engine records, and like
 it is not an engine table and not in the entity catalog. The store writes a pending row when an engine commit inserts a
-notice Audit Entry (operation `reminder-sent` or `flag-notice-sent`), at the entry's Occurred On, in the same
+notice Audit Entry (operation `reminder-sent`, `flag-notice-sent` or, since wave 13, `outcome-notice-sent`), at the
+entry's Occurred On, in the same
 transaction, so a committed notice always has its row and a rolled back refresh leaves none. The notice routes in the
 host (`/engine/v1/notice-runner/...`) claim rows with a lease, mark them sent and give them back, each as a compare and
 set on `RowVersion`, with the approval outbox's attempts and failed after the last one. The host settles a row it finds

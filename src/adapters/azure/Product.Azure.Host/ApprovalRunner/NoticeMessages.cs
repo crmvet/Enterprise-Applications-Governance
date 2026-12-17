@@ -82,10 +82,11 @@ internal sealed class NoticeMessages
         string kind = Js.Text(notice, "notice") ?? "remind";
         bool escalated = Js.Flag(notice, "escalated") == true || kind == "escalate" || kind == "expired";
         DateTime? dueOn = Js.ParseMoment(Js.Text(notice, "dueOn"));
+        decision ??= kind == "decided" && subject.Text("triageDecision") is string triage ? _records.Get("decision", triage) : null;
         string sentence = Sentence(kind, Js.Text(notice, "subjectKind") ?? string.Empty, entity!, subject, decision, application, dueOn, nowUtc);
         string ask = escalated ? (toDeputies ? "; as the deputy, please act." : "; please act.") : ".";
-        string? url = _recordUrlBase == null ? null : decision != null
-            ? _recordUrlBase + "/decision/" + Uri.EscapeDataString(decision.Id)
+        string? url = _recordUrlBase == null ? null : entity == "approval-record"
+            ? _recordUrlBase + "/decision/" + Uri.EscapeDataString(decision!.Id)
             : _recordUrlBase + "/" + entity + "/" + Uri.EscapeDataString(rowId!);
         return new NoticeMessage(item.AuditEntryId, kind, Js.Text(notice, "subjectKind") ?? string.Empty, Channel(Js.Text(notice, "channelKey")), Lead(kind) + ": " + sentence + ask, url, dueOn, escalated, toDeputies, principals, groups);
     }
@@ -160,7 +161,8 @@ internal sealed class NoticeMessages
     // ---- The words ----
 
     // Reminder for a reminder or a repeat, Escalation for an escalation or an expired approval request, Overdue for a
-    // review past its date, Flag for a flagged deployment.
+    // review past its date, Flag for a flagged deployment, Sent back for work a rejection returned to its person, and
+    // Decided for the intake request they asked for.
     private static string Lead(string kind)
     {
         switch (kind)
@@ -175,6 +177,10 @@ internal sealed class NoticeMessages
                 return "Overdue";
             case "flag":
                 return "Flag";
+            case "returned":
+                return "Sent back";
+            case "decided":
+                return "Decided";
             default:
                 return "Notice";
         }
@@ -220,6 +226,23 @@ internal sealed class NoticeMessages
                 string claim = Label(subject.Text("recordNumber") ?? subject.Text("labelAsSeen") ?? "a claim");
                 return "claim " + claim + " waits for a claimant" + (day.Length == 0 ? string.Empty : " since " + day);
             }
+
+            case "intake-request":
+            case "change-request":
+            {
+                string title = Label(subject.Text("title") ?? subject.Text("recordNumber") ?? string.Empty);
+                string record = ((entity == "intake-request" ? "the intake request " : "the change request ") + title).TrimEnd();
+                if (kind == "returned")
+                {
+                    return record + " went back to its draft; open it to see why, change it and submit it again";
+                }
+
+                string? outcome = decision?.Text("outcome") is string key && decision.Text("decisionType") is string type ? ConfigurationLabel("decision-outcome", type + "/" + key) : null;
+                return record + " is decided" + (outcome == null ? string.Empty : ": " + Label(outcome));
+            }
+
+            case "configuration-draft":
+                return ("the configuration draft " + Label(subject.Text("changeSummary") ?? subject.Text("recordNumber") ?? string.Empty)).TrimEnd() + " was discarded by a rejection; open it to see why, and revise it as a new draft";
 
             case "deployment-record":
             {
@@ -368,8 +391,9 @@ internal sealed class NoticeMessage
             html.Append("<p><a href=\"").Append(WebUtility.HtmlEncode(RecordUrl)).Append("\">Open the record</a></p>");
         }
 
-        plain.Append("\n\nThis message comes from the product's daily check and takes no answer.");
-        html.Append("<p>This message comes from the product's daily check and takes no answer.</p>");
+        string from = Notice == "returned" || Notice == "decided" ? "This message comes from the product and takes no answer." : "This message comes from the product's daily check and takes no answer.";
+        plain.Append("\n\n").Append(from);
+        html.Append("<p>").Append(WebUtility.HtmlEncode(from)).Append("</p>");
 
         var members = new List<(string, JsonTreeNode?)>
         {

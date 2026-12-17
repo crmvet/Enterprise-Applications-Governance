@@ -254,6 +254,50 @@ public sealed class NoticeRunnerTests
     // ---- Helpers ----
 
     // Emily, through Claude Code, files and submits an intake; the engine opens one triage card for a platform admin.
+    // What a decision did to a person's own work reaches them with the answer, not at the next daily check: a rejection
+    // tells the requester the request is back, and a decline says how it was decided. The message never carries the reason
+    // somebody typed, and links to the request, where it stands.
+    [Fact]
+    public async Task ARequesterIsToldAtOnceThatTheRequestCameBackAndHowItWasDecided()
+    {
+        await using ProductTestHost host = RunnerHost.Start(maxClaim: 50);
+        IRecordStore records = host.Get<IRecordStore>();
+        var runner = new FakeNoticeRunner(host);
+        (string approval, string decision) = await SubmitIntake(host);
+        string intake = records.Get("decision", decision)!.Text("subjectIntakeRequest")!;
+        HttpCall rejected = await host.Post("/api/answer_approval", Personas.MikeWeb, "{\"approvalRecordId\":\"" + approval + "\",\"answer\":\"reject\",\"reason\":\"Name the sites it covers.\"}");
+        Assert.True(rejected.Status == 200, rejected.ToString());
+
+        NoticeItem back = Assert.Single((await runner.Claim()).Items);
+        Assert.Equal("returned", back.Json["notice"]!.GetValue<string>());
+        Assert.Equal("teams", back.Channel);
+        Assert.Equal(new[] { Personas.EmilyId }, back.PrincipalIds);
+        Assert.Empty(back.GroupIds);
+        Assert.Equal("Sent back: the intake request Field inspections app went back to its draft; open it to see why, change it and submit it again", back.Subject);
+        Assert.Equal("https://product.example.org/records/intake-request/" + intake, back.Json["recordUrl"]!.GetValue<string>());
+        string body = back.Json["bodyText"]!.GetValue<string>();
+        Assert.DoesNotContain("Name the sites", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("daily check", body, StringComparison.Ordinal);
+        Assert.Equal(200, (await runner.Sent(back)).Status);
+
+        // Submitted again, and declined by the platform admin with a decision of its own.
+        JsonNode again = await host.Call(Personas.Emily, "submit_record", "{\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake + "\"}");
+        Assert.True(again["ok"]!.GetValue<bool>(), again.ToJsonString());
+        JsonNode proposed = await host.Call(Personas.Mike, "save_decision_proposal", "{\"decisionTypeKey\":\"intake\",\"subjectKind\":\"intake-request\",\"subjectId\":\"" + intake
+            + "\",\"statement\":\"Not this year\",\"context\":\"The field team has a tool for it\",\"proposedOutcomeKey\":\"decline\",\"reason\":\"Covered already\"}");
+        Assert.True(proposed["ok"]!.GetValue<bool>(), proposed.ToJsonString());
+        JsonNode asked = await host.Call(Personas.Mike, "submit_record", "{\"subjectKind\":\"decision\",\"subjectId\":\"" + proposed["data"]!["recordId"]!.GetValue<string>() + "\"}");
+        string card = asked["data"]!["approvalsRequested"]!.AsArray().Single(r => !r!["isConsultation"]!.GetValue<bool>())!["approvalRecordId"]!.GetValue<string>();
+        HttpCall declined = await host.Post("/api/answer_approval", Personas.MikeWeb, "{\"approvalRecordId\":\"" + card + "\",\"answer\":\"approve\",\"reason\":\"Covered already.\"}");
+        Assert.True(declined.Status == 200, declined.ToString());
+
+        NoticeItem decided = Assert.Single((await runner.Claim()).Items);
+        Assert.Equal("decided", decided.Json["notice"]!.GetValue<string>());
+        Assert.Equal("Decided: the intake request Field inspections app is decided: Decline", decided.Subject);
+        Assert.Equal(new[] { Personas.EmilyId }, decided.PrincipalIds);
+        Assert.DoesNotContain("Covered already", decided.Json["bodyText"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     private static async Task<(string ApprovalId, string DecisionId)> SubmitIntake(ProductTestHost host)
     {
         JsonNode draft = await host.Call(Personas.Emily, "save_intake_draft", "{\"title\":\"Field inspections app\",\"need\":\"Inspectors fill in paper forms on site and retype them at the office.\",\"proposedKindKey\":\"power-platform-app\"}");

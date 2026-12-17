@@ -170,6 +170,7 @@ internal static partial class ToolHandlers
             // as an applied decision; and an open approval asked again of someone who can answer it (P08).
             "subject-returned" => "Sent back to its draft",
             "approval-moved" => "Approval moved",
+            "outcome-notice-sent" => "Told the person whose work was decided",
             // A review the configured trigger opened, or found open, when a tier decision was accepted (document 23, P04
             // step 1); and a linked change's authorization fact, as the change tool reported it or a person attested it.
             "review-triggered" => "Review opened by the rules",
