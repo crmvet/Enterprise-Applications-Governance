@@ -56,6 +56,7 @@ import {
   type Option,
   type WhoState,
 } from './shared';
+import { withArticle } from '../app360/logic';
 import { SubmitSheet, WithdrawSheet } from './sheets';
 
 const STEPS = [
@@ -635,7 +636,7 @@ function TierStep(props: {
           <div className="flex flex-col gap-1 rounded-lg border border-line px-4 py-3">
             <span className="text-xs font-semibold tracking-[0.04em] text-navy-3 uppercase">These answers also trigger</span>
             <ul className="m-0 flex list-disc flex-col gap-0.5 pl-5 text-sm text-navy">
-              {props.triggers.map((t, i) => <li key={i}>{t.reviewTypeKey ? `A ${reviewTypes.label(t.reviewTypeKey).toLowerCase()}` : `The gate requirement ${t.gateRequirementKey}`}</li>)}
+              {props.triggers.map((t, i) => <li key={i}>{t.reviewTypeKey ? withArticle(reviewTypes.label(t.reviewTypeKey).toLowerCase(), true) : `The gate requirement ${t.gateRequirementKey}`}</li>)}
             </ul>
           </div>
         )}

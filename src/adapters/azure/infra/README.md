@@ -335,6 +335,9 @@ notice still goes out on the next five-minute poll. An uptime probe on `/health/
 probe `/health/live` instead. For a demo in a new subscription, `SQL_FREE_OFFER=true` also puts the database on the free
 offer, which covers about 55 online hours a month at the 0.5 vCore minimum.
 
+A deployment can find the database paused. The migrate step then waits for it to resume, up to about two minutes,
+and says so in its output.
+
 ## Deploy
 
 You need:

@@ -81,12 +81,40 @@ public static class SqlServerMigrations
     // The highest version recorded in host.SchemaVersion, or 0 before the first migration.
     public static int AppliedVersion(string connectionString)
     {
-        using var connection = new SqlConnection(connectionString);
-        connection.Open();
+        using SqlConnection connection = Open(connectionString, TextWriter.Null, null);
         return AppliedVersion(connection);
     }
 
-    public static void Apply(string connectionString, IReadOnlyDictionary<string, string> variables, TextWriter log)
+    // How many times the runner tries its connection again. A serverless database that paused itself refuses the first
+    // connection (error 40613) and takes up to about a minute to resume; five waits come to at least 135 seconds.
+    public const int OpenRetries = 5;
+
+    // Opens a connection, and tries again after a wait while the database answers a transient error, as a paused one
+    // does. Only the open is tried again: no script has run yet, so nothing can run twice.
+    internal static SqlConnection Open(string connectionString, TextWriter log, SqlTransientRetry? retry)
+    {
+        retry ??= new SqlTransientRetry(retries: OpenRetries);
+        return retry.RunWhen(
+            () =>
+            {
+                var connection = new SqlConnection(connectionString);
+                try
+                {
+                    connection.Open();
+                    return connection;
+                }
+                catch
+                {
+                    connection.Dispose();
+                    throw;
+                }
+            },
+            e => SqlTransientRetry.ShouldRetry(StoreRetryRule.OpenOnly, retry.Classify(e), opened: false, committing: false),
+            e => log.WriteLine("The database is not available yet" + (e is SqlException sql ? " (error " + sql.Number + ")" : string.Empty) + "; trying again. A paused serverless database takes up to about a minute to resume."));
+    }
+
+    // retry: how the open is tried again; null for OpenRetries times (a test passes its own).
+    public static void Apply(string connectionString, IReadOnlyDictionary<string, string> variables, TextWriter log, SqlTransientRetry? retry = null)
     {
         if (variables == null)
         {
@@ -94,8 +122,7 @@ public static class SqlServerMigrations
         }
 
         log ??= TextWriter.Null;
-        using var connection = new SqlConnection(connectionString);
-        connection.Open();
+        using SqlConnection connection = Open(connectionString, log, retry);
         Execute(connection, Bootstrap);
         int applied = AppliedVersion(connection);
         log.WriteLine("Schema version " + applied + "; this build needs " + RequiredVersion + ".");

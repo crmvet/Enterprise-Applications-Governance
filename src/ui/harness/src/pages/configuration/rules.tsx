@@ -20,6 +20,7 @@ import { dataOf, useTool } from '../../data/toolClient';
 import { plainEngineText } from '../../data/writes';
 import { useSettled } from '../../components/people';
 import { cn } from '../../lib/utils';
+import { withArticle } from '../app360/logic';
 import { ApplicationSearchField } from '../app360/sheets';
 import { entitySpec, FIELD_SPECS } from './fieldSpecs';
 import {
@@ -206,7 +207,7 @@ function EntityPanel(props: { config: ConfigRowsInForce; entity: string; retired
       count={config.loading ? undefined : rows.length}
       subtitle={spec?.about}
       actions={canAdd ? (
-        <Button size="sm" variant="outline" onClick={() => props.openBuilder({ title: `Add a ${entityName(entity).toLowerCase()}`, start: { entity, mode: 'add' } })}>
+        <Button size="sm" variant="outline" onClick={() => props.openBuilder({ title: `Add ${withArticle(entityName(entity).toLowerCase())}`, start: { entity, mode: 'add' } })}>
           Add a row
         </Button>
       ) : undefined}
@@ -579,7 +580,7 @@ function DataTaxonomy({ config, canPropose, openBuilder }: { config: ConfigRowsI
   const session = useSession();
   const canImport = session.isPerson && session.can('import_data_taxonomy');
   const add = (entity: string) => canPropose ? (
-    <Button size="sm" variant="outline" onClick={() => openBuilder({ title: `Add a ${entityName(entity).toLowerCase()}`, start: { entity, mode: 'add' } })}>Add</Button>
+    <Button size="sm" variant="outline" onClick={() => openBuilder({ title: `Add ${withArticle(entityName(entity).toLowerCase())}`, start: { entity, mode: 'add' } })}>Add</Button>
   ) : undefined;
   const change = (row: ConfigRow) => canPropose && row.fields.isLocked !== true ? (
     <Button size="xs" variant="outline" onClick={() => openBuilder({ title: `Change the ${entityName(row.entity).toLowerCase()} "${row.label}"`, start: { entity: row.entity, mode: 'change', key: row.key } })} aria-label={`Change ${row.label}`}>Change</Button>

@@ -190,6 +190,24 @@ public sealed class SqlTransientRetryTests
         Assert.Empty(waits);
     }
 
+    // The migrate command's first connection wakes a serverless database that paused itself, which refuses it meanwhile.
+    [Fact]
+    public void TheMigrationRunnerWaitsForADatabaseThatIsNotAvailableYet()
+    {
+        var variables = new Dictionary<string, string> { ["AppIdentityName"] = "app" };
+        var waits = new List<TimeSpan>();
+        using var log = new System.IO.StringWriter();
+        var paused = new SqlTransientRetry(retries: SqlServerMigrations.OpenRetries, sleep: waits.Add, random: () => 0, isTransient: e => e is SqlException);
+        Assert.Throws<SqlException>(() => SqlServerMigrations.Apply(Unreachable, variables, log, paused));
+        Assert.Equal(new[] { 5, 10, 20, 40, 60 }, waits.Select(w => (int)w.TotalSeconds));
+        Assert.Equal(5, log.ToString().Split("The database is not available yet").Length - 1);
+
+        // With the runner's own classification, a server that refuses the connection is answered at once.
+        waits.Clear();
+        Assert.Throws<SqlException>(() => SqlServerMigrations.Apply(Unreachable, variables, log, new SqlTransientRetry(sleep: waits.Add)));
+        Assert.Empty(waits);
+    }
+
     // The error a planned failover returned at the moment it cut the connection (2026-12-01): number 0, class 20.
     [Fact]
     public void ABrokenConnectionIsNumberZeroAtClassTwentyOrMore()

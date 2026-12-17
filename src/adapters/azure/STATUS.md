@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-16.
+As of 2026-12-17.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -22,14 +22,21 @@ same day on a database of its own: no operation of the store with the retry rule
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
 
-**2026-12-16, wave 13: a person is told what a decision did to their own work.** Built and tested on one machine; not yet
-on the demo install. When an answer settles a decision, the engine records a notice for the person whose work it touched:
+**2026-12-17: the last message kinds seen in a tenant, and a deployment that waits for a paused database.** On the demo
+install a requester was told in Teams that a request came back and how another was decided, each with a link to the
+request; and with step-up sign-in on for a test, the approval request arrived as the link-only Outlook email. The same
+day's deployment met a serverless database that had paused itself: the migrate step failed on the first connection
+(error 40613) and passed when run again. The migrate command now tries its connection again, for up to about two minutes
+(`SqlTransientRetryTests.TheMigrationRunnerWaitsForADatabaseThatIsNotAvailableYet`).
+
+**2026-12-16, wave 13: a person is told what a decision did to their own work.** Built and tested; on the demo install
+since 2026-12-17. When an answer settles a decision, the engine records a notice for the person whose work it touched:
 a rejection sent it back, or their intake request was decided. The runner's notice flow delivers it with the others, within
 minutes and not at the next daily check; nobody is told of their own answer, and the message never carries the typed reason
 (`docs/design/step2/25-engine.md`, B25-30). The Admin page counts these apart from the daily check's notices.
 
-**2026-12-16, wave 12: the parts of built claims that no test covered.** Built and tested on one machine; not yet on the
-demo install. Tests were written for what the claims list had to leave out, and four of them found a fault
+**2026-12-16, wave 12: the parts of built claims that no test covered.** Built and tested; on the demo install since
+2026-12-17. Tests were written for what the claims list had to leave out, and four of them found a fault
 (`docs/design/step2/25-engine.md`, B25-29):
 
 - **A gate holds only a decision that would pass it** (G-14). A person can now park, redirect or decline an intake
@@ -67,8 +74,8 @@ Submit): the message then read "Approved" with the comment, and within two minut
 Mitchell answered" and the decision was accepted. The same morning the daily check woke the notice
 flow for the notices the demo's seed had recorded: 3 were sent as Teams chat messages ("for" the persona, with the
 record link), and 11 were skipped by the demo's rules (6 for people who are not personas, 4 over the demo's 3 a day,
-1 with nobody who can still act). An Outlook notice email is not yet seen: in Balanced only the approval reminder goes
-by Outlook, 2 days after a request is asked.
+1 with nobody who can still act). In Balanced only the approval reminder goes
+by Outlook, 2 days after a request is asked; the first three were sent on 2026-12-17 and seen in the inbox.
 
 **2026-12-13: the change tool's report from a real app registration (S-05.8 on the demo install).** The app role
 `ChangeAuthorization.Record` is now declared on the demo install's API app registration, and a second app
@@ -1037,7 +1044,7 @@ with axe-core's matching rules, found 0 issues. This is still not a claim of con
   the decision page (D-38), and the web app's "Acting as" menu sends `X-Product-Demo-Persona` on a demo install
   (D-39). Step-up sign-in covers approval answers and the attestation of a linked change only; step-up for tier 3
   and configuration changes is not built.
-- **The approval runner in a tenant.** The flows are a template (`flows/README.md`). Not checked in a real tenant: a
+- **The approval runner in a tenant.** The flows are a template (`flows/README.md`), run in one tenant for the demo install. Not checked there: a
   secretless way for the flow's HTTP action to sign in (the template uses a certificate in a Key Vault-backed
   environment variable, so its grant has `usesFederatedCredential` false, which no check reads yet), the responder
   output of the Approvals connector, whether group member listing leaves out agent users, and the 28-day wait limit.

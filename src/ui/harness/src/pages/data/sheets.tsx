@@ -40,6 +40,7 @@ import { usePagedRead, useRead } from '../../data/reads';
 import { useSession } from '../../data/session';
 import { dataOf } from '../../data/toolClient';
 import { readEngineAnswer } from '../../data/writes';
+import { withArticle } from '../app360/logic';
 import { SelectField, type Choice } from '../changes-records/parts';
 import { AppField, targetChoices, type AppChoice } from '../deployments-places/parts';
 import {
@@ -863,7 +864,7 @@ export function DataDecisionSheet(props: {
     <>
       <ActionSheet
         tool="save_decision_proposal" site="pages/data/sheets#DataDecisionSheet"
-        title={`Propose a ${what} decision`}
+        title={`Propose ${withArticle(`${what} decision`)}`}
         description={`About ${props.label}. The decision is proposed; it takes effect only when the people the rules ask accept it.`}
         trigger={props.trigger}
         open={open}

@@ -25,6 +25,7 @@ import type { PortfolioItem, PrincipalRef } from '../../data/contracts';
 import { fmtDateTime } from '../../data/format';
 import { useListValues, useOutcomes } from '../../data/labels';
 import { proposalHandOff } from '../../data/writes';
+import { withArticle } from '../app360/logic';
 import { SubmitFollowUp, useFollowUp } from '../data/sheetParts';
 import { buildPortfolioInput, formOfPortfolio, isProblem, pathText, portfolioTree, withDescendants, type CardComponent, type PortfolioForm } from './logic';
 
@@ -208,7 +209,7 @@ export function ProposeDecisionSheet(props: {
     <>
     <ActionSheet
       tool="save_decision_proposal" site="pages/pmo-portfolio/sheets#ProposeDecisionSheet"
-      title={`Propose a ${props.typeLabel.toLowerCase()} decision`}
+      title={`Propose ${withArticle(`${props.typeLabel.toLowerCase()} decision`)}`}
       description={(
         <>
           About {props.subjectLabel}. It is saved as your proposal, and the next sheet asks whether to send it for approval

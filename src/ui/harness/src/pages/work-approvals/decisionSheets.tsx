@@ -25,6 +25,7 @@ import { externalHref } from '../../data/format';
 import { labelsOf, useOutcomes } from '../../data/labels';
 import { evidenceLinkKinds, startingLinkKind } from '../../data/meanings';
 import { proposalHandOff, type EngineAnswer } from '../../data/writes';
+import { withArticle } from '../app360/logic';
 import { SubmitFollowUp, useFollowUp } from '../data/sheetParts';
 import { optionsWeighed } from './logic';
 import { dataOf, useTool } from '../../data/toolClient';
@@ -414,7 +415,7 @@ export function NewProposalSheet(props: {
   return (
     <ActionSheet
       tool="save_decision_proposal" site="pages/work-approvals/decisionSheets#NewProposalSheet"
-      title={`Propose a ${props.typeLabel.toLowerCase()} decision`}
+      title={`Propose ${withArticle(`${props.typeLabel.toLowerCase()} decision`)}`}
       description={props.onProposed
         ? `About ${props.subjectLabel}. It is saved as your proposal, and the next sheet asks whether to send it for approval now; nobody is asked before that.`
         : `About ${props.subjectLabel}. It is saved as your proposal; nobody is asked until you submit it from its page.`}

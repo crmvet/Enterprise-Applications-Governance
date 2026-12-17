@@ -21,6 +21,7 @@ import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import type { PrincipalRef, RecordDocumentLinkInput } from '../../data/contracts';
 import { useLabels, type Labels } from '../../data/labels';
+import { withArticle } from '../app360/logic';
 import { isHttpsUrl } from '../changes-records/logic';
 import { choicesOf, SelectField, type Choice } from '../changes-records/parts';
 import { type DocRow } from './documents';
@@ -103,7 +104,7 @@ export function LinkDocumentSheet(props: {
         // A current document of a type that turns stale by date counts its freshness from its last update: with no date,
         // the engine reads it as stale at once.
         if (status === 'current' && freshnessDays !== undefined && !updated) {
-          return { problem: `A ${typeLabel.toLowerCase()} turns stale ${freshnessDays} days after its last update. Give the date it last changed.`, field: 'lastUpdatedOn' };
+          return { problem: `${withArticle(typeLabel.toLowerCase(), true)} turns stale ${freshnessDays} days after its last update. Give the date it last changed.`, field: 'lastUpdatedOn' };
         }
         const chosenKind = kind || defaultKind;
         const input: RecordDocumentLinkInput = {
@@ -142,7 +143,7 @@ export function LinkDocumentSheet(props: {
         value={status}
         onChange={v => setStatus(v === 'draft' ? 'draft' : 'current')}
         choices={[{ value: 'current', label: 'Current: I read it and confirm it' }, { value: 'draft', label: 'Draft: not confirmed yet' }]}
-        hint={needsPerson ? `A person confirms a ${typeLabel.toLowerCase()} current. You can, as a person; an AI client can only store a draft.` : undefined}
+        hint={needsPerson ? `A person confirms ${withArticle(typeLabel.toLowerCase())} current. You can, as a person; an AI client can only store a draft.` : undefined}
         required
       />
       <Field
