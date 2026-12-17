@@ -179,6 +179,12 @@ scenario('S-05', 'Change manager: changes and flagged deployments', step => {
     await demo.see(/Missing approval:? ?raised.{0,300}G12/, { what: 'the missing approval flag, with G12' });
     await demo.see(/AI-only code approval:? ?raised\.? ?The only code approval came from an AI\. It never counts as authorization\..{0,200}G17/, { what: 'the AI-only code approval flag, with G17' });
     await demo.see('Open the exception waiting');
+    if (demo.seeded('Route Planner 2.0.0-rc.1, made from Claude Code')) {
+      await demo.open('deployments?view=flagged&flag=ai-only-code-approval', 'greg');
+      await demo.click({ text: 'Route Planner 2.0.0-rc.1', role: 'link', scope: 'main' });
+      await demo.see(/As reported.{0,120}Evidence only: none of it counts as an approval in the product/, { what: 'what the report says, as evidence only' });
+      await demo.see(/Code approvals.{0,20}An AI,.{0,60}Where it shows/, { what: 'the code approval the report names: an AI, with its link' });
+    }
   });
 
   step('S-05.7 A change in a portfolio with its own change tool', async ({ demo }) => {

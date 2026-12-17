@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import type { ClaimItem, DeploymentItem, DeploymentTargetItem, PipelineMapEntry } from '../../data/contracts';
 import { localInputToUtc } from '../changes-records/logic';
 import {
+  approvalWords,
   appsFromTargets,
   buildCorrectionInput,
   buildDeploymentInput,
@@ -26,12 +27,14 @@ import {
   flagExplanation,
   groupByStage,
   guessComponent,
+  hasReportedFacts,
   isProblem,
   isRetired,
   kindBuckets,
   lastSeenText,
   parseInventoryList,
   pipelinesFromTargets,
+  reportedDeployer,
   runSourceText,
   targetFormOf,
   targetsInState,
@@ -86,6 +89,12 @@ const record = (over: Partial<DeploymentItem> = {}): DeploymentItem => ({
   versionBefore: null,
   versionAfter: null,
   startedByAiClient: null,
+  deployedBy: null,
+  mergeActor: null,
+  mergeActorKind: null,
+  stageOrderRun: [],
+  reportedApprovals: [],
+  sourceRepositoryUrl: null,
   isAiCreated: false,
   performedBy: null,
   configurationSetVersion: 1,
@@ -357,4 +366,18 @@ test('the targets in one state: in service, retired, or all', () => {
   assert.deepEqual(targetsInState([live, gone], 'active'), [live]);
   assert.deepEqual(targetsInState([live, gone], 'retired'), [gone]);
   assert.equal(targetsInState([live, gone], 'all').length, 2);
+});
+
+test('a deployment shows what its report says, and the deployer only when it is not the caller who sent it', () => {
+  const person = { objectId: '00000000-0000-4000-8000-000000000201', displayLabel: 'Fixture person' };
+  const stamp = { actorKind: 'pipeline' as const, principal: person, onBehalfOf: null, clientAppLabel: null, stampedOn: null, draftedBy: null };
+  assert.equal(hasReportedFacts(record()), false);
+  assert.equal(reportedDeployer(record({ deployedBy: person, performedBy: stamp })), null);
+  assert.equal(hasReportedFacts(record({ deployedBy: person, performedBy: stamp })), false);
+  assert.equal(reportedDeployer(record({ deployedBy: person }))?.displayLabel, 'Fixture person');
+  assert.equal(hasReportedFacts(record({ stageOrderRun: ['Build', 'Test'] })), true);
+  assert.equal(hasReportedFacts(record({ reportedApprovals: [{ approver: null, approverKind: 'ai', approvedOn: null, sourceUrl: null }] })), true);
+  assert.equal(approvalWords({ approver: person, approverKind: 'person', approvedOn: null, sourceUrl: null }), 'Fixture person');
+  assert.equal(approvalWords({ approver: person, approverKind: 'ai', approvedOn: null, sourceUrl: null }), 'Fixture person (an AI)');
+  assert.equal(approvalWords({ approver: null, approverKind: 'unknown', approvedOn: null, sourceUrl: null }), 'An approver of unknown kind');
 });

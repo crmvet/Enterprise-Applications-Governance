@@ -228,6 +228,7 @@ public sealed partial class EngineRuntime
                     RowId = decisionId,
                     After = RuntimeJson.Object(
                         ("status", JsonTreeNode.FromString(DefaultStatus(call.Snapshot, "decision", "rejected"))),
+                        ("decider", RuntimeJson.OptionalText(DeciderOf(Records(call, decisionId), "rejected"))),
                         ("decidedOn", JsonTreeNode.FromUtcDateTime(call.AsOfUtc))),
                     Nested = true,
                     Effect = EffectKind.RecomputeApprovals,
@@ -257,11 +258,12 @@ public sealed partial class EngineRuntime
     }
 
     // The accept-decision write (G-17), with the OP-07 payload when the decision type is a gate's (G-14). While the gate
-    // is not ready the decision stays proposed and the call goes on: the approval answer that triggered it is kept.
+    // is not ready the decision stays proposed and the call goes on: the approval answer that triggered it is kept. The
+    // gate holds only a decision that would pass it, so a park, a decline or a no go is accepted whatever the gate misses.
     private bool AcceptDecision(RuntimeCall call, DecisionScope scope, WriteAcceptance acceptance)
     {
         JsonTreeNode? readiness = null;
-        string? gate = GateOf(call.Snapshot, scope.DecisionTypeKey);
+        string? gate = scope.OutcomeHolds ? null : GateOf(call.Snapshot, scope.DecisionTypeKey);
         if (gate != null)
         {
             var subject = new GateSubject(scope.Application, scope.Intake, scope.ApplicationKindKey, scope.TierKey, scope.Owners, scope.LatestAssessment);
@@ -274,7 +276,9 @@ public sealed partial class EngineRuntime
         WriteStep? step = GuardedWrite(call, new WriteSpec("decision", WriteOperation.Update)
         {
             RowId = scope.DecisionId,
-            After = RuntimeJson.Object(("status", JsonTreeNode.FromString(DefaultStatus(call.Snapshot, "decision", "accepted")))),
+            After = RuntimeJson.Object(
+                ("status", JsonTreeNode.FromString(DefaultStatus(call.Snapshot, "decision", "accepted"))),
+                ("decider", acceptance.Basis == WriteAcceptance.ApprovalsSatisfied ? RuntimeJson.OptionalText(DeciderOf(Records(call, scope.DecisionId), "approved")) : null)),
             Nested = true,
             Effect = EffectKind.AcceptDecision,
             Acceptance = acceptance,
@@ -298,7 +302,57 @@ public sealed partial class EngineRuntime
             MoveForNewOwners(call, scope.Application.Id, scope.DecisionId);
         }
 
+        if (step != null && scope.Intake != null && scope.DecisionTypeKey == EngineKeys.IntakeDecisionType)
+        {
+            WithdrawOvertakenIntakeDecisions(call, scope);
+        }
+
         return step != null;
+    }
+
+    // The Decider of a settled decision (O09 Decider: the accountable person, who acts as a person): who answered the
+    // accountable card, else the last person whose answer settled it. Null when the engine accepted it on its own basis.
+    // A consultation, and an approval that does not count, decide nothing.
+    private static string? DeciderOf(IReadOnlyList<StoredRow> records, string outcomeMeaning)
+    {
+        return records
+            .Where(r => !r.Flag("isConsultation") && r.Text("outcomeMeaning") == outcomeMeaning && r.Text("approver") != null
+                && (outcomeMeaning != "approved" || r.Flag("countsTowardRequirement")))
+            .OrderByDescending(r => r.Text("decisionRight") != null)
+            .ThenByDescending(r => r.Text("respondedOn") ?? string.Empty, StringComparer.Ordinal)
+            .ThenBy(r => r.Id, StringComparer.Ordinal)
+            .FirstOrDefault()?.Text("approver");
+    }
+
+    // An accepted intake decision that ends the request leaves nothing to decide: the other intake decisions still
+    // proposed about it (the one its submit opened, when the platform admin declines or redirects the request another way)
+    // are withdrawn in the same call, and their cards cancelled, so nobody is asked or reminded about a request that is
+    // over. A parked request stays open, and so do its decisions.
+    private void WithdrawOvertakenIntakeDecisions(RuntimeCall call, DecisionScope scope)
+    {
+        string? meaning = call.Tx.Get("intake-request", scope.Intake!.Id)?.Text("statusMeaning");
+        if (meaning != "completed" && meaning != "rejected")
+        {
+            return;
+        }
+
+        string by = scope.Decision.Text("recordNumber") ?? scope.DecisionId;
+        foreach (StoredRow open in call.Tx.Query(RowQuery.For("decision").Where("subjectIntakeRequest", scope.Intake.Id).Where("statusMeaning", "proposed"))
+            .Where(d => d.Text("decisionType") == EngineKeys.IntakeDecisionType && !string.Equals(d.Id, scope.DecisionId, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(d => d.Id, StringComparer.Ordinal)
+            .ToList())
+        {
+            CancelPendingRecords(call, open.Id, EffectKind.RecomputeApprovals);
+            GuardedWrite(call, new WriteSpec("decision", WriteOperation.Update)
+            {
+                RowId = open.Id,
+                After = RuntimeJson.Object(
+                    ("status", JsonTreeNode.FromString(DefaultStatus(call.Snapshot, "decision", "withdrawn"))),
+                    ("reason", JsonTreeNode.FromString("The request was decided by " + by + "."))),
+                Nested = true,
+                Effect = EffectKind.RecomputeApprovals,
+            });
+        }
     }
 
     // A gate's decision whose approvals are all in stays proposed while its gate is not ready (G-14). It settles once the
@@ -390,6 +444,11 @@ public sealed partial class EngineRuntime
             if (status.Outcome != "satisfied")
             {
                 return false;
+            }
+
+            if (scope.OutcomeHolds)
+            {
+                return true;
             }
 
             var subject = new GateSubject(scope.Application, scope.Intake, scope.ApplicationKindKey, scope.TierKey, scope.Owners, scope.LatestAssessment);
@@ -965,7 +1024,11 @@ public sealed partial class EngineRuntime
         });
         call.FactRounds += facts.Rounds;
 
-        IEnumerable<string> accepted = facts.All("app-decisions").Concat(facts.All("intake-decisions")).Select(d => d.Text("decisionType")).Where(t => t != null).Select(t => t!);
+        // A requirement waits for the decision that lets the application through: a declined autonomy level is not an agreed
+        // one, and a decision a later one superseded no longer stands.
+        IEnumerable<string> accepted = facts.All("app-decisions").Concat(facts.All("intake-decisions"))
+            .Where(d => !EngineKeys.OutcomeHolds(d.Text("outcome")) && d.Text("supersededBy") == null)
+            .Select(d => d.Text("decisionType")).Where(t => t != null).Select(t => t!);
         IEnumerable<string> reviews = facts.All("reviews").Select(r => r.Text("reviewType")).Where(t => t != null).Select(t => t!);
         JsonTreeNode? documentation = Documentation(call, subject, facts.All("links"));
         IReadOnlyList<string> triggered = TriggeredRequirements(call, subject);

@@ -44,6 +44,18 @@ public static class EngineKeys
     public const string IntakeRedirectOutcome = "redirect";
     public const string IntakeDeclineOutcome = "decline";
 
+    // The outcomes that decide a question without letting it through: rework a design, defer or stop a priority, no go,
+    // park, redirect or decline a request, deny or reject. A gate holds only a decision that would pass it (G-14), the
+    // engine never accepts one of these without a person (OP-02), and a gate requirement never counts one as the decision
+    // it waits for (OP-07's facts). The web app reads the same list (app360 logic, HOLDING_OUTCOMES).
+    // WORKING DEFAULT (open design question 1): fixed keys, as the decision types and outcomes are.
+    private static readonly HashSet<string> HoldingOutcomes = new(StringComparer.Ordinal)
+    {
+        IntakeParkOutcome, IntakeRedirectOutcome, IntakeDeclineOutcome, ChangeRejectOutcome, "defer", "deny", "no-go", "rework", "stop",
+    };
+
+    public static bool OutcomeHolds(string? outcomeKey) => outcomeKey != null && HoldingOutcomes.Contains(outcomeKey);
+
     // Change authorization outcomes (document 23, P03 step 4).
     public const string ChangeAuthorizeOutcome = "authorize";
     public const string ChangeRejectOutcome = "reject";

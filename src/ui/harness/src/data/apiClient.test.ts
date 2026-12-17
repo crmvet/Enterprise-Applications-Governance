@@ -140,6 +140,24 @@ test('a network fault becomes upstream_unavailable inside the panel', async () =
   }
 });
 
+test('a read whose connection broke is asked once more, and a write never is', async () => {
+  let broken = 1;
+  const flaky = setup(() => {
+    if (broken-- > 0) throw new TypeError('Failed to fetch');
+    return Response.json(success);
+  });
+  assert.equal((await flaky.client.call('get_dependency_impact', {})).ok, true);
+  assert.equal(flaky.sent.length, 2);
+
+  const down = setup(() => { throw new TypeError('Failed to fetch'); });
+  assert.equal((await down.client.call('whoami', {})).ok, false);
+  assert.equal(down.sent.length, 2);
+
+  const write = setup(() => { throw new TypeError('Failed to fetch'); });
+  assert.equal((await write.client.call('confirm_document_checked', {})).ok, false);
+  assert.equal(write.sent.length, 1);
+});
+
 test('a timeout aborts the request and becomes upstream_unavailable', async () => {
   const { client } = setup(sent => new Promise<Response>((_, reject) => {
     sent.init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));

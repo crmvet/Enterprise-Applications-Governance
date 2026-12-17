@@ -370,6 +370,14 @@ export interface DeploymentFlags {
   aiOnlyCodeApproval: boolean;
 }
 
+// One code approval a deployment report names.
+export interface ReportedCodeApproval {
+  approver: PrincipalRef | null;
+  approverKind: 'person' | 'ai' | 'unknown';
+  approvedOn: IsoDateTime | null;
+  sourceUrl: string | null;
+}
+
 export interface DeploymentItem {
   deploymentRecordId: Id;
   businessApplicationId: Id | null;
@@ -392,6 +400,13 @@ export interface DeploymentItem {
   versionBefore: string | null;
   versionAfter: string | null;
   startedByAiClient: string | null;
+  // As the report says (document 24, tool 27): evidence only, never an approval.
+  deployedBy: PrincipalRef | null;
+  mergeActor: PrincipalRef | null;
+  mergeActorKind: ActorKind | null;
+  stageOrderRun: string[];
+  reportedApprovals: ReportedCodeApproval[];
+  sourceRepositoryUrl: string | null;
   isAiCreated: boolean;
   performedBy: StampedBy | null;
   configurationSetVersion: number | null;

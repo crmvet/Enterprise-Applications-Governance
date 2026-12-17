@@ -905,6 +905,12 @@
         "versionBefore",
         "versionAfter",
         "startedByAiClient",
+        "deployedBy",
+        "mergeActor",
+        "mergeActorKind",
+        "stageOrderRun",
+        "reportedApprovals",
+        "sourceRepositoryUrl",
         "isAiCreated",
         "performedBy",
         "configurationSetVersion",
@@ -1076,6 +1082,114 @@
             }
           ]
         },
+        "deployedBy": {
+          "description": "Who deployed: the person or workload the report names, else the caller. The caller who sent it is in performedBy.",
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/principalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mergeActor": {
+          "description": "Who completed the merge that started the run, as reported.",
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/principalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mergeActorKind": {
+          "description": "The actor kind of the merge actor, as reported.",
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/actorKindMeaning"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stageOrderRun": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-untrusted": true
+          },
+          "description": "The pipeline stages the run went through, in order, as reported. Empty when the report names none."
+        },
+        "reportedApprovals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "approver",
+              "approverKind",
+              "approvedOn",
+              "sourceUrl"
+            ],
+            "properties": {
+              "approver": {
+                "description": "The approver the report names, when it names one.",
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/principalRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "approverKind": {
+                "enum": [
+                  "person",
+                  "ai",
+                  "unknown"
+                ],
+                "description": "Whether a person or an AI approved, as reported."
+              },
+              "approvedOn": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/dateTime"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sourceUrl": {
+                "description": "Where the approval shows, such as the pull request.",
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/url"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "The code approvals the report names. Evidence only: they never count toward the product's approval rules."
+        },
+        "sourceRepositoryUrl": {
+          "description": "The source repository of the artifact version, as reported.",
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/url"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "isAiCreated": {
           "type": "boolean",
           "description": "True when an AI client reported the record."
@@ -1241,6 +1355,12 @@
             "versionBefore": "0.9.0",
             "versionAfter": "1.0.0",
             "startedByAiClient": null,
+            "deployedBy": null,
+            "mergeActor": null,
+            "mergeActorKind": null,
+            "stageOrderRun": [],
+            "reportedApprovals": [],
+            "sourceRepositoryUrl": null,
             "isAiCreated": false,
             "performedBy": null,
             "configurationSetVersion": 3,

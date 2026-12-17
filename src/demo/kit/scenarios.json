@@ -2471,7 +2471,7 @@
       "spec": "specs/S-23-every-other-action.spec.ts",
       "script": "src/docs/demo/scenarios/S-23-every-other-action.md",
       "section": "W12 Everyday records",
-      "reset": "A fresh store: every step writes (demo local reset on a local run). It plays after S-22, so no earlier count changes. S-23.37, a leave recorded for today, is its last step; only S-25 plays after it.",
+      "reset": "A fresh store: every step writes (demo local reset on a local run). It plays after S-22, so no earlier count changes. S-23.37 records a leave for today; only S-23.38, S-24 and S-25 play after it.",
       "preconditions": [
         {
           "label": "Claude Code's Shift Swap Requests tier draft waits for Emily (S-23.4)",

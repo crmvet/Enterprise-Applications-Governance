@@ -2,7 +2,13 @@
 // its tier assessments, duplicates, the intake decision with its approvals (an answer where the person is asked, D-38),
 // every decision about the request, and its links. Reads: get_intake_request, get_approval_status, list_approvals (the
 // person's own open requests, for the answer buttons), check_duplicates, whoami. Writes, each through the shared side
-// sheet: submit_record, withdraw_record, answer_tier_questions, save_link, answer_approval.
+// sheet: submit_record, withdraw_record, answer_tier_questions, save_link, answer_approval, save_decision_proposal (the
+// PMO's priority; the platform admin's decision to park, redirect or decline the request).
+//
+// Design choice (D-41, 2026-12-16): "Park, redirect or decline" stands beside the request's own accept decision, which its
+// submit opened. Rejecting that one sends the request back to its requester to change; these three decide it. The engine
+// asks a person for each, whatever the Accept gate still misses, and once the request is over it withdraws the accept
+// decision (document 25, B25-29).
 import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { hrefTo, recordHref } from '../../app/links';
@@ -10,6 +16,7 @@ import type { ApprovalItem, IntakeDetail } from '../../data/contracts';
 import { fmtDate, fmtDateTime } from '../../data/format';
 import { rejectNoteText, rejectSendsBack } from '../../data/sentBack';
 import { useLabels } from '../../data/labels';
+import { useConfigRows } from '../../data/reads';
 import { dataOf, useTool } from '../../data/toolClient';
 import { ApprovalAnswerButtons } from '../../components/actions';
 import { DataStamp, Empty, Muted, PageHeader, Panel, PanelFailure, StatusBadge, TextLink, ToneBadge } from '../../components/blocks';
@@ -21,11 +28,14 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { aiStampOf, approvalsText, askedState, intakeDecisionText, intakeProgress, isOpen, isRequesterOf, splitNeed } from './logic';
 import { ApprovalStatusView, DuplicateList, Facts, Progress, Prose, RolesUnreadNote, StateBlock, mayCall, meOf, useWhoami } from './shared';
 import { LinkSheet, RecordTierSheet, ScoreSheet, SubmitSheet, WithdrawSheet } from './sheets';
+import { mayPropose } from '../pmo-portfolio/logic';
 import { NewProposalSheet } from '../work-approvals/decisionSheets';
 import { SubmitFollowUp, useFollowUp } from '../data/sheetParts';
 
 // Two columns side by side; one column below 1024 px.
 const columns = 'grid grid-cols-[minmax(0,7fr)_minmax(0,5fr)] items-start gap-4 medium:grid-cols-1 narrow:gap-3';
+// The intake outcomes that decide a request without accepting it (P01 step 7).
+const OTHER_OUTCOMES = ['park', 'redirect', 'decline'] as const;
 const stack = 'flex min-w-0 flex-col gap-4 narrow:gap-3';
 
 export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string }) {
@@ -41,6 +51,8 @@ export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string 
   // moving to the decision page. It stays while the page re-reads and no longer offers the proposal. Wave 4b: 
   // the proposal sheet closes first and hands on the engine's answer, which the follow-up shows on top.
   const priorityFollow = useFollowUp();
+  const otherFollow = useFollowUp();
+  const rights = useConfigRows('decision-right');
 
   if (state.status === 'loading') {
     return (
@@ -74,6 +86,7 @@ export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string 
   const onTable = meaning === 'submitted' || meaning === 'in-progress' || meaning === 'completed';
   const canScore = onTable && mayCall(who, 'score_intake_request');
   const canProposePriority = onTable && !intake.priority && mayCall(who, 'save_decision_proposal') && !!me?.roleKeys.includes('pmo');
+  const canDecideOtherwise = (meaning === 'submitted' || meaning === 'in-progress') && mayCall(who, 'save_decision_proposal') && mayPropose(rights.rows, 'intake', me?.roleKeys ?? [], []);
 
   return (
     <>
@@ -97,7 +110,7 @@ export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string 
             <span><DataStamp envelope={envelope} /></span>
           </span>
         )}
-        actions={canEdit || canWithdraw || canSubmit || canScore || canProposePriority || priorityFollow.data ? (
+        actions={canEdit || canWithdraw || canSubmit || canScore || canProposePriority || priorityFollow.data || canDecideOtherwise || otherFollow.data ? (
           <>
             {canScore && <ScoreSheet intakeRequestId={intake.intakeRequestId} title={intake.title} score={intake.score} sizeBandKey={intake.sizeBand?.key ?? null} horizonKey={intake.horizon?.key ?? null} size="default" />}
             {canProposePriority && (
@@ -113,6 +126,21 @@ export function IntakeRecordPage({ intakeRequestId }: { intakeRequestId: string 
             )}
             {priorityFollow.data && (
               <SubmitFollowUp decisionId={priorityFollow.data.decisionId} previous={priorityFollow.data.answer} subject={`The priority decision for ${intake.title}`} open={priorityFollow.open} onOpenChange={priorityFollow.onOpenChange} />
+            )}
+            {canDecideOtherwise && (
+              <NewProposalSheet
+                decisionTypeKey="intake"
+                typeLabel="Intake"
+                subjectKind="intake-request"
+                subjectId={intake.intakeRequestId}
+                subjectLabel={intake.title}
+                triggerLabel="Park, redirect or decline"
+                onlyOutcomes={OTHER_OUTCOMES}
+                onProposed={(decisionId, answer) => otherFollow.start({ decisionId, answer })}
+              />
+            )}
+            {otherFollow.data && (
+              <SubmitFollowUp decisionId={otherFollow.data.decisionId} previous={otherFollow.data.answer} subject={`The decision about ${intake.title}`} open={otherFollow.open} onOpenChange={otherFollow.onOpenChange} />
             )}
             {canEdit && (
               <Button asChild variant="outline">
@@ -182,7 +210,7 @@ function RequestPanel({ data }: { data: IntakeDetail }) {
             term: 'Application',
             value: intake.businessApplicationId
               ? <TextLink href={hrefTo({ page: 'app', id: intake.businessApplicationId })}>{intake.applicationName ?? 'Open the application'}</TextLink>
-              : <Muted>None yet: a new application</Muted>,
+              : <Muted>{isOpen(intake.status.meaning) ? 'None yet: a new application' : 'None'}</Muted>,
           },
           ...(intake.portfolio !== undefined ? [{
             term: 'Portfolio',

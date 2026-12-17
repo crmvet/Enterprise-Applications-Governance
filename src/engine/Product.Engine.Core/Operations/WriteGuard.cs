@@ -1952,7 +1952,7 @@ public static partial class WriteGuardOperation
                 return;
             }
 
-            GateReadinessCheck(decisionType);
+            GateReadinessCheck(decisionType, Text(Column("outcome"), null));
             if (HasRefusal)
             {
                 return;
@@ -2010,10 +2010,11 @@ public static partial class WriteGuardOperation
             return null;
         }
 
-        // G-14: a gate decision cannot be accepted while OP-07 says the gate is not ready.
-        private void GateReadinessCheck(string? decisionType)
+        // G-14: a gate decision cannot be accepted while OP-07 says the gate is not ready. The gate holds only a decision
+        // that would pass it: a person parks or declines a request, or says no go, whatever the gate still misses.
+        private void GateReadinessCheck(string? decisionType, string? outcome)
         {
-            if (decisionType == null)
+            if (decisionType == null || EngineKeys.OutcomeHolds(outcome))
             {
                 return;
             }

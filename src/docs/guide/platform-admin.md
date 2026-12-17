@@ -71,10 +71,12 @@ Mike Donovan plays the platform admin. He is also a member of the Platform Team.
   her as a draft.
 - **S-22:** the everyday records: he records a leave, compares a list from his own tool, registers a target and maps a
   pipeline, and creates a portfolio inside Field operations.
-- **S-23.37:** the last step of S-23 (only S-25, the health board, plays after it). Jason Brooks, as deputy business owner, reports Greg Wilson's leave for
+- **S-23.37:** Jason Brooks, as deputy business owner, reports Greg Wilson's leave for
   today, and it waits; Mike confirms it from Owners, Leavers ("Confirm the leave"). The open approvals that wait only
   on Greg move to someone who can answer them, and Greg can no longer answer them. A consent and a product role request
   never move.
+- **S-23.38:** he redirects the request "Crew overtime tracker" to Crew Roster ("Park, redirect or decline" on the
+  request's page) and accepts it. The request is over, and no application is registered.
 
 ## What the role may call
 

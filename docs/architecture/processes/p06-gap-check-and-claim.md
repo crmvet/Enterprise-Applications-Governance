@@ -1,6 +1,6 @@
 # P06 Gap check and claim
 
-**Status: built and tested; runs as a demo install with fictional data; no release yet.** This page describes the design. Demo scenario [S-03](../../../src/docs/demo/scenarios/S-03-triage-gap-check-places-leavers.md) plays it on fictional data, and the [processes index](README.md) says where the built product differs, such as approvals answered on the decision page instead of on cards. Its reads of Microsoft's inventory have run only over recorded or demo responses, not in a real tenant. Roles, steps and approvals are the default configuration, and each organization can change them.
+**Status: built and tested; runs as a demo install with fictional data; no release yet.** This page describes the design. Demo scenario [S-03](../../../src/docs/demo/scenarios/S-03-triage-gap-check-places-leavers.md) plays it on fictional data, and the [processes index](README.md) says where the built product differs, such as approvals answered on the decision page instead of on cards. Its read of Microsoft's inventory ran live in one real tenant, the author's, on 2026-12-12; the demo plays over demo responses, and the read of Microsoft's agent registry has run only over recorded ones. Roles, steps and approvals are the default configuration, and each organization can change them.
 
 ## In short
 

@@ -20,8 +20,11 @@
 //   step_up_required does not: the action sheet offers the fresh sign-in (AuthSession.stepUp).
 // - A timeout, a network fault or an answer that is not an envelope becomes a failure envelope, so the panel shows it
 //   like any other failure and the rest of the page keeps working. Nothing here throws to a page.
+// - A read whose connection broke is asked once more, after a moment: a page reads many things again after a write, and
+//   one dropped connection on whoami used to read as "no rights", which took an open sheet away with the engine's answer
+//   in it. A write is never sent again by itself: nobody knows whether the first one arrived.
 import { SignInUnavailable, type AuthSession } from '../auth/types';
-import type { Envelope, ErrorCode, Failure, IsoDateTime, ToolData, ToolName } from './contracts';
+import { WRITE_TOOLS, type Envelope, type ErrorCode, type Failure, type IsoDateTime, type ToolData, type ToolName } from './contracts';
 import type { ToolClient } from './toolClient';
 import { todayInZone } from './format';
 
@@ -81,6 +84,8 @@ export interface ApiClientOptions {
 
 export const CORRELATION_HEADER = 'X-Correlation-Id';
 const CLIENT_SIDE = 'client-side';
+const NOT_REACHED = 'The product could not be reached. Check the connection and try again.';
+const RETRY_AFTER_MS = 300;
 const TOOL = /^[a-z][a-z0-9_]{0,63}$/;
 
 const STATUS_CODES: Record<number, ErrorCode> = {
@@ -195,7 +200,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     } catch {
       return timedOut
         ? failureOf('upstream_unavailable', `The product did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again in a minute.`)
-        : failureOf('upstream_unavailable', 'The product could not be reached. Check the connection and try again.');
+        : failureOf('upstream_unavailable', NOT_REACHED);
     } finally {
       clearTimeout(timer);
     }
@@ -203,8 +208,16 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
 
   const isFailure = (r: Raw | Failure): r is Failure => 'ok' in r && r.ok === false;
 
+  // A read, asked once more when its connection broke (not on a timeout, a refusal or any answer of the product).
+  async function sendRead(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Raw | Failure> {
+    const first = await send(method, path, body);
+    if (!isFailure(first) || first.error.message !== NOT_REACHED) return first;
+    await new Promise(resolve => setTimeout(resolve, RETRY_AFTER_MS));
+    return send(method, path, body);
+  }
+
   async function read<T>(path: string, parse: (body: Record<string, unknown>) => T | null): Promise<Answer<T>> {
-    const r = await send('GET', path);
+    const r = await sendRead('GET', path);
     if (isFailure(r)) return { ok: false, failure: r };
     if (r.status === 200 && isObject(r.body)) {
       const value = parse(r.body);
@@ -217,7 +230,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   return {
     async call<N extends ToolName>(tool: N, input: Record<string, unknown>): Promise<Envelope<ToolData[N]>> {
       if (!TOOL.test(tool)) return failureOf('validation', 'The page asked for a tool name the product does not use.');
-      const r = await send('POST', encodeURIComponent(tool), input);
+      const isWrite = (WRITE_TOOLS as readonly string[]).includes(tool);
+      const r = await (isWrite ? send : sendRead)('POST', encodeURIComponent(tool), input);
       if (isFailure(r)) return r;
       if (isEnvelope(r.body)) return r.body as Envelope<ToolData[N]>;
       return statusFailure(r);

@@ -396,7 +396,8 @@ Recorded in wave 5 (2026-11-27):
     the next step. Why: a rejection sends back only the submit's own decision, so the step needs a request, a change
     and a configuration draft that were submitted in the story, and the counts of the steps after them stay as they
     were: S-20.7 keeps the business owner, so S-22.11 still cancels 5 waiting approvals.
-19. **The leave that moves approvals is the last step before S-25 (S-23.37), and it plays the confirmation.** Jason
+19. **The leave that moves approvals plays after every step that needs Greg Wilson's answer (S-23.37; only S-23.38, S-24
+    and S-25 follow), and it plays the confirmation.** Jason
     Brooks, a co-owner, reports Greg Wilson's leave for today, which moves nothing, and the platform admin confirms
     it. Why: from then on Greg can no longer answer, and earlier steps need his answers; and a leave counts only once the
     person or a platform admin records or confirms it, so the step shows both halves with one sheet.

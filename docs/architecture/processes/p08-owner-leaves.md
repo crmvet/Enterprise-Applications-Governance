@@ -1,6 +1,6 @@
 # P08 Owner leaves
 
-**Status: built and tested; runs as a demo install with fictional data; no release yet.** This page describes the design. Demo scenario [S-03](../../../src/docs/demo/scenarios/S-03-triage-gap-check-places-leavers.md) plays it on fictional data, step S-23.37 of [S-23](../../../src/docs/demo/scenarios/S-23-every-other-action.md) records a leave today that moves the approvals that wait only on the leaver, and the [processes index](README.md) says where the built product differs, such as approvals answered on the decision page instead of on cards. Its reads of Entra have run only over recorded or demo responses, not in a real tenant. Roles, steps and approvals are the default configuration, and each organization can change them.
+**Status: built and tested; runs as a demo install with fictional data; no release yet.** This page describes the design. Demo scenario [S-03](../../../src/docs/demo/scenarios/S-03-triage-gap-check-places-leavers.md) plays it on fictional data, step S-23.37 of [S-23](../../../src/docs/demo/scenarios/S-23-every-other-action.md) records a leave today that moves the approvals that wait only on the leaver, and the [processes index](README.md) says where the built product differs, such as approvals answered on the decision page instead of on cards. Its reads of Entra ran live in one real tenant, the author's, on 2026-12-12; the demo plays over demo responses. Roles, steps and approvals are the default configuration, and each organization can change them.
 
 ## In short
 
@@ -15,7 +15,7 @@ The product never removes anyone's access. That is done in Microsoft Entra and i
   - an **owner check** that an admin runs on demand, like the gap check. The product's MCP server reads the owners' accounts from Microsoft Entra with the admin's own delegated sign-in. This is part of the product;
   - an optional **leaver workflow sample** for organizations that have Microsoft Entra ID Governance: a Lifecycle Workflows custom task calls an Azure Logic App, which calls the product's API.
   - The design does not use an unattended read with an application permission over all users.
-- **An agent signal (designed, not built):** Microsoft's agent registry shows agents without owners.
+- **An agent signal:** the gap check over Microsoft's agent registry flags a registered agent the registry lists without an owner, and opens a decision for the AI lead. Built and tested over recorded fictional responses; it needs a Microsoft Agent 365 licence and has not read a tenant yet.
 - **Review:** the owner check review comes due.
 
 ## Who does what (default configuration)

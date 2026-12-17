@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-08",
+  "case": "g14-holding-outcome-not-ready-allowed",
+  "description": "The engine accepts a priority decision that defers the request while OP-07 says the commit gate is not ready. Allowed: the gate holds only a decision that would pass it, so a defer, a no go or a decline never waits for it.",
+  "ruleIds": [
+    "G-14",
+    "G-17"
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z",
+    "actor": {
+      "principalId": "fixture-runner-1",
+      "principalKind": "service-principal",
+      "actorKind": "approval-runner",
+      "onBehalfOfPrincipalId": "fixture-person-2",
+      "roleKeys": [
+        "approval-writer"
+      ],
+      "isEngineNested": true
+    }
+  },
+  "input": {
+    "entity": "decision",
+    "operation": "update",
+    "rowId": "fixture-decision-6",
+    "after": {
+      "status": "decision-accepted"
+    },
+    "nestedEffect": "accept-decision"
+  },
+  "facts": {
+    "before": {
+      "statusMeaning": "proposed",
+      "decisionType": "priority",
+      "subjectKind": "intake-request",
+      "outcome": "defer"
+    },
+    "acceptance": {
+      "basis": "approvals-satisfied",
+      "approvalStatusOutcome": "satisfied"
+    },
+    "gateReadiness": {
+      "gateKey": "commit",
+      "ready": false,
+      "requirements": [
+        {
+          "requirementKey": "commit-priority-decision",
+          "met": false
+        }
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "allowed",
+    "payload": {
+      "allowed": true,
+      "setColumns": {
+        "decidedOn": "2026-11-22T09:00:00Z",
+        "statusMeaning": "accepted"
+      },
+      "effects": [
+        {
+          "kind": "write-audit-entry",
+          "columns": {
+            "operation": "decision-accepted",
+            "changedValuesJson": {
+              "basis": "approvals-satisfied"
+            }
+          }
+        }
+      ]
+    },
+    "reasons": [],
+    "trace": [],
+    "reasonsMatch": "exact"
+  }
+}

@@ -57,7 +57,8 @@ public sealed class ApprovalScopeRequest
         string? classificationKey = null,
         bool? aiUse = null,
         string? dataDomainLevelKey = null,
-        DataTaxonomyChange? dataTaxonomyChange = null)
+        DataTaxonomyChange? dataTaxonomyChange = null,
+        string? outcomeKey = null)
     {
         DecisionTypeKey = Key(decisionTypeKey ?? throw new ArgumentNullException(nameof(decisionTypeKey)), nameof(decisionTypeKey))!;
         TierKey = Key(tierKey, nameof(tierKey));
@@ -73,6 +74,7 @@ public sealed class ApprovalScopeRequest
         AiUse = aiUse;
         DataDomainLevelKey = Key(dataDomainLevelKey, nameof(dataDomainLevelKey));
         DataTaxonomyChange = dataTaxonomyChange;
+        OutcomeKey = Key(outcomeKey, nameof(outcomeKey));
     }
 
     // The data taxonomy's scope fields (docs/architecture/data-taxonomy.md, Entities and Approval rules), matched like the others.
@@ -115,6 +117,10 @@ public sealed class ApprovalScopeRequest
     // document 25, B25-15): a request linked to a registered application always goes to a person.
     public bool SubjectApplicationRegistered { get; }
 
+    // The outcome the decision proposes. The engine accepts without a card only an outcome that lets the subject through:
+    // parking, declining or rejecting always goes to a person. None means the decision lets it through, as before.
+    public string? OutcomeKey { get; }
+
     public static ApprovalScopeRequest FromJson(JsonTreeNode input)
     {
         var wire = new WireObject(
@@ -133,7 +139,8 @@ public sealed class ApprovalScopeRequest
             "classificationKey",
             "aiUse",
             "dataDomainLevelKey",
-            "dataTaxonomyChange");
+            "dataTaxonomyChange",
+            "outcomeKey");
         return new ApprovalScopeRequest(
             wire.RequiredKey("decisionTypeKey"),
             wire.OptionalKey("tierKey"),
@@ -148,7 +155,8 @@ public sealed class ApprovalScopeRequest
             wire.OptionalKey("classificationKey"),
             wire.OptionalBool("aiUse"),
             wire.OptionalKey("dataDomainLevelKey"),
-            wire.Has("dataTaxonomyChange") ? wire.Contract("dataTaxonomyChange", EngineContract.DataTaxonomyChanges) : null);
+            wire.Has("dataTaxonomyChange") ? wire.Contract("dataTaxonomyChange", EngineContract.DataTaxonomyChanges) : null,
+            wire.OptionalKey("outcomeKey"));
     }
 
     private static string? Key(string? value, string name)
@@ -440,7 +448,7 @@ public static class RequiredApprovalsOperation
 
         // Rule 8, standard-model. It runs before group resolution, so a standard change never falls through to the
         // broader change authorization groups.
-        if (HasEntry(lockedList, typeKey, EngineAcceptanceCondition.StandardModel) && changeType != null && SnapshotRead.Flag(changeType, "requiresStandardModel"))
+        if (HasEntry(lockedList, typeKey, EngineAcceptanceCondition.StandardModel) && !EngineKeys.OutcomeHolds(request.OutcomeKey) && changeType != null && SnapshotRead.Flag(changeType, "requiresStandardModel"))
         {
             return StandardChange(snapshot, request, changeType, trace);
         }
@@ -500,7 +508,7 @@ public static class RequiredApprovalsOperation
         // Rule 8, lowest-tier: only when no counting approval rule group matches, and only for a subject that starts a new
         // application (B25-15): a request linked to a registered application goes to the accountable holder. A consent
         // stays a requirement: the engine accepts once it is given.
-        if (HasEntry(lockedList, typeKey, EngineAcceptanceCondition.LowestTier) && IsLowestTier(snapshot, request.TierKey) && !request.SubjectApplicationRegistered)
+        if (HasEntry(lockedList, typeKey, EngineAcceptanceCondition.LowestTier) && IsLowestTier(snapshot, request.TierKey) && !request.SubjectApplicationRegistered && !EngineKeys.OutcomeHolds(request.OutcomeKey))
         {
             trace.Add(new RuleTrace("Setting", EngineKeys.EngineAcceptableDecisionTypes, RuleTraceRole.Matched));
             trace.Add(new RuleTrace("Tier", request.TierKey!, RuleTraceRole.Matched));

@@ -62,7 +62,7 @@ The change manager authorizes default tier 3 changes and every emergency. The ch
 3. The missing-approval flag ([P05](p05-deployment-record.md)) treats a linked change as authorized only when that authorization is on record. A deployment record that arrives later reads the facts; a record already written keeps its flag.
 4. Windows, deployment records, flags, the schedule and the timeline work as in built-in mode. A linked change is never sent back to its draft by the product, because it has no authorization decision here, and it closes from submitted.
 
-Demo steps S-05.7 to S-05.9 of [S-05](../../../src/docs/demo/scenarios/S-05-changes-and-deployments.md) play linked mode in one portfolio beside built-in ones. The record endpoint's route for the change tool's step is tested with a test token issuer, and the generic step samples against a local stand-in of the endpoint. The step's app role is not yet on a real app registration, and no vendor's own outbound step is built; the copy-paste samples are in [samples/itsm-steps](../../../src/samples/itsm-steps/README.md).
+Demo steps S-05.7 to S-05.9 of [S-05](../../../src/docs/demo/scenarios/S-05-changes-and-deployments.md) play linked mode in one portfolio beside built-in ones. On the demo install a second app registration stood in for the change tool, held the step's app role and reported a change authorized through the bash sample. No vendor's change tool has called the endpoint, and no vendor's own outbound step is built; the copy-paste samples are in [samples/itsm-steps](../../../src/samples/itsm-steps/README.md).
 
 ## What is recorded
 

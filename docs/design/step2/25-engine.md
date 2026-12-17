@@ -249,6 +249,7 @@ All operations are plain functions over plain records. Field names below are the
 | targetStageKey | key, optional | Scope: the target stage, for deployment-related decisions |
 | portfolioPath | list of IDs | The subject's portfolio and its ancestors, nearest first |
 | standardChange | OP-12 result, optional | For change authorization: whether the change fits an approved standard change model |
+| outcomeKey | key, optional | The outcome the decision proposes. The engine's own acceptance (rule 8) never covers one that does not let the subject through, such as decline (B25-29) |
 
 **Rule (precedence: document 21, section 10.3; working default, 28 issue 2).**
 1. Candidates are the active C32 Approval Rule rows for the decision type.
@@ -530,7 +531,7 @@ The heart of D-10: every write, from any caller, passes through this rule set.
 | G-11 | A link written must use a C37 link kind of the entity's link category, and its URL must match the kind's Url Pattern when one is set | `link.wrong-category`, `link.url-pattern` |
 | G-12 | A Role Group Binding must point to a principal of kind group (D-11) | `role.binding-not-group` |
 | G-13 | A Business Application's Tier, Stage, Tier Decision and Stage Decision change only as an effect of an accepted decision (engine-nested) | `register.decision-required` |
-| G-14 | A gate decision cannot be accepted while OP-07 says the gate is not ready | `gate.not-ready` |
+| G-14 | A gate decision cannot be accepted while OP-07 says the gate is not ready, unless its outcome would not pass the gate (B25-29) | `gate.not-ready` |
 | G-15 | A reused idempotency key with a different payload from the same caller is refused (section 8; per caller since B25-26). A Deployment Record's key is the record's own column, per caller too: the same caller's replay returns its first record, only the record endpoint refuses a different body from that caller, and a key another caller's record holds is written in this caller's own form | `request.idempotency-key-reused` |
 | G-16 | A Configuration Draft (C46) is created, edited, submitted or withdrawn only for a person who holds a role with Can Change Configuration (C29), directly or through an AI client acting for that person. A submitted draft is frozen; only the engine writes its outcome columns | `config.not-configuration-admin`, `config.draft-frozen` |
 | G-17 | A decision is accepted only by an accept-decision effect: after OP-03 says satisfied, or when OP-02 returns `engine-accept` for an entry of the locked list (working default, open design question 8; see 28-working-defaults.md). No caller sets an accepted status directly | `decision.accept-by-engine-only` |
@@ -1559,7 +1560,7 @@ Balanced's Accept gate asks for a business owner (gate requirement `accept-busin
 - **The gate.** OP-07's facts count the owner role `business-owner` as assigned when the subject's intake request is open (draft, submitted or in progress) and names a business owner, beside the application's own current assignments. The runtime adds it (`AssignedOwnerRoles`); OP-07 itself is unchanged. **Fixed key** (working default, open design question 1): the owner role `business-owner` (`EngineKeys.BusinessOwnerRole`).
 - **The effect.** When the intake is accepted, the update-subject effect (B25-8) starts an Owner Assignment for the named person, owner role `business-owner`, main holder, from today, with the intake decision as its Ownership Decision (the accepted decision that started it), after it registers or creates the application. The runtime gives the assignment an ID in `newRowIds`, after the new application's. A linked application that already has a current main business owner keeps that owner: the named person is skipped with `subject.change-skipped`, because changing an owner is an ownership decision. A named person who already holds the role adds nothing. A retired `business-owner` role skips it too.
 - **Fixtures.** `subject-intake-accept-assigns-named-business-owner-allowed` and `subject-intake-business-owner-already-held-skipped` (tag `intake-business-owner`). Runtime tests in `IntakeAndRecordNumberTests.cs`; MCP tests in `IntakeAndDecisionToolTests.cs` (a new-application intake answered on the decision page registers the application and assigns the owner; the same request with no named owner stays proposed, held by the gate).
-- **Still open.** G-14 reads the gate by decision type, not by outcome, so a declined or parked intake is still held while the Accept gate is not ready (B25-8). With a named owner this now rarely bites; the outcome rule stays a separate design point.
+- **Still open.** G-14 reads the gate by decision type, not by outcome, so a declined or parked intake is still held while the Accept gate is not ready (B25-8). With a named owner this now rarely bites; the outcome rule stays a separate design point. (Closed by B25-29, wave 12: the gate holds only an outcome that would pass it.)
 
 ### B25-11 OP-08 checks the exception fields (built 2026-11-24, D-41)
 
@@ -2773,3 +2774,50 @@ and the engine has no measure code. The words of the fix rounds of wave 7 (2026-
   catch it, and the host and the MCP core answer it as `upstream_unavailable` with words that say to read the record
   first, or to send the change again only with the same key (document 24, B24-28). Reason: a client that sends no key
   and resends a write whose first commit was saved would write it twice.
+
+### B25-29 Wave 12: a gate holds only what would pass it, the decider, and what a deployment report says (built 2026-12-16, D-41)
+
+Wave 12 wrote tests for the parts of built rules that no test covered. Four of them found a fault. Each choice is the AI
+sessions' under D-41, with the reason.
+
+**A gate holds only an outcome that would pass it** (G-14, OP-02, OP-07's facts; closes the open point of B25-8 and B25-10).
+
+- **The fault.** G-14 read the gate by decision type. So a person could not park, redirect or decline a request until it
+  had a business owner, and a "no go", a "defer" or a "rework" waited for the very things the gate still missed. The
+  approval was kept, and the decision stayed proposed.
+- **The rule.** Some outcomes decide the question without letting the subject through: park, redirect, decline, reject,
+  deny, defer, stop, rework and no go (`EngineKeys.OutcomeHolds`, fixed keys under the working default of open design
+  question 1; the web app already read the same list). OP-08 does not ask for a ready gate on one of them, the decision
+  page shows no gate on it, and a held decision of that kind settles once its approvals are in. An outcome the list does
+  not name passes the gate, as before, so the Value gate's keep, invest, replace and retire are unchanged.
+- **A person always answers it.** OP-02's engine acceptance (rule 8) now covers only an outcome that lets the subject
+  through: OP-02 takes the decision's `outcomeKey`, and a lowest-tier intake proposed as "decline" goes to the accountable
+  holder. Without this, an AI client's drafted decline could have ended a request with no person's answer. A decision that
+  names no outcome reads as before.
+- **No consent to a role nobody gets.** The business owner a request names is asked to accept the role only for a decision
+  that would make them the owner.
+- **Nothing left open.** An accepted intake decision that ends the request (accept, redirect, decline) withdraws the other
+  intake decisions still proposed about it and cancels their requests, in the same transaction, with the reason "The
+  request was decided by <decision>". A parked request stays open, and so do its decisions.
+- **A requirement counts only a yes that stands.** OP-07's accepted decision types leave out a decision with one of those
+  outcomes, and one a later decision superseded. Before, an autonomy level accepted as "decline" met "Autonomy level
+  agreed", and an acceptance test recorded as "reject" met "Owner accepted after testing".
+
+**The decider** (O09 Decider). The column was never written outside the seed, so a decision page could not name who
+decided. The engine now sets it when it accepts or rejects a decision from people's answers: the person who answered the
+accountable card, else the last person whose counted answer settled it. A consultation never decides. A decision the
+engine accepted on its own basis names nobody.
+
+**What a deployment report says** (document 24, tools 27 and 48). The contract took six fields that no code read: the
+source repository, who deployed, who merged and the actor kind, the stages run, and the reported code approvals. They are
+now stored (Deployment Record and Artifact Version) and read back by `get_deployments` and `get_evidence`, as evidence
+only. A correction keeps them, and keeps the AI-only code approval flag, which a correction used to drop.
+The separation rule on the deployer reads both who the report says deployed and who sent it. Before, a pipeline's record
+named only the pipeline, so Balanced's rule "Deployer is not the only approver" could never see a person; and a caller
+who names someone else still counts.
+
+**Tests.** `DecisionOutcomeTests` (the MCP core), `ReviewChangeClaimToolTests.AReportedRunKeepsWhoDeployedWhoApprovedAndItsStagesAndACorrectionKeepsThem`,
+`IntakeAndDecisionToolTests.APersonWhoseConfirmedLeaveHasBegunCannotBeNamedTheBusinessOwner`,
+`PolicyTests.ConfigurationInForceCannotServeAPersonOnlyToolToAnAiClient`; the fixtures
+`op-02/intake-lowest-tier-decline-needs-a-person`, `op-02/intake-lowest-tier-accept-outcome-engine-accept` and
+`op-08/g14-holding-outcome-not-ready-allowed`.

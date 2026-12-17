@@ -185,6 +185,25 @@ public sealed class PolicyTests
         Assert.False(policy.AiMaySubmit(submit, "review-request"));
     }
 
+    // Configuration tries to widen what an AI client may do, through a configuration set in force: AI May Submit for
+    // every subject kind, and a person-only tool with every role. Neither opens: no row makes an AI client answer an
+    // approval, attest a change or submit a review request, and the tools stay off its list.
+    [Fact]
+    public void ConfigurationInForceCannotServeAPersonOnlyToolToAnAiClient()
+    {
+        string[] personOnly = ContractSet.Embedded.Tools.Where(t => t.IsPersonOnly).Select(t => t.Name).ToArray();
+        Assert.Contains("answer_approval", personOnly);
+        McpHarness h = McpHarness.Create(PolicyOperations((tool, values) => personOnly.Contains(tool)
+            ? Js.With(values, ("isEnabled", JsonTreeNode.True), ("maxAiState", JsonTreeNode.FromString("submitted")), ("release", JsonTreeNode.FromString("r1")))
+            : values));
+        List<string> served = ListTools(h, McpHarness.TokenAdmin);
+        Assert.Contains("submit_record", served);
+        Assert.Empty(served.Intersect(personOnly));
+        string record = Scenarios.PendingRetirementApproval(h);
+        h.Fails(McpHarness.TokenOwner, "answer_approval", "{\"approvalRecordId\":\"" + record + "\",\"answer\":\"approve\"}", McpErrorCodes.AiCannotDoThis);
+        Assert.Equal("pending", h.Store.Get("approval-record", record)!.Text("outcomeMeaning"));
+    }
+
     [Fact]
     public void TheRateLimitCountsInTheStorePortAndNeverInTheServer()
     {

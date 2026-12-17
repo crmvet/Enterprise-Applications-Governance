@@ -521,7 +521,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 21275
+                "schemaCharacters": 23140
               },
               {
                 "name": "get_pipeline_map",
@@ -744,7 +744,7 @@
                   "destructiveHint": false,
                   "readOnlyHint": true
                 },
-                "schemaCharacters": 32826
+                "schemaCharacters": 34691
               },
               {
                 "name": "get_ai_activity",
@@ -2262,6 +2262,7 @@
             "columns": {
               "clientApp": "approval runner",
               "decidedOn": "2026-11-24T15:20:00Z",
+              "decider": "00000000-0000-4000-8000-000000000212",
               "engineCheckedOn": "2026-11-24T15:20:00Z",
               "engineVersion": "0.1.0",
               "onBehalfOf": "00000000-0000-4000-8000-000000000301",

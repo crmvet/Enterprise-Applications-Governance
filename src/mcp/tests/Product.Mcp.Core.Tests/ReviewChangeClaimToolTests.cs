@@ -197,6 +197,48 @@ public sealed class ReviewChangeClaimToolTests
         Assert.Equal("true", McpHarness.Text(item, "flags.aiOnlyCodeApproval"));
     }
 
+    // What a report says beyond the engine's own facts is kept as reported and read back: who deployed, who merged and
+    // the kind, the stages run, the code approvals and the repository. None of it counts as an approval, so the record
+    // keeps its missing approval flag. A correction keeps them, and the AI-only flag, without naming them again.
+    [Fact]
+    public void AReportedRunKeepsWhoDeployedWhoApprovedAndItsStagesAndACorrectionKeepsThem()
+    {
+        McpHarness h = McpHarness.Create();
+        string arguments = Scenarios.DeploymentArguments("run-reported-1", McpHarness.Production).TrimEnd('}')
+            + ",\"codeApprovalKind\":\"ai-only\",\"deployedByObjectId\":\"" + McpHarness.Deputy + "\",\"mergeActorObjectId\":\"" + McpHarness.AgentUser + "\",\"mergeActorKind\":\"agent-identity\","
+            + "\"stageOrderRun\":[\"Build\",\"Test\",\"Production\"],\"sourceRepositoryUrl\":\"https://code.example.org/fixture/expense\","
+            + "\"reportedApprovals\":[{\"approverObjectId\":\"" + McpHarness.Admin + "\",\"approverKind\":\"person\",\"approvedOn\":\"2026-11-22T08:00:00Z\",\"sourceUrl\":\"https://code.example.org/fixture/expense/pull/7\"},{\"approverKind\":\"ai\"}]}";
+        string id = McpHarness.Text(McpHarness.Data(h.Ok(McpHarness.TokenOwner, "record_deployment", arguments)), "deploymentRecordId");
+
+        void Holds(string record)
+        {
+            JsonTreeNode envelope = h.Ok(McpHarness.TokenReader, "get_deployments", "{\"latestOnly\":false}");
+            JsonTreeNode item = Assert.Single(Js.Items(McpHarness.Data(envelope), "items"), i => McpHarness.Text(i, "deploymentRecordId") == record);
+            Assert.Equal(McpHarness.Deputy, McpHarness.Text(item, "deployedBy.objectId"));
+            Assert.Equal(McpHarness.Owner, McpHarness.Text(item, "performedBy.principal.objectId"));
+            Assert.Equal(McpHarness.AgentUser, McpHarness.Text(item, "mergeActor.objectId"));
+            Assert.Equal("agent-identity", McpHarness.Text(item, "mergeActorKind"));
+            Assert.Equal(new[] { "Build", "Test", "Production" }, Js.Strings(item, "stageOrderRun"));
+            Assert.Equal("https://code.example.org/fixture/expense", McpHarness.Text(item, "sourceRepositoryUrl"));
+            JsonTreeNode[] approvals = Js.Items(item, "reportedApprovals").ToArray();
+            Assert.Equal(2, approvals.Length);
+            Assert.Equal(McpHarness.Admin, McpHarness.Text(approvals[0], "approver.objectId"));
+            Assert.Equal("person", McpHarness.Text(approvals[0], "approverKind"));
+            Assert.Equal("https://code.example.org/fixture/expense/pull/7", McpHarness.Text(approvals[0], "sourceUrl"));
+            Assert.StartsWith("2026-11-22T08:00:00", McpHarness.Text(approvals[0], "approvedOn"));
+            Assert.Equal("null", McpHarness.Text(approvals[1], "approver"));
+            Assert.Equal("ai", McpHarness.Text(approvals[1], "approverKind"));
+            Assert.Equal("true", McpHarness.Text(item, "flags.missingApproval"));
+            Assert.Equal("true", McpHarness.Text(item, "flags.aiOnlyCodeApproval"));
+            Assert.Contains("items[].stageOrderRun[]", Js.Strings(envelope, "untrustedFields"));
+        }
+
+        Holds(id);
+        string corrected = McpHarness.Text(McpHarness.Data(h.Ok(McpHarness.TokenOwner, "record_deployment_correction", "{\"correctsDeploymentRecordId\":\"" + id + "\",\"idempotencyKey\":\"fix-reported-1\",\"reason\":\"The version was read wrong\",\"artifactVersion\":\"1.0.1\"}")), "deploymentRecordId");
+        Assert.NotEqual(id, corrected);
+        Holds(corrected);
+    }
+
     // ---- Claims ----
 
     // An item the admin's own list gives a link for keeps it on the claim, and on the component a claim for a new

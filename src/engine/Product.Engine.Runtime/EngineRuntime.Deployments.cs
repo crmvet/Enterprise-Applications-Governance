@@ -49,6 +49,8 @@ public sealed class DeploymentReport
 
     public string? SourceCommit { get; set; }
 
+    public string? SourceRepositoryUrl { get; set; }
+
     // One of these names the Deployment Target (O15): its row ID, or its External Id in its own tool.
     public string? TargetId { get; set; }
 
@@ -81,6 +83,45 @@ public sealed class DeploymentReport
     // Who approved the code merge, as the step reports it. Evidence only, never counted toward an approval.
     // WORKING DEFAULT (open design question 7): OP-04 flags an AI-only code approval under the shipped gate default.
     public CodeApprovalKind CodeApprovalKind { get; set; } = CodeApprovalKind.Unknown;
+
+    // Who deployed, as the report says (document 24, tool 27). Null means the caller. The caller is always stamped on the
+    // record (Performed By), and the separation rule on the deployer reads both, so naming someone else hides nobody.
+    public string? DeployedBy { get; set; }
+
+    // Who completed the merge that started the run, and its actor kind, as reported. Evidence only.
+    public string? MergeActor { get; set; }
+
+    public string? MergeActorKind { get; set; }
+
+    // The pipeline stages the run went through, in order.
+    public IReadOnlyList<string>? StageOrderRun { get; set; }
+
+    // The code approvals the sender reports, as an array of objects. Evidence only, never counted toward an approval.
+    public JsonTreeNode? ReportedApprovals { get; set; }
+
+    // A correction keeps every fact it does not correct (document 24, tool 48): what the corrected record reports and has
+    // no field of its own on the correction. An AI-only code approval stays one, so correcting a record never drops its
+    // flag. The artifact's repository travels too, for a correction that names another version.
+    public void KeepFactsOf(StoredRow corrected, StoredRow? artifact)
+    {
+        if (corrected == null)
+        {
+            throw new ArgumentNullException(nameof(corrected));
+        }
+
+        DeployedBy = corrected.Text("deployedBy");
+        MergeActor = corrected.Text("mergeActor");
+        MergeActorKind = corrected.Text("mergeActorKind");
+        StageOrderRun = corrected.Columns.TryGetMember("stageOrderRun", out JsonTreeNode? stages) && stages.Kind == JsonTreeKind.Array
+            ? stages.Items.Where(i => i.Kind == JsonTreeKind.String).Select(i => i.GetString()).ToArray()
+            : null;
+        ReportedApprovals = corrected.Columns.TryGetMember("reportedApprovalsJson", out JsonTreeNode? approvals) && approvals.Kind == JsonTreeKind.Array ? approvals : null;
+        SourceRepositoryUrl = artifact?.Text("sourceRepositoryUrl");
+        if (corrected.Flag("isAiOnlyCodeApproval"))
+        {
+            CodeApprovalKind = CodeApprovalKind.AiOnly;
+        }
+    }
 }
 
 public sealed partial class EngineRuntime
@@ -186,7 +227,8 @@ public sealed partial class EngineRuntime
                     ("artifactName", JsonTreeNode.FromString(report.ArtifactName)),
                     ("version", JsonTreeNode.FromString(report.Version)),
                     ("digest", RuntimeJson.OptionalText(report.Digest)),
-                    ("sourceCommit", RuntimeJson.OptionalText(report.SourceCommit))),
+                    ("sourceCommit", RuntimeJson.OptionalText(report.SourceCommit)),
+                    ("sourceRepositoryUrl", RuntimeJson.OptionalText(report.SourceRepositoryUrl))),
             })!.RowId;
 
             JsonTreeNode after = RuntimeJson.Object(
@@ -202,7 +244,11 @@ public sealed partial class EngineRuntime
                 ("result", JsonTreeNode.FromString(DefaultStatus(call.Snapshot, "deployment-record", report.ResultMeaning))),
                 ("versionBefore", RuntimeJson.OptionalText(report.VersionBefore)),
                 ("versionAfter", RuntimeJson.OptionalText(report.VersionAfter)),
-                ("deployedBy", JsonTreeNode.FromString(actor.PrincipalId)),
+                ("deployedBy", JsonTreeNode.FromString(report.DeployedBy ?? actor.PrincipalId)),
+                ("mergeActor", RuntimeJson.OptionalText(report.MergeActor)),
+                ("mergeActorKind", RuntimeJson.OptionalText(report.MergeActorKind)),
+                ("stageOrderRun", report.StageOrderRun == null || report.StageOrderRun.Count == 0 ? null : RuntimeJson.Strings(report.StageOrderRun)),
+                ("reportedApprovalsJson", report.ReportedApprovals),
                 ("startedByAiClient", RuntimeJson.OptionalText(report.StartedByAiClient)),
                 ("correctsRecord", RuntimeJson.OptionalText(report.CorrectsRecordId)),
                 ("description", RuntimeJson.OptionalText(report.Description)),

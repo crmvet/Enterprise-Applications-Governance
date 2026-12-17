@@ -1,0 +1,111 @@
+{
+  "schemaVersion": "1.0",
+  "operation": "OP-02",
+  "case": "intake-lowest-tier-decline-needs-a-person",
+  "description": "A decision that declines a lowest-tier intake goes to the accountable holder: the lowest-tier engine acceptance covers only an outcome that lets the request through. Otherwise an AI client's drafted decline could end a request with no person's answer. The consent of the business owner the request names stays a requirement here; the runtime drops it, because a decline makes nobody an owner.",
+  "workingDefaults": [
+    8
+  ],
+  "snapshot": {
+    "presetKey": "balanced"
+  },
+  "context": {
+    "asOfUtc": "2026-11-22T09:00:00Z"
+  },
+  "input": {
+    "decisionTypeKey": "intake",
+    "tierKey": "tier-1",
+    "portfolioPath": [],
+    "outcomeKey": "decline"
+  },
+  "expected": {
+    "outcome": "required",
+    "payload": {
+      "requirements": [
+        {
+          "source": "approval-rule",
+          "ruleKey": "intake-business-owner-consent",
+          "isConsultation": false,
+          "approvalMode": "everyone-must-approve",
+          "minimumCount": 1,
+          "timeoutDays": 10,
+          "requiresTypedReason": false,
+          "guidelineKey": "g2",
+          "approverProposedOwners": true
+        },
+        {
+          "source": "accountable",
+          "decisionRightKey": "intake-a",
+          "approverRoleKey": "platform-admin",
+          "isConsultation": false,
+          "approvalMode": "first-to-respond",
+          "minimumCount": 1,
+          "requiresTypedReason": false
+        }
+      ],
+      "consultations": [
+        {
+          "source": "approval-rule",
+          "ruleKey": "intake-consult-architect",
+          "approverRoleKey": "architect",
+          "isConsultation": true,
+          "approvalMode": "first-to-respond",
+          "minimumCount": 1,
+          "timeoutDays": 5,
+          "requiresTypedReason": false
+        },
+        {
+          "source": "approval-rule",
+          "ruleKey": "intake-consult-pmo",
+          "approverRoleKey": "pmo",
+          "isConsultation": true,
+          "approvalMode": "first-to-respond",
+          "minimumCount": 1,
+          "timeoutDays": 5,
+          "requiresTypedReason": false
+        },
+        {
+          "source": "approval-rule",
+          "ruleKey": "intake-consult-security",
+          "approverRoleKey": "security-reviewer",
+          "isConsultation": true,
+          "approvalMode": "first-to-respond",
+          "minimumCount": 1,
+          "timeoutDays": 5,
+          "requiresTypedReason": false
+        }
+      ]
+    },
+    "payloadMatch": "exact",
+    "reasons": [],
+    "reasonsMatch": "exact",
+    "trace": [
+      {
+        "entity": "Approval Rule",
+        "key": "intake-consult-architect",
+        "role": "won"
+      },
+      {
+        "entity": "Approval Rule",
+        "key": "intake-consult-pmo",
+        "role": "won"
+      },
+      {
+        "entity": "Approval Rule",
+        "key": "intake-consult-security",
+        "role": "won"
+      },
+      {
+        "entity": "Decision Right",
+        "key": "intake-a",
+        "role": "won"
+      },
+      {
+        "entity": "Approval Rule",
+        "key": "intake-business-owner-consent",
+        "role": "won"
+      }
+    ],
+    "traceMatch": "exact"
+  }
+}

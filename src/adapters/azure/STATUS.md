@@ -1,6 +1,6 @@
 # Status of the Azure binding
 
-As of 2026-12-13.
+As of 2026-12-16.
 
 In short: built and tested; runs as a demo install with fictional data; no release yet. The binding builds clean, and
 the product runs end to end on one machine over SQLite with the development identity: the MCP endpoint, the REST API,
@@ -13,13 +13,43 @@ On Azure it runs as a demo install with fictional data, over
 Azure SQL; the store tests passed against new, empty Azure SQL databases (2026-11-28, the wave 5 tree: every
 migration from empty, 240 of 264 cases passed, none failed, 24 skipped; 2026-12-01, the wave 6 tree: 243 of 270
 passed, none failed, 27 skipped; 2026-12-02, the wave 7 tree: 0001 to 0011 from empty, 285 of 313 passed, none
-failed, 28 skipped; [sql/README.md](sql/README.md)), and no real install exists. So the wave 7 store changes
+failed, 28 skipped; 2026-12-16, the wave 12 tree: 0001 to 0015 from empty, 324 of 354 passed, none failed, 30 skipped;
+[sql/README.md](sql/README.md)), and no real install exists. So the wave 7 store changes
 (migration 0011 and its fill, the reads by promoted column, the retry rule's live cases and the key escape) ran and
 passed on Azure SQL; a planned failover with the new retry rule ran the
 same day on a database of its own: no operation of the store with the retry rule failed through to its caller (0 of
 292; the store with no retries, 5 of 286).
 The bootstrap command writes version 1 with the client binding patch on the SQLite store in the host tests, and the
 upgrade command proposes the upgrade draft there; neither has run against a real install.
+
+**2026-12-16, wave 12: the parts of built claims that no test covered.** Built and tested on one machine; not yet on the
+demo install. Tests were written for what the claims list had to leave out, and four of them found a fault
+(`docs/design/step2/25-engine.md`, B25-29):
+
+- **A gate holds only a decision that would pass it** (G-14). A person can now park, redirect or decline an intake
+  request that has no business owner yet, and a go-live "no go", a priority "defer" or "stop" and a design "rework" no
+  longer wait for what the gate still misses. A person always answers such a decision: the engine's acceptance with no
+  approval request covers only an outcome that lets the request through. Once a request is over, its own open accept
+  decision is withdrawn and its approval requests are canceled. The request's page offers "Park, redirect or decline"
+  to who may decide it (S-23.38).
+- **A gate requirement counts only a yes that stands.** An autonomy level accepted as "decline", or an acceptance test
+  recorded as "reject", used to meet the requirement; a decision a later one superseded did too.
+- **The decider is recorded.** The engine writes who decided when people's answers settle a decision. Before, only the
+  demo's seeded rows held it, so a decision made in the product named nobody.
+- **What a deployment report says is kept.** The record step and `record_deployment` accepted six fields that no code
+  read: the source repository, who deployed, who merged and the actor kind, the stages run, and the reported code
+  approvals. They are stored, read back and shown on the deployment's page under "As reported", as evidence only. A
+  correction keeps them, and no longer drops the AI-only code approval flag. The separation rule on the deployer reads
+  the person a pipeline names, beside the pipeline that sent the report.
+
+- **A dropped connection no longer takes an open sheet away.** After a write the page reads its data again; when the
+  read of who is signed in broke, the page offered nothing and removed the sheet with its answer. A read whose connection
+  broke is now asked once more; a write never is (`ui/harness/src/data/apiClient.ts`).
+
+Tests: `DecisionOutcomeTests`, `ReviewChangeClaimToolTests`, `PolicyTests` and `IntakeAndDecisionToolTests` in the MCP
+core, `DemoEstateContentTests` (every row of the demo data holds only made-up IDs, example.org links and no email
+address), three engine fixtures, and the presenter steps S-05.6 and S-23.38
+([test report of 2026-12-16](../../../docs/build-log/test-report-2026-12-16.md)).
 
 **2026-12-14: approval cards answered in Teams and inside Outlook, and the day's notices.** On the demo install, an intake submitted in
 the web app (S-20.2 to S-20.4, as Laura Bennett) asked its business owner; about 90 seconds later the approval runner's
@@ -1022,7 +1052,7 @@ with axe-core's matching rules, found 0 issues. This is still not a claim of con
 - **Typed schema.** Both stores keep each row's columns as JSON beside a few real columns. Of the logical model's 86
   store keys, the database now enforces 83: 5 through unique indexes (version number per configuration set, the
   deployment idempotency key, the audit request key, since wave 8 the State Snapshot day, from `0012`, run on Azure SQL
-  on 2026-12-06, and since wave 10 one open Fix Request per item, from `0014`, not yet run on Azure SQL) and 78 through
+  on 2026-12-06, and since wave 10 one open Fix Request per item, from `0014`, run on Azure SQL on 2026-12-16) and 78 through
   the store key table (`sql/0006-store-keys.sql`).
   The engine's record numbers come from a counter table (`sql/0007-record-numbers.sql`, `host.RecordNumber`; the same
   table in SQLite), which reserves the next number after the highest the table holds (document 25, B25-9). A deployed

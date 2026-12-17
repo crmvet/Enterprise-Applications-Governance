@@ -1172,7 +1172,7 @@ public sealed partial class EngineRuntime
     internal EvaluationResult<JsonTreeNode?>? ComposedDecisionGateReadiness(RuntimeCall call, string decisionId)
     {
         DecisionScope scope = Scope(call, decisionId);
-        string? gate = GateOf(call.Snapshot, scope.DecisionTypeKey);
+        string? gate = scope.OutcomeHolds ? null : GateOf(call.Snapshot, scope.DecisionTypeKey);
         if (gate == null || scope.ApplicationKindKey == null)
         {
             return null;

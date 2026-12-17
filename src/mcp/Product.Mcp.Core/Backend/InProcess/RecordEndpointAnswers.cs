@@ -62,6 +62,26 @@ public sealed class RecordAnswerContext
 // record endpoint's responses validate against its response schemas.
 public static class RecordEndpointAnswers
 {
+    // The facts a deployment report carries as evidence only (document 24, tool 27): the source repository, who deployed,
+    // who merged and their actor kind, the stages run, and the code approvals reported. The tool and the record endpoint
+    // read them here, so both store the same. The body has passed its schema.
+    public static void ReadReportedFacts(JsonTreeNode body, DeploymentReport report)
+    {
+        if (report == null)
+        {
+            throw new ArgumentNullException(nameof(report));
+        }
+
+        report.SourceRepositoryUrl = Js.Text(body, "sourceRepositoryUrl");
+        report.DeployedBy = Js.Text(body, "deployedByObjectId")?.ToLowerInvariant();
+        report.MergeActor = Js.Text(body, "mergeActorObjectId")?.ToLowerInvariant();
+        report.MergeActorKind = Js.Text(body, "mergeActorKind");
+        List<string> stages = Js.Strings(body, "stageOrderRun").ToList();
+        report.StageOrderRun = stages.Count == 0 ? null : stages;
+        JsonTreeNode? approvals = Js.Member(body, "reportedApprovals");
+        report.ReportedApprovals = approvals != null && approvals.Kind == JsonTreeKind.Array && approvals.Items.Count > 0 ? approvals : null;
+    }
+
     // The data of record_deployment, and of the record endpoint's deployment response. payload is the engine's answer to
     // the record call (it names artifactVersionId); codeApprovalKind is the report's, for the AI-only code approval flag.
     public static JsonTreeNode DeploymentData(RecordAnswerContext context, StoredRow record, bool created, JsonTreeNode? payload, string? codeApprovalKind)

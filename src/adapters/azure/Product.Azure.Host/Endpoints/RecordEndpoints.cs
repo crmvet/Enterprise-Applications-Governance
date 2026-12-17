@@ -381,6 +381,7 @@ public static class RecordEndpoints
             StartedByAiClient = Js.Text(body, "startedByAiClient"),
             CodeApprovalKind = EngineContract.CodeApprovalKinds.TryParse(codeApproval, out CodeApprovalKind parsed) ? parsed : CodeApprovalKind.Unknown,
         };
+        RecordEndpointAnswers.ReadReportedFacts(body, report);
         return new ReportBuild(report, null);
     }
 
@@ -427,6 +428,7 @@ public static class RecordEndpoints
             CorrectsRecordId = old.Id,
             Description = Js.Text(body, "reason"),
         };
+        report.KeepFactsOf(old, artifact);
         return new ReportBuild(report, null);
     }
 

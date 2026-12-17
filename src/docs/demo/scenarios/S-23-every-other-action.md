@@ -17,7 +17,7 @@ Code's work on a local run; on a demo install without Claude Code the steps that
 S-23.28 needs a failed approval card, which only the demo kit makes, on a local run (`demo local fail-card`).
 S-23.32 to S-23.35 send work back with a rejection: a change goes back to its draft, and a configuration draft is
 discarded and revised as a new one. S-23.37 records a leave for today, after which Greg Wilson can no longer
-answer, so it is the last step of S-23 and of every step that needs his answers (S-25, which plays after it, needs none).
+answer, so it plays after every step that needs his answers (S-23.38 and S-25, which play after it, need none).
 
 **Reset.** A fresh store (`demo local reset` on a local run).
 
@@ -450,4 +450,18 @@ answer, so it is the last step of S-23 and of every step that needs his answers 
   happens to it: "If nobody else who was asked can answer it, the engine asks someone who can. If there is nobody, the
   request stays open.", or for a consent "A consent is never asked of anyone else, so it stays open." Amanda's audit
   trail of the decision lists "Approval moved".
+- **Reset:** a fresh store.
+
+### S-23.38 The platform admin redirects a request to reuse
+
+- **Persona:** switch to Mike Donovan.
+- **Page and clicks:** the intake request "Crew overtime tracker" (submitted in S-02.7), "Park, redirect or decline":
+  Statement "Use Crew Roster for crew overtime instead of a second app.", Context "Crew Roster 5.4 adds an overtime
+  column to the shift view, for the same crew leaders.", Proposed outcome "Redirect to reuse", a reason. Propose, then
+  send it for approval. Answer it on the decision page: Approve.
+- **Say:** "Not every request becomes an app. A person can park it, point it to an app that exists, or decline it, and
+  the reason stays on record. The gate never holds a no."
+- **Proof on screen:** the outcomes are Park, Redirect to reuse and Decline. "The engine accepted the decision." The
+  request shows the redirect as its intake decision, no application is registered, and the earlier proposal to accept
+  the request is withdrawn, so nobody is asked about it any more.
 - **Reset:** a fresh store.

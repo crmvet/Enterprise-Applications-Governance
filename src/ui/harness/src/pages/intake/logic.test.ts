@@ -17,6 +17,7 @@ import {
   daysSinceSaved,
   defaultIntakeView,
   draftInput,
+  intakeDecisionText,
   intakeProgress,
   isRequesterOf,
   matchPercent,
@@ -251,4 +252,11 @@ test('an approval asked of the reader loses Approve and Reject once the list no 
   assert.equal(askedState(id, true, new Set([id])), 'answered');
   // Another answer settled the decision, or the request was canceled: it moved on, with no buttons.
   assert.equal(askedState(id, false, new Set()), 'moved-on');
+});
+
+test('an accepted intake decision says what its outcome did to the request', () => {
+  assert.equal(intakeDecisionText('accepted', 'accept', false), null);
+  assert.match(intakeDecisionText('accepted', 'decline', false) ?? '', /^Declined\. The decision is final/);
+  assert.match(intakeDecisionText('accepted', 'redirect', false) ?? '', /^Redirected to reuse\. No application is registered/);
+  assert.match(intakeDecisionText('accepted', 'park', false) ?? '', /^Parked\. The request stays open/);
 });

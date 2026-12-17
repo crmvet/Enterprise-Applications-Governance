@@ -44,6 +44,11 @@ public sealed class DecisionScope
 
     public string? SubjectKind { get; }
 
+    // The outcome the decision proposes (C19), and whether it decides the question without letting the subject through.
+    public string? OutcomeKey => Decision.Text("outcome");
+
+    public bool OutcomeHolds => EngineKeys.OutcomeHolds(OutcomeKey);
+
     public StoredRow? Application { get; private set; }
 
     public StoredRow? Intake { get; private set; }
@@ -318,7 +323,9 @@ public sealed class DecisionScope
             ? decision.Text("draftedForPrincipal") ?? decision.Text("createdByPrincipal")
             : instructedBy;
         scope.ChangeDeployed = facts.All("deployments").Count > 0;
-        scope.DeployerPrincipalIds = facts.All("deployments").Select(d => d.Text("deployedBy")).Where(p => p != null).Select(p => p!).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
+        // The deployer is who the record says deployed and who reported it: a report names the deployer itself, so a caller
+        // who names someone else still counts (the separation rule refuses more, never less).
+        scope.DeployerPrincipalIds = facts.All("deployments").SelectMany(d => new[] { d.Text("deployedBy"), d.Text("performedByPrincipal") }).Where(p => p != null).Select(p => p!).Distinct(StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         return scope;
     }
 
@@ -362,10 +369,11 @@ public sealed class DecisionScope
     // business owner (document 25, B25-10 and B25-18): the decision is an intake decision about the request, and the
     // request starts a new application, or registers a draft that has no current main business owner. That person
     // consents first, on an approval request asked by name. Null otherwise: a registered application changes owners only
-    // through an ownership decision, and a draft that already has a business owner keeps it.
+    // through an ownership decision, a draft that already has a business owner keeps it, and a decision that parks,
+    // redirects or declines the request makes nobody an owner.
     public string? IntakeOwnerToConsent()
     {
-        if (!string.Equals(DecisionTypeKey, Core.Contract.EngineKeys.IntakeDecisionType, StringComparison.Ordinal) || SubjectKind != "intake-request" || Intake == null)
+        if (!string.Equals(DecisionTypeKey, Core.Contract.EngineKeys.IntakeDecisionType, StringComparison.Ordinal) || SubjectKind != "intake-request" || Intake == null || OutcomeHolds)
         {
             return null;
         }
@@ -495,7 +503,8 @@ public sealed class DecisionScope
             ("classificationKey", RuntimeJson.OptionalText(ClassificationKey)),
             ("aiUse", AiUse.HasValue ? JsonTreeNode.FromBoolean(AiUse.Value) : null),
             ("dataDomainLevelKey", RuntimeJson.OptionalText(DataDomainLevelKey)),
-            ("dataTaxonomyChange", RuntimeJson.OptionalText(DataTaxonomyChange)));
+            ("dataTaxonomyChange", RuntimeJson.OptionalText(DataTaxonomyChange)),
+            ("outcomeKey", RuntimeJson.OptionalText(OutcomeKey)));
     }
 
     // The proposal right check's input (document 24, tool 17; B24-5): the OP-02 scope, the product roles of the person

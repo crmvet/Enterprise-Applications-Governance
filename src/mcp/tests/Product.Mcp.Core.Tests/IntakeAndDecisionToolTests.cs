@@ -136,6 +136,26 @@ public sealed class IntakeAndDecisionToolTests
         Assert.Equal("businessOwnerObjectId", McpHarness.Text(refused, "error.field"));
     }
 
+    // A person whose confirmed leave has begun, with an account that still works, cannot be named either; one whose
+    // confirmed leave is still ahead can, and so can one whose leave only an AI client reported (nobody confirmed it).
+    [Fact]
+    public void APersonWhoseConfirmedLeaveHasBegunCannotBeNamedTheBusinessOwner()
+    {
+        McpHarness left = McpHarness.Create();
+        left.Ok(McpHarness.TokenAdminWeb, "record_owner_leave", "{\"principalObjectId\":\"" + McpHarness.Reader + "\",\"leavesOn\":\"2026-11-22\",\"kind\":\"leave\"}", server: left.PersonServer());
+        JsonTreeNode refused = left.Fails(McpHarness.TokenOwner, "save_intake_draft", NewAppIntake("Leaver", McpHarness.Reader), McpErrorCodes.Validation);
+        Assert.Equal("businessOwnerObjectId", McpHarness.Text(refused, "error.field"));
+        Assert.Contains("has left", McpHarness.Text(refused, "error.message"), StringComparison.Ordinal);
+
+        McpHarness ahead = McpHarness.Create();
+        ahead.Ok(McpHarness.TokenAdminWeb, "record_owner_leave", "{\"principalObjectId\":\"" + McpHarness.Reader + "\",\"leavesOn\":\"2026-12-22\",\"kind\":\"leave\"}", server: ahead.PersonServer());
+        ahead.Ok(McpHarness.TokenOwner, "save_intake_draft", NewAppIntake("Leaves in December", McpHarness.Reader));
+
+        McpHarness reported = McpHarness.Create();
+        reported.Ok(McpHarness.TokenAdmin, "record_owner_leave", "{\"principalObjectId\":\"" + McpHarness.Reader + "\",\"leavesOn\":\"2026-11-22\",\"kind\":\"leave\"}");
+        reported.Ok(McpHarness.TokenOwner, "save_intake_draft", NewAppIntake("Only reported", McpHarness.Reader));
+    }
+
     // The PMO's demand fields: a draft is the requester's, so it is not scored; a request on the table is. The demand list
     // sorts by score (the highest first), by size band in the list's order, and by priority, and filters by size band,
     // priority and whether a score is recorded.

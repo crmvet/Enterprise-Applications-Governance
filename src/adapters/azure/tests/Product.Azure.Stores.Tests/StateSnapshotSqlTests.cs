@@ -11,7 +11,7 @@ namespace Product.Azure.Stores.Tests;
 
 // O28 State Snapshot on a live Azure SQL database (wave 8, W8-01-5; PRODUCT_TEST_SQLSERVER, skipped without it): the
 // target is migrated 0001 to 0012 in order, so 0012 runs on a database at version 11. Its table is an append-only ledger
-// table under the security policy's filter predicate, the database refuses an update of a stored snapshot, and a second
+// table under the security policy's filter predicate, the database refuses an update or a delete of a stored snapshot, and a second
 // row for the same day meets the unique Snapshot Day as a store conflict, which the daily check reads as already taken.
 // Ledger rows can never be deleted, so each case writes days of its own.
 [Collection(SqlServerCollection.Name)]
@@ -48,7 +48,7 @@ public sealed class StateSnapshotSqlTests
     }
 
     [Fact]
-    public void TheDatabaseRefusesAnUpdateAndASecondRowForTheSameDay()
+    public void TheDatabaseRefusesAnUpdateADeleteAndASecondRowForTheSameDay()
     {
         using RowStoreUnderTest store = Stores.NewSqlServer();
         using IDisposable caller = TestCaller.Enter(ActorKindMeaning.Engine);
@@ -64,6 +64,13 @@ public sealed class StateSnapshotSqlTests
             update.CommandText = "UPDATE [ops].[StateSnapshot] SET [Version] = [Version] + 1 WHERE [Id] = @id;";
             update.Parameters.AddWithValue("@id", id);
             Assert.Throws<SqlException>(() => update.ExecuteNonQuery());
+
+            // Nor does the table take a delete: a snapshot leaves only with its database.
+            using SqlCommand delete = connection.CreateCommand();
+            delete.CommandText = "DELETE FROM [ops].[StateSnapshot] WHERE [Id] = @id;";
+            delete.Parameters.AddWithValue("@id", id);
+            Assert.Throws<SqlException>(() => delete.ExecuteNonQuery());
+            Assert.Single(store.Records.Query(RowQuery.For("state-snapshot").Where("snapshotDay", day)));
         }
 
         // One row per day: a second row for the same day is a store conflict.

@@ -74,13 +74,15 @@ whose authorization the change tool reports and the change manager attests.
 
 - **Persona:** Greg Wilson.
 - **Page and clicks:** More, Work, Deployments, the Flagged view with the flag "AI-only code approval"
-  (`/app/deployments?view=flagged&flag=ai-only-code-approval`). Open Invoice Matching 1.12.1.
+  (`/app/deployments?view=flagged&flag=ai-only-code-approval`). Open Invoice Matching 1.12.1, then Route Planner
+  2.0.0-rc.1.
 - **Say:** "A code approval from an AI never counts as authorization. The engine raises the flag; nobody can set or
   clear it."
 - **Proof on screen:** "Flagged deployments" with the count 3: Route Planner 2.0.0-rc.1 ("Drafted by Claude Code for
   Emily Carter", Owner's AI tool), Invoice Matching 1.12.1 ("Exception waiting") and Invoice Matching 1.12.0. The
   record reads "Missing approval: raised" with G12, "AI-only code approval: raised. The only code approval came from an
-  AI. It never counts as authorization." with G17, and "Open the exception waiting".
+  AI. It never counts as authorization." with G17, and "Open the exception waiting". On Route Planner 2.0.0-rc.1, "As
+  reported" holds what its report says, as evidence only: "Code approvals: An AI" with the link to where it shows.
 - **Reset:** nothing.
 
 ### S-05.7 A change in a portfolio with its own change tool

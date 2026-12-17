@@ -332,7 +332,12 @@ export function intakeProgress(meaning: string, decision: { meaning: string; lab
 // (the page links the application there). A rejection is not a decline (wave 5): the request went back to its
 // requester as a draft. "Declined" is said only for an accepted decline. Null when the page says it another way.
 export function intakeDecisionText(meaning: string, outcomeKey: string | null | undefined, sentBack: boolean): string | null {
-  if (meaning === 'accepted') return outcomeKey === 'decline' ? 'Declined. The decision is final: a new request is how the need comes back.' : null;
+  if (meaning === 'accepted') {
+    if (outcomeKey === 'decline') return 'Declined. The decision is final: a new request is how the need comes back.';
+    if (outcomeKey === 'redirect') return 'Redirected to reuse. No application is registered from this request: the need is met by one that exists.';
+    if (outcomeKey === 'park') return 'Parked. The request stays open, and it can still be accepted, redirected or declined.';
+    return null;
+  }
   if (meaning === 'rejected') return sentBack ? 'Rejected. The request went back to its requester as a draft, to change and submit again.' : 'Rejected. The reason is on the decision.';
   if (meaning === 'withdrawn') return 'Withdrawn with the request.';
   if (meaning === 'superseded') return 'Superseded by a later decision.';

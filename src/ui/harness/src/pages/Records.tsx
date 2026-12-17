@@ -57,7 +57,8 @@ import {
 } from './changes-records/logic';
 import { choicesOf, column, DecisionsAbout, Fact, Facts, FlagBadges, LookupState, plainText, recordGrid, SaveLinkSheet, SelectField, SideFailure, subhead, useSheet, type Choice } from './changes-records/parts';
 import { canUse, usePagedRead, useWhoAmI } from './changes-records/reads';
-import { exceptionCovering, FLAG_ORDER, flagExplanation } from './deployments-places/logic';
+import { ACTOR_WORDS } from './ai-audit/auditLogic';
+import { approvalWords, exceptionCovering, FLAG_ORDER, flagExplanation, hasReportedFacts, reportedDeployer } from './deployments-places/logic';
 import { mayPropose as mayProposeType } from './pmo-portfolio/logic';
 import { placeHref } from './deployments-places/parts';
 import { CorrectionSheet, ResolveVanishedSheet } from './deployments-places/sheets';
@@ -220,6 +221,33 @@ function DeploymentView({ deployment: d, scanned, envelope }: { deployment: Depl
               {d.configurationSetVersion !== null && <Fact label="Configuration version">{String(d.configurationSetVersion)}</Fact>}
             </Facts>
           </Panel>
+
+          {hasReportedFacts(d) && (
+            <Panel title="As reported" subtitle="What the report says about the run. Evidence only: none of it counts as an approval in the product">
+              <Facts>
+                {reportedDeployer(d) && <Fact label="Deployed by">{reportedDeployer(d)!.displayLabel}</Fact>}
+                {(d.mergeActor || d.mergeActorKind) && (
+                  <Fact label="Merged by" sub={d.mergeActor && d.mergeActorKind ? ACTOR_WORDS[d.mergeActorKind] : undefined}>
+                    {d.mergeActor ? d.mergeActor.displayLabel : ACTOR_WORDS[d.mergeActorKind!]}
+                  </Fact>
+                )}
+                {d.sourceRepositoryUrl && isHttpsUrl(d.sourceRepositoryUrl) && <Fact label="Source repository"><ExternalLink href={d.sourceRepositoryUrl}>Open the repository</ExternalLink></Fact>}
+                {d.stageOrderRun.length > 0 && <Fact label="Stages run" wide>{d.stageOrderRun.join(', ')}</Fact>}
+                {d.reportedApprovals.length > 0 && (
+                  <Fact label="Code approvals" wide>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                      {d.reportedApprovals.map((a, i) => (
+                        <li key={i}>
+                          {approvalWords(a)}{a.approvedOn ? `, ${fmtDateTime(a.approvedOn)}` : ''}
+                          {a.sourceUrl && isHttpsUrl(a.sourceUrl) && <>{' '}<ExternalLink href={a.sourceUrl}>Where it shows</ExternalLink></>}
+                        </li>
+                      ))}
+                    </ul>
+                  </Fact>
+                )}
+              </Facts>
+            </Panel>
+          )}
 
           <Panel title="Flags" subtitle="Each flag the engine worked out, with the guideline it puts into practice" count={raised.length}>
             {gate === 'off' && <Muted>At gate level Off the engine never flags a missing approval. Outside window and other path are kept as facts.</Muted>}

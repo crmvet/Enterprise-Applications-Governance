@@ -416,8 +416,9 @@ internal static partial class ToolHandlers
     }
 
     // The gate whose gate decision type is this decision's type, as the accept step reads it (OP-07, G-14): the decision
-    // is accepted only once the gate is ready, even after every approval is in. Null when no gate takes this type or the
-    // subject has no application kind to read it with.
+    // is accepted only once the gate is ready, even after every approval is in. Null when no gate takes this type, when the
+    // outcome would not pass it (park, decline, rework, defer, no go), or when the subject has no application kind to read
+    // it with.
     private static JsonTreeNode HoldingGate(ToolScope s, string decisionId)
     {
         EvaluationResult<JsonTreeNode?>? readiness = s.Call.DecisionGateReadiness(decisionId);

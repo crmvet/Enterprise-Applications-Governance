@@ -200,8 +200,9 @@ The scenarios run in ID order on one fresh store. Where one needs another, the s
   S-02 left waiting, and act on the records S-22 made. S-23.28 needs the demo kit's failed card, on a local run only.
   S-23.32 sends back the change S-23.5 submits, and S-23.34 rejects the import S-23.20 submits. S-23.36 adds evidence
   to the security review S-08.6 shows, which is still due then.
-- S-23.37 is the last step of S-23: it records a leave for today for Greg Wilson, and from then on he can no longer
-  answer his approvals, which S-23.8, S-23.26 and S-23.32 need him to.
+- S-23.37 records a leave for today for Greg Wilson, and from then on he can no longer answer his approvals, which
+  S-23.8, S-23.26 and S-23.32 need him to. Only S-23.38 plays after it in S-23: Mike redirects "Crew overtime tracker",
+  which S-23.9 still needs open.
 - S-24 plays after S-23 and before S-25, on the same store, and only reads: the Reporting page counts the store as it
   stands, so the script names the tiles, the lines and the panels, and its test reads the numbers from get_reporting.
 - S-25 plays last, after S-24, on the same store: it reads the health board and proposes one successor, to Natalie
@@ -306,6 +307,7 @@ column lists the other buttons that open the same sheet: they are listed, not pl
 | Propose a decision, Record a decision about a signal | Decisions, Measures | `save_decision_proposal` | `pages/guide-log-docs/DecisionSheets#ProposeDecisionSheet` | S-23.25 |  |
 | Score the request | Demand | `score_intake_request` | `pages/intake/sheets#ScoreSheet` | S-09.2 | The intake request ("Score"); the intake list ("Score") |
 | Propose priority | Demand | `save_decision_proposal` (priority) | `pages/work-approvals/decisionSheets#NewProposalSheet` | S-09.3 | The intake request ("Propose priority") |
+| Park, redirect or decline | The intake request | `save_decision_proposal` (intake) | `pages/work-approvals/decisionSheets#NewProposalSheet` | S-23.38 |  |
 | Change, End a dependency | Dependency map, Application 360 Data | `save_dependency` (change, end) | `pages/app360/sheets#DependencyChangeSheet` | S-22.24 |  |
 | Add a dependency, Add a data link | Dependency map, Application 360 Data | `save_dependency` | `pages/app360/sheets#NewDependencySheet` | S-22.2, S-22.23 |  |
 | Record a correction | Deployment record | `record_deployment_correction` | `pages/deployments-places/sheets#CorrectionSheet` | S-22.25 | Deployment record ("Not this change?") |

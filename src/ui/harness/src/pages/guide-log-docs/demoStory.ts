@@ -221,7 +221,7 @@ export const STORY_STEPS: StoryStep[] = [
       pt('S-05.3', 'Check and submit: does not fit a standard model, the business owner authorizes, gate level Advise. Submit.'),
       pt('S-05.4', 'Timeline: open the new window, and the change record opens.'),
       pt('S-05.5', 'Changes, List: the closed removal of the Timesheets canvas app and the closed emergency on Crew Roster.'),
-      pt('S-05.6', 'Deployments flagged AI-only code approval: three. Open Invoice Matching 1.12.1: each flag explained, the exception waiting.'),
+      pt('S-05.6', 'Deployments flagged AI-only code approval: three. Open Invoice Matching 1.12.1: each flag explained, the exception waiting. Route Planner shows what its report says.'),
       pt('S-05.7', 'As Emily: a change to Customer Notice Sender, in Customer services, which keeps its own change tool. The change number and link, then Submit: nobody is asked here.'),
       pt('S-05.8', 'On a local run: the change tool reports the authorization through the demo kit, and the change reads "Authorized: reported by the change tool".'),
       pt('S-05.9', 'As Greg: the Contractor Portal sign-in page update reads Linked. Attest the authorization: "Authorized: attested by Greg Wilson".'),
@@ -719,7 +719,8 @@ export const STORY_STEPS: StoryStep[] = [
       pt('S-23.34', 'Approvals, as Chris: reject the Desk bookings import. The configuration draft is discarded.'),
       pt('S-23.35', 'The discarded draft, as Ryan: revise it as a new draft.'),
       pt('S-23.36', "Customer Feedback Bot's security review, as Nicole: link a Defender finding and a Purview audit record as evidence."),
-      pt('S-23.37', 'Owners, last of all: Jason reports that Greg leaves today, Mike confirms it, and the open approvals that waited only on Greg move to someone who can answer them.'),
+      pt('S-23.37', 'Owners: Jason reports that Greg leaves today, Mike confirms it, and the open approvals that waited only on Greg move to someone who can answer them.'),
+      pt('S-23.38', 'The crew overtime tracker, as Mike, last of all: redirect the request to Crew Roster, and accept it. The request is over.'),
     ],
     links: [
       { label: 'AI activity, Waiting', as: 'emily', to: () => ({ page: 'ai-activity', view: 'waiting' }) },

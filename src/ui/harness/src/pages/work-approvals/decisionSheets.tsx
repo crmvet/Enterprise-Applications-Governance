@@ -385,9 +385,13 @@ export function NewProposalSheet(props: {
   subjectId: string;
   subjectLabel: string;
   triggerLabel: string;
+  // Only these outcomes are offered, such as park, redirect and decline for an intake request whose own decision already
+  // proposes to accept it. Left out: every outcome of the type.
+  onlyOutcomes?: readonly string[];
   onProposed?: (decisionId: string, answer: EngineAnswer | null) => void;
 }) {
-  const outcomes = useOutcomes(props.decisionTypeKey);
+  const all = useOutcomes(props.decisionTypeKey);
+  const outcomes = props.onlyOutcomes ? { ...all, options: all.options.filter(o => props.onlyOutcomes!.includes(o.key)) } : all;
   const [statement, setStatement] = useState('');
   const [context, setContext] = useState('');
   const [outcome, setOutcome] = useState('');

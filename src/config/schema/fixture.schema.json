@@ -736,7 +736,8 @@
         "classificationKey": { "$ref": "config-bundle.schema.json#/$defs/key", "description": "The effective classification of the data the decision is about." },
         "aiUse": { "type": "boolean", "description": "True when the data use reaches AI." },
         "dataDomainLevelKey": { "$ref": "config-bundle.schema.json#/$defs/key", "description": "The level of the data domain an ownership decision is about." },
-        "dataTaxonomyChange": { "enum": ["touches", "loosens"], "description": "What a configuration draft does to the data taxonomy, computed from its diff." }
+        "dataTaxonomyChange": { "enum": ["touches", "loosens"], "description": "What a configuration draft does to the data taxonomy, computed from its diff." },
+        "outcomeKey": { "$ref": "config-bundle.schema.json#/$defs/key", "description": "The outcome the decision proposes. One that lets the subject through no further (park, decline, reject) is never accepted by the engine without a person." }
       },
       "additionalProperties": false
     },

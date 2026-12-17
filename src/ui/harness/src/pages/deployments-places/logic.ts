@@ -13,6 +13,7 @@ import type {
   IsoDateTime,
   Key,
   PipelineMapEntry,
+  ReportedCodeApproval,
 } from '../../data/contracts';
 import { addDays } from '../../data/format';
 import type { WriteInput } from '../../data/writes';
@@ -134,6 +135,20 @@ export function deploymentsQuery(route: RouteOf<'deployments'>, params: Deployme
 // and the AI client that started it.
 export function deploymentText(d: Pick<DeploymentItem, 'applicationName' | 'artifactName' | 'artifactVersion' | 'versionAfter' | 'targetLabel' | 'startedByAiClient'>): (string | null)[] {
   return [d.applicationName, d.artifactName, d.artifactVersion, d.versionAfter, d.targetLabel, d.startedByAiClient];
+}
+
+// What the report says beyond the engine's own facts. The deployer counts as reported only when it is not the caller who
+// sent the report, which the stamp already names.
+type ReportedFacts = Pick<DeploymentItem, 'deployedBy' | 'mergeActor' | 'mergeActorKind' | 'stageOrderRun' | 'reportedApprovals' | 'sourceRepositoryUrl' | 'performedBy'>;
+export const reportedDeployer = (d: Pick<DeploymentItem, 'deployedBy' | 'performedBy'>) =>
+  (d.deployedBy && d.deployedBy.objectId.toLowerCase() !== d.performedBy?.principal?.objectId.toLowerCase() ? d.deployedBy : null);
+export const hasReportedFacts = (d: ReportedFacts): boolean =>
+  !!(reportedDeployer(d) || d.mergeActor || d.mergeActorKind || d.stageOrderRun.length || d.reportedApprovals.length || d.sourceRepositoryUrl);
+
+// One reported code approval in words: who, when the report names them, else the kind.
+export function approvalWords(a: ReportedCodeApproval): string {
+  const kind = a.approverKind === 'ai' ? 'An AI' : a.approverKind === 'person' ? 'A person' : 'An approver of unknown kind';
+  return a.approver ? `${a.approver.displayLabel}${a.approverKind === 'ai' ? ' (an AI)' : ''}` : kind;
 }
 
 // The records the loaded rows show as corrected: another loaded row names them in Corrects Record.

@@ -56,6 +56,7 @@ internal static partial class ToolHandlers
             StartedByAiClient = s.Session.Caller.ClientAppLabel,
             CodeApprovalKind = EngineContract.CodeApprovalKinds.TryParse(codeApproval, out CodeApprovalKind parsed) ? parsed : CodeApprovalKind.Unknown,
         };
+        RecordEndpointAnswers.ReadReportedFacts(s.Args, report);
         ComposedWrite write = s.Call.RecordDeployment(report, out JsonTreeNode? payload);
         StoredRow record = s.Rows.Get("deployment-record", write.RowId)!;
         JsonTreeNode data = RecordEndpointAnswers.DeploymentData(RecordAnswers(s), record, write.Created, payload, codeApproval);
@@ -154,6 +155,7 @@ internal static partial class ToolHandlers
             CorrectsRecordId = old.Id,
             Description = s.RequireText("reason"),
         };
+        report.KeepFactsOf(old, artifact);
         ComposedWrite write = s.Call.RecordDeployment(report, out _);
         StoredRow record = s.Rows.Get("deployment-record", write.RowId)!;
         JsonTreeNode data = RecordEndpointAnswers.CorrectionData(RecordAnswers(s), record, write.Created, old.Id);

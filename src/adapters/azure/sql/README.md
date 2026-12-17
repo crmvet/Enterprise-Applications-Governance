@@ -326,7 +326,7 @@ the 3 measurement cases and the collation witness). `CREATE TABLE ... LEDGER = O
 Both Azure SQL cases of the state snapshot passed:
 `StateSnapshotSqlTests.Migration12CreatesAnAppendOnlyLedgerTableUnderTheFilterPredicate` (an append-only ledger
 table, its unique Snapshot Day index and its filter predicate) and
-`StateSnapshotSqlTests.TheDatabaseRefusesAnUpdateAndASecondRowForTheSameDay` (the database refuses an update that goes
+`StateSnapshotSqlTests.TheDatabaseRefusesAnUpdateADeleteAndASecondRowForTheSameDay` (the database refuses an update that goes
 around the store, and a second row for the same day is a store conflict). So the database's own refusal of a changed
 or second snapshot is built and tested on Azure SQL, beside the engine's refusal.
 
@@ -337,8 +337,10 @@ stale assertion, not a store fault: `StateSnapshotSqlTests.Migration12CreatesAnA
 pinned the applied schema version to exactly 12, and with 0013 it is 13. The test now asks for at least 12; it was not
 run again against a live database.
 
-**`0014` (wave 10).** Not yet run on Azure SQL. Its text, its order and its fill are tested offline (`SqlScriptTests`,
-the drift test, `MigrationTransactionTests`), and the same key on SQLite. At the next live run these cases cover it:
+**`0014` and `0015` (wave 10) on Azure SQL.** In the run of 2026-12-16, on the wave 12 tree, on a new, empty serverless
+database of the same kind, on a temporary server deleted after the run, the tests applied 0001 to 0015 from empty: of 354
+cases, 324 passed, none failed and 30 were skipped. `StateSnapshotSqlTests` passed on it, with the append-only table
+refusing a delete as it refuses an update. These cases cover `0014`:
 `FixRequestOpenItemSqlTests.Migration14HoldsOneOpenFixRequestPerItemAsAFilteredUniqueIndex`,
 `FixRequestOpenItemSqlTests.TheFillSetsTheColumnsAnOlderBuildLeftEmptyAndStopsAtTwoOpenAsksForOneItem` and
 `SqlServerConformanceTests.RowStoresHoldOneOpenFixRequestPerItem`.

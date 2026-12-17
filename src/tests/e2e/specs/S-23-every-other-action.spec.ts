@@ -6,8 +6,9 @@
 // skipped. A step that stands on a record an earlier step writes finds it first: when it is not on the store,
 // demo.missing() skips the step on a read-only run and fails it on a local writing run (wave 5). S-23.32 to S-23.35 play
 // work sent back by a rejection (a change goes back to its draft, a configuration draft is discarded and revised),
-// S-23.36 evidence links to a Defender finding and a Purview audit record, and S-23.37, the last step of the suite before S-25 (which needs no answer of Greg Wilson's), a
-// leave that moves the open approvals that wait only on the person who leaves.
+// S-23.36 evidence links to a Defender finding and a Purview audit record, and S-23.37 a
+// leave that moves the open approvals that wait only on the person who leaves (no step after it needs an answer of Greg
+// Wilson's). S-23.38 redirects an intake request to an application that exists, which ends the request.
 import { apiAll, apiData, appId, day, decisionByStatement, hasApp, intakeByTitle, mcpCall, portfolioId } from '../lib/api';
 import { scenario, type Demo } from '../lib/demo';
 import { kitLocal, kitReady } from '../lib/kit';
@@ -29,6 +30,7 @@ const ROUTE_PURPOSE = 'Plans the routes of the day from the inspections due at e
 const EVIDENCE_LABEL = 'Invoice Matching audit sample, November';
 const LAKE_STATEMENT = `Authorize the change: ${LAKE_CHANGE}`;
 const LAKE_REJECTION = 'Too broad: Asset Register does not need this refresh, and the window falls in the month-end close. Take Asset Register off and move it to the week after.';
+const REDIRECT = 'Use Crew Roster for crew overtime instead of a second app.';
 const IMPORT_REJECTION = 'Agree the mapping plan with the data owner of Workplace first, then import the subdomain.';
 // The director's go-live proposal on Field Knowledge MCP Server, whose business owner is Greg Wilson (deputy Jason Brooks).
 const FKMS_GO_LIVE = 'Go live with the read-only tools for the field service desk.';
@@ -1268,6 +1270,44 @@ scenario('S-23', 'Every other action: drafts, answers, rules and records', step 
       // The auditor reads the move on the audit trail of the go-live decision (one entry per moved request).
       await demo.open(`audit?record=${String(goLive.decision.decisionId).toLowerCase()}`, 'amanda');
       await demo.see('Approval moved', { scope: 'main', what: 'the audit trail of the go-live decision lists "Approval moved"' });
+    });
+  });
+
+  step('S-23.38 The platform admin redirects a request to reuse', async ({ demo }) => {
+    const crew = await intakeByTitle('mike', CREW);
+    const id = String(crew?.intakeRequestId ?? '').toLowerCase();
+    await demo.open(crew ? `records/intake-request/${id}` : 'intake', 'mike');
+    if (!crew || !['submitted', 'in-progress'].includes(crew.status?.meaning)) {
+      demo.missing(`no request "${CREW}" waits for triage on this store (S-02.7)`);
+      return;
+    }
+    const acceptId = String(crew.triageDecision?.decisionId ?? '').toLowerCase();
+    await demo.act('Mike redirects the crew overtime tracker to Crew Roster, and the request is over', async () => {
+      demo.writes('save_decision_proposal@pages/work-approvals/decisionSheets#NewProposalSheet', 'submit_record@pages/data/sheetParts#SubmitFollowUp', 'answer_approval@components/actions#AnswerSheet');
+      await demo.proposeAndSubmit({
+        open: { text: 'Park, redirect or decline', scope: 'main' },
+        fill: async () => {
+          await demo.fill('Statement', REDIRECT, 'dialog');
+          await demo.fill('Context', 'Crew Roster 5.4 adds an overtime column to the shift view, for the same crew leaders.', 'dialog');
+          await demo.click({ text: 'Choose an outcome', role: 'combobox', prefix: true });
+          for (const outcome of ['Park', 'Redirect to reuse', 'Decline']) await demo.see(outcome, { what: `the outcomes include ${outcome}` });
+          await demo.click({ text: 'Redirect to reuse', role: 'option' });
+          await demo.fill('Reason', 'One roster holds the shifts and their overtime. A second app would split them.', 'dialog');
+        },
+        submit: 'Propose',
+        what: 'Propose the redirect',
+        sendShows: [/Submitted\. 1 approval is asked/],
+      });
+      await demo.openCard(REDIRECT);
+      await demo.answer('Yes: use Crew Roster, and ask there for what it misses.', { answerShows: ['The engine accepted the decision.'] });
+      await demo.open(`records/intake-request/${id}`);
+      await demo.see(/Intake decision.{0,300}Redirect to reuse/, { scope: 'main', what: 'the request shows the redirect as its intake decision' });
+      await demo.api('the request is over, and its own accept decision is withdrawn', async () => {
+        const after = await intakeByTitle('mike', CREW);
+        demo.check(after?.status?.meaning === 'completed' && !after?.businessApplicationId, 'list_intake_requests: completed, with no application registered', JSON.stringify({ status: after?.status?.meaning, app: after?.businessApplicationId ?? null }));
+        const accept = await apiData<any>('mike', 'get_decision', { decisionId: acceptId });
+        demo.check(accept.decision?.status?.meaning === 'withdrawn', 'get_decision: the accept decision is withdrawn', String(accept.decision?.status?.meaning));
+      });
     });
   });
 });
